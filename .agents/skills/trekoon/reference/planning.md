@@ -131,9 +131,16 @@ Wave 2
 |---|---|---|
 | <task title> (<owner/lane>) | <task title> | <task title> / <None> |
 
-Command to run:
+Choose one execution prompt:
+
+Option 1 - simple execution:
 ```bash
 trekoon <full-epic-id> execute
+```
+
+Option 2 - team-lead execution:
+```bash
+Load the Trekoon skill and execute epic ID: <full-epic-id>. Act as the team lead by delegating tasks to subagents, validating their work against the Trekoon epic requirements, and ensuring each subagent completes their assigned responsibilities correctly.
 ```
 ````
 
