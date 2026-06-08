@@ -331,7 +331,20 @@ describe("task detail review surface", () => {
     expect(html).toContain("board-related-item");
     expect(cssSource).toContain(".board-detail-surface--modal .board-related-item");
     expect(cssSource).toContain("border-radius: 10px;");
+    expect(cssSource).toContain("padding-inline: 12px;");
     expect(cssSource).not.toContain("border-radius: 0;\n  background: transparent;\n  padding-inline: 0;");
+    expect(cssSource).not.toContain("padding-inline: 0;");
+    expect(cssSource).not.toContain("padding-top: 0;");
+  });
+
+  test("keeps modal detail actions visually aligned with form controls", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const actionRule = cssSource.match(/\.board-detail-surface--modal \.board-detail-action\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(actionRule).toContain("min-height: 38px;");
+    expect(actionRule).toContain("border-radius: 12px;");
+    expect(actionRule).toContain("padding: 0 14px;");
+    expect(actionRule).not.toContain("min-height: 32px;");
   });
 
   test("uses quiet rounded metadata chips in task detail", () => {

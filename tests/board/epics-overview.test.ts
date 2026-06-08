@@ -182,6 +182,17 @@ describe("epics overview copy affordance", () => {
     expect(actionRule).not.toContain("border: 0;");
     expect(actionRule).not.toContain("background: transparent;");
   });
+
+  test("keeps overview copy buttons large enough for touch", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const copyRule = cssSource.match(/\.board-copy-btn--epic-row\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(copyRule).toContain("min-height: 32px;");
+    expect(copyRule).toContain("width: 32px;");
+    expect(copyRule).toContain("background: color-mix");
+    expect(copyRule).not.toContain("background: transparent;");
+    expect(cssSource).toContain("min-height: 34px;\n    width: 34px;");
+  });
 });
 
 function epic(id: string, title: string, status: string, updatedAt: number) {
