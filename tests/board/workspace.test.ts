@@ -96,3 +96,91 @@ describe("workspace epic selector", () => {
     expect(html).toContain("<svg class=\"board-inline-icon");
   });
 });
+
+describe("workspace active lanes and recently done tasks", () => {
+  const baseStore = {
+    copyFeedback: null,
+    notesPanelOpen: false,
+    isMutating: false,
+    selectedEpicId: "epic-1",
+    view: "kanban",
+    taskStatusFilter: { todo: true, blocked: true, in_progress: true, done: false },
+    dragFeedback: null,
+  };
+
+  const activeTasks = [
+    { id: "task-todo", title: "Todo task", status: "todo", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 },
+    { id: "task-progress", title: "Progress task", status: "in_progress", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 },
+    { id: "task-blocked", title: "Blocked task", status: "blocked", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 },
+  ];
+
+  const doneTasks = Array.from({ length: 5 }, (_, index) => ({
+    id: `task-done-${index + 1}`,
+    title: `Done task ${index + 1}`,
+    status: "done",
+    description: "",
+    subtasks: [],
+    blockedBy: [],
+    updatedAt: 5000 - index,
+  }));
+
+  function renderWorkspace(overrides = {}) {
+    const { container, getHtml } = createMockContainer();
+    const workspace = createWorkspace().mount(container);
+    workspace.update({
+      selectedEpic: {
+        id: "epic-1",
+        title: "Workspace epic",
+        description: "",
+        status: "in_progress",
+        counts: { todo: 1, in_progress: 1, blocked: 1, done: 5 },
+      },
+      selectedTask: null,
+      snapshotEpics: [{ id: "epic-1", title: "Workspace epic", createdAt: 100 }],
+      store: baseStore,
+      activeTasks,
+      activeTaskGroups: [
+        { status: "todo", items: [activeTasks[0]], count: 1 },
+        { status: "blocked", items: [activeTasks[2]], count: 1 },
+        { status: "in_progress", items: [activeTasks[1]], count: 1 },
+      ],
+      recentlyDoneTasks: {
+        items: doneTasks.slice(0, 4),
+        totalCount: 5,
+        visibleCount: 4,
+        hiddenCount: 1,
+        limit: 4,
+        hasMore: true,
+      },
+      visibleTasks: activeTasks,
+      ...overrides,
+    });
+    return getHtml();
+  }
+
+  test("renders active kanban lanes in human review order before recently done", () => {
+    const html = renderWorkspace();
+
+    const todoIndex = html.indexOf('aria-labelledby="column-todo"');
+    const progressIndex = html.indexOf('aria-labelledby="column-in_progress"');
+    const blockedIndex = html.indexOf('aria-labelledby="column-blocked"');
+    const doneIndex = html.indexOf("Recently Done");
+
+    expect(todoIndex).toBeGreaterThan(-1);
+    expect(progressIndex).toBeGreaterThan(todoIndex);
+    expect(blockedIndex).toBeGreaterThan(progressIndex);
+    expect(doneIndex).toBeGreaterThan(blockedIndex);
+    expect(html).not.toContain('aria-labelledby="column-done"');
+  });
+
+  test("shows four recently done tasks with load more despite default done filter", () => {
+    const html = renderWorkspace();
+
+    expect(html).toContain("4 of 5 completed tasks shown");
+    expect(html).toContain("Done task 1");
+    expect(html).toContain("Done task 4");
+    expect(html).not.toContain("Done task 5");
+    expect(html).toContain("data-load-more-done-tasks");
+    expect(html).not.toContain("data-toggle-task-status-filter=\"done\"");
+  });
+});
