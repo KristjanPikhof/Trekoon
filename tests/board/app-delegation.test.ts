@@ -72,5 +72,8 @@ describe("board app delegated action wiring", () => {
     expect(cssSource).toContain("height: min(920px, calc(100dvh - 2rem));");
     expect(cssSource).toContain(".board-task-modal > div,\n.board-task-modal .board-detail-surface");
     expect(cssSource).toContain("height: 100%;");
+    expect(cssSource).toContain("max-width: none;");
+    expect(cssSource).toContain("padding: 0 !important;");
+    expect(cssSource).toContain("place-items: stretch !important;");
   });
 });
