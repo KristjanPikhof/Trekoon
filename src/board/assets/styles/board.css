@@ -715,6 +715,12 @@ body.board-scroll-locked {
   color: var(--board-accent);
 }
 
+.board-epic-row__action:focus-visible {
+  outline: 2px solid var(--board-border-strong);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
 .board-clamped-text {
   min-width: 0;
 }
@@ -780,25 +786,25 @@ body.board-scroll-locked {
 .board-kanban--dense {
   display: grid;
   align-content: start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .board-workspace-stack {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
 .board-column--dense {
   box-shadow: none;
   padding: 0;
-  border-top: 1px solid var(--board-border);
+  border-top: 1px solid color-mix(in srgb, var(--board-border) 58%, transparent);
   background: transparent;
 }
 
 .board-column__header {
   min-width: 0;
-  padding: 10px 0 8px;
+  padding: 8px 0 6px;
 }
 
 .board-column__count {
@@ -839,9 +845,9 @@ body.board-scroll-locked {
 
 .board-recent-done {
   display: grid;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--board-border);
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--board-border) 58%, transparent);
 }
 
 .board-recent-done__header {
@@ -867,12 +873,12 @@ body.board-scroll-locked {
 
 .board-recent-done__load {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 32px;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--board-border);
-  border-radius: 10px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.025);
   color: var(--board-text);
   font-size: 0.82rem;
@@ -892,6 +898,23 @@ body.board-scroll-locked {
 
 .board-task-card {
   min-width: 0;
+}
+
+.board-task-card:not([aria-pressed="true"]),
+.board-list-row:not([aria-pressed="true"]) {
+  border-color: transparent;
+}
+
+.board-task-card:not([aria-pressed="true"]):hover,
+.board-list-row:not([aria-pressed="true"]):hover {
+  border-color: color-mix(in srgb, var(--board-border-strong) 64%, transparent);
+}
+
+.board-task-card .rounded-md.border,
+.board-list-row .rounded-md.border,
+.board-detail-card .rounded-md.border {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--board-surface-3) 42%, transparent);
 }
 
 .board-task-card__body,
@@ -935,7 +958,7 @@ body.board-scroll-locked {
 }
 
 .board-list--dense {
-  gap: 10px;
+  gap: 8px;
 }
 
 .board-list-row {
