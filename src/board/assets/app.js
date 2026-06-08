@@ -597,6 +597,8 @@ export async function bootLegacyBoard(options = {}) {
       toggleTaskStatusFilter: (status) => actions.toggleTaskStatusFilter(status),
       resetEpicFilter: () => actions.resetEpicFilter(),
       resetTaskFilter: () => actions.resetTaskFilter(),
+      loadMoreDoneEpics: () => actions.loadMoreDoneEpics(),
+      loadMoreDoneTasks: () => actions.loadMoreDoneTasks(),
       handleKeydown: (event) => actions.handleKeydown(event),
     });
 
