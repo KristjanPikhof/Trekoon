@@ -780,7 +780,7 @@ body.board-scroll-locked {
 .board-kanban--dense {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: 12px;
 }
 
 .board-workspace-stack {
@@ -791,20 +791,41 @@ body.board-scroll-locked {
 
 .board-column--dense {
   box-shadow: none;
+  padding: 0;
+  border-top: 1px solid var(--board-border);
+  background: transparent;
 }
 
 .board-column__header {
   min-width: 0;
+  padding: 10px 0 8px;
 }
 
 .board-column__count {
   white-space: nowrap;
 }
 
+.board-column__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  color: var(--board-text-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.board-column__tasks {
+  padding-top: 4px;
+}
+
 .board-column-empty .board-empty-state {
   min-height: 0;
-  padding: 14px;
-  border-radius: 16px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
 }
 
 .board-column-empty .board-empty-state__title {
