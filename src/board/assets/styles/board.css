@@ -1367,6 +1367,25 @@ body.board-scroll-locked {
   box-shadow: none;
 }
 
+.board-wh__actions-menu summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.board-wh__actions-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.board-actions-dots {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
 /* ── Notes panel (full-width collapsible) ── */
 .board-wh__notes-panel {
   padding: 12px;

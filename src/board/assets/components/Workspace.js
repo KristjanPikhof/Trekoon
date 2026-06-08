@@ -171,7 +171,7 @@ function renderWorkspaceHeader(props) {
               </button>
             ` : ""}
             <details class="board-wh__notes-btn board-wh__actions-menu">
-              <summary title="Open epic actions">${renderIcon("more_horiz", "text-[16px]")}<span>Actions</span></summary>
+              <summary title="Open epic actions"><span class="board-actions-dots" aria-hidden="true">...</span><span>Actions</span></summary>
               <form class="mt-3 grid gap-3" data-form-id="bulk-status:${escapeHtml(selectedEpic.id)}" data-bulk-status-form="${escapeHtml(selectedEpic.id)}">
                 <label class="grid gap-2">
                   <span class="${sectionLabelClasses()}">Bulk status</span>
