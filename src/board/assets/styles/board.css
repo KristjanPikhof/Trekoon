@@ -1636,7 +1636,7 @@ body.board-scroll-locked {
   }
 
   .board-task-modal,
-  .board-modal--sheet {
+  .board-modal.board-modal--sheet {
     width: min(100vw - 16px, 920px) !important;
     max-height: calc(100dvh - 16px);
     padding: 0;
@@ -1978,7 +1978,7 @@ body.board-scroll-locked {
   }
 
   .board-task-modal,
-  .board-modal--sheet {
+  .board-modal.board-modal--sheet {
     width: 100% !important;
     max-height: 100dvh;
     border-radius: 24px;
