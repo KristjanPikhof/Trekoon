@@ -1564,8 +1564,76 @@ body.board-scroll-locked {
 }
 
 @media (max-width: 640px) {
+  .board-shell-v2 {
+    padding: 6px;
+  }
+
+  .board-shell-v2__frame {
+    gap: 8px;
+    min-height: calc(100dvh - 12px);
+  }
+
+  .board-layout {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .board-layout--workspace .board-workspace {
+    display: grid;
+    grid-template-rows: auto auto auto;
+    padding: 10px;
+  }
+
+  .board-workspace-header {
+    display: contents;
+  }
+
+  .board-wh__row-1 {
+    order: 1;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--board-border);
+  }
+
+  .board-layout--workspace .board-content {
+    order: 2;
+    margin-top: 10px;
+  }
+
   .board-wh__row-2 {
+    order: 3;
     align-items: flex-start;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--board-border);
+  }
+
+  .board-wh__notes-panel {
+    order: 4;
+    margin-top: 10px;
+  }
+
+  .board-wh__controls,
+  .board-wh__inline-label,
+  .board-wh__inline-label select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .board-wh__sep {
+    display: none;
+  }
+
+  .board-filter-bar,
+  .board-wh__meta {
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .board-filter-bar::-webkit-scrollbar,
+  .board-wh__meta::-webkit-scrollbar {
+    display: none;
   }
 
   .board-wh__actions {
@@ -1580,6 +1648,7 @@ body.board-scroll-locked {
   }
 
   .board-view-switch {
+    flex: 1 1 auto;
     max-width: 100%;
   }
 
@@ -1593,8 +1662,9 @@ body.board-scroll-locked {
   }
 
   .board-shell-topbar {
-    padding: 8px 10px;
-    border-radius: 14px;
+    top: 6px;
+    padding: 6px 8px;
+    border-radius: 10px;
   }
 
   .board-shell-topbar {
@@ -1615,11 +1685,16 @@ body.board-scroll-locked {
 
   .board-shell-topbar__tools {
     grid-column: 1 / -1;
-    order: 4;
+    order: 1;
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 8px;
     align-items: center;
+  }
+
+  .board-shell-topbar__identity,
+  .board-shell-topbar__actions {
+    order: 2;
   }
 
   .board-shell-topbar__search {
@@ -1651,10 +1726,6 @@ body.board-scroll-locked {
   .board-modal--sheet .board-detail-surface {
     min-height: 100dvh;
     border-radius: 0;
-  }
-
-  .board-workspace {
-    padding: 14px;
   }
 
   .board-content {

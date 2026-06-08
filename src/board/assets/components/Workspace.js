@@ -11,7 +11,6 @@ import {
   readStatusLabel,
   renderCheckIcon,
   renderCopyIcon,
-  renderEpicCountSummary,
   renderEmptyState,
   renderIcon,
   renderStatusBadge,
@@ -148,9 +147,7 @@ function renderWorkspaceHeader(props) {
       <div class="board-wh__row-2">
         <div class="board-wh__meta">
           <span class="${neutralChipClasses()}">ID ${escapeHtml(compactId(selectedEpic.id))}</span>
-          ${renderEpicCountSummary(selectedEpic)}
-          <span class="${neutralChipClasses()}">${activeTaskCount} active</span>
-          <span class="${neutralChipClasses()}">${recentlyDoneTasks.totalCount} recently done</span>
+          <span class="${neutralChipClasses()}">${activeTaskCount} active / ${recentlyDoneTasks.totalCount} done</span>
           ${store.isMutating ? `<span class="${neutralChipClasses()}">Saving\u2026</span>` : ""}
         </div>
         <div class="board-filter-bar">
