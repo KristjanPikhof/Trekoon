@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { createDelegation } from "../../src/board/assets/runtime/delegation.js";
 
 describe("board app delegated action wiring", () => {
   test("forwards recently-done load-more actions to delegation", () => {
@@ -9,5 +12,49 @@ describe("board app delegated action wiring", () => {
 
     expect(appSource).toContain("loadMoreDoneEpics: () => actions.loadMoreDoneEpics()");
     expect(appSource).toContain("loadMoreDoneTasks: () => actions.loadMoreDoneTasks()");
+  });
+
+  test("routes confirm dialog buttons before backdrop close handling", () => {
+    const listeners = new Map<string, EventListener>();
+    const root = {
+      addEventListener(type: string, listener: EventListener) {
+        listeners.set(type, listener);
+      },
+      removeEventListener() {},
+    } as unknown as HTMLElement;
+
+    const cancelDelete = mock(() => {});
+    const actions = {
+      isMutating: () => false,
+      cancelDelete,
+    };
+
+    createDelegation(root, actions);
+    const clickListener = listeners.get("click");
+    expect(clickListener).toBeDefined();
+
+    const backdrop = {
+      classList: { contains: (className: string) => className === "board-confirm-backdrop" },
+    };
+    const cancelButton = {
+      dataset: { action: "cancel-delete" },
+      closest(selector: string) {
+        if (selector === "[data-action='confirm-delete'], [data-action='cancel-delete']") return cancelButton;
+        if (selector === "[data-close-confirm]") return backdrop;
+        return null;
+      },
+    };
+
+    clickListener?.({ target: cancelButton } as unknown as Event);
+
+    expect(cancelDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps task modal body as the constrained scroll surface", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+
+    expect(cssSource).toContain("height: min(920px, calc(100dvh - 2rem));");
+    expect(cssSource).toContain(".board-task-modal > div,\n.board-task-modal .board-detail-surface");
+    expect(cssSource).toContain("height: 100%;");
   });
 });

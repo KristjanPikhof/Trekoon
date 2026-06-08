@@ -79,6 +79,14 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
+    const confirmActionEl = target.closest("[data-action='confirm-delete'], [data-action='cancel-delete']");
+    if (confirmActionEl) {
+      const action = confirmActionEl.dataset.action;
+      if (action === "confirm-delete") actions.confirmDelete();
+      if (action === "cancel-delete") actions.cancelDelete();
+      return;
+    }
+
     const closeConfirmEl = target.closest("[data-close-confirm]");
     if (closeConfirmEl) {
       if (
