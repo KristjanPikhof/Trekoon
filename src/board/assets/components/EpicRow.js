@@ -48,7 +48,6 @@ export function renderEpicRow(props) {
           >
             ${copied ? renderCheckIcon("board-inline-icon--sm") : renderCopyIcon("board-inline-icon--sm")}
           </button>
-          <span class="board-epic-row__meta-copy-label">${copied ? "Copied" : "UUID"}</span>
         </span>
         <strong class="board-epic-row__title">${escapeHtml(epic.title)}</strong>
         ${descriptionMarkup}
