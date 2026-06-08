@@ -254,7 +254,9 @@ export function createDelegation(rootElement, actions) {
     if (taskForm) {
       event.preventDefault();
       if (actions.isMutating()) return;
-      actions.submitTaskForm(taskForm.dataset.taskForm, new FormData(taskForm));
+      const formData = new FormData(taskForm);
+      formData.set("__form_id", taskForm.dataset.formId || "");
+      actions.submitTaskForm(taskForm.dataset.taskForm, formData);
       return;
     }
 

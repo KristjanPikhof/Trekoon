@@ -272,6 +272,7 @@ export function createBoardActions(options) {
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
+        notesPanelOpen: false,
       });
     },
     selectEpic(epicId) {
@@ -281,6 +282,7 @@ export function createBoardActions(options) {
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
+        notesPanelOpen: false,
       });
     },
     showEpics() {
@@ -307,6 +309,7 @@ export function createBoardActions(options) {
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
+        notesPanelOpen: false,
       });
     },
     setView(view) {
@@ -373,11 +376,15 @@ export function createBoardActions(options) {
       transition({ selectedSubtaskId: null, subtaskModalOpen: false }, { persistState: false });
     },
     submitTaskForm(taskId, formData) {
-      const updates = {
-        title: String(formData.get("title") || "").trim(),
-        description: String(formData.get("description") || "").trim(),
-        status: normalizeStatus(String(formData.get("status") || "todo")),
-      };
+      const formId = String(formData.get("__form_id") || "");
+      const isStatusOnly = formId.startsWith("task-status:");
+      const updates = isStatusOnly
+        ? { status: normalizeStatus(String(formData.get("status") || "todo")) }
+        : {
+            title: String(formData.get("title") || "").trim(),
+            description: String(formData.get("description") || "").trim(),
+            status: normalizeStatus(String(formData.get("status") || "todo")),
+          };
       // No eager version capture: api.patchTask resolves the If-Match version
       // lazily at queue fire time so back-to-back edits on the same task see
       // the post-success version landed via mutation response or SSE delta.
