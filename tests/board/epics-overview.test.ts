@@ -105,9 +105,9 @@ describe("epics overview copy affordance", () => {
           epic("epic-done-3", "Done 3", "done", 300),
           epic("epic-done-2", "Done 2", "done", 200),
         ],
-        totalCount: 5,
+        totalCount: 46,
         visibleCount: 4,
-        hiddenCount: 1,
+        hiddenCount: 42,
         limit: 4,
         hasMore: true,
       },
@@ -125,6 +125,8 @@ describe("epics overview copy affordance", () => {
     expect(html.indexOf("overview-section-blocked")).toBeLessThan(html.indexOf("overview-section-recently-done"));
     expect(html).toContain('data-load-more-done-epics');
     expect(html).toContain("Load more");
+    expect(html).toContain("42 more");
+    expect(html).not.toContain("42 mores");
   });
 
   test("renders compact empty active sections without all-data empty copy", () => {

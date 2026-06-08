@@ -524,11 +524,13 @@ export function createBoardActions(options) {
     loadMoreDoneEpics() {
       store.doneEpicLimit = (store.doneEpicLimit || DEFAULT_DONE_REVIEW_LIMIT) + DEFAULT_DONE_REVIEW_LIMIT;
       invalidateMemo();
+      persist();
       rerender();
     },
     loadMoreDoneTasks() {
       store.doneTaskLimit = (store.doneTaskLimit || DEFAULT_DONE_REVIEW_LIMIT) + DEFAULT_DONE_REVIEW_LIMIT;
       invalidateMemo();
+      persist();
       rerender();
     },
     handleKeydown(event) {
