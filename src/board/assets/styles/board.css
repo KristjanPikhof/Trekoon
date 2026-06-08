@@ -293,15 +293,13 @@ body.board-scroll-locked {
 
 .board-detail-surface--modal .board-related-item,
 .board-detail-surface--modal form:has([data-control-id="subtask-title"]) {
-  border-width: 0;
-  border-top: 1px solid color-mix(in srgb, var(--board-border) 62%, transparent);
-  border-radius: 0;
-  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--board-border) 70%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--board-surface-2) 58%, transparent);
   padding-inline: 0;
 }
 
 .board-detail-surface--modal .board-related-item:first-child {
-  border-top-width: 0;
   padding-top: 0;
 }
 

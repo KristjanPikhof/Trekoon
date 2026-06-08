@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, describe, expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -313,6 +316,22 @@ describe("task detail review surface", () => {
     expect(html).toContain("board-related-actions");
     expect(html).toContain("board-related-status");
     expect(html).toContain("board-detail-action--danger");
+  });
+
+  test("keeps related rows softly framed in modal detail", () => {
+    const html = renderTaskSurface({
+      task,
+      epics: [{ id: "epic-1", title: "Board polish" }],
+      snapshot,
+      isMutating: false,
+      options: { containerClassName: "board-detail-surface board-detail-surface--modal" },
+    });
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+
+    expect(html).toContain("board-related-item");
+    expect(cssSource).toContain(".board-detail-surface--modal .board-related-item");
+    expect(cssSource).toContain("border-radius: 10px;");
+    expect(cssSource).not.toContain("border-radius: 0;\n  background: transparent;\n  padding-inline: 0;");
   });
 
   test("uses quiet rounded metadata chips in task detail", () => {
