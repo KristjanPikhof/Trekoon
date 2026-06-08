@@ -96,22 +96,26 @@ body.board-scroll-locked {
   grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
   width: min(1600px, 100%);
+  min-width: 0;
   min-height: calc(100vh - 24px);
   min-height: calc(100dvh - 24px);
   margin: 0 auto;
 }
 
 .board-shell-v2__runtime {
+  min-width: 0;
   min-height: 0;
 }
 
 .board-shell-v2__runtime-shell {
   display: grid;
+  min-width: 0;
   min-height: 0;
 }
 
 .board-layout--workspace {
   align-content: start;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -2373,6 +2377,57 @@ textarea,
 .\!px-2 { padding-inline: 0.5rem !important; }
 .\!text-xs { font-size: 0.75rem !important; line-height: 1rem !important; }
 .\!min-h-0 { min-height: 0 !important; }
+
+@media (max-width: 640px) {
+  .board-shell-v2__frame,
+  .board-shell-v2__runtime-shell,
+  .board-shell-v2__runtime,
+  .board-layout {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .board-layout {
+    padding-inline: 0 !important;
+  }
+
+  .board-wh__actions,
+  .board-wh__action-group,
+  .board-wh__actions-menu,
+  .board-wh__actions-menu form {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .board-wh__actions-menu {
+    flex: 1 1 100%;
+  }
+
+  .board-wh__actions-menu[open] {
+    display: grid;
+    justify-items: start;
+    align-items: start;
+    gap: 8px;
+    padding: 7px;
+  }
+
+  .board-wh__actions-menu summary {
+    width: max-content;
+    max-width: 100%;
+  }
+
+  .board-wh__actions-menu form {
+    width: 100%;
+    margin-top: 0 !important;
+  }
+
+  .board-wh__actions-menu select,
+  .board-wh__actions-menu button {
+    width: 100%;
+    min-width: 0;
+  }
+}
 
 /* --- Drag-and-drop transition feedback --- */
 .board-drop-valid {
