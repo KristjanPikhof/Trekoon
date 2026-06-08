@@ -184,8 +184,8 @@ function renderKanbanColumns(props) {
   const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
   const groups = normalizeTaskGroups(activeTaskGroups, visibleTasks);
 
-  const columnsMarkup = groups
-    .filter((group) => filter[group.status] !== false)
+  const visibleGroups = groups.filter((group) => filter[group.status] !== false);
+  const columnsMarkup = visibleGroups
     .map((group) => {
     const status = group.status;
     const columnTasks = group.items;
@@ -216,6 +216,17 @@ function renderKanbanColumns(props) {
       </section>
     `;
   }).join("");
+
+  if (visibleGroups.length === 0) {
+    return `
+      <div class="board-kanban board-kanban--dense min-h-0 min-w-0 overflow-y-auto pr-1">
+        <div class="board-kanban-empty">
+          ${renderEmptyState("No lanes selected", "Reset filters to show active work.", "/")}
+          <button type="button" class="board-filter-pill board-filter-pill--reset board-kanban-empty__reset" data-reset-task-filter>Reset filters</button>
+        </div>
+      </div>
+    `;
+  }
 
   return `<div class="board-kanban board-kanban--dense min-h-0 min-w-0 overflow-y-auto pr-1">${columnsMarkup}</div>`;
 }
