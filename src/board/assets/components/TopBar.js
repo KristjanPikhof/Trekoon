@@ -60,6 +60,7 @@ function render(props) {
   const scopeIntro = selectedEpic
     ? "This workspace is currently focused on the selected epic below."
     : "This workspace is currently showing the broader board scope below.";
+  const searchPlaceholder = searchScope?.placeholder ?? "Search epics, tasks, subtasks\u2026";
 
   return `
     <header class="board-shell-topbar ${screen === "tasks" ? "board-shell-topbar--workspace" : ""}">
@@ -83,7 +84,7 @@ function render(props) {
         <label class="board-shell-topbar__search" for="board-search-input">
           <span class="board-shell-topbar__search-label">Search board</span>
           ${renderIcon("search", "text-[16px] text-[var(--board-text-soft)]")}
-          <input id="board-search-input" type="search" autocomplete="off" placeholder="Search epics, tasks, subtasks\u2026" value="${escapeHtml(search)}" aria-describedby="board-search-shortcut board-search-scope" />
+          <input id="board-search-input" type="search" autocomplete="off" placeholder="${escapeHtml(searchPlaceholder)}" value="${escapeHtml(search)}" aria-describedby="board-search-shortcut board-search-scope" />
           <span class="board-shell-topbar__search-kbd">/</span>
         </label>
         <span id="board-search-scope" class="board-shell-topbar__assistive-copy">${escapeHtml(searchScope?.detail ?? "Search across epics, tasks, and subtasks.")}</span>

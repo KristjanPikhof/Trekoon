@@ -276,8 +276,8 @@ describe("task detail review surface", () => {
     });
 
     const workBriefIndex = html.indexOf("Work brief");
-    const blockersIndex = html.indexOf(">Blockers<");
-    const subtasksIndex = html.indexOf(">Subtasks<");
+    const blockersIndex = html.indexOf('data-dependency-form="task-1"');
+    const subtasksIndex = html.indexOf('data-create-subtask-form="task-1"');
     const editIndex = html.indexOf(">Edit task<");
 
     expect(workBriefIndex).toBeGreaterThan(-1);
