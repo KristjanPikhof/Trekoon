@@ -315,6 +315,20 @@ describe("task detail review surface", () => {
     expect(html).toContain("board-detail-action--danger");
   });
 
+  test("uses quiet rounded metadata chips in task detail", () => {
+    const html = renderTaskSurface({
+      task,
+      epics: [{ id: "epic-1", title: "Board polish" }],
+      snapshot,
+      isMutating: false,
+    });
+
+    expect(html).toContain("rounded-full");
+    expect(html).toContain("border-white/10");
+    expect(html).toContain("bg-white/[0.035]");
+    expect(html).not.toContain("rounded-md border border-[var(--board-border)] bg-white/[0.025]");
+  });
+
   test("keeps full UUIDs available but hidden in task detail by default", () => {
     const html = renderTaskSurface({
       task,

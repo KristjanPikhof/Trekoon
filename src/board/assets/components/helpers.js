@@ -48,7 +48,7 @@ export function sectionLabelClasses() {
 }
 
 export function neutralChipClasses() {
-  return "inline-flex items-center gap-1 rounded-md border border-[var(--board-border)] bg-white/[0.025] px-2 py-0.5 text-[11px] font-medium text-[var(--board-text-muted)]";
+  return "inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.035] px-2.5 py-0.5 text-[11px] font-medium text-[var(--board-text-muted)]";
 }
 
 export function buttonClasses(options = {}) {
