@@ -167,6 +167,14 @@ export function createBoardActions(options) {
   let pendingSearchValue = null;
   let copyFeedbackTimer = null;
 
+  const closeNotesPanel = () => {
+    if (store.notesPanelOpen !== true) {
+      return;
+    }
+    store.notesPanelOpen = false;
+    invalidateMemo();
+  };
+
   const syncSearchInputToState = () => {
     const input = document.querySelector("#board-search-input");
     if (input instanceof HTMLInputElement) {
@@ -266,23 +274,23 @@ export function createBoardActions(options) {
     },
     cancelPendingSearch,
     openEpic(epicId) {
+      closeNotesPanel();
       transition({
         screen: "tasks",
         selectedEpicId: epicId || null,
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
-        notesPanelOpen: false,
       });
     },
     selectEpic(epicId) {
+      closeNotesPanel();
       transition({
         screen: "tasks",
         selectedEpicId: epicId || null,
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
-        notesPanelOpen: false,
       });
     },
     showEpics() {
@@ -303,13 +311,13 @@ export function createBoardActions(options) {
         return;
       }
 
+      closeNotesPanel();
       transition({
         screen: "tasks",
         selectedEpicId: fallbackEpicId,
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
-        notesPanelOpen: false,
       });
     },
     setView(view) {
