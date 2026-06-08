@@ -45,9 +45,9 @@ function renderDependencyItems(task, snapshot, isMutating, dependencyIds) {
           <strong class="block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(readNodeLabel(dep?.kind ?? "task", dep?.title ?? depId))}</strong>
           ${renderDescriptionPreview(dep?.description ?? "", "board-related-item__description mt-2 text-sm leading-6 text-[var(--board-text-muted)]")}
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          ${renderStatusBadge(dep?.status ?? "todo", readStatusLabel(dep?.status ?? "Unknown"))}
-          <button type="button" class="${buttonClasses()}" data-remove-dependency-source="${escapeHtml(task.id)}" data-remove-dependency-target="${escapeHtml(depId)}" ${isMutating ? "disabled" : ""} aria-label="Remove dependency ${escapeHtml(dep?.title ?? depId)}">Remove</button>
+        <div class="board-related-actions">
+          <span class="board-related-status">${renderStatusBadge(dep?.status ?? "todo", readStatusLabel(dep?.status ?? "Unknown"))}</span>
+          <button type="button" class="${buttonClasses()} board-detail-action board-detail-action--danger" data-remove-dependency-source="${escapeHtml(task.id)}" data-remove-dependency-target="${escapeHtml(depId)}" ${isMutating ? "disabled" : ""} aria-label="Remove dependency ${escapeHtml(dep?.title ?? depId)}">Remove</button>
         </div>
       </article>
     `;
@@ -72,7 +72,7 @@ function renderDependencySection(task, snapshot, isMutating) {
           </select>
         </label>
         <div class="flex justify-end">
-          <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Add blocker</button>
+          <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary" ${isMutating ? "disabled" : ""}>Add blocker</button>
         </div>
       </form>
       <div class="board-inline-list mt-4 space-y-3">
@@ -103,10 +103,10 @@ function renderSubtaskItems(subtasks) {
             <strong class="block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(subtask.title)}</strong>
             ${renderDescriptionPreview(subtask.description, "board-related-item__description mt-2 text-sm leading-6 text-[var(--board-text-muted)]")}
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            ${renderStatusBadge(subtask.status)}
-            <button type="button" class="${buttonClasses()}" data-open-subtask="${escapeHtml(subtask.id)}" aria-label="Open subtask ${escapeHtml(subtask.title)}">Open</button>
-            <button type="button" class="${buttonClasses()}" data-delete-subtask="${escapeHtml(subtask.id)}" aria-label="Remove subtask ${escapeHtml(subtask.title)}">Remove</button>
+          <div class="board-related-actions">
+            <span class="board-related-status">${renderStatusBadge(subtask.status)}</span>
+            <button type="button" class="${buttonClasses()} board-detail-action" data-open-subtask="${escapeHtml(subtask.id)}" aria-label="Open subtask ${escapeHtml(subtask.title)}">Open</button>
+            <button type="button" class="${buttonClasses()} board-detail-action board-detail-action--danger" data-delete-subtask="${escapeHtml(subtask.id)}" aria-label="Remove subtask ${escapeHtml(subtask.title)}">Remove</button>
           </div>
         </article>
       `).join("")}
@@ -134,7 +134,7 @@ function renderCreateSubtaskForm(task, isMutating) {
         ${renderStatusSelect("status", "todo", isMutating)}
       </label>
       <div class="flex justify-end">
-        <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Add subtask</button>
+        <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary" ${isMutating ? "disabled" : ""}>Add subtask</button>
       </div>
     </form>
   `;
@@ -180,7 +180,7 @@ function renderTaskStatusCorrection(task, isMutating) {
         <span class="${sectionLabelClasses()}">Status correction</span>
         ${renderStatusSelect("status", task.status, isMutating)}
       </label>
-      <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Update status</button>
+      <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary board-status-correction__submit" ${isMutating ? "disabled" : ""}>Update status</button>
     </form>
   `;
 }

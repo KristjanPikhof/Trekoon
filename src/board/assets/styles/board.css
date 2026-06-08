@@ -305,6 +305,70 @@ body.board-scroll-locked {
   padding-top: 0;
 }
 
+.board-detail-surface--modal .board-related-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: max-content;
+}
+
+.board-detail-surface--modal .board-related-status > span {
+  min-height: 30px;
+  padding: 0 10px;
+  letter-spacing: 0.12em;
+}
+
+.board-detail-surface--modal .board-detail-action {
+  min-height: 32px;
+  border-radius: 11px;
+  padding: 0 12px;
+  border-color: color-mix(in srgb, var(--board-border) 72%, transparent);
+  background: color-mix(in srgb, var(--board-surface-2) 72%, transparent);
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.board-detail-surface--modal .board-detail-action:hover {
+  border-color: color-mix(in srgb, var(--board-border-strong) 72%, transparent);
+  background: color-mix(in srgb, var(--board-surface-2) 88%, white 4%);
+}
+
+.board-detail-surface--modal .board-detail-action--primary {
+  border-color: color-mix(in srgb, var(--board-accent) 42%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 18%, var(--board-surface-2));
+  color: color-mix(in srgb, var(--board-accent) 58%, white);
+}
+
+.board-detail-surface--modal .board-detail-action--primary:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 58%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 24%, var(--board-surface-2));
+}
+
+.board-detail-surface--modal .board-detail-action--danger {
+  border-color: color-mix(in srgb, var(--board-danger) 32%, var(--board-border));
+  color: color-mix(in srgb, var(--board-danger) 42%, var(--board-text));
+}
+
+.board-detail-surface--modal .board-detail-action--danger:hover {
+  border-color: color-mix(in srgb, var(--board-danger) 54%, var(--board-border));
+  background: color-mix(in srgb, var(--board-danger) 10%, var(--board-surface-2));
+  color: color-mix(in srgb, var(--board-danger) 58%, white);
+}
+
+.board-detail-surface--modal .board-status-correction {
+  align-items: end;
+  gap: 10px;
+}
+
+.board-detail-surface--modal .board-status-correction__submit {
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+
 .board-detail-surface--modal .board-detail-nested {
   border-color: color-mix(in srgb, var(--board-border) 58%, transparent);
   border-radius: 10px;
