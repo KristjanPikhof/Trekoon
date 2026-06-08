@@ -252,6 +252,13 @@ body.board-scroll-locked {
 .board-task-modal {
   width: min(60vw, 1100px);
   max-width: 80vw;
+  height: min(920px, calc(100dvh - 2rem));
+}
+
+.board-task-modal > div,
+.board-task-modal .board-detail-surface {
+  min-height: 0;
+  height: 100%;
 }
 
 .board-task-modal:focus,
