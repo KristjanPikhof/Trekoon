@@ -205,6 +205,55 @@ body.board-scroll-locked {
   scrollbar-gutter: stable;
 }
 
+.board-status-badge {
+  border-color: var(--board-status-border, var(--board-border));
+  background: var(--board-status-bg, rgba(255, 255, 255, 0.04));
+  color: var(--board-status-text, var(--board-text-muted));
+}
+
+.board-status-badge--todo,
+.board-status-badge--default {
+  --board-status-border: color-mix(in srgb, var(--board-border) 86%, transparent);
+  --board-status-bg: rgba(255, 255, 255, 0.045);
+  --board-status-text: var(--board-text-muted);
+}
+
+.board-status-badge--blocked {
+  --board-status-border: color-mix(in srgb, var(--board-warning) 26%, var(--board-border));
+  --board-status-bg: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  --board-status-text: color-mix(in srgb, var(--board-warning) 72%, white);
+}
+
+.board-status-badge--in-progress {
+  --board-status-border: color-mix(in srgb, var(--board-info) 26%, var(--board-border));
+  --board-status-bg: color-mix(in srgb, var(--board-info) 10%, transparent);
+  --board-status-text: color-mix(in srgb, var(--board-info) 72%, white);
+}
+
+.board-status-badge--done {
+  --board-status-border: color-mix(in srgb, var(--board-success) 26%, var(--board-border));
+  --board-status-bg: color-mix(in srgb, var(--board-success) 10%, transparent);
+  --board-status-text: color-mix(in srgb, var(--board-success) 72%, white);
+}
+
+:root[data-theme="light"] .board-status-badge--blocked {
+  --board-status-border: color-mix(in srgb, var(--board-warning) 32%, var(--board-border));
+  --board-status-bg: color-mix(in srgb, var(--board-warning) 12%, white);
+  --board-status-text: color-mix(in srgb, var(--board-warning) 78%, black);
+}
+
+:root[data-theme="light"] .board-status-badge--in-progress {
+  --board-status-border: color-mix(in srgb, var(--board-info) 32%, var(--board-border));
+  --board-status-bg: color-mix(in srgb, var(--board-info) 11%, white);
+  --board-status-text: color-mix(in srgb, var(--board-info) 78%, black);
+}
+
+:root[data-theme="light"] .board-status-badge--done {
+  --board-status-border: color-mix(in srgb, var(--board-success) 32%, var(--board-border));
+  --board-status-bg: color-mix(in srgb, var(--board-success) 11%, white);
+  --board-status-text: color-mix(in srgb, var(--board-success) 78%, black);
+}
+
 .board-detail-surface__stack {
   display: grid;
   align-content: start;

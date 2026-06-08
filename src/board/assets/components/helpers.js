@@ -14,11 +14,11 @@ export const STATUS_LABELS = {
 };
 
 const STATUS_BADGE_STYLES = {
-  todo: "border-white/10 bg-white/[0.05] text-[var(--board-text-muted)]",
-  blocked: "border-amber-500/20 bg-amber-500/10 text-amber-300",
-  in_progress: "border-sky-400/20 bg-sky-400/10 text-sky-300",
-  done: "border-emerald-500/20 bg-emerald-500/10 text-emerald-300",
-  default: "border-[var(--board-border)] bg-white/[0.04] text-[var(--board-text-muted)]",
+  todo: "board-status-badge--todo",
+  blocked: "board-status-badge--blocked",
+  in_progress: "board-status-badge--in-progress",
+  done: "board-status-badge--done",
+  default: "board-status-badge--default",
 };
 
 // ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ export function fieldClasses() {
 
 function statusBadgeClasses(status) {
   return cx(
-    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
+    "board-status-badge inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
     STATUS_BADGE_STYLES[normalizeStatus(status)] ?? STATUS_BADGE_STYLES.default,
   );
 }
