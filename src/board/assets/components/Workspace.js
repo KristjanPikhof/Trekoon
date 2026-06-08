@@ -313,11 +313,18 @@ function renderListRow(task, selected) {
 }
 
 function renderListView(props) {
-  const { visibleTasks, selectedTaskId } = props;
+  const { activeTasks, recentlyDoneTasks, visibleTasks, selectedTaskId, isMutating } = props;
+  const activeRows = Array.isArray(activeTasks) ? activeTasks : visibleTasks.filter((task) => task.status !== "done");
+  const doneState = normalizeDoneTasks(recentlyDoneTasks, visibleTasks);
 
-  const rows = visibleTasks.length === 0
-    ? renderEmptyState("No matching tasks", "Nothing in this slice matches the active search and epic filters.", "/")
-    : visibleTasks.map((task) => renderListRow(task, selectedTaskId === task.id)).join("");
+  const rows = activeRows.length === 0
+    ? renderEmptyState("No active tasks", "No active lane matches the current search.", "/")
+    : activeRows.map((task) => renderListRow(task, selectedTaskId === task.id)).join("");
+  const recentlyDoneMarkup = renderRecentlyDoneTasks({
+    recentlyDoneTasks: doneState,
+    selectedTaskId,
+    isMutating,
+  });
 
   return `
     <div class="board-list board-list--dense grid min-h-0 gap-4 grid-rows-[auto_1fr]">
@@ -328,6 +335,7 @@ function renderListView(props) {
         <span>Updated</span>
       </div>
       <div class="board-list__rows min-h-0 space-y-3 overflow-auto pr-1 overscroll-contain">${rows}</div>
+      ${recentlyDoneMarkup}
     </div>
   `;
 }
@@ -342,10 +350,16 @@ function render(props) {
     selectedTask,
     snapshotEpics,
     store,
+    activeTaskGroups,
+    activeTasks,
+    recentlyDoneTasks,
     visibleTasks,
   } = props;
 
   const selectedTaskId = selectedTask?.id ?? null;
+  const taskGroups = normalizeTaskGroups(activeTaskGroups, visibleTasks);
+  const doneTasks = normalizeDoneTasks(recentlyDoneTasks, visibleTasks);
+  const activeTaskCount = taskGroups.reduce((total, group) => total + group.count, 0);
 
   const viewModes = VIEW_MODES.map((view) => ({
     active: store.view === view,
@@ -365,12 +379,16 @@ function render(props) {
       viewModes,
       taskStatusFilter: store.taskStatusFilter,
     },
-    visibleTasks,
+    activeTaskCount,
+    recentlyDoneTasks: doneTasks,
   });
 
+  const mainMarkup = store.view === "kanban"
+    ? renderKanbanColumns({ activeTaskGroups: taskGroups, visibleTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter, dragFeedback: store.dragFeedback ?? null })
+    : renderListView({ activeTasks, recentlyDoneTasks: doneTasks, visibleTasks, selectedTaskId, isMutating: store.isMutating });
   const contentMarkup = store.view === "kanban"
-    ? renderKanbanColumns({ visibleTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter, dragFeedback: store.dragFeedback ?? null })
-    : renderListView({ visibleTasks, selectedTaskId });
+    ? `<div class="board-workspace-stack">${mainMarkup}${renderRecentlyDoneTasks({ recentlyDoneTasks: doneTasks, selectedTaskId, isMutating: store.isMutating })}</div>`
+    : mainMarkup;
 
   return `
     <section class="board-workspace ${panelClasses("grid min-h-0 min-w-0 grid-rows-[auto_1fr] overflow-hidden p-5 sm:p-6")}" aria-label="Workspace">
