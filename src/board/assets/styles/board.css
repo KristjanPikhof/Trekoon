@@ -315,7 +315,7 @@ body.board-scroll-locked {
 }
 
 .board-detail-surface--modal .board-related-status > span {
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 10px;
   letter-spacing: 0.12em;
 }
