@@ -6,7 +6,13 @@ All notable changes to Trekoon are documented in this file.
 
 ### Changed
 
-- 
+- Clarify Trekoon skill command syntax for brainstorm and code-review modes
+- Expand planning handoff guidance with simple and team-lead execution prompt
+  options, including delegation and validation instructions for subagent-led
+  execution.
+- Refine brainstorming and planning references so agents keep design prompts
+  compact, ask planning-critical questions through native tools when available,
+  and create a detailed implementation plan only after design acceptance.
 
 ## 0.5.0
 
