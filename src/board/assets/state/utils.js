@@ -221,17 +221,10 @@ export function normalizeSnapshot(rawSnapshot) {
 
   const getDependencySearchText = (node) => [
     ...node.blockedBy,
-    ...node.blocks,
     ...node.blockedBy.map((id) => {
       const dependencyNode = taskIndex.get(id) ?? subtaskIndex.get(id);
       return dependencyNode
         ? normalizeSearchText([dependencyNode.id, dependencyNode.title, dependencyNode.description, dependencyNode.status])
-        : "";
-    }),
-    ...node.blocks.map((id) => {
-      const dependentNode = taskIndex.get(id) ?? subtaskIndex.get(id);
-      return dependentNode
-        ? normalizeSearchText([dependentNode.id, dependentNode.title, dependentNode.description, dependentNode.status])
         : "";
     }),
   ];

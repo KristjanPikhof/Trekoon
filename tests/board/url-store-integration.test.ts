@@ -327,6 +327,37 @@ describe("board URL/store integration", () => {
     cleanup();
   });
 
+  test("restored epic search can surface completed task matches", () => {
+    globalThis.document = createMockDocument();
+    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const mockWindow = createMockWindow();
+    mockWindow.window.location.hash = "#epic=epic-1&search=archived";
+    globalThis.window = mockWindow.window as unknown as Window & typeof globalThis;
+
+    const model = createStore({
+      epics: [
+        { id: "epic-1", title: "Epic 1", status: "todo", createdAt: 200 },
+      ],
+      tasks: [
+        { id: "task-done", epicId: "epic-1", title: "Archived cleanup", status: "done", createdAt: 100, updatedAt: 100 },
+      ],
+      subtasks: [],
+      dependencies: [],
+    });
+    const cleanup = syncUrlHash(model);
+
+    expect(model.getBoardState()).toMatchObject({
+      screen: "tasks",
+      selectedEpicId: "epic-1",
+      search: "archived",
+    });
+    expect(model.getBoardState().visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-done"]);
+    expect(model.getBoardState().searchScope.detail).toBe("No active task matches. 1 completed match shown below.");
+
+    cleanup();
+  });
+
   test("debounced search does not steal focus back after blur", async () => {
     const searchInput = createMockSearchInput();
     let focusCalls = 0;
