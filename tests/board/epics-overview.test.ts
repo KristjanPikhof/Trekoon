@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -166,6 +169,18 @@ describe("epics overview copy affordance", () => {
     expect(html).toContain("Completed migration");
     expect(html).not.toContain("No matching epics");
     expect(html).not.toContain("publish more work to the board");
+  });
+
+  test("styles row open action as a compact rounded control", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const actionRule = cssSource.match(/\.board-epic-row__action\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(actionRule).toContain("min-height: 32px;");
+    expect(actionRule).toContain("padding: 0 11px;");
+    expect(actionRule).toContain("border-radius: 9px;");
+    expect(actionRule).toContain("background: color-mix");
+    expect(actionRule).not.toContain("border: 0;");
+    expect(actionRule).not.toContain("background: transparent;");
   });
 });
 

@@ -834,20 +834,31 @@ body.board-scroll-locked {
 .board-epic-row__action {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 24%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--board-accent-soft) 42%, transparent);
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--board-accent);
+  white-space: nowrap;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.board-epic-row__action:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 34%, var(--board-border-strong));
+  background: color-mix(in srgb, var(--board-accent-soft) 64%, rgba(255, 255, 255, 0.04));
 }
 
 .board-epic-row__action:focus-visible {
-  outline: 2px solid var(--board-border-strong);
-  outline-offset: 3px;
-  border-radius: 8px;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--board-bg) 78%, transparent), 0 0 0 4px var(--board-border-strong);
 }
 
 .board-clamped-text {
@@ -1912,8 +1923,8 @@ body.board-scroll-locked {
   }
 
   .board-epic-row__action {
-    min-height: 26px;
-    padding: 0;
+    min-height: 28px;
+    padding: 0 8px;
     font-size: 0.78rem;
   }
 
