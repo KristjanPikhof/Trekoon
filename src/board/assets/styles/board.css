@@ -1052,8 +1052,8 @@ body.board-scroll-locked {
   gap: 5px;
   min-height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--board-text-muted);
   font-size: 0.8rem;
@@ -1098,7 +1098,7 @@ body.board-scroll-locked {
   max-width: 320px;
   padding: 0 10px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--board-surface-2);
   color: var(--board-text-muted);
   font-size: 0.82rem;
@@ -1156,8 +1156,8 @@ body.board-scroll-locked {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--board-text-muted);
   cursor: pointer;
@@ -1189,8 +1189,8 @@ body.board-scroll-locked {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--board-text-muted);
   cursor: pointer;
@@ -1254,9 +1254,9 @@ body.board-scroll-locked {
 
 .board-workspace-header {
   display: grid;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--board-border);
+  gap: 7px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--board-border) 58%, transparent);
 }
 
 .board-detail-surface__context {
@@ -1268,7 +1268,7 @@ body.board-scroll-locked {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1289,7 +1289,7 @@ body.board-scroll-locked {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin-left: auto;
 }
 
@@ -1301,9 +1301,19 @@ body.board-scroll-locked {
 
 .board-wh__sep {
   width: 1px;
-  height: 18px;
-  background: var(--board-border);
+  height: 16px;
+  background: color-mix(in srgb, var(--board-border) 68%, transparent);
   flex-shrink: 0;
+}
+
+.board-wh__controls select {
+  min-height: 32px !important;
+  height: 32px;
+  padding-block: 0 !important;
+  border-radius: 8px !important;
+  border-color: transparent;
+  font-size: 0.75rem;
+  line-height: 1;
 }
 
 .board-wh__inline-label {
@@ -1324,7 +1334,7 @@ body.board-scroll-locked {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: 8px 12px;
 }
 
 .board-wh__meta {
@@ -1339,7 +1349,7 @@ body.board-scroll-locked {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
 }
 
@@ -1347,16 +1357,16 @@ body.board-scroll-locked {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .board-view-switch {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  min-height: 36px;
-  padding: 3px;
-  border: 1px solid var(--board-border);
+  min-height: 34px;
+  padding: 2px;
+  border: 1px solid transparent;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.02);
   box-shadow: none;
@@ -1367,7 +1377,7 @@ body.board-scroll-locked {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 28px;
+  min-height: 30px;
   min-width: 0;
   padding: 0 10px;
   border: 1px solid transparent;
@@ -1453,8 +1463,8 @@ body.board-scroll-locked {
 
 /* ── Notes panel (full-width collapsible) ── */
 .board-wh__notes-panel {
-  padding: 12px;
-  border: 1px solid var(--board-border);
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--board-border) 64%, transparent);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.02);
   max-height: 260px;
