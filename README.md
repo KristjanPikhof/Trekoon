@@ -244,8 +244,10 @@ corruption: `trekoon migrate backup`, then copy a known-good backup over
 
 ## Local board
 
-Trekoon includes a browser-based board for humans who like having a visual
-overview. No build step, no framework dependencies, works offline.
+Trekoon includes a browser-based board for humans reviewing active agent work
+and correcting tracker state. Agents should keep using Trekoon CLI commands and
+workflow prompts for planning and execution. No build step, no framework
+dependencies, works offline.
 
 ```bash
 trekoon board open      # starts a local server, opens browser
@@ -257,10 +259,12 @@ Trekoon updates the board bundle; no per-repo asset copy is needed.
 Repos with an old ignored `.trekoon/board` directory keep those files on disk,
 but Trekoon no longer reads or refreshes them.
 
-Binds to `127.0.0.1` only with a per-session token. Gives you an epics
-overview, kanban workspace per epic, task detail modals, and search. The board
-client subscribes to `/api/snapshot/stream` (SSE), so mutations from another
-shell, worktree, or browser tab show up live without a manual refresh.
+Binds to `127.0.0.1` only with a per-session token. Gives you grouped active
+epic sections, per-epic active task lanes, recently done history, quiet UUID
+copy actions, guarded bulk status controls, read-first task details, and
+contextual search that includes completed matches. The board client subscribes
+to `/api/snapshot/stream` (SSE), so mutations from another shell, worktree, or
+browser tab show up live without a manual refresh.
 
 ## Commands
 

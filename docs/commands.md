@@ -75,7 +75,16 @@ Security model:
 - Static responses use `cache-control: no-store`
 
 The board is a self-hosted single-page app (vanilla JS, bundled CSS and fonts,
-no framework or CDN dependencies). Works fully offline.
+no framework or CDN dependencies). Works fully offline. It is a human review
+and correction console for active agent work, not the execution surface agents
+should drive. Agents should continue to use Trekoon CLI commands and workflow
+prompts for planning, claiming, status changes, and completion.
+
+The board presents active work first: epics and per-epic tasks are grouped as
+Todo, In Progress, and Blocked, then Recently Done appears below with four
+items by default and Load more. Search includes active and completed matches.
+UUID copy remains one-click but quiet, task details open as read-first work
+briefs, and bulk status controls are guarded for deliberate human correction.
 
 Board API endpoints (all require token authentication):
 
