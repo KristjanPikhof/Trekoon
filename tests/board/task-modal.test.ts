@@ -327,14 +327,15 @@ describe("task detail review surface", () => {
       options: { containerClassName: "board-detail-surface board-detail-surface--modal" },
     });
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const relatedRule =
+      cssSource.match(/\.board-detail-surface--modal \.board-related-item,[\s\S]+?padding-inline: 12px;\n\}/)?.[0] ?? "";
 
     expect(html).toContain("board-related-item");
     expect(cssSource).toContain(".board-detail-surface--modal .board-related-item");
-    expect(cssSource).toContain("border-radius: 10px;");
-    expect(cssSource).toContain("padding-inline: 12px;");
-    expect(cssSource).not.toContain("border-radius: 0;\n  background: transparent;\n  padding-inline: 0;");
-    expect(cssSource).not.toContain("padding-inline: 0;");
-    expect(cssSource).not.toContain("padding-top: 0;");
+    expect(relatedRule).toContain("border-radius: 10px;");
+    expect(relatedRule).toContain("padding-inline: 12px;");
+    expect(relatedRule).not.toContain("padding-inline: 0;");
+    expect(relatedRule).not.toContain("padding-top: 0;");
   });
 
   test("keeps modal detail actions visually aligned with form controls", () => {

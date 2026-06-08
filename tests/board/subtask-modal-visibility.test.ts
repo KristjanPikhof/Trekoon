@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -188,5 +191,15 @@ describe("subtask modal visibility actions", () => {
 
     const written = JSON.parse(storage.getItem("trekoon-board-state") ?? "{}");
     expect(written).not.toHaveProperty("subtaskModalOpen");
+  });
+
+  test("subtask modal body remains independently scrollable", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const subtaskScrollRule =
+      cssSource.match(/\.board-modal \[data-scroll-surface="subtask-modal"\]\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(subtaskScrollRule).toContain("overflow-y: auto;");
+    expect(subtaskScrollRule).toContain("overscroll-behavior: contain;");
+    expect(subtaskScrollRule).toContain("-webkit-overflow-scrolling: touch;");
   });
 });
