@@ -1576,11 +1576,11 @@ body.board-scroll-locked {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 30px;
+  min-height: 34px;
   min-width: 0;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--board-text-muted);
   font-size: 0.75rem;
