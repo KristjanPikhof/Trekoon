@@ -1427,6 +1427,10 @@ body.board-scroll-locked {
   .board-layout--workspace .board-kanban {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .board-recent-done__tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
@@ -1500,6 +1504,10 @@ body.board-scroll-locked {
 
 
   .board-layout--workspace .board-kanban {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .board-recent-done__tasks {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1686,11 +1694,16 @@ body.board-scroll-locked {
   .board-column {
     padding: 12px;
   }
+
+  .board-recent-done__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 @media (min-width: 1440px) {
   .board-layout--workspace .board-kanban {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
