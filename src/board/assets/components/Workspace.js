@@ -23,6 +23,40 @@ import {
 import { DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "../state/store.js";
 import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
 
+const ACTIVE_LANE_ORDER = ["todo", "in_progress", "blocked"];
+
+function normalizeTaskGroups(groups, fallbackTasks = []) {
+  const groupsByStatus = new Map((Array.isArray(groups) ? groups : []).map((group) => [group.status, group]));
+
+  return ACTIVE_LANE_ORDER.map((status) => {
+    const group = groupsByStatus.get(status);
+    const items = Array.isArray(group?.items)
+      ? group.items
+      : fallbackTasks.filter((task) => task.status === status);
+    return {
+      status,
+      items,
+      count: typeof group?.count === "number" ? group.count : items.length,
+    };
+  });
+}
+
+function normalizeDoneTasks(doneTasks, fallbackTasks = []) {
+  if (doneTasks && Array.isArray(doneTasks.items)) {
+    return doneTasks;
+  }
+
+  const items = fallbackTasks.filter((task) => task.status === "done").slice(0, 4);
+  return {
+    items,
+    totalCount: items.length,
+    visibleCount: items.length,
+    hiddenCount: 0,
+    limit: 4,
+    hasMore: false,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Workspace header
 // ---------------------------------------------------------------------------
