@@ -89,11 +89,12 @@ function renderWorkspaceHeader(props) {
     selectedEpic,
     snapshotEpics,
     store,
-    visibleTasks,
+    activeTaskCount,
+    recentlyDoneTasks,
   } = props;
 
   const taskStatusFilter = store.taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const isTaskFilterNonDefault = STATUS_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
+  const isTaskFilterNonDefault = ACTIVE_LANE_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
 
   const description = selectedEpic.description?.trim() || "";
   const inlineSelect = `${fieldClasses()} !py-1 !px-2 !text-xs !min-h-0 !rounded-xl`;
@@ -148,11 +149,12 @@ function renderWorkspaceHeader(props) {
         <div class="board-wh__meta">
           <span class="${neutralChipClasses()}">${escapeHtml(selectedEpic.id)}</span>
           ${renderEpicCountSummary(selectedEpic)}
-          <span class="${neutralChipClasses()}">${visibleTasks.length} visible</span>
+          <span class="${neutralChipClasses()}">${activeTaskCount} active</span>
+          <span class="${neutralChipClasses()}">${recentlyDoneTasks.totalCount} recently done</span>
           ${store.isMutating ? `<span class="${neutralChipClasses()}">Saving\u2026</span>` : ""}
         </div>
         <div class="board-filter-bar">
-          ${STATUS_ORDER.map(status => {
+          ${ACTIVE_LANE_ORDER.map(status => {
             const active = taskStatusFilter[status] !== false;
             const count = selectedEpic.counts?.[status] ?? 0;
             return `<button type="button" class="board-filter-pill ${active ? 'board-filter-pill--active' : 'board-filter-pill--inactive'} board-filter-pill--${status}" data-toggle-task-status-filter="${status}" aria-pressed="${active}" title="${active ? 'Hide' : 'Show'} ${STATUS_LABELS[status]} tasks">${STATUS_LABELS[status]} (${count})</button>`;
@@ -200,16 +202,18 @@ function renderWorkspaceHeader(props) {
 // ---------------------------------------------------------------------------
 
 function renderKanbanColumns(props) {
-  const { visibleTasks, selectedTaskId, isMutating, taskStatusFilter, dragFeedback } = props;
+  const { activeTaskGroups, visibleTasks, selectedTaskId, isMutating, taskStatusFilter, dragFeedback } = props;
   const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
+  const groups = normalizeTaskGroups(activeTaskGroups, visibleTasks);
 
-  const columnsMarkup = STATUS_ORDER
-    .filter((status) => filter[status] !== false)
-    .map((status) => {
-    const columnTasks = visibleTasks.filter((t) => t.status === status);
+  const columnsMarkup = groups
+    .filter((group) => filter[group.status] !== false)
+    .map((group) => {
+    const status = group.status;
+    const columnTasks = group.items;
     const columnTitle = readStatusLabel(status);
     const content = columnTasks.length === 0
-      ? renderEmptyState(`No ${columnTitle.toLowerCase()} work`, "Adjust search or switch epics to inspect more tasks.")
+      ? `<div class="board-column-empty">${renderEmptyState(`No ${columnTitle.toLowerCase()} work`, "This lane is clear for the current search.")}</div>`
       : columnTasks.map((task) => renderTaskCard({ task, selected: selectedTaskId === task.id, isMutating })).join("");
 
     // Re-apply drag-feedback class from store so a rerender during drag does
@@ -236,6 +240,39 @@ function renderKanbanColumns(props) {
   }).join("");
 
   return `<div class="board-kanban board-kanban--dense min-h-0 min-w-0 overflow-y-auto pr-1">${columnsMarkup}</div>`;
+}
+
+function renderRecentlyDoneTasks(props) {
+  const { recentlyDoneTasks, selectedTaskId, isMutating } = props;
+  const doneState = normalizeDoneTasks(recentlyDoneTasks);
+
+  if (doneState.totalCount === 0) {
+    return "";
+  }
+
+  const cards = doneState.items.map((task) => renderTaskCard({
+    task,
+    selected: selectedTaskId === task.id,
+    isMutating,
+  })).join("");
+
+  return `
+    <section class="board-recent-done" aria-labelledby="board-recent-done-title">
+      <header class="board-recent-done__header">
+        <div>
+          <p class="${sectionLabelClasses()}" id="board-recent-done-title">Recently Done</p>
+          <p class="board-recent-done__summary">${doneState.visibleCount} of ${doneState.totalCount} completed task${doneState.totalCount === 1 ? "" : "s"} shown</p>
+        </div>
+        ${doneState.hasMore ? `
+          <button type="button" class="board-recent-done__load" data-load-more-done-tasks ${isMutating ? "disabled" : ""}>
+            Load more
+            <span class="board-recent-done__hidden">${doneState.hiddenCount} more</span>
+          </button>
+        ` : ""}
+      </header>
+      <div class="board-recent-done__tasks">${cards}</div>
+    </section>
+  `;
 }
 
 // ---------------------------------------------------------------------------
