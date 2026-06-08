@@ -6,7 +6,11 @@ import { createWorkspace } from "../../src/board/assets/components/Workspace.js"
 function createMockContainer() {
   let html = "";
 
-  const container = {} as HTMLElement & { innerHTML: string };
+  const container = {
+    querySelectorAll() {
+      return [];
+    },
+  } as unknown as HTMLElement & { innerHTML: string };
 
   Object.defineProperty(container, "innerHTML", {
     get() {
