@@ -189,6 +189,7 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
     db: database.db,
     databaseFile: database.paths.databaseFile,
     eventBus,
+    pollIntervalMs: 1000,
   });
   const apiHandler = createBoardApiHandler({
     db: database.db,

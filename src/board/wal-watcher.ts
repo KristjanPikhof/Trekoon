@@ -609,6 +609,12 @@ export interface WalWatcherOptions {
     readonly path: "event-cursor" | "full-snapshot";
     readonly reason?: string;
   }) => void;
+  /**
+   * Optional safety net for runtimes/filesystems that miss fs.watch events for
+   * rapid SQLite WAL create/checkpoint cycles. When set, the watcher runs the
+   * same reconcile path on this interval in addition to fs.watch notifications.
+   */
+  readonly pollIntervalMs?: number;
 }
 
 export interface WalWatcher {
@@ -965,6 +971,8 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
   // file can be unlinked (e.g. on checkpoint) which invalidates a direct
   // file watch on some platforms.
   let watcher: FSWatcher | null = null;
+  const pollIntervalMs = options.pollIntervalMs;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
   try {
     watcher = watch(watchDir, (_eventType, filename) => {
       if (closed) {
@@ -985,6 +993,12 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     watcher = null;
   }
 
+  if (typeof pollIntervalMs === "number" && Number.isFinite(pollIntervalMs) && pollIntervalMs > 0) {
+    pollTimer = setInterval(() => {
+      reconcile();
+    }, pollIntervalMs);
+  }
+
   return {
     reconcile,
     failureCount: (): number => failures,
@@ -1001,6 +1015,10 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
           // Already closed.
         }
         watcher = null;
+      }
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
       }
     },
   };
