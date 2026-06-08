@@ -185,6 +185,24 @@ function renderTaskStatusCorrection(task, isMutating) {
   `;
 }
 
+function renderIdReference(task) {
+  return `
+    <details class="board-disclosure board-detail-nested mt-4 border-t border-[var(--board-border)] pt-4">
+      <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">IDs</summary>
+      <dl class="mt-3 grid gap-3 text-sm">
+        <div class="grid gap-1">
+          <dt class="${sectionLabelClasses()}">Task UUID</dt>
+          <dd class="break-all font-mono text-[var(--board-text-muted)]">${escapeHtml(task.id)}</dd>
+        </div>
+        <div class="grid gap-1">
+          <dt class="${sectionLabelClasses()}">Epic UUID</dt>
+          <dd class="break-all font-mono text-[var(--board-text-muted)]">${escapeHtml(task.epicId)}</dd>
+        </div>
+      </dl>
+    </details>
+  `;
+}
+
 // ---------------------------------------------------------------------------
 // Task surface (shared between Inspector drawer and TaskModal)
 // ---------------------------------------------------------------------------
@@ -243,6 +261,7 @@ export function renderTaskSurface(props) {
             <div class="board-status-correction-wrap mt-4 border-t border-[var(--board-border)] pt-4">
               ${renderTaskStatusCorrection(task, isMutating)}
             </div>
+            ${renderIdReference(task)}
           </section>
           ${renderDescriptionSection("Work brief", task.description, { open: false, compact: true })}
           ${renderDependencySection(task, snapshot, isMutating)}

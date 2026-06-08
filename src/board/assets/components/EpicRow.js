@@ -26,7 +26,7 @@ export function renderEpicRow(props) {
   const openLabel = `Open epic ${epic.title}`;
   const tooltip = `${openLabel}. ${totalTasks} task${totalTasks === 1 ? "" : "s"}.`;
   const copyLabel = `Copy epic UUID for ${epic.title}`;
-  const copyTooltip = `Copy epic UUID ${epic.id}.`;
+  const copyTooltip = "Copy this epic UUID.";
   const descriptionMarkup = epic.description?.trim()
     ? `<p class="board-epic-row__description text-sm text-[var(--board-text-muted)] board-clamped-text__preview board-clamped-text__preview--2">${escapeHtml(epic.description.trim())}</p>`
     : "";
