@@ -171,6 +171,10 @@ body.board-scroll-locked {
   margin-top: 14px;
 }
 
+.board-list--dense {
+  grid-template-rows: auto auto auto;
+}
+
 .board-layout--workspace .board-kanban {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -2000,12 +2004,12 @@ body.board-scroll-locked {
   }
 
   .board-layout--workspace .board-content {
-    order: 2;
+    order: 4;
     margin-top: 10px;
   }
 
   .board-wh__row-2 {
-    order: 3;
+    order: 2;
     align-items: flex-start;
     margin-top: 10px;
     padding-top: 10px;
@@ -2013,7 +2017,7 @@ body.board-scroll-locked {
   }
 
   .board-wh__notes-panel {
-    order: 4;
+    order: 3;
     margin-top: 10px;
   }
 
@@ -2058,8 +2062,15 @@ body.board-scroll-locked {
   }
 
   .board-view-switch__tab {
+    min-height: 40px;
     min-width: 38px;
     padding: 0 9px;
+  }
+
+  .board-wh__row-2 .board-copy-btn,
+  .board-wh__row-2 .board-wh__notes-btn,
+  .board-wh__row-2 .board-filter-pill {
+    min-height: 40px;
   }
 
   .board-view-switch__label {

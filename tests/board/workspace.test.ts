@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -198,5 +201,27 @@ describe("workspace active lanes and recently done tasks", () => {
     expect(html).not.toContain("board-wh__actions-menu");
     expect(html).not.toContain(">Actions<");
     expect(html).not.toContain("data-bulk-status-form");
+  });
+
+  test("keeps rows view load-more in an explicit third row", () => {
+    const html = renderWorkspace({
+      store: { ...baseStore, view: "list" },
+    });
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+
+    expect(html).toContain("board-list board-list--dense");
+    expect(html).toContain("data-load-more-done-tasks");
+    expect(cssSource).toContain(".board-list--dense");
+    expect(cssSource).toContain("grid-template-rows: auto auto auto;");
+  });
+
+  test("keeps mobile workspace controls before content with larger hit targets", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+
+    expect(cssSource).toContain(".board-wh__row-2 {\n    order: 2;");
+    expect(cssSource).toContain(".board-layout--workspace .board-content {\n    order: 4;");
+    expect(cssSource).toContain(".board-view-switch__tab {\n    min-height: 40px;");
+    expect(cssSource).toContain(".board-wh__row-2 .board-copy-btn");
+    expect(cssSource).toContain("min-height: 40px;");
   });
 });
