@@ -66,6 +66,43 @@ describe("board app delegated action wiring", () => {
     expect(cancelDelete).toHaveBeenCalledTimes(1);
   });
 
+  test("closes transient workspace action menus when switching views", () => {
+    const listeners = new Map<string, EventListener>();
+    const openMenu = { open: true };
+    const root = {
+      addEventListener(type: string, listener: EventListener) {
+        listeners.set(type, listener);
+      },
+      removeEventListener() {},
+      querySelectorAll(selector: string) {
+        return selector === "details.board-wh__actions-menu[open]" ? [openMenu] : [];
+      },
+    } as unknown as HTMLElement;
+
+    globalThis.window = {
+      addEventListener() {},
+      removeEventListener() {},
+    } as unknown as Window & typeof globalThis;
+
+    const setView = mock(() => {});
+    createDelegation(root, {
+      isMutating: () => false,
+      setView,
+    });
+
+    const rowsButton = {
+      dataset: { view: "list" },
+      closest(selector: string) {
+        return selector === "[data-view]" ? rowsButton : null;
+      },
+    };
+
+    listeners.get("click")?.({ target: rowsButton } as unknown as Event);
+
+    expect(openMenu.open).toBe(false);
+    expect(setView).toHaveBeenCalledWith("list");
+  });
+
   test("keeps task modal body as the constrained scroll surface", () => {
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
 
