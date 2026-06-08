@@ -215,6 +215,28 @@ describe("workspace active lanes and recently done tasks", () => {
     expect(cssSource).toContain("grid-template-rows: auto auto auto;");
   });
 
+  test("shows an in-content reset when all active lanes are hidden", () => {
+    const html = renderWorkspace({
+      store: {
+        ...baseStore,
+        taskStatusFilter: { todo: false, blocked: false, in_progress: false, done: false },
+      },
+    });
+
+    expect(html).toContain("board-kanban-empty");
+    expect(html).toContain("No lanes selected");
+    expect(html).toContain("data-reset-task-filter");
+    expect(html).toContain("Reset filters");
+  });
+
+  test("keeps desktop workspace view tabs aligned with adjacent controls", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const tabRule = cssSource.match(/\.board-view-switch__tab\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(tabRule).toContain("min-height: 34px;");
+    expect(tabRule).toContain("border-radius: 8px;");
+  });
+
   test("keeps mobile workspace controls before content with larger hit targets", () => {
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
 

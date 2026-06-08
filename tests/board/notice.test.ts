@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -110,5 +113,12 @@ describe("board notice", () => {
     clickRetry();
 
     expect(retryCalls).toBe(2);
+  });
+
+  test("keeps toast layer above board overlays", () => {
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const toastRule = cssSource.match(/\.board-toast-region\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(toastRule).toContain("z-index: 70;");
   });
 });
