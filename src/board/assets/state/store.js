@@ -507,8 +507,8 @@ export function createStore(initialSnapshot, options = {}) {
     notesPanelOpen: storedState.notesPanelOpen === true,
     epicStatusFilter: readStatusFilter(storedState.epicStatusFilter),
     taskStatusFilter: readStatusFilter(storedState.taskStatusFilter),
-    doneEpicLimit: DEFAULT_DONE_REVIEW_LIMIT,
-    doneTaskLimit: DEFAULT_DONE_REVIEW_LIMIT,
+    doneEpicLimit: normalizeDoneReviewLimit(storedState.doneEpicLimit),
+    doneTaskLimit: normalizeDoneReviewLimit(storedState.doneTaskLimit),
   };
 
   /** @type {Set<(state: object) => void>} */
@@ -536,6 +536,8 @@ export function createStore(initialSnapshot, options = {}) {
       notesPanelOpen: state.notesPanelOpen,
       epicStatusFilter: state.epicStatusFilter,
       taskStatusFilter: state.taskStatusFilter,
+      doneEpicLimit: state.doneEpicLimit,
+      doneTaskLimit: state.doneTaskLimit,
     });
   }
 

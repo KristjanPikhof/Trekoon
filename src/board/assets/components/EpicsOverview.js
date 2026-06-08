@@ -12,6 +12,10 @@ function pluralize(count, singular, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+function moreLabel(count) {
+  return `${count} more`;
+}
+
 function renderCompactEmptyState(title, description) {
   return `
     <div class="board-overview-empty">
@@ -63,7 +67,7 @@ function renderRecentlyDoneSection(recentlyDoneEpics, selectedEpicId, store, sea
           <p class="board-overview-section__summary">${escapeHtml(searchDetail ?? `${pluralize(totalCount, "completed epic")} in history`)}</p>
         </div>
         ${hasMore
-          ? `<button type="button" class="board-overview-section__load-more" data-load-more-done-epics>Load more <span>${escapeHtml(pluralize(hiddenCount, "more"))}</span></button>`
+          ? `<button type="button" class="board-overview-section__load-more" data-load-more-done-epics>Load more <span>${escapeHtml(moreLabel(hiddenCount))}</span></button>`
           : ""}
       </header>
       <div class="board-table__rows board-table__rows--epics">
