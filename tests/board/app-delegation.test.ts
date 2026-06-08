@@ -1,10 +1,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createDelegation } from "../../src/board/assets/runtime/delegation.js";
+
+const originalWindow = globalThis.window;
+
+afterEach(() => {
+  if (originalWindow === undefined) {
+    Reflect.deleteProperty(globalThis, "window");
+    return;
+  }
+
+  globalThis.window = originalWindow;
+});
 
 describe("board app delegated action wiring", () => {
   test("forwards recently-done load-more actions to delegation", () => {
@@ -24,6 +35,11 @@ describe("board app delegated action wiring", () => {
     } as unknown as HTMLElement;
 
     const cancelDelete = mock(() => {});
+    globalThis.window = {
+      addEventListener() {},
+      removeEventListener() {},
+    } as unknown as Window & typeof globalThis;
+
     const actions = {
       isMutating: () => false,
       cancelDelete,
