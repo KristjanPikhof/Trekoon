@@ -2,8 +2,6 @@ import {
   cx,
   escapeHtml,
   formatDate,
-  hasLongTaskTitle,
-  neutralChipClasses,
   renderStatusBadge,
   renderTaskMeta,
 } from "./helpers.js";
@@ -19,7 +17,6 @@ import {
  */
 export function renderTaskCard(props) {
   const { task, selected = false, isMutating = false } = props;
-  const longTitle = hasLongTaskTitle(task.title);
 
   return `
     <button
@@ -41,7 +38,6 @@ export function renderTaskCard(props) {
           ${renderStatusBadge(task.status)}
           <span class="board-task-card__eyebrow text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--board-text-soft)]">${escapeHtml(formatDate(task.updatedAt))}</span>
         </div>
-        ${longTitle ? `<span class="board-task-card__cue ${neutralChipClasses()}">Open for full title</span>` : ""}
       </div>
       <div class="board-task-card__body mt-3 grid gap-3">
         <strong class="board-task-card__title block text-sm font-semibold leading-5 text-[var(--board-text)] sm:text-[0.95rem]">${escapeHtml(task.title)}</strong>
