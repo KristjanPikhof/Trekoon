@@ -33,10 +33,7 @@ export function renderEpicRow(props) {
   return `
     <div
       class="board-epic-row ${selected ? "board-epic-row--selected" : ""}"
-      role="button"
-      tabindex="0"
       aria-current="${selected}"
-      aria-label="${escapeHtml(`${openLabel}. ${totalTasks} tasks. Status ${statusLabel}.`)}"
       title="${escapeHtml(tooltip)}"
       data-open-epic="${escapeHtml(epic.id)}"
     >
@@ -67,11 +64,16 @@ export function renderEpicRow(props) {
         <span class="board-epic-row__label">Updated</span>
         <span>${escapeHtml(formatDate(epic.updatedAt))}</span>
       </span>
-      <span class="board-epic-row__action-wrap" aria-hidden="true">
-        <span class="board-epic-row__action">
+      <span class="board-epic-row__action-wrap">
+        <button
+          type="button"
+          class="board-epic-row__action"
+          data-open-epic="${escapeHtml(epic.id)}"
+          aria-label="${escapeHtml(`${openLabel}. ${totalTasks} tasks. Status ${statusLabel}.`)}"
+        >
           <span>View</span>
           ${renderIcon("chevron_right", "text-[16px]")}
-        </span>
+        </button>
       </span>
     </div>
   `;

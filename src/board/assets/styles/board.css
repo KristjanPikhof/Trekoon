@@ -291,7 +291,7 @@ body.board-scroll-locked {
 
 .board-overview--dense {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .board-overview__header {
@@ -299,9 +299,8 @@ body.board-scroll-locked {
   flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
-  gap: 8px 18px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--board-border);
+  gap: 6px 16px;
+  padding-bottom: 4px;
 }
 
 .board-overview__title {
@@ -342,13 +341,13 @@ body.board-scroll-locked {
 }
 
 .board-table--epics {
-  gap: 8px;
+  gap: 6px;
 }
 
 .board-table__header--epics {
   grid-template-columns: minmax(0, 2.1fr) 120px 190px 110px 88px;
   gap: 10px;
-  padding: 0 6px 6px;
+  padding: 0 6px 4px;
 }
 
 .board-table__rows--epics {
@@ -358,12 +357,12 @@ body.board-scroll-locked {
 
 .board-overview-sections {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 .board-overview-section {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -372,7 +371,7 @@ body.board-scroll-locked {
   align-items: end;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 2px 0;
+  padding: 2px 2px 0;
 }
 
 .board-overview-section__title {
@@ -383,7 +382,7 @@ body.board-scroll-locked {
 }
 
 .board-overview-section__summary {
-  margin: 1px 0 0;
+  margin: 0;
   font-size: 0.74rem;
   line-height: 1.35;
   color: var(--board-text-muted);
@@ -394,9 +393,9 @@ body.board-scroll-locked {
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--board-border);
-  border-radius: 999px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--board-text-muted);
   font-size: 0.78rem;
@@ -424,7 +423,7 @@ body.board-scroll-locked {
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 8px 4px;
+  padding: 7px 4px;
   border-top: 1px solid var(--board-border);
   color: var(--board-text-muted);
 }
@@ -446,7 +445,7 @@ body.board-scroll-locked {
   grid-template-columns: minmax(0, 2.1fr) 120px 190px 110px 88px;
   gap: 10px;
   width: 100%;
-  padding: 10px 4px;
+  padding: 8px 4px;
   border-top: 1px solid var(--board-border);
   box-shadow: none;
   text-align: left;
@@ -461,6 +460,7 @@ body.board-scroll-locked {
 
 .board-epic-row:hover {
   background: rgba(255, 255, 255, 0.03);
+  border-color: transparent;
   box-shadow: none;
   transform: none;
 }
@@ -472,7 +472,7 @@ body.board-scroll-locked {
 
 .board-epic-row__summary {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -497,10 +497,10 @@ body.board-scroll-locked {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--board-border);
-  border-radius: 10px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   color: var(--board-text-muted);
   font-size: 0.75rem;
@@ -650,8 +650,8 @@ body.board-scroll-locked {
 .board-epic-row__title {
   display: block;
   min-width: 0;
-  font-size: 0.92rem;
-  line-height: 1.3;
+  font-size: 0.9rem;
+  line-height: 1.25;
   color: var(--board-text);
 }
 
@@ -664,8 +664,8 @@ body.board-scroll-locked {
 
 .board-epic-row__description {
   min-width: 0;
-  font-size: 0.82rem;
-  line-height: 1.45;
+  font-size: 0.8rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
