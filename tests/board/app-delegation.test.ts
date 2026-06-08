@@ -114,4 +114,14 @@ describe("board app delegated action wiring", () => {
     expect(cssSource).toContain("padding: 0 !important;");
     expect(cssSource).toContain("place-items: stretch !important;");
   });
+
+  test("lets confirm dialog actions wrap on narrow screens", () => {
+    const confirmSource = readFileSync(join(process.cwd(), "src/board/assets/components/ConfirmDialog.js"), "utf8");
+    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+
+    expect(confirmSource).toContain("board-confirm-actions");
+    expect(cssSource).toContain(".board-confirm-actions {\n  flex-wrap: wrap;");
+    expect(cssSource).toContain(".board-confirm-actions button {\n  min-width: 116px;");
+    expect(cssSource).toContain(".board-confirm-actions button {\n    width: 100%;");
+  });
 });
