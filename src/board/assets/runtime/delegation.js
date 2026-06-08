@@ -122,6 +122,12 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
+    const loadMoreDoneTasksEl = target.closest("[data-load-more-done-tasks]");
+    if (loadMoreDoneTasksEl) {
+      actions.loadMoreDoneTasks();
+      return;
+    }
+
     // -- Navigation -----------------------------------------------------------
 
     const navEl = target.closest("[data-nav]");
