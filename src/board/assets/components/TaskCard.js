@@ -31,9 +31,8 @@ export function renderTaskCard(props) {
           ? "border-[var(--board-border-strong)] bg-[var(--board-accent-soft)] shadow-focus"
           : "border-[var(--board-border)] bg-[var(--board-surface-2)] hover:border-[var(--board-border-strong)] hover:bg-white/[0.04]",
       )}"
-      draggable="${isMutating ? "false" : "true"}"
       data-task-id="${escapeHtml(task.id)}"
-      data-draggable-task="true"
+      ${isMutating ? "" : `data-draggable-task="true"`}
       aria-pressed="${selected}"
       aria-label="${escapeHtml(task.title)}"
     >
