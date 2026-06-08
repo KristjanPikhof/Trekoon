@@ -213,6 +213,33 @@ describe("board state store reconciliation", () => {
     });
   });
 
+  test("keeps recently done task selection when done filter is off", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+
+    const store = createStore({
+      epics: [{ id: "epic-1", title: "Epic 1" }],
+      tasks: [
+        { id: "task-done", epicId: "epic-1", title: "Done task", status: "done", updatedAt: 200 },
+        { id: "task-active", epicId: "epic-1", title: "Active task", status: "todo", updatedAt: 100 },
+      ],
+      subtasks: [],
+      dependencies: [],
+    });
+
+    const reconciled = store.syncState({
+      screen: "tasks",
+      selectedEpicId: "epic-1",
+      selectedTaskId: "task-done",
+      taskModalOpen: true,
+    });
+
+    expect(reconciled.visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-active"]);
+    expect(reconciled.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual(["task-done"]);
+    expect(reconciled.selectedTaskId).toBe("task-done");
+    expect(reconciled.selectedTask).toMatchObject({ id: "task-done", status: "done" });
+    expect(reconciled.taskModalOpen).toBe(true);
+  });
+
   test("storage read and persist failures degrade safely", () => {
     const setItem = mock(() => {
       throw new Error("quota exceeded");

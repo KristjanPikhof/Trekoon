@@ -406,9 +406,7 @@ function deriveBoardState(state) {
   const activeEpics = selectActiveEpics(stateWithScreen);
   const activeTasks = selectActiveTasks(stateWithScreen);
   const selectedTask = selectSelectedTask(stateWithScreen);
-  const selectedTaskId = selectedTask && visibleTasks.some((t) => t.id === selectedTask.id)
-    ? selectedTask.id
-    : null;
+  const selectedTaskId = selectedTask ? selectedTask.id : null;
   const stateWithTaskSelection = stateWithScreen.selectedTaskId !== selectedTaskId
     ? { ...stateWithScreen, selectedTaskId }
     : stateWithScreen;
