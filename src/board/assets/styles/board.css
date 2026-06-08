@@ -302,11 +302,11 @@ body.board-scroll-locked {
   border: 1px solid color-mix(in srgb, var(--board-border) 70%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-surface-2) 58%, transparent);
-  padding-inline: 0;
+  padding-inline: 12px;
 }
 
 .board-detail-surface--modal .board-related-item:first-child {
-  padding-top: 0;
+  padding-top: 12px;
 }
 
 .board-detail-surface--modal .board-related-actions {
@@ -325,9 +325,9 @@ body.board-scroll-locked {
 }
 
 .board-detail-surface--modal .board-detail-action {
-  min-height: 32px;
-  border-radius: 11px;
-  padding: 0 12px;
+  min-height: 38px;
+  border-radius: 12px;
+  padding: 0 14px;
   border-color: color-mix(in srgb, var(--board-border) 72%, transparent);
   background: color-mix(in srgb, var(--board-surface-2) 72%, transparent);
   box-shadow: none;
@@ -1866,8 +1866,8 @@ body.board-scroll-locked {
   }
 
   .board-copy-btn--epic-row {
-    min-height: 22px;
-    width: 22px;
+    min-height: 34px;
+    width: 34px;
   }
 
   .board-epic-row__title {
