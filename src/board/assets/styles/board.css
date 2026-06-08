@@ -1458,6 +1458,23 @@ body.board-scroll-locked {
   display: none;
 }
 
+.board-wh__actions-menu:not([open]) form {
+  display: none;
+}
+
+.board-wh__actions-menu[open] {
+  display: grid;
+  justify-items: start;
+  align-items: start;
+  gap: 8px;
+  padding: 7px;
+}
+
+.board-wh__actions-menu[open] form {
+  width: 100%;
+  margin-top: 0 !important;
+}
+
 .board-actions-dots {
   font-size: 0.95rem;
   font-weight: 700;
@@ -2402,14 +2419,6 @@ textarea,
 
   .board-wh__actions-menu {
     flex: 1 1 100%;
-  }
-
-  .board-wh__actions-menu[open] {
-    display: grid;
-    justify-items: start;
-    align-items: start;
-    gap: 8px;
-    padding: 7px;
   }
 
   .board-wh__actions-menu summary {
