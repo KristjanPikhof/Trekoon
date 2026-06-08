@@ -300,6 +300,21 @@ describe("task detail review surface", () => {
     expect(html).not.toContain('<details class="board-disclosure board-detail-edit rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)] board-detail-card p-4" open>');
   });
 
+  test("uses compact task-detail controls for status and subtask actions", () => {
+    const html = renderTaskSurface({
+      task,
+      epics: [{ id: "epic-1", title: "Board polish" }],
+      snapshot,
+      isMutating: false,
+    });
+
+    expect(html).toContain("board-status-correction__submit");
+    expect(html).toContain("board-detail-action--primary");
+    expect(html).toContain("board-related-actions");
+    expect(html).toContain("board-related-status");
+    expect(html).toContain("board-detail-action--danger");
+  });
+
   test("keeps full UUIDs available but hidden in task detail by default", () => {
     const html = renderTaskSurface({
       task,
