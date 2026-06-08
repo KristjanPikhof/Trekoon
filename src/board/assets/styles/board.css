@@ -2106,6 +2106,14 @@ body.board-scroll-locked {
     display: none;
   }
 
+  .board-confirm-actions {
+    justify-content: stretch;
+  }
+
+  .board-confirm-actions button {
+    width: 100%;
+  }
+
   .board-shell-topbar {
     top: 6px;
     padding: 6px 8px;
