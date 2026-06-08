@@ -1,5 +1,6 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { DEFAULT_DONE_REVIEW_LIMIT, DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "./store.js";
+import { isValidTransition } from "./utils.js";
 
 function cloneSnapshot(snapshot) {
   if (typeof structuredClone === "function") {
@@ -462,7 +463,7 @@ export function createBoardActions(options) {
     },
     dropTaskStatus(taskId, nextStatus) {
       const task = getTaskById(taskId);
-      if (!task || !nextStatus || task.status === nextStatus) {
+      if (!task || !nextStatus || task.status === nextStatus || !isValidTransition(task.status, nextStatus)) {
         return;
       }
       // Drag/drop is a status change only; do not mutate selection or modal state,

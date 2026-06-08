@@ -86,12 +86,12 @@ describe("dropTaskStatus selection invariants", () => {
     expect(model.getState().selectedTaskId).toBeNull();
     expect(model.getState().taskModalOpen).toBe(false);
 
-    actions.dropTaskStatus("task-1", "done");
+    actions.dropTaskStatus("task-1", "in_progress");
 
     expect(model.getState().selectedTaskId).toBeNull();
     expect(model.getState().taskModalOpen).toBe(false);
     expect(api.patchTask).toHaveBeenCalledTimes(1);
-    expect((api.patchTask.mock.calls[0] as unknown[])?.[1]).toEqual({ status: "done" });
+    expect((api.patchTask.mock.calls[0] as unknown[])?.[1]).toEqual({ status: "in_progress" });
   });
 
   test("keeps an open task modal intact when dragging a different card", () => {
@@ -113,7 +113,7 @@ describe("dropTaskStatus selection invariants", () => {
     const { model, actions, api } = buildHarness();
     actions.selectTask("task-1");
 
-    actions.dropTaskStatus("task-1", "done");
+    actions.dropTaskStatus("task-1", "in_progress");
 
     expect(model.getState().selectedTaskId).toBe("task-1");
     expect(model.getState().taskModalOpen).toBe(true);
@@ -132,6 +132,14 @@ describe("dropTaskStatus selection invariants", () => {
     const after = model.getState();
     expect(after.selectedTaskId).toBe(before.selectedTaskId);
     expect(after.taskModalOpen).toBe(before.taskModalOpen);
+    expect(api.patchTask).not.toHaveBeenCalled();
+  });
+
+  test("invalid status transitions are ignored before patching", () => {
+    const { actions, api } = buildHarness();
+
+    actions.dropTaskStatus("task-1", "done"); // todo -> done is invalid
+
     expect(api.patchTask).not.toHaveBeenCalled();
   });
 });
