@@ -62,7 +62,7 @@ export function createConfirmDialog() {
                 <p id="confirm-dialog-desc" class="mt-2 text-sm leading-6 text-[var(--board-text-muted)]">${escapeHtml(message)}</p>
               </div>
             </div>
-            <div class="mt-6 flex justify-end gap-3">
+            <div class="board-confirm-actions mt-6 flex justify-end gap-3">
               <button type="button" class="${buttonClasses()}" data-action="cancel-delete" data-overlay-initial-focus>${escapeHtml(cancelLabel)}</button>
               <button type="button" class="${buttonClasses({ kind: "primary" })} ${tone === "destructive" ? "board-button--destructive" : ""}" data-action="confirm-delete">${escapeHtml(confirmLabel)}</button>
             </div>

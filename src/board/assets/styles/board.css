@@ -767,7 +767,7 @@ body.board-scroll-locked {
   position: fixed;
   right: 16px;
   bottom: 16px;
-  z-index: 30;
+  z-index: 70;
   width: min(100vw - 24px, 380px);
   pointer-events: none;
 }
@@ -1040,6 +1040,27 @@ body.board-scroll-locked {
 .board-column-empty .board-empty-state__description {
   font-size: 0.78rem;
   line-height: 1.45;
+}
+
+.board-kanban-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in srgb, var(--board-border) 58%, transparent);
+}
+
+.board-kanban-empty .board-empty-state {
+  width: 100%;
+  min-height: 0;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.board-kanban-empty__reset {
+  min-height: 34px;
 }
 
 .board-recent-done {
@@ -1594,6 +1615,14 @@ body.board-scroll-locked {
     border-color 0.18s ease,
     color 0.18s ease,
     box-shadow 0.18s ease;
+}
+
+.board-confirm-actions {
+  flex-wrap: wrap;
+}
+
+.board-confirm-actions button {
+  min-width: 116px;
 }
 
 .board-view-switch__tab:hover {
