@@ -1987,14 +1987,17 @@ body.board-scroll-locked {
   .board-task-modal,
   .board-modal.board-modal--sheet {
     width: 100% !important;
+    max-width: none;
+    height: 100dvh;
     max-height: 100dvh;
     border-radius: 24px;
   }
 
   .board-task-modal-backdrop,
   .board-modal-backdrop {
-    padding: 0;
-    align-items: stretch;
+    padding: 0 !important;
+    place-items: stretch !important;
+    align-items: stretch !important;
   }
 
   .board-task-modal,
