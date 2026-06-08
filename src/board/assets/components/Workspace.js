@@ -1,3 +1,4 @@
+import { preserveDetailsState } from "./Component.js";
 import { renderTaskCard } from "./TaskCard.js";
 import {
   cx,
@@ -24,6 +25,15 @@ import { DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "../state/store.js"
 import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
 
 const ACTIVE_LANE_ORDER = ["todo", "in_progress", "blocked"];
+
+function compactId(id) {
+  const value = typeof id === "string" ? id.trim() : "";
+  if (value.length <= 12) {
+    return value;
+  }
+
+  return `${value.slice(0, 8)}...${value.slice(-4)}`;
+}
 
 function normalizeTaskGroups(groups, fallbackTasks = []) {
   const groupsByStatus = new Map((Array.isArray(groups) ? groups : []).map((group) => [group.status, group]));
@@ -100,7 +110,7 @@ function renderWorkspaceHeader(props) {
   const inlineSelect = `${fieldClasses()} !py-1 !px-2 !text-xs !min-h-0 !rounded-xl`;
   const epicStatusTooltip = "Change this epic's overall status.";
   const epicSelectTooltip = "Switch the workspace to a different epic.";
-  const bulkStatusTooltip = "Set the same status for every task in this epic.";
+  const bulkStatusTooltip = "Set every task in this epic to the same status after confirmation.";
   const notesTooltip = "Show or hide this epic's description.";
   const copyTooltip = "Copy this epic's UUID.";
   const copyLabel = `Copy epic UUID for ${selectedEpic.title}`;
@@ -132,22 +142,12 @@ function renderWorkspaceHeader(props) {
               `).join("")}
             </select>
           </label>
-          <span class="board-wh__sep" aria-hidden="true"></span>
-          <form class="inline-flex" data-bulk-status-form="${escapeHtml(selectedEpic.id)}">
-            <label class="board-wh__control-label">
-              <span class="board-wh__control-text">Bulk status</span>
-              <select class="${inlineSelect}" name="status" aria-label="Set all tasks to status" title="${escapeHtml(bulkStatusTooltip)}" ${store.isMutating ? "disabled" : ""}>
-                <option value="">Set all\u2026</option>
-                ${STATUS_ORDER.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s] ?? s)}</option>`).join('')}
-              </select>
-            </label>
-          </form>
         </div>
       </div>
 
       <div class="board-wh__row-2">
         <div class="board-wh__meta">
-          <span class="${neutralChipClasses()}">${escapeHtml(selectedEpic.id)}</span>
+          <span class="${neutralChipClasses()}">ID ${escapeHtml(compactId(selectedEpic.id))}</span>
           ${renderEpicCountSummary(selectedEpic)}
           <span class="${neutralChipClasses()}">${activeTaskCount} active</span>
           <span class="${neutralChipClasses()}">${recentlyDoneTasks.totalCount} recently done</span>
@@ -173,6 +173,23 @@ function renderWorkspaceHeader(props) {
                 <span>Description</span>
               </button>
             ` : ""}
+            <details class="board-wh__notes-btn board-wh__actions-menu">
+              <summary title="Open epic actions">${renderIcon("more_horiz", "text-[16px]")}<span>Actions</span></summary>
+              <form class="mt-3 grid gap-3" data-form-id="bulk-status:${escapeHtml(selectedEpic.id)}" data-bulk-status-form="${escapeHtml(selectedEpic.id)}">
+                <label class="grid gap-2">
+                  <span class="${sectionLabelClasses()}">Bulk status</span>
+                  <select class="${inlineSelect}" name="status" aria-label="Set every task to status" title="${escapeHtml(bulkStatusTooltip)}" required ${store.isMutating ? "disabled" : ""}>
+                    <option value="">Choose status...</option>
+                    ${STATUS_ORDER.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s] ?? s)}</option>`).join('')}
+                  </select>
+                </label>
+                <label class="flex items-start gap-2 text-xs leading-5 text-[var(--board-text-muted)]">
+                  <input type="checkbox" name="confirmBulkStatus" value="yes" ${store.isMutating ? "disabled" : ""} required />
+                  <span>Confirm changing every task in this epic.</span>
+                </label>
+                <button type="submit" class="board-filter-pill board-filter-pill--reset justify-center" ${store.isMutating ? "disabled" : ""}>Apply to every task</button>
+              </form>
+            </details>
             <div class="board-view-switch" role="group" aria-label="Board views">
               ${store.viewModes.map((view) => {
                 const icon = renderViewModeIcon(view.id);
@@ -416,7 +433,9 @@ export function createWorkspace() {
       if (!container) return;
       const html = render(props);
       if (html !== lastHtml) {
-        container.innerHTML = html;
+        preserveDetailsState(container, () => {
+          container.innerHTML = html;
+        });
         lastHtml = html;
       }
     },

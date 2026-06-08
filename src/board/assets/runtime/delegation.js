@@ -217,16 +217,6 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
-    const bulkStatusForm = event.target.closest("[data-bulk-status-form]");
-    if (bulkStatusForm) {
-      if (actions.isMutating()) return;
-      const newStatus = event.target.value;
-      if (newStatus) {
-        actions.bulkSetStatus(bulkStatusForm.dataset.bulkStatusForm, newStatus);
-        event.target.value = "";
-      }
-      return;
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -240,6 +230,20 @@ export function createDelegation(rootElement, actions) {
       event.preventDefault();
       if (actions.isMutating()) return;
       actions.submitTaskForm(taskForm.dataset.taskForm, new FormData(taskForm));
+      return;
+    }
+
+    const bulkStatusForm = form.closest("[data-bulk-status-form]");
+    if (bulkStatusForm) {
+      event.preventDefault();
+      if (actions.isMutating()) return;
+      const formData = new FormData(bulkStatusForm);
+      const newStatus = String(formData.get("status") || "");
+      const confirmed = formData.get("confirmBulkStatus") === "yes";
+      if (newStatus && confirmed) {
+        actions.bulkSetStatus(bulkStatusForm.dataset.bulkStatusForm, newStatus);
+        bulkStatusForm.reset();
+      }
       return;
     }
 
