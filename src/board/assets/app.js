@@ -441,6 +441,9 @@ export async function bootLegacyBoard(options = {}) {
           searchScope: boardState.searchScope,
           snapshotEpics: store.snapshot.epics,
           store,
+          activeTaskGroups: boardState.activeTaskGroups,
+          activeTasks: boardState.activeTasks,
+          recentlyDoneTasks: boardState.recentlyDoneTasks,
           visibleTasks: boardState.visibleTasks,
         });
 

@@ -525,6 +525,11 @@ export function createBoardActions(options) {
       invalidateMemo();
       rerender();
     },
+    loadMoreDoneTasks() {
+      store.doneTaskLimit = (store.doneTaskLimit || DEFAULT_DONE_REVIEW_LIMIT) + DEFAULT_DONE_REVIEW_LIMIT;
+      invalidateMemo();
+      rerender();
+    },
     handleKeydown(event) {
       const boardState = getBoardState();
       const activeElement = document.activeElement;
