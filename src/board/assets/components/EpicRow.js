@@ -1,7 +1,6 @@
 import {
   escapeHtml,
   formatDate,
-  neutralChipClasses,
   renderCheckIcon,
   renderCopyIcon,
   renderIcon,
@@ -59,10 +58,10 @@ export function renderEpicRow(props) {
       </span>
       <span class="board-epic-row__status">${renderStatusBadge(epic.status ?? "todo")}</span>
       <span class="board-epic-row__counts" aria-label="Epic progress counts">
-        <span class="${neutralChipClasses()}">${totalTasks} task${totalTasks === 1 ? "" : "s"}</span>
-        <span class="${neutralChipClasses()}">${counts.in_progress ?? 0} doing</span>
-        <span class="${neutralChipClasses()}">${counts.done ?? 0} done</span>
-        ${(counts.blocked ?? 0) > 0 ? `<span class="${neutralChipClasses()}">${counts.blocked} blocked</span>` : ""}
+        <span>${totalTasks} task${totalTasks === 1 ? "" : "s"}</span>
+        <span>${counts.in_progress ?? 0} doing</span>
+        <span>${counts.done ?? 0} done</span>
+        ${(counts.blocked ?? 0) > 0 ? `<span>${counts.blocked} blocked</span>` : ""}
       </span>
       <span class="board-epic-row__updated">
         <span class="board-epic-row__label">Updated</span>

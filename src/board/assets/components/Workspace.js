@@ -146,9 +146,9 @@ function renderWorkspaceHeader(props) {
 
       <div class="board-wh__row-2">
         <div class="board-wh__meta">
-          <span class="${neutralChipClasses()}">ID ${escapeHtml(compactId(selectedEpic.id))}</span>
-          <span class="${neutralChipClasses()}">${activeTaskCount} active / ${recentlyDoneTasks.totalCount} done</span>
-          ${store.isMutating ? `<span class="${neutralChipClasses()}">Saving\u2026</span>` : ""}
+          <span title="${escapeHtml(selectedEpic.id)}">ID ${escapeHtml(compactId(selectedEpic.id))}</span>
+          <span>${activeTaskCount} active / ${recentlyDoneTasks.totalCount} done</span>
+          ${store.isMutating ? `<span>Saving\u2026</span>` : ""}
         </div>
         <div class="board-filter-bar">
           ${ACTIVE_LANE_ORDER.map(status => {
@@ -237,18 +237,18 @@ function renderKanbanColumns(props) {
       : "";
 
     return `
-      <section class="board-column board-column--dense ${secondaryPanelClasses("flex min-h-[20rem] min-w-0 flex-col p-3")}" aria-labelledby="column-${status}">
-        <header class="board-column__header flex items-start justify-between gap-3 border-b border-[var(--board-border)] pb-3">
+      <section class="board-column board-column--dense flex min-h-[12rem] min-w-0 flex-col" aria-labelledby="column-${status}">
+        <header class="board-column__header flex items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="${sectionLabelClasses()}">${escapeHtml(columnTitle)}</p>
-            <div class="mt-2 flex flex-wrap items-center gap-2">
+            <div class="board-column__meta">
               ${renderStatusBadge(status)}
-              <span class="${neutralChipClasses()}">${columnTasks.length} item${columnTasks.length === 1 ? "" : "s"}</span>
+              <span>${columnTasks.length} item${columnTasks.length === 1 ? "" : "s"}</span>
             </div>
           </div>
           ${columnTasks.length > 0 ? `<span class="board-column__count text-xs font-medium text-[var(--board-text-soft)]">${columnTasks.length === 1 ? "1 task" : `${columnTasks.length} tasks`}</span>` : ""}
         </header>
-        <div class="board-column__tasks mt-3 grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" id="column-${status}" data-drop-status="${escapeHtml(status)}">${content}</div>
+        <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" id="column-${status}" data-drop-status="${escapeHtml(status)}">${content}</div>
       </section>
     `;
   }).join("");

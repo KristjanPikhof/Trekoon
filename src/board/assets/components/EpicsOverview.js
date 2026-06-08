@@ -109,15 +109,15 @@ function render(props) {
         <header class="board-section-head board-overview__header">
           <div>
             <span class="${sectionLabelClasses()}">Epics overview</span>
-            <h2 class="board-overview__title">Open an initiative and drive the next move</h2>
-            <p class="board-overview__summary">Each card is the entry point, so status, task counts, and freshness stay visible at a glance.</p>
+            <h2 class="board-overview__title">Initiatives</h2>
+            <p class="board-overview__summary">Open active work, or scan recently completed epics without leaving the overview.</p>
           </div>
           <div class="board-legend board-overview__legend">
-            <span class="board-chip board-chip--neutral">${activeCount} active epic${activeCount === 1 ? "" : "s"}</span>
-            <span class="board-chip board-chip--neutral">${doneVisibleCount} recently done</span>
-            <span class="board-chip board-chip--neutral">${totalEpics} total epic${totalEpics === 1 ? "" : "s"}</span>
-            <span class="board-chip board-chip--neutral">${store.snapshot.tasks.length} total tasks</span>
-            ${store.isMutating ? '<span class="board-chip board-chip--neutral">Saving\u2026</span>' : ""}
+            <span>${activeCount} active epic${activeCount === 1 ? "" : "s"}</span>
+            <span>${doneVisibleCount} recently done</span>
+            <span>${totalEpics} total epic${totalEpics === 1 ? "" : "s"}</span>
+            <span>${store.snapshot.tasks.length} total tasks</span>
+            ${store.isMutating ? '<span>Saving\u2026</span>' : ""}
           </div>
         </header>
         <div class="board-table board-table--epics">
