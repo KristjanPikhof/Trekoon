@@ -34,7 +34,7 @@ function renderDependencyOptions(task, snapshot) {
 
 function renderDependencyItems(task, snapshot, isMutating, dependencyIds) {
   if (dependencyIds.length === 0) {
-    return renderEmptyState("No dependencies", "Add blockers here to keep task transitions honest.");
+    return renderEmptyState("No blockers", "Add blockers here to keep task transitions honest.");
   }
 
   return dependencyIds.map((depId) => {
@@ -290,6 +290,7 @@ export function createInspector() {
     }
 
     const resetFormIds = [];
+    resetFormIds.push(`form:task-status:${nextTask.id}`);
     if (nextTask.subtasks.length > previousTask.subtasks.length) {
       resetFormIds.push(`form:task-create-subtask:${nextTask.id}`);
     }

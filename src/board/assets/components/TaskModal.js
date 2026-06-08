@@ -20,6 +20,7 @@ export function createTaskModal() {
     }
 
     const resetFormIds = [];
+    resetFormIds.push(`form:task-status:${nextTask.id}`);
     if (nextTask.subtasks.length > previousTask.subtasks.length) {
       resetFormIds.push(`form:task-create-subtask:${nextTask.id}`);
     }
