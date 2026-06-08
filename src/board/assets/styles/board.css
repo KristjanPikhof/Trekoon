@@ -1998,6 +1998,11 @@ body.board-scroll-locked {
     border-radius: 0;
   }
 
+  .board-modal--sheet .board-modal__header,
+  .board-modal--sheet .board-modal__body {
+    padding-inline: 16px;
+  }
+
   .board-content {
     margin-top: 10px;
   }
