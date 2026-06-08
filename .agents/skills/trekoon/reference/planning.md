@@ -2,7 +2,7 @@
 
 Create executable Trekoon DAGs, not prose. Done = epic/tasks/subtasks/deps recorded, graph validated, user can run `trekoon <epic-id> execute`.
 
-Ask planning-critical questions before writing; native question tool if available, else one concise question. Multi-select combinable choices; single-select exclusive. Preserve decisions; expand existing Trekoon items when apt.
+Ask planning-critical questions before writing; use native question tool if available. Multi-select combinable choices; single-select exclusive. Preserve decisions; expand existing Trekoon items when apt.
 
 ## Inputs
 
@@ -113,9 +113,7 @@ trekoon --toon task ready --epic <epic-id> --limit 50
 
 Confirm counts, new tasks `todo`, first-wave ready count, blocked tasks have expected deps, sensible `suggest`, no recovery/sync issue.
 
-User-facing execution handoff template:
-
-````markdown
+### User-facing execution handoff template 
 Title: <short plan title>
 Description: <one-sentence what problem is solved / goal>
 Epic: <full-epic-uuid>
@@ -131,7 +129,7 @@ Wave 2
 |---|---|---|
 | <task title> (<owner/lane>) | <task title> | <task title> / <None> |
 
-Choose one execution prompt:
+Choose execution prompt:
 
 Option 1 - simple execution:
 ```bash
@@ -142,7 +140,6 @@ Option 2 - team-lead execution:
 ```bash
 Load the Trekoon skill and execute epic ID: <full-epic-id>. Act as the team lead by delegating tasks to subagents, validating their work against the Trekoon epic requirements, and ensuring each subagent completes their assigned responsibilities correctly.
 ```
-````
 
 Keep the handoff compact. Include each wave needed to show hard dependencies; omit empty later waves.
 
