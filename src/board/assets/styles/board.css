@@ -250,8 +250,8 @@ body.board-scroll-locked {
 }
 
 .board-task-modal {
-  width: min(60vw, 1100px);
-  max-width: 80vw;
+  width: min(76vw, 1100px) !important;
+  max-width: calc(100vw - 2rem);
   height: min(920px, calc(100dvh - 2rem));
 }
 

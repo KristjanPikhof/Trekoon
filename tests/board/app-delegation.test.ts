@@ -69,6 +69,7 @@ describe("board app delegated action wiring", () => {
   test("keeps task modal body as the constrained scroll surface", () => {
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
 
+    expect(cssSource).toContain("width: min(76vw, 1100px) !important;");
     expect(cssSource).toContain("height: min(920px, calc(100dvh - 2rem));");
     expect(cssSource).toContain(".board-task-modal > div,\n.board-task-modal .board-detail-surface");
     expect(cssSource).toContain("height: 100%;");
