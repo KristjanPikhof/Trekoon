@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { preserveFormState } from "../../src/board/assets/components/Component.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { renderTaskSurface } from "../../src/board/assets/components/Inspector.js";
 
 type MockControl = {
   tagName: string;
@@ -219,5 +221,82 @@ describe("task create-form preservation", () => {
     expect(getControl("task-create-subtask:task-1", "title").value).toBe("");
     expect(getControl("task-create-subtask:task-1", "description").value).toBe("");
     expect(getControl("task-dependency:task-1", "dependsOnId").value).toBe("");
+  });
+});
+
+describe("task detail review surface", () => {
+  const task = {
+    id: "task-1",
+    epicId: "epic-1",
+    title: "Ship read-first task modal",
+    description: "Summarize the work before exposing edit controls.",
+    status: "blocked",
+    blockedBy: ["task-2"],
+    blocks: ["task-3"],
+    subtasks: [
+      {
+        id: "subtask-1",
+        taskId: "task-1",
+        title: "Preserve form state",
+        description: "Keep drafts and focus stable during rerenders.",
+        status: "in_progress",
+      },
+    ],
+    updatedAt: 1_780_901_000_000,
+  };
+
+  const snapshot = {
+    tasks: [
+      task,
+      {
+        id: "task-2",
+        epicId: "epic-1",
+        title: "Resolve blocker",
+        description: "Dependency context",
+        status: "todo",
+      },
+      {
+        id: "task-3",
+        epicId: "epic-1",
+        title: "Follow-up",
+        description: "",
+        status: "todo",
+      },
+    ],
+    subtasks: task.subtasks,
+    dependencies: [],
+  };
+
+  test("renders work brief, blockers, and subtasks before the full editor", () => {
+    const html = renderTaskSurface({
+      task,
+      epics: [{ id: "epic-1", title: "Board polish" }],
+      snapshot,
+      isMutating: false,
+    });
+
+    const workBriefIndex = html.indexOf("Work brief");
+    const blockersIndex = html.indexOf(">Blockers<");
+    const subtasksIndex = html.indexOf(">Subtasks<");
+    const editIndex = html.indexOf(">Edit task<");
+
+    expect(workBriefIndex).toBeGreaterThan(-1);
+    expect(blockersIndex).toBeGreaterThan(workBriefIndex);
+    expect(subtasksIndex).toBeGreaterThan(blockersIndex);
+    expect(editIndex).toBeGreaterThan(subtasksIndex);
+  });
+
+  test("keeps status correction fast while the full editor is collapsed", () => {
+    const html = renderTaskSurface({
+      task,
+      epics: [{ id: "epic-1", title: "Board polish" }],
+      snapshot,
+      isMutating: false,
+    });
+
+    expect(html).toContain('data-form-id="task-status:task-1"');
+    expect(html).toContain(">Update status</button>");
+    expect(html).toContain('<details class="board-disclosure board-detail-edit');
+    expect(html).not.toContain('<details class="board-disclosure board-detail-edit rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)] board-detail-card p-4" open>');
   });
 });

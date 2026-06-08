@@ -133,10 +133,11 @@ function groupByStatus(items) {
   });
 }
 
-function createDoneReviewState(items, limit) {
+function createDoneReviewState(items, limit, revealAll = false) {
   const normalizedLimit = normalizeDoneReviewLimit(limit);
   const orderedItems = [...items].sort(compareRecentlyDoneOrder);
-  const visibleItems = orderedItems.slice(0, normalizedLimit);
+  const visibleLimit = revealAll ? orderedItems.length : normalizedLimit;
+  const visibleItems = orderedItems.slice(0, visibleLimit);
 
   return {
     items: visibleItems,
@@ -177,18 +178,18 @@ const selectVisibleEpics = createSelector(
     if (!epics) return [];
     const now = Date.now();
     const filtered = epics.filter((epic) => {
+      const matches = matchesSearch(epic, searchQuery);
+      if (searchQuery.length > 0) {
+        return matches;
+      }
       if (epic.status === "done") {
         if (!epicStatusFilter.done && (now - epic.updatedAt) > DONE_GRACE_PERIOD_MS) return false;
       } else if (!epicStatusFilter[epic.status]) {
         return false;
       }
-      return true;
+      return matches;
     });
-    const matchingEpics = searchQuery.length === 0
-      ? filtered
-      : filtered.filter((epic) => epic.searchText.includes(searchQuery));
-
-    return orderEpicsNewestFirst(matchingEpics);
+    return orderEpicsNewestFirst(filtered);
   },
 );
 
@@ -205,10 +206,14 @@ const selectTasksInScope = createSelector(
 const selectVisibleTasks = createSelector(
   (s) => [selectTasksInScope(s), s.searchQuery, s.taskStatusFilter],
   (tasksInScope, searchQuery, taskStatusFilter) => {
-    const filtered = tasksInScope.filter((task) => taskStatusFilter[task.status]);
-    return searchQuery.length === 0
-      ? filtered
-      : filtered.filter((task) => task.searchText.includes(searchQuery));
+    const filtered = tasksInScope.filter((task) => {
+      const matches = matchesSearch(task, searchQuery);
+      if (searchQuery.length > 0) {
+        return matches;
+      }
+      return taskStatusFilter[task.status] && matches;
+    });
+    return filtered;
   },
 );
 
@@ -227,6 +232,7 @@ const selectRecentlyDoneEpics = createSelector(
     return createDoneReviewState(
       epics.filter((epic) => epic.status === "done" && matchesSearch(epic, searchQuery)),
       doneEpicLimit,
+      searchQuery.length > 0,
     );
   },
 );
@@ -241,6 +247,7 @@ const selectRecentlyDoneTasks = createSelector(
   (tasksInScope, searchQuery, doneTaskLimit) => createDoneReviewState(
     tasksInScope.filter((task) => task.status === "done" && matchesSearch(task, searchQuery)),
     doneTaskLimit,
+    searchQuery.length > 0,
   ),
 );
 
@@ -274,29 +281,44 @@ const selectSelectedSubtask = createSelector(
 
 function selectSearchScope(state) {
   const selectedEpic = selectSelectedEpic(state);
-  const visibleEpics = selectVisibleEpics(state);
-  const visibleTasks = selectVisibleTasks(state);
   const tasksInScope = selectTasksInScope(state);
+  const activeEpics = selectActiveEpics(state);
+  const activeTasks = selectActiveTasks(state);
+  const recentlyDoneEpics = selectRecentlyDoneEpics(state);
+  const recentlyDoneTasks = selectRecentlyDoneTasks(state);
   const searchQuery = state.searchQuery;
   const screen = state.screen;
 
   if (screen === "tasks" && selectedEpic) {
+    const activeCount = activeTasks.length;
+    const completedCount = recentlyDoneTasks.totalCount;
+    const searchDetail = activeCount === 0 && completedCount > 0
+      ? `No active task matches. ${completedCount} completed match${completedCount === 1 ? "" : "es"} shown below.`
+      : `${activeCount} active and ${completedCount} completed task match${activeCount + completedCount === 1 ? "" : "es"} in this epic.`;
     return {
       kind: searchQuery.length > 0 ? "epic_search" : "epic",
       label: selectedEpic.title,
       summary: searchQuery.length > 0 ? `Searching ${selectedEpic.title}` : `Epic ${selectedEpic.title}`,
+      placeholder: `Search tasks in ${selectedEpic.title}\u2026`,
       detail: searchQuery.length > 0
-        ? `${visibleTasks.length} matching task${visibleTasks.length === 1 ? "" : "s"} in this epic`
+        ? searchDetail
         : `${tasksInScope.length} task${tasksInScope.length === 1 ? "" : "s"} in this epic`,
     };
   }
+
+  const activeCount = activeEpics.length;
+  const completedCount = recentlyDoneEpics.totalCount;
+  const searchDetail = activeCount === 0 && completedCount > 0
+    ? `No active epic matches. ${completedCount} completed match${completedCount === 1 ? "" : "es"} shown below.`
+    : `${activeCount} active and ${completedCount} completed epic match${activeCount + completedCount === 1 ? "" : "es"} across the board.`;
 
   return {
     kind: searchQuery.length > 0 ? "overview_search" : "overview",
     label: "All epics",
     summary: searchQuery.length > 0 ? "Searching all epics" : "Epic overview",
+    placeholder: "Search epics, tasks, subtasks, descriptions, UUIDs\u2026",
     detail: searchQuery.length > 0
-      ? `${visibleEpics.length} matching epic${visibleEpics.length === 1 ? "" : "s"}`
+      ? searchDetail
       : `${state.snapshot?.epics?.length ?? 0} epic${(state.snapshot?.epics?.length ?? 0) === 1 ? "" : "s"} total`,
   };
 }
