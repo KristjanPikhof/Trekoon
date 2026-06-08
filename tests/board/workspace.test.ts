@@ -187,4 +187,16 @@ describe("workspace active lanes and recently done tasks", () => {
     expect(html).toContain("data-load-more-done-tasks");
     expect(html).not.toContain("data-toggle-task-status-filter=\"done\"");
   });
+
+  test("keeps copy ID visible without truncated UUID or unclear actions menu", () => {
+    const html = renderWorkspace();
+
+    expect(html).toContain("Copy ID");
+    expect(html).toContain('data-copy-epic-id="epic-1"');
+    expect(html).not.toContain("ID epic-1");
+    expect(html).not.toContain("active /");
+    expect(html).not.toContain("board-wh__actions-menu");
+    expect(html).not.toContain(">Actions<");
+    expect(html).not.toContain("data-bulk-status-form");
+  });
 });

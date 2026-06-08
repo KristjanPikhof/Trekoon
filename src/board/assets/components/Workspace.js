@@ -17,21 +17,11 @@ import {
   renderTaskMeta,
   sectionLabelClasses,
   STATUS_LABELS,
-  STATUS_ORDER,
 } from "./helpers.js";
 import { DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "../state/store.js";
 import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
 
 const ACTIVE_LANE_ORDER = ["todo", "in_progress", "blocked"];
-
-function compactId(id) {
-  const value = typeof id === "string" ? id.trim() : "";
-  if (value.length <= 12) {
-    return value;
-  }
-
-  return `${value.slice(0, 8)}...${value.slice(-4)}`;
-}
 
 function normalizeTaskGroups(groups, fallbackTasks = []) {
   const groupsByStatus = new Map((Array.isArray(groups) ? groups : []).map((group) => [group.status, group]));
@@ -97,8 +87,6 @@ function renderWorkspaceHeader(props) {
     selectedEpic,
     snapshotEpics,
     store,
-    activeTaskCount,
-    recentlyDoneTasks,
   } = props;
 
   const taskStatusFilter = store.taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
@@ -108,7 +96,6 @@ function renderWorkspaceHeader(props) {
   const inlineSelect = `${fieldClasses()} !py-1 !px-2 !text-xs !min-h-0 !rounded-xl`;
   const epicStatusTooltip = "Change this epic's overall status.";
   const epicSelectTooltip = "Switch the workspace to a different epic.";
-  const bulkStatusTooltip = "Set every task in this epic to the same status after confirmation.";
   const notesTooltip = "Show or hide this epic's description.";
   const copyTooltip = "Copy this epic's UUID.";
   const copyLabel = `Copy epic UUID for ${selectedEpic.title}`;
@@ -144,11 +131,6 @@ function renderWorkspaceHeader(props) {
       </div>
 
       <div class="board-wh__row-2">
-        <div class="board-wh__meta">
-          <span title="${escapeHtml(selectedEpic.id)}">ID ${escapeHtml(compactId(selectedEpic.id))}</span>
-          <span>${activeTaskCount} active / ${recentlyDoneTasks.totalCount} done</span>
-          ${store.isMutating ? `<span>Saving\u2026</span>` : ""}
-        </div>
         <div class="board-filter-bar">
           ${ACTIVE_LANE_ORDER.map(status => {
             const active = taskStatusFilter[status] !== false;
@@ -169,23 +151,6 @@ function renderWorkspaceHeader(props) {
                 <span>Description</span>
               </button>
             ` : ""}
-            <details class="board-wh__notes-btn board-wh__actions-menu">
-              <summary title="Open epic actions"><span class="board-actions-dots" aria-hidden="true">...</span><span>Actions</span></summary>
-              <form class="mt-3 grid gap-3" data-form-id="bulk-status:${escapeHtml(selectedEpic.id)}" data-bulk-status-form="${escapeHtml(selectedEpic.id)}">
-                <label class="grid gap-2">
-                  <span class="${sectionLabelClasses()}">Bulk status</span>
-                  <select class="${inlineSelect}" name="status" aria-label="Set every task to status" title="${escapeHtml(bulkStatusTooltip)}" required ${store.isMutating ? "disabled" : ""}>
-                    <option value="">Choose status...</option>
-                    ${STATUS_ORDER.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s] ?? s)}</option>`).join('')}
-                  </select>
-                </label>
-                <label class="flex items-start gap-2 text-xs leading-5 text-[var(--board-text-muted)]">
-                  <input type="checkbox" name="confirmBulkStatus" value="yes" ${store.isMutating ? "disabled" : ""} required />
-                  <span>Confirm changing every task in this epic.</span>
-                </label>
-                <button type="submit" class="board-filter-pill board-filter-pill--reset justify-center" ${store.isMutating ? "disabled" : ""}>Apply to every task</button>
-              </form>
-            </details>
             <div class="board-view-switch" role="group" aria-label="Board views">
               ${store.viewModes.map((view) => {
                 const icon = renderViewModeIcon(view.id);
@@ -372,7 +337,6 @@ function render(props) {
   const selectedTaskId = selectedTask?.id ?? null;
   const taskGroups = normalizeTaskGroups(activeTaskGroups, visibleTasks);
   const doneTasks = normalizeDoneTasks(recentlyDoneTasks, visibleTasks);
-  const activeTaskCount = taskGroups.reduce((total, group) => total + group.count, 0);
 
   const viewModes = VIEW_MODES.map((view) => ({
     active: store.view === view,
@@ -392,7 +356,6 @@ function render(props) {
       viewModes,
       taskStatusFilter: store.taskStatusFilter,
     },
-    activeTaskCount,
     recentlyDoneTasks: doneTasks,
   });
 
