@@ -31,14 +31,14 @@ export function cx(...classNames) {
 
 export function panelClasses(extra = "") {
   return cx(
-    "rounded-[28px] border border-[var(--board-border)] bg-[var(--board-surface)] shadow-panel",
+    "rounded-2xl border border-[var(--board-border)] bg-[var(--board-surface)] shadow-panel",
     extra,
   );
 }
 
 export function secondaryPanelClasses(extra = "") {
   return cx(
-    "rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)]",
+    "rounded-xl border border-[var(--board-border)] bg-[var(--board-surface-2)]",
     extra,
   );
 }
@@ -48,7 +48,7 @@ export function sectionLabelClasses() {
 }
 
 export function neutralChipClasses() {
-  return "inline-flex items-center gap-1 rounded-full border border-[var(--board-border)] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[var(--board-text-muted)]";
+  return "inline-flex items-center gap-1 rounded-md border border-[var(--board-border)] bg-white/[0.025] px-2 py-0.5 text-[11px] font-medium text-[var(--board-text-muted)]";
 }
 
 export function buttonClasses(options = {}) {
@@ -135,9 +135,9 @@ export function renderStatusSelect(name, selectedStatus, disabled = false) {
 
 export function renderEmptyState(title, description, shortcut) {
   return `
-    <div class="rounded-[24px] border border-dashed border-[var(--board-border-strong)] bg-[var(--board-accent-soft)]/40 px-5 py-6 text-center">
-      <strong class="block text-base font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-      <p class="mt-2 text-sm leading-6 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
+    <div class="board-empty-state rounded-xl border border-dashed border-[var(--board-border)] bg-white/[0.018] px-4 py-4 text-center">
+      <strong class="board-empty-state__title block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
+      <p class="board-empty-state__description mt-1.5 text-xs leading-5 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
       ${shortcut
         ? `<p class="mt-3 text-xs text-[var(--board-text-soft)]">Try <span class="inline-flex items-center rounded-lg border border-[var(--board-border)] bg-white/[0.04] px-2 py-1 font-medium text-[var(--board-text-muted)]">${escapeHtml(shortcut)}</span></p>`
         : ""}
