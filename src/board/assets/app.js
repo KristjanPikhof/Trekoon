@@ -452,6 +452,9 @@ export async function bootLegacyBoard(options = {}) {
         } : null);
       } else {
         epicsOverview.update({
+          activeEpicGroups: boardState.activeEpicGroups,
+          recentlyDoneEpics: boardState.recentlyDoneEpics,
+          searchScope: boardState.searchScope,
           visibleEpics: boardState.visibleEpics,
           selectedEpicId: boardState.selectedEpicId,
           store,

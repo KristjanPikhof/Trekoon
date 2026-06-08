@@ -43,7 +43,6 @@ export function renderEpicRow(props) {
     >
       <span class="board-epic-row__summary">
         <span class="board-epic-row__meta-row">
-          <span class="${neutralChipClasses()}">${escapeHtml(epic.id)}</span>
           <button
             type="button"
             class="board-copy-btn board-copy-btn--icon board-copy-btn--epic-row ${copied ? "board-copy-btn--active" : ""}"
@@ -53,6 +52,7 @@ export function renderEpicRow(props) {
           >
             ${copied ? renderCheckIcon("board-inline-icon--sm") : renderCopyIcon("board-inline-icon--sm")}
           </button>
+          <span class="board-epic-row__meta-copy-label">${copied ? "Copied" : "UUID"}</span>
         </span>
         <strong class="board-epic-row__title">${escapeHtml(epic.title)}</strong>
         ${descriptionMarkup}

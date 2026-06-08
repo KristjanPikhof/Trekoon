@@ -116,6 +116,12 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
+    const loadMoreDoneEpicsEl = target.closest("[data-load-more-done-epics]");
+    if (loadMoreDoneEpicsEl) {
+      actions.loadMoreDoneEpics();
+      return;
+    }
+
     // -- Navigation -----------------------------------------------------------
 
     const navEl = target.closest("[data-nav]");

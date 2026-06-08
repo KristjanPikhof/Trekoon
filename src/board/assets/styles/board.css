@@ -334,6 +334,93 @@ body.board-scroll-locked {
   gap: 10px;
 }
 
+.board-overview-sections {
+  display: grid;
+  gap: 18px;
+}
+
+.board-overview-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.board-overview-section__header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 0;
+}
+
+.board-overview-section__title {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.25;
+  color: var(--board-text);
+}
+
+.board-overview-section__summary {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--board-text-muted);
+}
+
+.board-overview-section__load-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--board-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--board-text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.board-overview-section__load-more:hover {
+  border-color: var(--board-border-strong);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--board-text);
+}
+
+.board-overview-section__load-more span {
+  color: var(--board-text-soft);
+}
+
+.board-overview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--board-border);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--board-text-muted);
+}
+
+.board-overview-empty strong {
+  color: var(--board-text);
+  font-size: 0.86rem;
+}
+
+.board-overview-empty span {
+  min-width: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .board-epic-row {
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) 120px 190px 110px 88px;
@@ -386,6 +473,14 @@ body.board-scroll-locked {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.board-epic-row__meta-copy-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--board-text-soft);
 }
 
 .board-copy-btn,
@@ -1352,6 +1447,12 @@ body.board-scroll-locked {
   .board-epic-row {
     gap: 8px;
     padding: 12px;
+  }
+
+  .board-overview-section__header,
+  .board-overview-empty {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .board-epic-row__status,

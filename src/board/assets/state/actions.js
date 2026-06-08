@@ -1,5 +1,5 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
-import { DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "./store.js";
+import { DEFAULT_DONE_REVIEW_LIMIT, DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "./store.js";
 
 function cloneSnapshot(snapshot) {
   if (typeof structuredClone === "function") {
@@ -518,6 +518,11 @@ export function createBoardActions(options) {
       store.taskStatusFilter = { ...DEFAULT_STATUS_FILTER };
       invalidateMemo();
       persist();
+      rerender();
+    },
+    loadMoreDoneEpics() {
+      store.doneEpicLimit = (store.doneEpicLimit || DEFAULT_DONE_REVIEW_LIMIT) + DEFAULT_DONE_REVIEW_LIMIT;
+      invalidateMemo();
       rerender();
     },
     handleKeydown(event) {
