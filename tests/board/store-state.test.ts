@@ -73,7 +73,7 @@ describe("board state store reconciliation", () => {
 
     const store = createStore({
       epics: [
-        { id: "epic-title", title: "Payments roadmap", description: "Quarterly planning" },
+        { id: "epic-title-uuid", title: "Payments roadmap", description: "Quarterly planning" },
         { id: "epic-task", title: "Operations", description: "Backoffice work" },
         { id: "epic-subtask", title: "Support", description: "Inbox cleanup" },
       ],
@@ -105,9 +105,45 @@ describe("board state store reconciliation", () => {
       dependencies: [],
     });
 
-    expect(store.syncState({ search: "payments" }).visibleEpics.map((epic: { id: string }) => epic.id)).toEqual(["epic-title"]);
+    expect(store.syncState({ search: "payments" }).visibleEpics.map((epic: { id: string }) => epic.id)).toEqual(["epic-title-uuid"]);
+    expect(store.syncState({ search: "epic-title-uuid" }).visibleEpics.map((epic: { id: string }) => epic.id)).toEqual(["epic-title-uuid"]);
     expect(store.syncState({ search: "red button rollback" }).visibleEpics.map((epic: { id: string }) => epic.id)).toEqual(["epic-task"]);
     expect(store.syncState({ search: "customer repro" }).visibleEpics.map((epic: { id: string }) => epic.id)).toEqual(["epic-subtask"]);
+  });
+
+  test("epic detail search matches task, subtask, blocker, and UUID content in scope", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+
+    const store = createStore({
+      epics: [
+        { id: "epic-alpha", title: "Alpha", description: "First workspace" },
+        { id: "epic-beta", title: "Beta", description: "Second workspace" },
+      ],
+      tasks: [
+        { id: "task-active-uuid", epicId: "epic-alpha", title: "Ship importer", description: "Parse invoices", status: "todo" },
+        { id: "task-blocker-uuid", epicId: "epic-alpha", title: "Contract review", description: "Legal approval gate", status: "blocked" },
+        { id: "task-outside", epicId: "epic-beta", title: "Outside match", description: "Should not appear", status: "todo" },
+      ],
+      subtasks: [
+        { id: "subtask-active-uuid", taskId: "task-active-uuid", title: "Map vendor fields", description: "Connect invoice columns", status: "todo" },
+      ],
+      dependencies: [
+        {
+          id: "dep-blocker",
+          sourceId: "task-active-uuid",
+          sourceKind: "task",
+          dependsOnId: "task-blocker-uuid",
+          dependsOnKind: "task",
+        },
+      ],
+    });
+
+    store.syncState({ screen: "tasks", selectedEpicId: "epic-alpha" });
+
+    expect(store.syncState({ search: "invoice columns" }).visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-active-uuid"]);
+    expect(store.syncState({ search: "task-active-uuid" }).visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-active-uuid"]);
+    expect(store.syncState({ search: "legal approval gate" }).visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-active-uuid", "task-blocker-uuid"]);
+    expect(store.syncState({ search: "outside match" }).visibleTasks.map((task: { id: string }) => task.id)).toEqual([]);
   });
 
   test("clears stale selectedSubtaskId when selectedTaskId is reconciled away", () => {
@@ -573,6 +609,99 @@ describe("board state store reconciliation", () => {
       hasMore: false,
     });
     expect(secondEpicState.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual(["task-3"]);
+  });
+
+  test("search reveals completed matches beyond recently done review caps", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+
+    const store = createStore({
+      epics: [
+        { id: "epic-done-1", title: "Archived release match 1", status: "done", createdAt: 100, updatedAt: 100 },
+        { id: "epic-done-2", title: "Archived release match 2", status: "done", createdAt: 200, updatedAt: 200 },
+        { id: "epic-done-3", title: "Archived release match 3", status: "done", createdAt: 300, updatedAt: 300 },
+      ],
+      tasks: [
+        { id: "task-done-1", epicId: "epic-done-1", title: "Archived release task 1", status: "done", createdAt: 100, updatedAt: 100 },
+        { id: "task-done-2", epicId: "epic-done-1", title: "Archived release task 2", status: "done", createdAt: 200, updatedAt: 200 },
+        { id: "task-done-3", epicId: "epic-done-1", title: "Archived release task 3", status: "done", createdAt: 300, updatedAt: 300 },
+      ],
+      subtasks: [],
+      dependencies: [],
+    });
+
+    const overview = store.syncState({
+      search: "archived release",
+      doneEpicLimit: 1,
+      doneTaskLimit: 1,
+    });
+
+    expect(overview.visibleEpics.map((epic: { id: string }) => epic.id)).toEqual([
+      "epic-done-3",
+      "epic-done-2",
+      "epic-done-1",
+    ]);
+    expect(overview.recentlyDoneEpics).toMatchObject({
+      totalCount: 3,
+      visibleCount: 3,
+      hiddenCount: 0,
+      limit: 1,
+      hasMore: false,
+    });
+
+    const detail = store.syncState({
+      screen: "tasks",
+      selectedEpicId: "epic-done-1",
+      search: "archived release task",
+      doneTaskLimit: 1,
+    });
+
+    expect(detail.visibleTasks.map((task: { id: string }) => task.id)).toEqual([
+      "task-done-1",
+      "task-done-2",
+      "task-done-3",
+    ]);
+    expect(detail.recentlyDoneTasks).toMatchObject({
+      totalCount: 3,
+      visibleCount: 3,
+      hiddenCount: 0,
+      limit: 1,
+      hasMore: false,
+    });
+  });
+
+  test("search scope copy distinguishes no active matches from completed matches", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+
+    const store = createStore({
+      epics: [
+        { id: "epic-done", title: "Archived migration", status: "done", createdAt: 100, updatedAt: 100 },
+      ],
+      tasks: [
+        { id: "task-done", epicId: "epic-done", title: "Archived migration task", status: "done", createdAt: 100, updatedAt: 100 },
+      ],
+      subtasks: [],
+      dependencies: [],
+    });
+
+    const overview = store.syncState({ search: "archived migration" });
+
+    expect(overview.searchScope).toMatchObject({
+      kind: "overview_search",
+      placeholder: "Search epics, tasks, subtasks, descriptions, UUIDs\u2026",
+      detail: "No active epic matches. 1 completed match shown below.",
+    });
+
+    const detail = store.syncState({
+      screen: "tasks",
+      selectedEpicId: "epic-done",
+      search: "archived migration task",
+    });
+
+    expect(detail.searchScope).toMatchObject({
+      kind: "epic_search",
+      placeholder: "Search tasks in Archived migration\u2026",
+      detail: "No active task matches. 1 completed match shown below.",
+    });
   });
 
   test("ignores malformed delta records without creating persistent synthetic ids", () => {

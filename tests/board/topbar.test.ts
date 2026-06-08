@@ -15,7 +15,7 @@ function createProps(overrides: Partial<{
   currentNav: string;
   screen: string;
   search: string;
-  searchScope: { summary: string; detail: string };
+  searchScope: { summary: string; detail: string; placeholder?: string };
   selectedEpic: { title: string } | null;
   theme: string;
   isMutating: boolean;
@@ -157,5 +157,23 @@ describe("top bar search input", () => {
     const rerenderedDisclosure = getDisclosure();
     expect(rerenderedDisclosure.hasAttribute("open")).toBe(true);
     expect(rerenderedDisclosure.open).toBe(true);
+  });
+
+  test("renders contextual search placeholder and assistive copy", () => {
+    const { container } = createMockContainer();
+
+    const topBar = createTopBar().mount(container);
+    topBar.update(createProps({
+      screen: "tasks",
+      searchScope: {
+        summary: "Searching Release plan",
+        detail: "No active task matches. 2 completed matches shown below.",
+        placeholder: "Search tasks in Release plan\u2026",
+      },
+      selectedEpic: { title: "Release plan" },
+    }));
+
+    expect(container.innerHTML).toContain('placeholder="Search tasks in Release plan\u2026"');
+    expect(container.innerHTML).toContain("No active task matches. 2 completed matches shown below.");
   });
 });
