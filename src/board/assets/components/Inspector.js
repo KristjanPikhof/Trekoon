@@ -60,19 +60,19 @@ function renderDependencySection(task, snapshot, isMutating) {
   return `
     <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${task.blockedBy.length <= 2 ? "open" : ""}>
       <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
-        <span>Dependencies</span>
+        <span>Blockers</span>
         <span class="${neutralChipClasses()}">${task.blockedBy.length}</span>
       </summary>
       <form class="mt-4 grid gap-4" data-form-id="task-dependency:${escapeHtml(task.id)}" data-dependency-form="${escapeHtml(task.id)}">
         <label class="grid gap-2">
-          <span class="${sectionLabelClasses()}">Add dependency</span>
+          <span class="${sectionLabelClasses()}">Add blocker</span>
           <select class="${fieldClasses()}" name="dependsOnId" data-control-id="dependency-target" required ${isMutating ? "disabled" : ""}>
             <option value="">Select a task or subtask\u2026</option>
             ${renderDependencyOptions(task, snapshot)}
           </select>
         </label>
         <div class="flex justify-end">
-          <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Add dependency</button>
+          <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Add blocker</button>
         </div>
       </form>
       <div class="board-inline-list mt-4 space-y-3">
@@ -171,6 +171,20 @@ function renderSubtaskSection(task, isMutating) {
   `;
 }
 
+function renderTaskStatusCorrection(task, isMutating) {
+  return `
+    <form class="board-status-correction grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end" data-form-id="task-status:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
+      <input type="hidden" name="title" value="${escapeHtml(task.title)}" />
+      <input type="hidden" name="description" value="${escapeHtml(task.description)}" />
+      <label class="grid gap-2">
+        <span class="${sectionLabelClasses()}">Status correction</span>
+        ${renderStatusSelect("status", task.status, isMutating)}
+      </label>
+      <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Update status</button>
+    </form>
+  `;
+}
+
 // ---------------------------------------------------------------------------
 // Task surface (shared between Inspector drawer and TaskModal)
 // ---------------------------------------------------------------------------
@@ -210,11 +224,15 @@ export function renderTaskSurface(props) {
           <section class="${secondaryPanelClasses("board-detail-card p-4")}">
             <div class="board-detail-summary-grid grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div>
+                <p class="${sectionLabelClasses()}">Status</p>
+                <div class="mt-2">${renderStatusBadge(task.status)}</div>
+              </div>
+              <div>
                 <p class="${sectionLabelClasses()}">Updated</p>
                 <p class="mt-2 text-sm font-medium text-[var(--board-text)]">${escapeHtml(formatDate(task.updatedAt))}</p>
               </div>
               <div>
-                <p class="${sectionLabelClasses()}">Dependencies</p>
+                <p class="${sectionLabelClasses()}">Blockers</p>
                 <p class="mt-2 text-sm font-medium text-[var(--board-text)]">${task.blockedBy.length} blocking item${task.blockedBy.length === 1 ? "" : "s"}</p>
               </div>
               <div>
@@ -222,12 +240,17 @@ export function renderTaskSurface(props) {
                 <p class="mt-2 text-sm font-medium text-[var(--board-text)]">${task.blocks.length} dependent item${task.blocks.length === 1 ? "" : "s"}</p>
               </div>
             </div>
+            <div class="board-status-correction-wrap mt-4 border-t border-[var(--board-border)] pt-4">
+              ${renderTaskStatusCorrection(task, isMutating)}
+            </div>
           </section>
-          ${renderDescriptionSection("Description", task.description, { open: false, compact: true })}
-          <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" open>
+          ${renderDescriptionSection("Work brief", task.description, { open: false, compact: true })}
+          ${renderDependencySection(task, snapshot, isMutating)}
+          ${renderSubtaskSection(task, isMutating)}
+          <details class="board-disclosure board-detail-edit ${secondaryPanelClasses("board-detail-card p-4")}">
             <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
               <span>Edit task</span>
-              ${renderStatusBadge(task.status)}
+              <span class="${neutralChipClasses()}">Title, description, status</span>
             </summary>
             <form class="mt-4 grid gap-4" data-form-id="task-edit:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
               <label class="grid gap-2">
@@ -247,8 +270,6 @@ export function renderTaskSurface(props) {
               </div>
             </form>
           </details>
-          ${renderDependencySection(task, snapshot, isMutating)}
-          ${renderSubtaskSection(task, isMutating)}
         </div>
       </div>
     </div>

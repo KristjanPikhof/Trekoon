@@ -46,6 +46,10 @@ function normalizeOwner(value) {
   return typeof value === "string" ? value : null;
 }
 
+function normalizeSearchText(parts) {
+  return parts.filter((part) => typeof part === "string" && part.length > 0).join(" ").toLowerCase();
+}
+
 /**
  * Normalize a server-provided version into a non-negative integer, or null if
  * the value is missing/invalid. The board uses this to populate If-Match
@@ -211,21 +215,47 @@ export function normalizeSnapshot(rawSnapshot) {
       searchText: "",
     };
 
-    normalizedEpic.searchText = [normalizedEpic.title, normalizedEpic.description, ...epicTasks.map((task) => task.title)].join(" ").toLowerCase();
+    normalizedEpic.searchText = normalizeSearchText([normalizedEpic.id, normalizedEpic.title, normalizedEpic.description, ...epicTasks.map((task) => task.title)]);
     return [normalizedEpic];
   });
 
+  const getDependencySearchText = (node) => [
+    ...node.blockedBy,
+    ...node.blocks,
+    ...node.blockedBy.map((id) => {
+      const dependencyNode = taskIndex.get(id) ?? subtaskIndex.get(id);
+      return dependencyNode
+        ? normalizeSearchText([dependencyNode.id, dependencyNode.title, dependencyNode.description, dependencyNode.status])
+        : "";
+    }),
+    ...node.blocks.map((id) => {
+      const dependentNode = taskIndex.get(id) ?? subtaskIndex.get(id);
+      return dependentNode
+        ? normalizeSearchText([dependentNode.id, dependentNode.title, dependentNode.description, dependentNode.status])
+        : "";
+    }),
+  ];
+
   for (const subtask of subtasks) {
-    subtask.searchText = [subtask.title, subtask.description, subtask.status].join(" ").toLowerCase();
+    subtask.searchText = normalizeSearchText([
+      subtask.id,
+      subtask.title,
+      subtask.description,
+      subtask.status,
+      ...getDependencySearchText(subtask),
+    ]);
   }
 
   for (const task of tasks) {
-    task.searchText = [
+    task.searchText = normalizeSearchText([
+      task.id,
       task.title,
       task.description,
       task.status,
+      ...getDependencySearchText(task),
       ...task.subtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`),
-    ].join(" ").toLowerCase();
+      ...task.subtasks.map((subtask) => subtask.searchText),
+    ]);
   }
 
   const taskSearchTextByEpicId = new Map();
@@ -243,11 +273,12 @@ export function normalizeSnapshot(rawSnapshot) {
     generatedAt: rawSnapshot?.generatedAt ?? null,
     epics: epics.map((epic) => ({
       ...epic,
-      searchText: [
+      searchText: normalizeSearchText([
+        epic.id,
         epic.title,
         epic.description,
         ...(taskSearchTextByEpicId.get(epic.id) ?? []),
-      ].join(" ").toLowerCase(),
+      ]),
     })),
     tasks,
     subtasks,
