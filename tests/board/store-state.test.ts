@@ -611,6 +611,54 @@ describe("board state store reconciliation", () => {
     expect(secondEpicState.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual(["task-3"]);
   });
 
+  test("load more limits persist and reveal additional completed epics", () => {
+    const storage = createMockStorage();
+    globalThis.localStorage = storage as Storage;
+
+    const snapshot = {
+      epics: Array.from({ length: 6 }, (_, index) => ({
+        id: `epic-done-${index + 1}`,
+        title: `Done epic ${index + 1}`,
+        status: "done",
+        createdAt: index + 1,
+        updatedAt: index + 1,
+      })),
+      tasks: [],
+      subtasks: [],
+      dependencies: [],
+    };
+    const store = createStore(snapshot);
+
+    expect(store.getBoardState().recentlyDoneEpics).toMatchObject({
+      totalCount: 6,
+      visibleCount: 4,
+      hiddenCount: 2,
+      limit: 4,
+      hasMore: true,
+    });
+
+    const expanded = store.syncState({ doneEpicLimit: 8 });
+
+    expect(expanded.recentlyDoneEpics).toMatchObject({
+      totalCount: 6,
+      visibleCount: 6,
+      hiddenCount: 0,
+      limit: 8,
+      hasMore: false,
+    });
+
+    store.persist();
+    const restored = createStore(snapshot);
+
+    expect(restored.getBoardState().recentlyDoneEpics).toMatchObject({
+      totalCount: 6,
+      visibleCount: 6,
+      hiddenCount: 0,
+      limit: 8,
+      hasMore: false,
+    });
+  });
+
   test("search reveals completed matches beyond recently done review caps", () => {
     globalThis.localStorage = createMockStorage() as Storage;
 
