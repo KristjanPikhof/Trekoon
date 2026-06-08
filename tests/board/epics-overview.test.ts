@@ -132,6 +132,33 @@ describe("epics overview copy affordance", () => {
     expect(html).not.toContain("42 mores");
   });
 
+  test("disables recently done load more while the board is mutating", () => {
+    const { container, getHtml } = createMockContainer();
+    const overview = createEpicsOverview().mount(container);
+
+    overview.update({
+      visibleEpics: [],
+      selectedEpicId: null,
+      activeEpicGroups: [],
+      recentlyDoneEpics: {
+        items: [epic("epic-done", "Done", "done", 400)],
+        totalCount: 2,
+        visibleCount: 1,
+        hiddenCount: 1,
+        limit: 1,
+        hasMore: true,
+      },
+      searchScope: { kind: "overview", detail: "2 epics total" },
+      store: {
+        snapshot: { epics: [], tasks: [] },
+        isMutating: true,
+        copyFeedback: null,
+      },
+    });
+
+    expect(getHtml()).toContain("data-load-more-done-epics disabled");
+  });
+
   test("renders compact empty active sections without all-data empty copy", () => {
     const { container, getHtml } = createMockContainer();
     const overview = createEpicsOverview().mount(container);
