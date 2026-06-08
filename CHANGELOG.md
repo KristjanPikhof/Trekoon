@@ -2,6 +2,12 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 0.5.1
+
+### Changed
+
+- 
+
 ## 0.5.0
 
 ### Added
