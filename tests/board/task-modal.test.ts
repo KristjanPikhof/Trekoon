@@ -299,4 +299,20 @@ describe("task detail review surface", () => {
     expect(html).toContain('<details class="board-disclosure board-detail-edit');
     expect(html).not.toContain('<details class="board-disclosure board-detail-edit rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)] board-detail-card p-4" open>');
   });
+
+  test("keeps full UUIDs available but hidden in task detail by default", () => {
+    const html = renderTaskSurface({
+      task,
+      epics: [{ id: "epic-1", title: "Board polish" }],
+      snapshot,
+      isMutating: false,
+    });
+
+    expect(html).toContain(">IDs</summary>");
+    expect(html).toContain(">Task UUID</dt>");
+    expect(html).toContain(">Epic UUID</dt>");
+    expect(html).toContain("task-1");
+    expect(html).toContain("epic-1");
+    expect(html).not.toContain("<details class=\"board-disclosure board-detail-nested mt-4 border-t border-[var(--board-border)] pt-4\" open>");
+  });
 });
