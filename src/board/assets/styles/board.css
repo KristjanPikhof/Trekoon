@@ -131,6 +131,12 @@ body.board-scroll-locked {
   -webkit-overflow-scrolling: touch;
 }
 
+.board-modal [data-scroll-surface="subtask-modal"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 .board-layout[data-scroll-owner="inspector"] [data-scroll-surface="workspace"],
 .board-layout[data-scroll-owner="task-modal"] [data-scroll-surface="workspace"],
 .board-layout[data-scroll-owner="subtask-modal"] [data-scroll-surface="workspace"] {
@@ -689,10 +695,10 @@ body.board-scroll-locked {
 }
 
 .board-copy-btn--epic-row {
-  min-height: 24px;
-  width: 24px;
-  border-color: transparent;
-  background: transparent;
+  min-height: 32px;
+  width: 32px;
+  border-color: color-mix(in srgb, var(--board-border) 60%, transparent);
+  background: color-mix(in srgb, var(--board-surface-2) 48%, transparent);
 }
 
 .board-copy-btn--epic-row .board-inline-icon--sm {
