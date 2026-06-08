@@ -115,6 +115,71 @@ describe("lazy If-Match resolution via normalized store", () => {
     expect(new Headers(init.headers).get("if-match")).toBe("7");
   });
 
+  test("status correction form only patches status", async () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const fetchMock = mock(() => Promise.resolve(jsonResponse(200, { ok: true, data: { snapshotDelta: { tasks: [] } } })));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const model = createStore({
+      epics: [{ id: "epic-1", title: "E", status: "todo", version: 1 }],
+      tasks: [{ id: "task-1", epicId: "epic-1", title: "Original", status: "todo", description: "Current", version: 7 }],
+      subtasks: [],
+      dependencies: [],
+    });
+    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+
+    const actions = createBoardActions({
+      model,
+      api,
+      rerender: () => {},
+      normalizeSnapshot,
+      normalizeStatus,
+      applyTheme: () => {},
+    });
+
+    const fd = new FormData();
+    fd.set("__form_id", "task-status:task-1");
+    fd.set("title", "Stale title");
+    fd.set("description", "Stale description");
+    fd.set("status", "in_progress");
+    actions.submitTaskForm("task-1", fd);
+
+    await waitForQueueTurn();
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ status: "in_progress" });
+  });
+
+  test("switching epics closes an open notes panel", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const model = createStore({
+      epics: [
+        { id: "epic-1", title: "E1", status: "todo", version: 1 },
+        { id: "epic-2", title: "E2", status: "todo", version: 1 },
+      ],
+      tasks: [],
+      subtasks: [],
+      dependencies: [],
+    });
+    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const actions = createBoardActions({
+      model,
+      api,
+      rerender: () => {},
+      normalizeSnapshot,
+      normalizeStatus,
+      applyTheme: () => {},
+    });
+
+    actions.toggleNotesPanel();
+    expect(model.getState().notesPanelOpen).toBe(true);
+
+    actions.selectEpic("epic-2");
+
+    expect(model.getState().selectedEpicId).toBe("epic-2");
+    expect(model.getState().notesPanelOpen).toBe(false);
+  });
+
   test("rapid double-edit on the same task does NOT 409 on the second request", async () => {
     globalThis.localStorage = createMockStorage() as Storage;
     let callIndex = 0;
