@@ -303,8 +303,8 @@ body.board-scroll-locked {
 
 .board-overview__title {
   margin: 8px 0 0;
-  font-size: clamp(1.4rem, 1.8vw, 1.9rem);
-  line-height: 1.1;
+  font-size: clamp(1.12rem, 1.25vw, 1.45rem);
+  line-height: 1.2;
 }
 
 .board-overview__summary {
@@ -316,7 +316,7 @@ body.board-scroll-locked {
 }
 
 .board-overview__legend {
-  gap: 8px;
+  gap: 6px;
 }
 
 .board-table--epics {
@@ -336,7 +336,7 @@ body.board-scroll-locked {
 
 .board-overview-sections {
   display: grid;
-  gap: 18px;
+  gap: 14px;
 }
 
 .board-overview-section {
@@ -428,11 +428,9 @@ body.board-scroll-locked {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--board-border);
-  border-radius: 22px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--board-accent-soft) 52%, transparent), transparent 52%),
-    rgba(255, 255, 255, 0.025);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+  box-shadow: none;
   text-align: left;
   color: inherit;
   cursor: pointer;
@@ -445,21 +443,15 @@ body.board-scroll-locked {
 
 .board-epic-row:hover {
   border-color: var(--board-border-strong);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--board-accent-soft) 72%, transparent), transparent 54%),
-    rgba(255, 255, 255, 0.045);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
-  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  transform: none;
 }
 
 .board-epic-row--selected {
   border-color: var(--board-border-strong);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--board-accent) 22%, transparent), transparent 58%),
-    var(--board-accent-soft);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--board-accent) 18%, transparent),
-    0 18px 40px rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--board-accent-soft) 74%, rgba(255, 255, 255, 0.025));
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--board-accent) 42%, var(--board-border-strong));
 }
 
 .board-epic-row__summary {
@@ -767,17 +759,17 @@ body.board-scroll-locked {
 .board-kanban--dense {
   display: grid;
   align-content: start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .board-workspace-stack {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
 .board-column--dense {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+  box-shadow: none;
 }
 
 .board-column__header {
@@ -805,8 +797,8 @@ body.board-scroll-locked {
 
 .board-recent-done {
   display: grid;
-  gap: 12px;
-  padding-top: 14px;
+  gap: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--board-border);
 }
 
@@ -828,7 +820,7 @@ body.board-scroll-locked {
 .board-recent-done__tasks {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .board-recent-done__load {
@@ -838,8 +830,8 @@ body.board-scroll-locked {
   gap: 8px;
   padding: 0 12px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
-  background: var(--board-surface-2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
   color: var(--board-text);
   font-size: 0.82rem;
   font-weight: 700;
@@ -901,7 +893,7 @@ body.board-scroll-locked {
 }
 
 .board-list--dense {
-  gap: 12px;
+  gap: 10px;
 }
 
 .board-list-row {
@@ -926,10 +918,10 @@ body.board-scroll-locked {
   gap: 10px;
   padding: 8px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--board-shell) 94%, transparent);
   box-shadow: var(--board-shadow);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(14px);
 }
 
 .board-shell-topbar__identity {
@@ -946,10 +938,10 @@ body.board-scroll-locked {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: var(--board-accent-soft);
-  color: var(--board-accent);
-  box-shadow: inset 0 0 0 1px var(--board-border-strong);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--board-text-muted);
+  box-shadow: inset 0 0 0 1px var(--board-border);
 }
 
 .board-shell-topbar__title-row {
@@ -1012,7 +1004,7 @@ body.board-scroll-locked {
 
 .board-shell-topbar__nav-item.is-active {
   border-color: var(--board-border-strong);
-  background: var(--board-accent-soft);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--board-text);
 }
 
@@ -1198,7 +1190,7 @@ body.board-scroll-locked {
 .board-workspace-header {
   display: grid;
   gap: 8px;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--board-border);
 }
 
@@ -1274,7 +1266,7 @@ body.board-scroll-locked {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .board-wh__actions {
@@ -1300,9 +1292,9 @@ body.board-scroll-locked {
   min-height: 36px;
   padding: 3px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: none;
 }
 
 .board-view-switch__tab {
@@ -1314,7 +1306,7 @@ body.board-scroll-locked {
   min-width: 0;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--board-text-muted);
   font-size: 0.75rem;
@@ -1342,13 +1334,13 @@ body.board-scroll-locked {
 
 .board-view-switch__tab--active {
   border-color: color-mix(in srgb, var(--board-border-strong) 60%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent-soft) 55%, rgba(255, 255, 255, 0.03));
+  background: rgba(255, 255, 255, 0.055);
   color: var(--board-text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: none;
 }
 
 .board-view-switch__tab--active:hover {
-  background: color-mix(in srgb, var(--board-accent-soft) 65%, rgba(255, 255, 255, 0.03));
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .board-view-switch__icon {
@@ -1361,7 +1353,7 @@ body.board-scroll-locked {
 
 .board-view-switch__tab:hover .board-view-switch__icon,
 .board-view-switch__tab--active .board-view-switch__icon {
-  color: var(--board-accent);
+  color: var(--board-text);
 }
 
 .board-view-switch__label {
@@ -1370,16 +1362,16 @@ body.board-scroll-locked {
 
 .board-wh__notes-btn--active {
   border-color: color-mix(in srgb, var(--board-border-strong) 60%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent-soft) 55%, rgba(255, 255, 255, 0.03));
+  background: rgba(255, 255, 255, 0.055);
   color: var(--board-text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: none;
 }
 
 /* ── Notes panel (full-width collapsible) ── */
 .board-wh__notes-panel {
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--board-border);
-  border-radius: 14px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.02);
   max-height: 260px;
   overflow-y: auto;
