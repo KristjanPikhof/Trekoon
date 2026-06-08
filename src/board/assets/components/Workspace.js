@@ -15,7 +15,6 @@ import {
   renderIcon,
   renderStatusBadge,
   renderTaskMeta,
-  secondaryPanelClasses,
   sectionLabelClasses,
   STATUS_LABELS,
   STATUS_ORDER,
