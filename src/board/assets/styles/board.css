@@ -260,6 +260,55 @@ body.board-scroll-locked {
   outline: none;
 }
 
+.board-detail-surface--modal .board-detail-surface__header {
+  border-bottom-color: color-mix(in srgb, var(--board-border) 58%, transparent);
+}
+
+.board-detail-surface--modal .board-detail-surface__body {
+  padding-right: 0;
+}
+
+.board-detail-surface--modal .board-detail-surface__stack {
+  gap: 12px;
+}
+
+.board-detail-surface--modal .board-detail-card {
+  border-color: color-mix(in srgb, var(--board-border) 60%, transparent);
+  border-radius: 10px;
+  background: transparent;
+}
+
+.board-detail-surface--modal .board-detail-card + .board-detail-card,
+.board-detail-surface--modal .board-detail-card + .board-disclosure,
+.board-detail-surface--modal .board-disclosure + .board-disclosure {
+  margin-top: 0;
+}
+
+.board-detail-surface--modal .board-related-item,
+.board-detail-surface--modal form:has([data-control-id="subtask-title"]) {
+  border-width: 0;
+  border-top: 1px solid color-mix(in srgb, var(--board-border) 62%, transparent);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.board-detail-surface--modal .board-related-item:first-child {
+  border-top-width: 0;
+  padding-top: 0;
+}
+
+.board-detail-surface--modal .board-detail-nested {
+  border-color: color-mix(in srgb, var(--board-border) 58%, transparent);
+  border-radius: 10px;
+  background: transparent;
+}
+
+.board-detail-surface--modal .board-status-correction-wrap,
+.board-detail-surface--modal .board-detail-nested.mt-4 {
+  border-top-color: color-mix(in srgb, var(--board-border) 58%, transparent);
+}
+
 .board-modal--sheet {
   width: min(80vw, 960px);
 }
