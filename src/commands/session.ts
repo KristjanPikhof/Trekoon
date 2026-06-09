@@ -26,6 +26,7 @@ interface NextCandidate {
     readonly taskId: string;
     readonly title: string;
     readonly description: string;
+    readonly descriptionTruncated: boolean;
     readonly status: string;
   }>;
 }
@@ -297,10 +298,14 @@ export async function runSession(context: CliContext): Promise<CliResult> {
         ...tree,
         description: preview,
         descriptionTruncated: truncated,
-        subtasks: tree.subtasks.map((subtask) => ({
-          ...subtask,
-          description: previewDescription(subtask.description).preview,
-        })),
+        subtasks: tree.subtasks.map((subtask) => {
+          const subtaskPreview = previewDescription(subtask.description);
+          return {
+            ...subtask,
+            description: subtaskPreview.preview,
+            descriptionTruncated: subtaskPreview.truncated,
+          };
+        }),
       };
     }
 
