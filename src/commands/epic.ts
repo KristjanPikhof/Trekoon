@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import {
   SEARCH_REPLACE_FIELDS,
   describeCompactPipeIssue,
@@ -21,6 +24,7 @@ import {
   resolvePreviewApplyMode,
   suggestOptions,
 } from "./arg-parser";
+import { parseEpicFilePlan } from "./epic-from-file";
 import { unexpectedFailureResult } from "./error-utils";
 import { buildTaskReadiness } from "./task-readiness";
 
@@ -74,7 +78,7 @@ const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_LIST_LIMIT = 10;
 const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
-const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep"] as const;
+const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep", "from-file", "dry-run"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
@@ -759,6 +763,34 @@ function parseExpandDependencySpecs(rawSpecs: readonly string[]): { specs: Compa
   return { specs };
 }
 
+/**
+ * Dry-run-only ref check: real creation gets the same validation (with
+ * rollback) from the domain layer, but a preflight should surface unknown
+ * `@temp-key` references before anything is written.
+ */
+function findUnknownTempKeyRefs(
+  tasks: readonly CompactTaskSpec[],
+  subtasks: readonly CompactSubtaskSpec[],
+  deps: readonly CompactDependencySpec[],
+): string[] {
+  const declaredKeys = new Set<string>([...tasks.map((task) => task.tempKey), ...subtasks.map((subtask) => subtask.tempKey)]);
+  const issues: string[] = [];
+  for (const subtask of subtasks) {
+    if (subtask.parent.kind === "temp_key" && !declaredKeys.has(subtask.parent.tempKey)) {
+      issues.push(`Subtask '${subtask.tempKey}' references unknown parent temp key @${subtask.parent.tempKey}.`);
+    }
+  }
+  for (const [index, dep] of deps.entries()) {
+    if (dep.source.kind === "temp_key" && !declaredKeys.has(dep.source.tempKey)) {
+      issues.push(`Dependency ${index + 1} references unknown source temp key @${dep.source.tempKey}.`);
+    }
+    if (dep.dependsOn.kind === "temp_key" && !declaredKeys.has(dep.dependsOn.tempKey)) {
+      issues.push(`Dependency ${index + 1} references unknown depends-on temp key @${dep.dependsOn.tempKey}.`);
+    }
+  }
+  return issues;
+}
+
 function findDuplicateExpandTempKey(tasks: readonly CompactTaskSpec[], subtasks: readonly CompactSubtaskSpec[]): string | null {
   const seen = new Set<string>();
   for (const task of tasks) {
@@ -797,7 +829,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           readMissingOptionValue(commandParsed.missingOptionValues, "title", "t") ??
           readMissingOptionValue(commandParsed.missingOptionValues, "status", "s") ??
           readMissingOptionValue(commandParsed.missingOptionValues, "description", "d") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "task", "subtask", "dep");
+          readMissingOptionValue(commandParsed.missingOptionValues, "task", "subtask", "dep") ??
+          readMissingOptionValue(commandParsed.missingOptionValues, "from-file");
         if (missingCreateOption !== undefined) {
           return failMissingOptionValue("epic.create", missingCreateOption);
         }
