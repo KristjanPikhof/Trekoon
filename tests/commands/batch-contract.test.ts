@@ -150,10 +150,16 @@ describe("batch grammar contracts", (): void => {
 
     expect(result.ok).toBeTrue();
     expect((result.data as { epicId: string }).epicId).toBe(epicId);
-    expect((result.data as { tasks: Array<{ title: string; description: string; status: string }> }).tasks).toMatchObject([
-      { title: "Title | one", description: "Desc\\one", status: "todo" },
-      { title: "Second", description: "Desc two", status: "todo" },
+    const createdTasks = (result.data as { tasks: Array<{ id: string; title: string; status: string }> }).tasks;
+    expect(createdTasks).toMatchObject([
+      { title: "Title | one", status: "todo" },
+      { title: "Second", status: "todo" },
     ]);
+    // Machine mode omits the description echo; verify escape round-trip via a read.
+    expect(createdTasks[0]).not.toHaveProperty("description");
+    const shown = await runTask({ cwd, mode: "toon", args: ["show", createdTasks[0]?.id ?? ""] });
+    expect(shown.ok).toBeTrue();
+    expect((shown.data as { task: { description: string } }).task.description).toBe("Desc\\one");
     expect((result.data as { result: { mappings: Array<{ kind: string; tempKey: string; id: string }> } }).result.mappings).toMatchObject([
       { kind: "task", tempKey: "seed-1" },
       { kind: "task", tempKey: "seed-2" },
@@ -443,11 +449,16 @@ describe("batch grammar contracts", (): void => {
 
     expect(result.ok).toBeTrue();
     const data = result.data as {
-      epic: { description: string };
+      epic: { id: string; title: string };
       dependencies: Array<{ sourceId: string; dependsOnId: string }>;
     };
-    expect(data.epic.description).toBe("desc");
+    expect(data.epic.title).toBe("Roadmap");
     expect(data.dependencies).toHaveLength(1);
+
+    // Machine mode omits the description echo; confirm the alias value landed via a read.
+    const shown = await runEpic({ cwd, mode: "toon", args: ["show", data.epic.id, "--view", "detail"] });
+    expect(shown.ok).toBeTrue();
+    expect((shown.data as { tree: { description: string } }).tree.description).toBe("desc");
   });
 
   test("epic create rejects conflicting description aliases", async (): Promise<void> => {
