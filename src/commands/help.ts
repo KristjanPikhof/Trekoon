@@ -117,7 +117,7 @@ const EPIC_HELP = [
   "Create:",
   "  trekoon --toon epic create --title \"...\" --description \"...\" [--status <status>]",
   "  trekoon --toon epic create --title \"...\" --description \"...\" [--task <spec>] [--subtask <spec>] [--dep <spec>]",
-  "  trekoon --toon epic create --from-file plan.json",
+  "  trekoon --toon epic create --from-file -   (structured JSON over stdin)",
   "  When the full tree is known, the graph forms create everything in one shot",
   "  and return mappings/counts. Compact spec grammar matches epic expand.",
   "  Declare temp keys bare, but reference same-command keys with @:",
