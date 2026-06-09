@@ -9,9 +9,10 @@ All notable changes to Trekoon are documented in this file.
 - Accept owner at creation time: `task create --owner <lane>`, an optional
   fifth `|<owner>` field in compact task specs (`key|title|desc[|status[|owner]]`),
   and `--owner` in bulk `task update --ids/--all`.
-- Add `epic create --from-file plan.json` (or `-` for stdin): structured JSON
-  plans with verbatim field values — no pipe escaping — using the same
-  `@temp-key` reference convention as compact specs.
+- Add `epic create --from-file -` (stdin, preferred — no plan file on disk)
+  and `--from-file <path>`: structured JSON plans with verbatim field values —
+  no pipe escaping — using the same `@temp-key` reference convention as
+  compact specs. Plan files, when needed, belong in gitignored `.trekoon/plans/`.
 - Add `epic create --dry-run`: validates inline specs or a plan file and
   returns per-spec field summaries, totals, and unknown-temp-key warnings
   without writing anything.
