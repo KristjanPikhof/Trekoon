@@ -591,7 +591,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           human: `Created ${created.tasks.length} task(s): ${created.tasks.map(formatTask).join("\n")}`,
           data: {
             epicId,
-            tasks: created.tasks,
+            // Machine mode omits description bodies the caller just wrote.
+            tasks: context.mode === "human" ? created.tasks : created.tasks.map(({ description: _description, ...rest }) => rest),
             result,
           },
         });

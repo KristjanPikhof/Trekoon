@@ -506,7 +506,8 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
           human: `Created ${created.subtasks.length} subtask(s): ${created.subtasks.map(formatSubtask).join("\n")}`,
           data: {
             taskId,
-            subtasks: created.subtasks,
+            // Machine mode omits description bodies the caller just wrote.
+            subtasks: context.mode === "human" ? created.subtasks : created.subtasks.map(({ description: _description, ...rest }) => rest),
             result,
           },
         });

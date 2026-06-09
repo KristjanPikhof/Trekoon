@@ -941,13 +941,14 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         const result: CompactBatchResultContract & {
           counts: { tasks: number; subtasks: number; dependencies: number };
         } = created.result;
+        const echoFullExpand = context.mode === "human";
         return okResult({
           command: "epic.expand",
           human: `Expanded epic ${epicId} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
           data: {
             epicId,
-            tasks: created.tasks,
-            subtasks: created.subtasks,
+            tasks: echoFullExpand ? created.tasks : stripDescriptions(created.tasks),
+            subtasks: echoFullExpand ? created.subtasks : stripDescriptions(created.subtasks),
             dependencies: created.dependencies,
             result,
           },
