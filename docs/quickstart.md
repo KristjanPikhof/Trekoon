@@ -110,17 +110,22 @@ trekoon task list --all --view compact
 ## One-shot planning
 
 If you already know the full epic tree, the safest path is a structured JSON
-plan file — values are passed verbatim, so descriptions can contain pipes,
-regex characters, and newlines without escaping:
+plan piped over stdin — values are passed verbatim (pipes, regex characters,
+and newlines need no escaping) and no plan file touches the repository:
 
 ```bash
-trekoon --toon epic create --from-file plan.json --dry-run   # validate first
-trekoon --toon epic create --from-file plan.json
+trekoon --toon epic create --from-file - --dry-run <<'EOF'   # validate first
+{ "title": "...", "description": "...", "tasks": [...] }
+EOF
+trekoon --toon epic create --from-file - <<'EOF'
+{ "title": "...", "description": "...", "tasks": [...] }
+EOF
 trekoon --toon epic waves <epic-id>                          # wave table + graph warnings
 ```
 
-See [Command reference: Structured plan files](commands.md#structured-plan-files---from-file)
-for the JSON shape.
+See [Command reference: Structured plans](commands.md#structured-plans---from-file)
+for the JSON shape. If a plan file is genuinely needed, keep it under the
+gitignored `.trekoon/plans/` directory.
 
 Inline compact specs also work for smaller graphs:
 
