@@ -44,7 +44,7 @@ function formatTask(task: TaskRecord): string {
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_TASK_LIST_LIMIT = 10;
-const CREATE_OPTIONS = ["epic", "e", "title", "t", "description", "d", "status", "s"] as const;
+const CREATE_OPTIONS = ["epic", "e", "title", "t", "description", "d", "status", "s", "owner"] as const;
 const LIST_OPTIONS = ["epic", "e", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
@@ -473,18 +473,13 @@ function parseTaskCreateManySpecs(rawSpecs: readonly string[]): { specs: Compact
     }
 
     seenTempKeys.add(tempKey);
-    const spec: CompactTaskSpec = status.length > 0
-      ? {
-          tempKey,
-          title,
-          description,
-          status,
-        }
-      : {
-          tempKey,
-          title,
-          description,
-        };
+    const spec: CompactTaskSpec = {
+      tempKey,
+      title,
+      description,
+      ...(status.length > 0 ? { status } : {}),
+      ...(owner.length > 0 ? { owner } : {}),
+    };
 
     specs.push(spec);
   }
@@ -522,7 +517,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         const missingCreateOption =
           readMissingOptionValue(commandParsed.missingOptionValues, "epic", "e") ??
           readMissingOptionValue(commandParsed.missingOptionValues, "description", "d") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "status", "s");
+          readMissingOptionValue(commandParsed.missingOptionValues, "status", "s") ??
+          readMissingOptionValue(commandParsed.missingOptionValues, "owner");
         if (missingCreateOption !== undefined) {
           return failMissingOptionValue("task.create", missingCreateOption);
         }
@@ -531,11 +527,13 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         const title: string | undefined = readOption(commandParsed.options, "title", "t");
         const description: string | undefined = readOption(commandParsed.options, "description", "d");
         const status: string | undefined = readOption(commandParsed.options, "status", "s");
+        const owner: string | undefined = readOption(commandParsed.options, "owner");
         const task = mutations.createTask({
           epicId: epicId ?? "",
           title: title ?? "",
           description: description ?? "",
           status,
+          owner,
         });
 
         return okResult({
