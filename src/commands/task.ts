@@ -55,6 +55,10 @@ const CLAIM_OPTIONS = ["owner"] as const;
 const STATUS_CASCADE_UPDATE_STATUSES = ["done", "todo"] as const;
 const DESCRIPTION_OPTION_ALIASES = [{ canonical: "description", aliases: ["desc"] }] as const;
 
+function isValidTaskSpecStatus(status: string): boolean {
+  return (VALID_STATUSES as readonly string[]).includes(status);
+}
+
 function parseIdsOption(rawIds: string | undefined): string[] {
   if (rawIds === undefined) {
     return [];
