@@ -70,14 +70,13 @@ Start with `session`; add `--epic <id>` when known. Keep moving while ready work
 
 ## Non-Negotiables
 
-- Use `--toon` on every Trekoon command.
+- Machine output is automatic for non-TTY stdout (toon); `--toon` is still fine explicitly. Use `--json` only when JSON is required.
 - Trekoon updates are workflow state, not bookkeeping.
 - Prefer small reads: `session`, `suggest`, `task ready`, `task next`, `dep list/reverse`, targeted `show`; add `--compact` for subagent prompts/noisy reads.
-- Planning: prefer transactional/bulk commands; narrow `--ids` for bulk updates.
+- Planning: prefer `epic create --from-file plan.json` (verbatim values, no pipe escaping, owner inline) with `--dry-run` preflight; validate with `epic waves <epic-id>`. Inline compact specs only for small graphs — hazard rules in `planning.md`.
+- Bulk updates: narrow `--ids`; tasks accept `--append`/`--status`/`--owner`.
 - Claude Code: parallel `Bash` Trekoon batches are read-only except atomic `task claim`/`subtask claim`; serialize `task done`/status changes after reread.
 - Append progress/verification/blockers with `--append`; rewrite descriptions only to fix plans.
-- Compact specs are pipe-split. Shapes: `--task key|title|desc[|status]`; `epic create/expand --subtask parent|key|title|desc[|status]`; `subtask create-many --subtask key|title|desc[|status]`; `--dep source|depends-on`. Always provide both title and desc; never collapse a subtask into `parent|key|long title`.
-- Before `--task`/`--subtask`/`--dep`, rephrase or escape bare `|` as `\|`, esp. `||`/trailing `|`.
 - Batch refs: declare temp keys bare (`--task "gate|Gate title|Gate description"`), but reference same-command temp keys with `@` (`--subtask "@gate|gate-help|Help title|Help description"`, `--dep "@ai|@gate"`). Later command/`dep add-many` refs = UUID; bare refs are IDs. Never use a bare temp key as a parent/source/depends-on ref in the same command.
 - Preview search/replace before `--apply`.
 - Never edit `.trekoon/trekoon.db`; keep `.trekoon` gitignored.

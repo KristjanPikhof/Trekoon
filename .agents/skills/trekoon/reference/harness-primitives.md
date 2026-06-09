@@ -48,4 +48,4 @@ trekoon --toon task done <task-id>
 
 ## Compact Spec Hazards
 
-Batch creation (`epic create/expand`, `task/subtask create-many`, `dep add-many`) splits raw `|`; escape literal pipe as `\|`. Preflight: `grep -nE '(^|[^\\])\|\||\|$' specs.txt`. Hazards: mid-value `|` shifts status, `||`/multi-pipe adds fields, trailing `|` empties desc. Full matrix: `planning.md`.
+Inline batch specs are pipe-split; prefer `epic create --from-file plan.json` (verbatim values, no escaping). Full hazard matrix and escapes: `planning.md` only.
