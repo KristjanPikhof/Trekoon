@@ -290,6 +290,10 @@ on earlier waves) and returns, per task: `blockedBy`/`blocks` ids, `owner`,
 mid-execution; replaces the `epic progress` + `suggest` + `task ready`
 validation sequence and matches the handoff wave-table structure.
 
+Boundary: layering and warnings only consider dependencies that touch the
+epic's task ids. Pure subtask-to-subtask dependencies are not surfaced here;
+per-task `ready` flags still account for them via readiness checks.
+
 ## Status machine
 
 Statuses: `todo`, `in_progress`, `done`, `blocked`. The hyphenated `in-progress`
