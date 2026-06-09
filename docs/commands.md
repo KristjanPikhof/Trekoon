@@ -167,7 +167,8 @@ trekoon epic update --ids <epic-1>,<epic-2> --status done
 Rules:
 
 - `--all` and `--ids` are mutually exclusive
-- Only `--append`, `--status`, or both are supported
+- Epics and subtasks support `--append`, `--status`, or both
+- Tasks additionally support `--owner` (any combination of the three; at least one required)
 - `--append` and `--description` are mutually exclusive
 - Not one atomic transaction
 
@@ -201,10 +202,15 @@ Temp keys in `--task` and `--subtask` share one flat namespace per `epic create`
 
 Compact shapes:
 
-- `--task <temp-key>|<title>|<description>[|<status>]`
+- `--task <temp-key>|<title>|<description>[|<status>[|<owner>]]`
 - `epic create/expand --subtask <parent-ref>|<temp-key>|<title>|<description>[|<status>]`
 - `subtask create-many --subtask <temp-key>|<title>|<description>[|<status>]`
 - `--dep <source-ref>|<depends-on-ref>`
+
+Task status defaults to `todo`; leave the field empty to set an owner with the
+default status (`task-a|Title|Desc||lane-1`). A non-empty status must be one of
+`todo`, `in_progress`, `done`, `blocked` — anything else fails fast, which also
+catches fields shifted by an unescaped pipe.
 
 For `epic create` / `epic expand`, never collapse a subtask into
 `@parent|key|long title`. The fourth description field is required.
@@ -214,11 +220,75 @@ Escape any literal `|` inside field values as `\|`. A single bare `|` in a spec 
 ```bash
 trekoon epic create \
   --title "Launch" \
-  --task "task-a|First task|Description|todo" \
+  --task "task-a|First task|Description|todo|lane-1" \
   --task "task-b|Second task|Description|todo" \
   --subtask "@task-a|task-a-sub-1|First subtask|Description|todo" \
   --subtask "@task-b|task-b-sub-1|Second subtask|Description|todo"
 ```
+
+Machine-mode create/expand responses omit description bodies (you just wrote
+them); mappings, counts, ids, titles, and statuses are returned. Read full
+records back with `epic show --all` or `task show`.
+
+### Structured plan files (`--from-file`)
+
+For large plans, skip compact specs entirely:
+
+```bash
+trekoon --toon epic create --from-file plan.json
+cat plan.json | trekoon --toon epic create --from-file -
+```
+
+JSON shape (field values are passed verbatim — pipes, regex characters, and
+newlines need no escaping):
+
+```json
+{
+  "title": "Launch",
+  "description": "Goal and scope...",
+  "tasks": [
+    { "key": "task-a", "title": "First task", "description": "...", "owner": "lane-1" },
+    { "key": "task-b", "title": "Second task", "description": "...", "status": "todo" }
+  ],
+  "subtasks": [
+    { "parent": "@task-a", "key": "task-a-sub-1", "title": "First subtask", "description": "..." }
+  ],
+  "deps": [{ "source": "@task-b", "dependsOn": "@task-a" }]
+}
+```
+
+References use the same convention as compact specs: `@key` resolves a temp
+key declared in the same plan; any other string is treated as an existing
+UUID. Unknown keys, missing fields, and invalid statuses are rejected with
+per-path issues. `--from-file` is mutually exclusive with the inline
+`--title/--description/--status/--task/--subtask/--dep` options.
+
+### Dry run (`--dry-run`)
+
+Add `--dry-run` to either create form to validate without writing:
+
+```bash
+trekoon --toon epic create --from-file plan.json --dry-run
+```
+
+Returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars`, total
+counts, and warnings for unknown `@temp-key` references. Nothing is committed.
+
+## Epic waves
+
+```bash
+trekoon epic waves <epic-id>
+```
+
+One-call graph validation after create/expand. Groups the epic's tasks into
+topological waves (wave 1 has no in-epic prerequisites; wave N+1 depends only
+on earlier waves) and returns, per task: `blockedBy`/`blocks` ids, `owner`,
+`status`, and a `ready` flag. Also returns summary counts (`taskCount`,
+`readyCount`, `blockedCount`, `doneCount`) and graph warnings
+(`dependency_cycle`, `cross_granularity_dependencies`,
+`external_dependencies`). Wave layering ignores statuses so it stays stable
+mid-execution; replaces the `epic progress` + `suggest` + `task ready`
+validation sequence and matches the handoff wave-table structure.
 
 ## Status machine
 
