@@ -84,7 +84,8 @@ The board presents active work first: epics and per-epic tasks are grouped as
 Todo, In Progress, and Blocked, then Recently Done appears below with four
 items by default and Load more. Search includes active and completed matches.
 UUID copy remains one-click but quiet, task details open as read-first work
-briefs, and bulk status controls are guarded for deliberate human correction.
+briefs, and status correction is per item. Bulk workflow changes remain
+CLI-first.
 
 Board API endpoints (all require token authentication):
 
@@ -93,6 +94,7 @@ Board API endpoints (all require token authentication):
 | `GET` | `/api/snapshot` | Full board state (epics, tasks, subtasks, deps, counts) |
 | `GET` | `/api/snapshot/stream` | Server-sent events stream of `snapshot` and `snapshotDelta` events for live updates |
 | `PATCH` | `/api/epics/{id}` | Update epic title, description, or status |
+| `PATCH` | `/api/epics/{id}/cascade` | Atomically cascade an epic status update through descendants |
 | `PATCH` | `/api/tasks/{id}` | Update task title, description, status, or owner |
 | `PATCH` | `/api/subtasks/{id}` | Update subtask title, description, status, or owner |
 | `POST` | `/api/subtasks` | Create subtask (requires taskId, title) |

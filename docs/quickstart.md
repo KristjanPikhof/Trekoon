@@ -87,8 +87,8 @@ ignored `.trekoon/board` copies are left on disk but are no longer used.
 Use the board as a human review and correction console for agent-delegated
 work. It groups active epics and tasks first, keeps recently completed work
 visible below, supports contextual search across active and done matches, and
-keeps bulk status changes guarded. Agents should continue to plan, execute,
-claim, and close work through Trekoon CLI commands.
+supports per-item status correction. Agents should continue to plan, execute,
+claim, close work, and run bulk workflow changes through Trekoon CLI commands.
 
 ## Create work
 
