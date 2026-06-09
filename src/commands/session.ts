@@ -107,7 +107,7 @@ function formatSessionHuman(result: SessionResult): string {
     lines.push("No ready tasks.");
   } else {
     lines.push(`${result.next.id} | epic=${result.next.epicId} | ${result.next.title} | ${result.next.status}`);
-    lines.push(`Description: ${result.next.description}`);
+    lines.push(`Description: ${result.next.description}${result.next.descriptionTruncated ? ` (truncated; run: trekoon --toon task show ${result.next.id})` : ""}`);
     if (result.next.subtasks.length > 0) {
       lines.push("Subtasks:");
       for (const subtask of result.next.subtasks) {

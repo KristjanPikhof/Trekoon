@@ -116,6 +116,65 @@ describe("session command", (): void => {
     expect(result.human).toContain("=== Next Task ===");
   });
 
+  test("truncates next.description to a single capped preview line", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const longDescription = `${"x".repeat(300)}\nSecond line with more detail\nThird line`;
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Long task", "--description", longDescription],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      next: { id: string; description: string; descriptionTruncated: boolean } | null;
+    };
+    expect(data.next).not.toBeNull();
+    expect(data.next?.descriptionTruncated).toBeTrue();
+    expect(data.next?.description.length).toBeLessThanOrEqual(201);
+    expect(data.next?.description.startsWith("xxxx")).toBeTrue();
+    expect(data.next?.description).not.toContain("Second line");
+    expect(result.human).toContain("truncated; run: trekoon --toon task show");
+  });
+
+  test("short next.description is passed through untruncated", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Short task", "--description", "do it"],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      next: { description: string; descriptionTruncated: boolean } | null;
+    };
+    expect(data.next?.description).toBe("do it");
+    expect(data.next?.descriptionTruncated).toBeFalse();
+  });
+
   test("returns ok with null next when no tasks exist", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
