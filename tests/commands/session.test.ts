@@ -128,23 +128,36 @@ describe("session command", (): void => {
     const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
 
     const longDescription = `${"x".repeat(300)}\nSecond line with more detail\nThird line`;
-    await runTask({
+    const taskCreated = await runTask({
       cwd,
       mode: "toon",
       args: ["create", "--epic", epicId, "--title", "Long task", "--description", longDescription],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    await runSubtask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--task", taskId, "--title", "Long subtask", "--description", longDescription],
     });
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
     expect(result.ok).toBeTrue();
     const data = result.data as {
-      next: { id: string; description: string; descriptionTruncated: boolean } | null;
+      next: {
+        id: string;
+        description: string;
+        descriptionTruncated: boolean;
+        subtasks: Array<{ description: string; descriptionTruncated: boolean }>;
+      } | null;
     };
     expect(data.next).not.toBeNull();
     expect(data.next?.descriptionTruncated).toBeTrue();
     expect(data.next?.description.length).toBeLessThanOrEqual(201);
     expect(data.next?.description.startsWith("xxxx")).toBeTrue();
     expect(data.next?.description).not.toContain("Second line");
+    expect(data.next?.subtasks[0]?.descriptionTruncated).toBeTrue();
+    expect(data.next?.subtasks[0]?.description.length).toBeLessThanOrEqual(201);
     expect(result.human).toContain("truncated; run: trekoon --toon task show");
   });
 
