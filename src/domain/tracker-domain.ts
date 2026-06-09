@@ -401,7 +401,7 @@ export class TrackerDomain {
     this.#db.query("DELETE FROM epics WHERE id = ?;").run(id);
   }
 
-  createTask(input: { epicId: string; title: string; description: string; status?: string | undefined }): TaskRecord {
+  createTask(input: { epicId: string; title: string; description: string; status?: string | undefined; owner?: string | undefined }): TaskRecord {
     this.#assertInTransaction("createTask");
     const now: number = Date.now();
     const id: string = randomUUID();
@@ -409,14 +409,15 @@ export class TrackerDomain {
     const title: string = assertNonEmpty("title", input.title);
     const description: string = assertNonEmpty("description", input.description);
     const status: string = normalizeStatus(input.status);
+    const owner: string | null = normalizeOwner(input.owner) ?? null;
 
     this.getEpicOrThrow(epicId);
 
     this.#db
       .query(
-        "INSERT INTO tasks (id, epic_id, title, description, status, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, 1);",
+        "INSERT INTO tasks (id, epic_id, title, description, status, owner, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1);",
       )
-      .run(id, epicId, title, description, status, now, now);
+      .run(id, epicId, title, description, status, owner, now, now);
 
     return this.getTaskOrThrow(id);
   }
@@ -430,6 +431,7 @@ export class TrackerDomain {
       title: assertNonEmpty("title", spec.title),
       description: assertNonEmpty("description", spec.description),
       status: normalizeStatus(spec.status),
+      owner: normalizeOwner(spec.owner) ?? null,
     }));
 
     if (validatedSpecs.length === 0) {
