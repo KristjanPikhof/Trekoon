@@ -19,6 +19,7 @@ interface NextCandidate {
   readonly epicId: string;
   readonly title: string;
   readonly description: string;
+  readonly descriptionTruncated: boolean;
   readonly status: string;
   readonly subtasks: ReadonlyArray<{
     readonly id: string;
@@ -27,6 +28,21 @@ interface NextCandidate {
     readonly description: string;
     readonly status: string;
   }>;
+}
+
+/**
+ * `session` is an orientation read; the full description of the next
+ * candidate is fetched on claim via `task show`. Truncating here keeps the
+ * orientation payload small even when the next task belongs to another epic.
+ */
+const NEXT_DESCRIPTION_PREVIEW_LIMIT = 200;
+
+function previewDescription(description: string): { preview: string; truncated: boolean } {
+  const firstLine = description.split("\n", 1)[0] ?? "";
+  const capped = firstLine.length > NEXT_DESCRIPTION_PREVIEW_LIMIT
+    ? `${firstLine.slice(0, NEXT_DESCRIPTION_PREVIEW_LIMIT)}…`
+    : firstLine;
+  return { preview: capped, truncated: capped.length < description.length };
 }
 
 interface SessionResult {
@@ -276,7 +292,16 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     let nextTask: NextCandidate | null = null;
     if (topCandidate !== null) {
       const tree = domain.buildTaskTreeDetailed(topCandidate.task.id);
-      nextTask = tree;
+      const { preview, truncated } = previewDescription(tree.description);
+      nextTask = {
+        ...tree,
+        description: preview,
+        descriptionTruncated: truncated,
+        subtasks: tree.subtasks.map((subtask) => ({
+          ...subtask,
+          description: previewDescription(subtask.description).preview,
+        })),
+      };
     }
 
     const result: SessionResult = {
