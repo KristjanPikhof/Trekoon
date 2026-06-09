@@ -113,7 +113,7 @@ trekoon --toon task ready --epic <epic-id> --limit 50
 
 Confirm counts, new tasks `todo`, first-wave ready count, blocked tasks have expected deps, sensible `suggest`, no recovery/sync issue.
 
-### User-facing execution handoff template 
+### User-facing execution handoff template
 Title: <short plan title>
 Description: <one-sentence what problem is solved / goal>
 Epic: <full-epic-uuid>
