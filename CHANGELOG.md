@@ -2,7 +2,7 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## 0.5.2
+## 0.5.3
 
 ### Added
 
@@ -35,6 +35,10 @@ All notable changes to Trekoon are documented in this file.
   `task show` after claiming.
 - Non-TTY stdout now defaults to TOON output instead of raw JSON; `--json`
   still opts into JSON.
+
+## 0.5.2
+
+### Changed
 
 - Redesign the board as a human review console with active Todo, In Progress,
   and Blocked sections, Recently Done history, contextual completed-match
