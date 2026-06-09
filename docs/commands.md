@@ -230,13 +230,28 @@ Machine-mode create/expand responses omit description bodies (you just wrote
 them); mappings, counts, ids, titles, and statuses are returned. Read full
 records back with `epic show --all` or `task show`.
 
-### Structured plan files (`--from-file`)
+### Structured plans (`--from-file`)
 
-For large plans, skip compact specs entirely:
+For large plans, skip compact specs entirely. Prefer stdin (`--from-file -`)
+so no plan file ever exists on disk — the CLI only reads the path you give
+it, and stray `plan.json` files do not belong in the repository:
 
 ```bash
-trekoon --toon epic create --from-file plan.json
-cat plan.json | trekoon --toon epic create --from-file -
+trekoon --toon epic create --from-file - --dry-run <<'EOF'
+{ "title": "...", "description": "...", "tasks": [...] }
+EOF
+trekoon --toon epic create --from-file - <<'EOF'
+{ "title": "...", "description": "...", "tasks": [...] }
+EOF
+```
+
+If you genuinely need a file (a very large plan, or a human wants to review
+it first), keep it under `.trekoon/plans/` — that directory is gitignored —
+and overwrite the same scratch file per plan instead of accumulating new ones:
+
+```bash
+mkdir -p .trekoon/plans
+trekoon --toon epic create --from-file .trekoon/plans/plan.json
 ```
 
 JSON shape (field values are passed verbatim — pipes, regex characters, and
@@ -268,8 +283,13 @@ per-path issues. `--from-file` is mutually exclusive with the inline
 Add `--dry-run` to either create form to validate without writing:
 
 ```bash
-trekoon --toon epic create --from-file plan.json --dry-run
+trekoon --toon epic create --from-file - --dry-run <<'EOF'
+{ "title": "...", "description": "...", "tasks": [...] }
+EOF
 ```
+
+With stdin there is nothing to clean up after a failed preflight — fix the
+JSON and pipe it again.
 
 Returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars`, total
 counts, and warnings for unknown `@temp-key` references. Nothing is committed.
