@@ -89,7 +89,7 @@ Always provide separate title and description fields. For `epic create/expand`,
 `--subtask "@parent|key|long sentence"` is invalid because the long sentence is
 only the title; add a fourth description field.
 
-Pipe footguns: mid-value raw `|` shifts fields/status; `||`/multi-pipe shell fragments add fields/fail validation; trailing `|` empties desc. Preflight: `grep -nE '(^|[^\\])\|\||\|$' specs.txt`.
+Pipe footguns: mid-value raw `|` shifts fields/status; `||`/multi-pipe shell fragments add fields/fail validation; trailing `|` empties desc. Preflight with `--dry-run` (echoes per-spec title/status/owner/desc length without writing); a quick regex check also works: `grep -nE '(^|[^\\])\|\||\|$' specs.txt`. If descriptions need pipes or regex text, switch to `--from-file`.
 
 Bad compact spec:
 
@@ -127,15 +127,23 @@ trekoon --toon task update --ids id1,id2,id3 --append "Shared verification: bun 
 
 `epic update <id> --append` appends only to epic description. No scoped "append to all tasks in epic"; never `task update --all --append` unless every DB task is intended. Bulk append is per-row, not atomic.
 
-After create/expand:
+After create/expand, validate in one call:
 
 ```bash
-trekoon --toon epic progress <epic-id>
-trekoon --toon suggest --epic <epic-id>
-trekoon --toon task ready --epic <epic-id> --limit 50
+trekoon --toon epic waves <epic-id>
 ```
 
-Confirm counts, new tasks `todo`, first-wave ready count, blocked tasks have expected deps, sensible `suggest`, no recovery/sync issue.
+Returns tasks grouped into topological waves with `blockedBy`/`blocks`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Fall back to `epic progress`/`suggest`/`task ready` only for status-focused checks.
+
+## Standard Epic Tail
+
+End every non-trivial epic with this closure chain (the skill requires review anyway — model it as tasks):
+
+- `docs` task: update docs/help/changelog surfaces; depends on all behavior-changing impl tasks.
+- `review` task: code-review the epic's full diff; depends on all impl tasks + docs. Records findings only (severity-tagged appends) — never fixes.
+- `fixes` task: resolve review findings, rerun verification; depends on review.
+
+Skip only for trivial single-task epics; note the accepted gap in the epic description.
 
 ### User-facing execution handoff template
 Title: <short plan title>
