@@ -445,7 +445,7 @@ export class TrackerDomain {
 
     this.#assertInTransaction("createTaskBatch");
 
-    const TASK_COLS_PER_ROW = 7; // id, epic_id, title, description, status, created_at, updated_at (version is literal 1)
+    const TASK_COLS_PER_ROW = 8; // id, epic_id, title, description, status, owner, created_at, updated_at (version is literal 1)
     const WRITE_CHUNK_SIZE: number = Math.floor(SQLITE_MAX_VARIABLES / TASK_COLS_PER_ROW);
     const batchTimestamp: number = Date.now();
 
@@ -457,14 +457,14 @@ export class TrackerDomain {
 
     for (let offset = 0; offset < prepared.length; offset += WRITE_CHUNK_SIZE) {
       const chunk = prepared.slice(offset, offset + WRITE_CHUNK_SIZE);
-      const placeholders: string = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, 1)").join(", ");
-      const params: Array<string | number> = [];
+      const placeholders: string = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, 1)").join(", ");
+      const params: Array<string | number | null> = [];
       for (const item of chunk) {
-        params.push(item.id, epicId, item.spec.title, item.spec.description, item.spec.status, item.now, item.now);
+        params.push(item.id, epicId, item.spec.title, item.spec.description, item.spec.status, item.spec.owner, item.now, item.now);
       }
       this.#db
         .query(
-          `INSERT INTO tasks (id, epic_id, title, description, status, created_at, updated_at, version) VALUES ${placeholders};`,
+          `INSERT INTO tasks (id, epic_id, title, description, status, owner, created_at, updated_at, version) VALUES ${placeholders};`,
         )
         .run(...params);
     }

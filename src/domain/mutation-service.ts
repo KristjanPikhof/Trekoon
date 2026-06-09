@@ -498,7 +498,7 @@ export class MutationService {
     });
   }
 
-  createTask(input: { epicId: string; title: string; description: string; status?: string | undefined }): TaskRecord {
+  createTask(input: { epicId: string; title: string; description: string; status?: string | undefined; owner?: string | undefined }): TaskRecord {
     return this.#writeTransaction((): TaskRecord => {
       const task = this.#domain.createTask(input);
       this.#emitTaskCreated(task);
