@@ -215,6 +215,20 @@ describe("workspace active lanes and recently done tasks", () => {
     expect(cssSource).toContain("grid-template-rows: auto auto auto;");
   });
 
+  test("applies active status filters in rows view", () => {
+    const html = renderWorkspace({
+      store: {
+        ...baseStore,
+        view: "list",
+        taskStatusFilter: { todo: false, blocked: true, in_progress: false, done: false },
+      },
+    });
+
+    expect(html).not.toContain('data-task-id="task-todo"');
+    expect(html).not.toContain('data-task-id="task-progress"');
+    expect(html).toContain('data-task-id="task-blocked"');
+  });
+
   test("shows an in-content reset when all active lanes are hidden", () => {
     const html = renderWorkspace({
       store: {

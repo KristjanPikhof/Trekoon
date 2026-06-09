@@ -302,8 +302,10 @@ function renderListRow(task, selected) {
 }
 
 function renderListView(props) {
-  const { activeTasks, recentlyDoneTasks, visibleTasks, selectedTaskId, isMutating } = props;
-  const activeRows = Array.isArray(activeTasks) ? activeTasks : visibleTasks.filter((task) => task.status !== "done");
+  const { activeTasks, recentlyDoneTasks, visibleTasks, selectedTaskId, isMutating, taskStatusFilter } = props;
+  const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
+  const rowSource = Array.isArray(activeTasks) ? activeTasks : visibleTasks;
+  const activeRows = rowSource.filter((task) => task.status !== "done" && filter[task.status] !== false);
   const doneState = normalizeDoneTasks(recentlyDoneTasks, visibleTasks);
 
   const rows = activeRows.length === 0
@@ -372,7 +374,7 @@ function render(props) {
 
   const mainMarkup = store.view === "kanban"
     ? renderKanbanColumns({ activeTaskGroups: taskGroups, visibleTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter, dragFeedback: store.dragFeedback ?? null })
-    : renderListView({ activeTasks, recentlyDoneTasks: doneTasks, visibleTasks, selectedTaskId, isMutating: store.isMutating });
+    : renderListView({ activeTasks, recentlyDoneTasks: doneTasks, visibleTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter });
   const contentMarkup = store.view === "kanban"
     ? `<div class="board-workspace-stack">${mainMarkup}${renderRecentlyDoneTasks({ recentlyDoneTasks: doneTasks, selectedTaskId, isMutating: store.isMutating })}</div>`
     : mainMarkup;
