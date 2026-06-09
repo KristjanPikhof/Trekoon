@@ -244,7 +244,7 @@ describe("task command", (): void => {
     ]);
   });
 
-  test("create-many rejects 5-field specs as invalid_input", async (): Promise<void> => {
+  test("create-many accepts 5-field specs with owner and empty status defaults to todo", async (): Promise<void> => {
     const cwd = createWorkspace();
     const epicCreated = await runEpic({
       cwd,
@@ -261,13 +261,126 @@ describe("task command", (): void => {
         "--epic",
         epicId,
         "--task",
-        "seed-1|First|Desc|todo|extra",
+        "seed-1|First|Desc|todo|alpha-lane",
+        "--task",
+        "seed-2|Second|Desc two||beta-lane",
+      ],
+    });
+
+    expect(created.ok).toBeTrue();
+    expect((created.data as { tasks: Array<{ title: string; status: string; owner: string | null }> }).tasks).toMatchObject([
+      { title: "First", status: "todo", owner: "alpha-lane" },
+      { title: "Second", status: "todo", owner: "beta-lane" },
+    ]);
+  });
+
+  test("create-many rejects 6-field specs as invalid_input", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const created = await runTask({
+      cwd,
+      mode: "toon",
+      args: [
+        "create-many",
+        "--epic",
+        epicId,
+        "--task",
+        "seed-1|First|Desc|todo|alpha-lane|extra",
       ],
     });
 
     expect(created.ok).toBeFalse();
     expect(created.error?.code).toBe("invalid_input");
     expect(created.human).toContain("Task specs must use");
+  });
+
+  test("create-many rejects invalid status in 5-field spec (field-shift guard)", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const created = await runTask({
+      cwd,
+      mode: "toon",
+      args: [
+        "create-many",
+        "--epic",
+        epicId,
+        "--task",
+        "seed-1|First|Desc with shifted|field|alpha-lane",
+      ],
+    });
+
+    expect(created.ok).toBeFalse();
+    expect(created.error?.code).toBe("invalid_input");
+    expect(created.human).toContain("Invalid status 'field'");
+  });
+
+  test("update --ids supports bulk --owner", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const created = await runTask({
+      cwd,
+      mode: "toon",
+      args: [
+        "create-many",
+        "--epic",
+        epicId,
+        "--task",
+        "seed-1|First|Desc one",
+        "--task",
+        "seed-2|Second|Desc two",
+      ],
+    });
+    const createdTasks = (created.data as { tasks: Array<{ id: string }> }).tasks;
+    const idsCsv = createdTasks.map((task) => task.id).join(",");
+
+    const updated = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["update", "--ids", idsCsv, "--owner", "shared-lane"],
+    });
+
+    expect(updated.ok).toBeTrue();
+    expect((updated.data as { tasks: Array<{ owner: string | null }> }).tasks).toMatchObject([
+      { owner: "shared-lane" },
+      { owner: "shared-lane" },
+    ]);
+  });
+
+  test("task create supports --owner at creation time", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const created = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Owned", "--description", "desc", "--owner", "solo-lane"],
+    });
+
+    expect(created.ok).toBeTrue();
+    expect((created.data as { task: { owner: string | null } }).task.owner).toBe("solo-lane");
   });
 
   test("create-many rejects duplicate temp keys without partial inserts", async (): Promise<void> => {

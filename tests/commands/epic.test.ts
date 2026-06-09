@@ -121,6 +121,53 @@ describe("epic command", (): void => {
     expect(data.result.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 1 });
   });
 
+  test("create sets owner from 5-field task spec", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "Top-level work",
+        "--task",
+        "task-1|Build parser|Parser desc|todo|parser-lane",
+        "--task",
+        "task-2|Default status|Desc two||docs-lane",
+      ],
+    });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { tasks: Array<{ title: string; status: string; owner: string | null }> };
+    expect(data.tasks).toMatchObject([
+      { title: "Build parser", status: "todo", owner: "parser-lane" },
+      { title: "Default status", status: "todo", owner: "docs-lane" },
+    ]);
+  });
+
+  test("create rejects invalid status field in task spec", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "Top-level work",
+        "--task",
+        "task-1|Build parser|Desc with shifted|field|lane",
+      ],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("Invalid status 'field'");
+  });
+
   test("create rolls back epic when temp-key refs are invalid", async (): Promise<void> => {
     const cwd = createWorkspace();
     const result = await runEpic({
