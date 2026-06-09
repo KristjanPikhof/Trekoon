@@ -169,6 +169,122 @@ describe("epic command", (): void => {
     expect(result.human).toContain("Invalid status 'field'");
   });
 
+  test("create --from-file builds graph with pipes and regex chars intact", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const hazardousDescription = String.raw`Search for currentUpdatedAt|updatedAt-ms and /stream\?token=\{token\} patterns. Also != operators.`;
+    const planPath = join(cwd, "plan.json");
+    writeFileSync(
+      planPath,
+      JSON.stringify({
+        title: "Roadmap",
+        description: "Top-level | piped description",
+        tasks: [
+          { key: "t1", title: "Task one", description: hazardousDescription, owner: "lane-1" },
+          { key: "t2", title: "Task two", description: "Plain", status: "todo" },
+        ],
+        subtasks: [{ parent: "@t1", key: "t1-s1", title: "Sub one", description: "Sub | desc" }],
+        deps: [{ source: "@t2", dependsOn: "@t1" }],
+      }),
+    );
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
+    expect(result.ok).toBeTrue();
+
+    const data = result.data as {
+      epic: { id: string };
+      result: { counts: { tasks: number; subtasks: number; dependencies: number } };
+    };
+    expect(data.result.counts).toEqual({ tasks: 2, subtasks: 1, dependencies: 1 });
+
+    const shown = await runEpic({ cwd, mode: "toon", args: ["show", data.epic.id, "--view", "detail"] });
+    const tree = (shown.data as {
+      tree: { description: string; tasks: Array<{ title: string; description: string; owner?: string | null }> };
+    }).tree;
+    expect(tree.description).toBe("Top-level | piped description");
+    expect(tree.tasks.find((task) => task.title === "Task one")?.description).toBe(hazardousDescription);
+  });
+
+  test("create --from-file rejects invalid JSON with invalid_input", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    writeFileSync(join(cwd, "plan.json"), "{ not json");
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("Invalid JSON");
+  });
+
+  test("create --from-file rejects unknown keys and missing fields", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    writeFileSync(
+      join(cwd, "plan.json"),
+      JSON.stringify({
+        title: "Roadmap",
+        description: "desc",
+        bogus: true,
+        tasks: [{ key: "t1", title: "Task one" }],
+      }),
+    );
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("Unknown key 'bogus'");
+    expect(result.human).toContain("$.tasks[0].description");
+  });
+
+  test("create --from-file is mutually exclusive with inline specs", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify({ title: "Roadmap", description: "desc" }));
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", "plan.json", "--task", "t1|Title|Desc"],
+    });
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("mutually exclusive");
+  });
+
+  test("create --dry-run validates and writes nothing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "desc",
+        "--task",
+        "t1|Task one|Desc one||lane-1",
+        "--subtask",
+        "@t1|t1-s1|Sub one|Sub desc",
+        "--dep",
+        "@t1|@missing",
+        "--dry-run",
+      ],
+    });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      dryRun: boolean;
+      counts: { tasks: number; subtasks: number; dependencies: number };
+      tasks: Array<{ tempKey: string; owner: string | null; descriptionChars: number }>;
+      warnings: string[];
+    };
+    expect(data.dryRun).toBeTrue();
+    expect(data.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 1 });
+    expect(data.tasks[0]).toMatchObject({ tempKey: "t1", owner: "lane-1" });
+    expect(data.warnings.some((warning) => warning.includes("@missing"))).toBeTrue();
+    expect(result.human).toContain("No changes written.");
+
+    const listed = await runEpic({ cwd, mode: "toon", args: ["list", "--all"] });
+    expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
+  });
+
   test("waves groups tasks into topological layers with blockedBy/blocks", async (): Promise<void> => {
     const cwd = createWorkspace();
     const result = await runEpic({
