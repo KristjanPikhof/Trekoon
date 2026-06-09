@@ -115,7 +115,7 @@ Good subtask spec:
 --subtask "@task-docs|task-docs-search|Search token examples|Search docs for token examples and update stale wording."
 ```
 
-Temp-key refs: same command = `@key`; later commands/`dep add-many` = real UUID. Bare refs are IDs. Prefix subtask keys; `epic create` returns `result.mappings`.
+Temp-key refs: same command = `@key`; later commands/`dep add-many` = real UUID. Bare refs are IDs. Task and subtask temp keys share one namespace per command — prefix subtask keys with the parent key (`t1-s1`) so they never collide. `epic create` returns `result.mappings`.
 
 ## Append, Validate, Handoff
 

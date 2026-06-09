@@ -23,13 +23,13 @@ Do not stop at analysis while ready work exists or invent non-Trekoon parallel p
 | Situation | Load |
 |---|---|
 | Any Trekoon request | this file |
-| Explicit `brainstorm:` | `reference/brainstorming.md`; after accepted design, `reference/harness-primitives.md` + `reference/planning.md` |
+| Explicit `brainstorm:` | `reference/brainstorming.md`; after accepted design, `reference/planning.md` |
 | Explicit `code-review` | `reference/code-review.md` |
-| Plan/design tracked work | `reference/harness-primitives.md` + `reference/planning.md` |
+| Plan/design tracked work | `reference/planning.md` (delegation graph + review tail included) |
 | Execute/implement/complete | `reference/harness-primitives.md` + `reference/execution.md` |
 | Sync gaps/conflicts/storage | `reference/sync.md` |
 
-`harness-primitives` is required before planning/execution: claim, append, finish, runtime, task tools, review.
+`harness-primitives` is required before execution: claim, append, finish, runtime, task tools, review.
 
 ## Route Input
 
