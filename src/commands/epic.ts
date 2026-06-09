@@ -812,15 +812,148 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return failUnexpectedPositionals("epic.create", unexpectedPositionals);
         }
 
-        const title: string | undefined = readOption(commandParsed.options, "title", "t");
-        const description: string | undefined = readOption(commandParsed.options, "description", "d");
-        const status: string | undefined = readOption(commandParsed.options, "status", "s");
+        const dryRun: boolean = hasFlag(commandParsed.flags, "dry-run");
+        const fromFile: string | undefined = readOption(commandParsed.options, "from-file");
+
+        let title: string | undefined = readOption(commandParsed.options, "title", "t");
+        let description: string | undefined = readOption(commandParsed.options, "description", "d");
+        let status: string | undefined = readOption(commandParsed.options, "status", "s");
 
         const taskSpecs = readOptions(commandParsed.optionEntries, "task");
         const subtaskSpecs = readOptions(commandParsed.optionEntries, "subtask");
         const dependencySpecs = readOptions(commandParsed.optionEntries, "dep");
 
-        if (taskSpecs.length === 0 && subtaskSpecs.length === 0 && dependencySpecs.length === 0) {
+        let planTasks: CompactTaskSpec[];
+        let planSubtasks: CompactSubtaskSpec[];
+        let planDeps: CompactDependencySpec[];
+
+        if (fromFile !== undefined) {
+          const inlineOptionsProvided =
+            title !== undefined ||
+            description !== undefined ||
+            status !== undefined ||
+            taskSpecs.length > 0 ||
+            subtaskSpecs.length > 0 ||
+            dependencySpecs.length > 0;
+          if (inlineOptionsProvided) {
+            return failBatchSpec("epic.create", "--from-file is mutually exclusive with --title/--description/--status/--task/--subtask/--dep. Put the whole plan in the file.", {
+              fromFile,
+            });
+          }
+
+          let content: string;
+          try {
+            content = fromFile === "-" ? await Bun.stdin.text() : readFileSync(resolve(context.cwd, fromFile), "utf8");
+          } catch (error: unknown) {
+            const message = error instanceof Error ? error.message : String(error);
+            return failBatchSpec("epic.create", `Cannot read --from-file ${fromFile}: ${message}`, {
+              fromFile,
+            });
+          }
+
+          const planResult = parseEpicFilePlan(content);
+          if (!planResult.ok) {
+            return failResult({
+              command: "epic.create",
+              human: `Invalid plan file:\n${planResult.issues.map((issue) => `  ${issue.path}: ${issue.message}`).join("\n")}`,
+              data: {
+                fromFile,
+                issues: planResult.issues,
+              },
+              error: {
+                code: "invalid_input",
+                message: "Invalid --from-file plan",
+              },
+            });
+          }
+
+          title = planResult.plan.title;
+          description = planResult.plan.description;
+          status = planResult.plan.status;
+          planTasks = planResult.plan.taskSpecs;
+          planSubtasks = planResult.plan.subtaskSpecs;
+          planDeps = planResult.plan.dependencySpecs;
+        } else {
+          const parsedTasks = parseExpandTaskSpecs(taskSpecs);
+          if (parsedTasks.error !== undefined) {
+            return parsedTasks.error;
+          }
+
+          const parsedSubtasks = parseExpandSubtaskSpecs(subtaskSpecs);
+          if (parsedSubtasks.error !== undefined) {
+            return parsedSubtasks.error;
+          }
+
+          const parsedDeps = parseExpandDependencySpecs(dependencySpecs);
+          if (parsedDeps.error !== undefined) {
+            return parsedDeps.error;
+          }
+
+          planTasks = parsedTasks.specs;
+          planSubtasks = parsedSubtasks.specs;
+          planDeps = parsedDeps.specs;
+        }
+
+        const duplicateTempKey = findDuplicateExpandTempKey(planTasks, planSubtasks);
+        if (duplicateTempKey !== null) {
+          return failBatchSpec("epic.create", `Duplicate temp key '${duplicateTempKey}' across --task and --subtask specs. Temp keys share one flat namespace per epic create — prefix subtask temp keys with the parent task key (e.g. sub-<task-key>-tests) to disambiguate.`, {
+            tempKey: duplicateTempKey,
+          });
+        }
+
+        if (dryRun) {
+          const unknownRefIssues = findUnknownTempKeyRefs(planTasks, planSubtasks, planDeps);
+          const epicStatus = status ?? "todo";
+          const humanLines: string[] = [
+            `Dry run: would create epic "${title ?? ""}" (${epicStatus}) with ${planTasks.length} task(s), ${planSubtasks.length} subtask(s), ${planDeps.length} dependenc${planDeps.length === 1 ? "y" : "ies"}.`,
+          ];
+          for (const spec of planTasks) {
+            humanLines.push(`  task ${spec.tempKey} | ${spec.title} | ${spec.status ?? "todo"}${spec.owner !== undefined ? ` | ${spec.owner}` : ""} | desc=${spec.description.length} chars`);
+          }
+          for (const spec of planSubtasks) {
+            const parentLabel = spec.parent.kind === "temp_key" ? `@${spec.parent.tempKey}` : spec.parent.id;
+            humanLines.push(`  subtask ${spec.tempKey} (parent ${parentLabel}) | ${spec.title} | ${spec.status ?? "todo"} | desc=${spec.description.length} chars`);
+          }
+          if (unknownRefIssues.length > 0) {
+            humanLines.push("Warnings:");
+            for (const issue of unknownRefIssues) {
+              humanLines.push(`  ${issue}`);
+            }
+          }
+          humanLines.push("No changes written.");
+
+          return okResult({
+            command: "epic.create",
+            human: humanLines.join("\n"),
+            data: {
+              dryRun: true,
+              source: fromFile !== undefined ? "file" : "flags",
+              epic: { title: title ?? "", status: epicStatus },
+              counts: {
+                tasks: planTasks.length,
+                subtasks: planSubtasks.length,
+                dependencies: planDeps.length,
+              },
+              tasks: planTasks.map((spec) => ({
+                tempKey: spec.tempKey,
+                title: spec.title,
+                status: spec.status ?? "todo",
+                owner: spec.owner ?? null,
+                descriptionChars: spec.description.length,
+              })),
+              subtasks: planSubtasks.map((spec) => ({
+                parent: spec.parent.kind === "temp_key" ? `@${spec.parent.tempKey}` : spec.parent.id,
+                tempKey: spec.tempKey,
+                title: spec.title,
+                status: spec.status ?? "todo",
+                descriptionChars: spec.description.length,
+              })),
+              warnings: unknownRefIssues,
+            },
+          });
+        }
+
+        if (planTasks.length === 0 && planSubtasks.length === 0 && planDeps.length === 0) {
           const epic = mutations.createEpic({
             title: title ?? "",
             description: description ?? "",
@@ -834,35 +967,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const parsedTasks = parseExpandTaskSpecs(taskSpecs);
-        if (parsedTasks.error !== undefined) {
-          return parsedTasks.error;
-        }
-
-        const parsedSubtasks = parseExpandSubtaskSpecs(subtaskSpecs);
-        if (parsedSubtasks.error !== undefined) {
-          return parsedSubtasks.error;
-        }
-
-        const parsedDeps = parseExpandDependencySpecs(dependencySpecs);
-        if (parsedDeps.error !== undefined) {
-          return parsedDeps.error;
-        }
-
-        const duplicateTempKey = findDuplicateExpandTempKey(parsedTasks.specs, parsedSubtasks.specs);
-        if (duplicateTempKey !== null) {
-          return failBatchSpec("epic.create", `Duplicate temp key '${duplicateTempKey}' across --task and --subtask specs. Temp keys share one flat namespace per epic create — prefix subtask temp keys with the parent task key (e.g. sub-<task-key>-tests) to disambiguate.`, {
-            tempKey: duplicateTempKey,
-          });
-        }
-
         const created = mutations.createEpicGraph({
           title: title ?? "",
           description: description ?? "",
           status,
-          taskSpecs: parsedTasks.specs,
-          subtaskSpecs: parsedSubtasks.specs,
-          dependencySpecs: parsedDeps.specs,
+          taskSpecs: planTasks,
+          subtaskSpecs: planSubtasks,
+          dependencySpecs: planDeps,
         });
 
         const echoFull = context.mode === "human";

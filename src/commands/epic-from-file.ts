@@ -1,0 +1,218 @@
+import { isValidCompactTempKey, parseCompactEntityRef } from "./arg-parser";
+
+import {
+  VALID_STATUSES,
+  type CompactDependencySpec,
+  type CompactSubtaskSpec,
+  type CompactTaskSpec,
+} from "../domain/types";
+
+/**
+ * Structured (JSON) input for `epic create --from-file`. Field values are
+ * passed through verbatim — no pipe-splitting — so descriptions may contain
+ * `|`, regex characters, and newlines without any escaping.
+ *
+ * Reference convention matches compact specs: `@key` resolves a temp key
+ * declared in the same plan; any other string is treated as an existing UUID.
+ */
+export interface EpicFilePlan {
+  readonly title: string;
+  readonly description: string;
+  readonly status?: string;
+  readonly taskSpecs: CompactTaskSpec[];
+  readonly subtaskSpecs: CompactSubtaskSpec[];
+  readonly dependencySpecs: CompactDependencySpec[];
+}
+
+export interface EpicFilePlanIssue {
+  readonly path: string;
+  readonly message: string;
+}
+
+export type EpicFilePlanResult =
+  | { readonly ok: true; readonly plan: EpicFilePlan }
+  | { readonly ok: false; readonly issues: EpicFilePlanIssue[] };
+
+const TOP_LEVEL_KEYS = new Set(["title", "description", "status", "tasks", "subtasks", "deps"]);
+const TASK_KEYS = new Set(["key", "title", "description", "status", "owner"]);
+const SUBTASK_KEYS = new Set(["parent", "key", "title", "description", "status"]);
+const DEP_KEYS = new Set(["source", "dependsOn"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function unknownKeyIssues(record: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): EpicFilePlanIssue[] {
+  return Object.keys(record)
+    .filter((key) => !allowed.has(key))
+    .map((key) => ({
+      path: `${path}.${key}`,
+      message: `Unknown key '${key}'. Allowed keys: ${[...allowed].join(", ")}.`,
+    }));
+}
+
+function readRequiredString(record: Record<string, unknown>, key: string, path: string, issues: EpicFilePlanIssue[]): string {
+  const value = record[key];
+  if (typeof value !== "string" || value.trim().length === 0) {
+    issues.push({ path: `${path}.${key}`, message: `'${key}' must be a non-empty string.` });
+    return "";
+  }
+  return value;
+}
+
+function readOptionalStatus(record: Record<string, unknown>, path: string, issues: EpicFilePlanIssue[]): string | undefined {
+  const value = record["status"];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string" || !(VALID_STATUSES as readonly string[]).includes(value)) {
+    issues.push({ path: `${path}.status`, message: `'status' must be one of ${VALID_STATUSES.join(", ")}.` });
+    return undefined;
+  }
+  return value;
+}
+
+function readOptionalOwner(record: Record<string, unknown>, path: string, issues: EpicFilePlanIssue[]): string | undefined {
+  const value = record["owner"];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string" || value.trim().length === 0) {
+    issues.push({ path: `${path}.owner`, message: "'owner' must be a non-empty string when present." });
+    return undefined;
+  }
+  return value.trim();
+}
+
+function readTempKey(record: Record<string, unknown>, key: string, path: string, issues: EpicFilePlanIssue[]): string {
+  const value = readRequiredString(record, key, path, issues);
+  if (value.length > 0 && !isValidCompactTempKey(value)) {
+    issues.push({
+      path: `${path}.${key}`,
+      message: `'${key}' must use letters, numbers, dot, dash, or underscore (got '${value}').`,
+    });
+  }
+  return value;
+}
+
+export function parseEpicFilePlan(content: string): EpicFilePlanResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, issues: [{ path: "$", message: `Invalid JSON: ${message}` }] };
+  }
+
+  if (!isRecord(parsed)) {
+    return { ok: false, issues: [{ path: "$", message: "Plan must be a JSON object." }] };
+  }
+
+  const issues: EpicFilePlanIssue[] = [];
+  issues.push(...unknownKeyIssues(parsed, TOP_LEVEL_KEYS, "$"));
+
+  const title = readRequiredString(parsed, "title", "$", issues);
+  const description = readRequiredString(parsed, "description", "$", issues);
+  const status = readOptionalStatus(parsed, "$", issues);
+
+  const taskSpecs: CompactTaskSpec[] = [];
+  const subtaskSpecs: CompactSubtaskSpec[] = [];
+  const dependencySpecs: CompactDependencySpec[] = [];
+  const seenTempKeys = new Set<string>();
+
+  const rawTasks = parsed["tasks"] ?? [];
+  if (!Array.isArray(rawTasks)) {
+    issues.push({ path: "$.tasks", message: "'tasks' must be an array." });
+  } else {
+    for (const [index, rawTask] of rawTasks.entries()) {
+      const path = `$.tasks[${index}]`;
+      if (!isRecord(rawTask)) {
+        issues.push({ path, message: "Task entries must be objects." });
+        continue;
+      }
+      issues.push(...unknownKeyIssues(rawTask, TASK_KEYS, path));
+      const tempKey = readTempKey(rawTask, "key", path, issues);
+      const taskTitle = readRequiredString(rawTask, "title", path, issues);
+      const taskDescription = readRequiredString(rawTask, "description", path, issues);
+      const taskStatus = readOptionalStatus(rawTask, path, issues);
+      const taskOwner = readOptionalOwner(rawTask, path, issues);
+      if (tempKey.length > 0 && seenTempKeys.has(tempKey)) {
+        issues.push({ path: `${path}.key`, message: `Duplicate temp key '${tempKey}'.` });
+      }
+      seenTempKeys.add(tempKey);
+      taskSpecs.push({
+        tempKey,
+        title: taskTitle,
+        description: taskDescription,
+        ...(taskStatus !== undefined ? { status: taskStatus } : {}),
+        ...(taskOwner !== undefined ? { owner: taskOwner } : {}),
+      });
+    }
+  }
+
+  const rawSubtasks = parsed["subtasks"] ?? [];
+  if (!Array.isArray(rawSubtasks)) {
+    issues.push({ path: "$.subtasks", message: "'subtasks' must be an array." });
+  } else {
+    for (const [index, rawSubtask] of rawSubtasks.entries()) {
+      const path = `$.subtasks[${index}]`;
+      if (!isRecord(rawSubtask)) {
+        issues.push({ path, message: "Subtask entries must be objects." });
+        continue;
+      }
+      issues.push(...unknownKeyIssues(rawSubtask, SUBTASK_KEYS, path));
+      const parentRef = readRequiredString(rawSubtask, "parent", path, issues);
+      const tempKey = readTempKey(rawSubtask, "key", path, issues);
+      const subtaskTitle = readRequiredString(rawSubtask, "title", path, issues);
+      const subtaskDescription = readRequiredString(rawSubtask, "description", path, issues);
+      const subtaskStatus = readOptionalStatus(rawSubtask, path, issues);
+      if (tempKey.length > 0 && seenTempKeys.has(tempKey)) {
+        issues.push({ path: `${path}.key`, message: `Duplicate temp key '${tempKey}'.` });
+      }
+      seenTempKeys.add(tempKey);
+      subtaskSpecs.push({
+        parent: parseCompactEntityRef(parentRef),
+        tempKey,
+        title: subtaskTitle,
+        description: subtaskDescription,
+        ...(subtaskStatus !== undefined ? { status: subtaskStatus } : {}),
+      });
+    }
+  }
+
+  const rawDeps = parsed["deps"] ?? [];
+  if (!Array.isArray(rawDeps)) {
+    issues.push({ path: "$.deps", message: "'deps' must be an array." });
+  } else {
+    for (const [index, rawDep] of rawDeps.entries()) {
+      const path = `$.deps[${index}]`;
+      if (!isRecord(rawDep)) {
+        issues.push({ path, message: "Dependency entries must be objects." });
+        continue;
+      }
+      issues.push(...unknownKeyIssues(rawDep, DEP_KEYS, path));
+      const source = readRequiredString(rawDep, "source", path, issues);
+      const dependsOn = readRequiredString(rawDep, "dependsOn", path, issues);
+      dependencySpecs.push({
+        source: parseCompactEntityRef(source),
+        dependsOn: parseCompactEntityRef(dependsOn),
+      });
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues };
+  }
+
+  return {
+    ok: true,
+    plan: {
+      title,
+      description,
+      ...(status !== undefined ? { status } : {}),
+      taskSpecs,
+      subtaskSpecs,
+      dependencySpecs,
+    },
+  };
+}
