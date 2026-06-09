@@ -496,10 +496,10 @@ function parseExpandTaskSpecs(rawSpecs: readonly string[]): { specs: CompactTask
       };
     }
 
-    if (parsed.fields.length !== 3 && parsed.fields.length !== 4) {
+    if (parsed.fields.length < 3 || parsed.fields.length > 5) {
       return {
         specs: [],
-        error: failBatchSpec("epic.expand", `Task specs must use <temp-key>|<title>|<description> or <temp-key>|<title>|<description>|<status> in --task spec ${index + 1}. ${describeCompactPipeIssue(rawSpec)}`, {
+        error: failBatchSpec("epic.expand", `Task specs must use <temp-key>|<title>|<description>[|<status>[|<owner>]] in --task spec ${index + 1}. ${describeCompactPipeIssue(rawSpec)}`, {
           option: "task",
           index,
           rawSpec,
@@ -512,6 +512,19 @@ function parseExpandTaskSpecs(rawSpecs: readonly string[]): { specs: CompactTask
     const title = parsed.fields[1] ?? "";
     const description = parsed.fields[2] ?? "";
     const status = parsed.fields[3] ?? "";
+    const owner = (parsed.fields[4] ?? "").trim();
+    if (status.length > 0 && !isValidTaskSpecStatus(status)) {
+      return {
+        specs: [],
+        error: failBatchSpec("epic.expand", `Invalid status '${status}' in --task spec ${index + 1}. Use one of ${VALID_STATUSES.join(", ")} (or leave the field empty for todo). A raw | inside the description shifts later fields — escape it as \\|.`, {
+          option: "task",
+          index,
+          rawSpec,
+          status,
+          allowedStatuses: [...VALID_STATUSES],
+        }),
+      };
+    }
     if (!tempKey || !isValidCompactTempKey(tempKey)) {
       return {
         specs: [],
@@ -555,9 +568,13 @@ function parseExpandTaskSpecs(rawSpecs: readonly string[]): { specs: CompactTask
     }
 
     seenTempKeys.add(tempKey);
-    const spec: CompactTaskSpec = status.length > 0
-      ? { tempKey, title, description, status }
-      : { tempKey, title, description };
+    const spec: CompactTaskSpec = {
+      tempKey,
+      title,
+      description,
+      ...(status.length > 0 ? { status } : {}),
+      ...(owner.length > 0 ? { owner } : {}),
+    };
     specs.push(spec);
   }
 
