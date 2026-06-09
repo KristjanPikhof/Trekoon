@@ -50,6 +50,7 @@ const QUICKSTART_TEXT = [
   "4) Orientation and suggestions",
   "  Next-action suggestions:  trekoon --toon suggest [--epic <epic-id>]",
   "  Epic progress:            trekoon --toon epic progress <epic-id>",
+  "  Wave/graph validation:    trekoon --toon epic waves <epic-id>",
   "  Open the board:           trekoon board open",
   "",
   "5) Common commands",
