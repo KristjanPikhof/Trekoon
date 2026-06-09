@@ -274,7 +274,11 @@ manual refresh.
 | Set up a repo | `trekoon init` |
 | Open the local board | `trekoon board open` |
 | Plan work | `trekoon --toon epic create ...`, `trekoon --toon epic expand ...` |
+| Plan from a JSON file | `trekoon --toon epic create --from-file plan.json` |
+| Preflight a plan without writing | `trekoon --toon epic create ... --dry-run` |
+| Validate waves and graph | `trekoon --toon epic waves <id>` |
 | Create tasks in bulk | `trekoon task create-many ...` |
+| Assign owners in bulk | `trekoon task update --ids id1,id2 --owner <lane>` |
 | Add dependencies | `trekoon dep add-many ...` |
 | Start an agent session | `trekoon session --epic <id>` |
 | Resolve any epic/task/subtask id | `trekoon session --item <id>` |
