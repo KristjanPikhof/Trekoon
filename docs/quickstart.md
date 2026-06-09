@@ -109,7 +109,20 @@ trekoon task list --all --view compact
 
 ## One-shot planning
 
-If you already know the full epic tree, create everything in one call:
+If you already know the full epic tree, the safest path is a structured JSON
+plan file — values are passed verbatim, so descriptions can contain pipes,
+regex characters, and newlines without escaping:
+
+```bash
+trekoon --toon epic create --from-file plan.json --dry-run   # validate first
+trekoon --toon epic create --from-file plan.json
+trekoon --toon epic waves <epic-id>                          # wave table + graph warnings
+```
+
+See [Command reference: Structured plan files](commands.md#structured-plan-files---from-file)
+for the JSON shape.
+
+Inline compact specs also work for smaller graphs:
 
 ```bash
 trekoon --toon epic create \
@@ -261,7 +274,9 @@ trekoon suggest
 trekoon suggest --epic <epic-id>
 ```
 
-`epic progress` returns task status counts and the next ready candidate.
+`epic progress` returns task status counts and the next ready candidate. For a
+full dependency picture — tasks grouped into execution waves with
+blocked-by/blocks links and graph warnings — use `trekoon epic waves <epic-id>`.
 `suggest` gives priority-ranked next-action recommendations.
 
 ## Status machine
