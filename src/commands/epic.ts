@@ -1550,6 +1550,179 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           },
         });
       }
+      case "waves": {
+        const epicId: string = parsed.positional[1] ?? "";
+        if (epicId.length === 0) {
+          return failResult({
+            command: "epic.waves",
+            human: "Provide an epic id. Usage: trekoon epic waves <epic-id>",
+            data: { code: "invalid_input" },
+            error: {
+              code: "invalid_input",
+              message: "Missing epic id",
+            },
+          });
+        }
+
+        const epic = domain.getEpic(epicId);
+        if (!epic) {
+          return failResult({
+            command: "epic.waves",
+            human: `Epic not found: ${epicId}`,
+            data: { code: "not_found", id: epicId },
+            error: {
+              code: "not_found",
+              message: `Epic not found: ${epicId}`,
+            },
+          });
+        }
+
+        const tasks = domain.listTasks(epicId);
+        const taskIds = new Set(tasks.map((task) => task.id));
+        const dependencies = domain.listDependenciesTouchingNodes([...taskIds]);
+
+        const blockedByIds = new Map<string, string[]>();
+        const blocksIds = new Map<string, string[]>();
+        const crossGranularityEdges: Array<{ sourceId: string; dependsOnId: string }> = [];
+        const externalEdges: Array<{ sourceId: string; dependsOnId: string }> = [];
+        for (const dependency of dependencies) {
+          const sourceInEpic = taskIds.has(dependency.sourceId);
+          const targetInEpic = taskIds.has(dependency.dependsOnId);
+          if (dependency.sourceKind === "task" && dependency.dependsOnKind === "task" && sourceInEpic && targetInEpic) {
+            blockedByIds.set(dependency.sourceId, [...(blockedByIds.get(dependency.sourceId) ?? []), dependency.dependsOnId]);
+            blocksIds.set(dependency.dependsOnId, [...(blocksIds.get(dependency.dependsOnId) ?? []), dependency.sourceId]);
+          } else if (dependency.sourceKind !== "task" || dependency.dependsOnKind !== "task") {
+            crossGranularityEdges.push({ sourceId: dependency.sourceId, dependsOnId: dependency.dependsOnId });
+          } else {
+            externalEdges.push({ sourceId: dependency.sourceId, dependsOnId: dependency.dependsOnId });
+          }
+        }
+
+        // Kahn layering over the intra-epic task DAG: wave 1 has no in-epic
+        // prerequisites, wave N+1 depends only on waves <= N. Status is
+        // intentionally ignored so the layering stays stable mid-execution.
+        const waveByTaskId = new Map<string, number>();
+        let frontier = tasks.filter((task) => (blockedByIds.get(task.id) ?? []).length === 0).map((task) => task.id);
+        let waveNumber = 0;
+        const assigned = new Set<string>();
+        while (frontier.length > 0) {
+          waveNumber += 1;
+          for (const id of frontier) {
+            waveByTaskId.set(id, waveNumber);
+            assigned.add(id);
+          }
+          frontier = tasks
+            .filter((task) => !assigned.has(task.id))
+            .filter((task) => (blockedByIds.get(task.id) ?? []).every((prerequisiteId) => assigned.has(prerequisiteId)))
+            .map((task) => task.id);
+        }
+        const cycleTaskIds = tasks.filter((task) => !waveByTaskId.has(task.id)).map((task) => task.id);
+
+        const readiness = buildTaskReadiness(domain, epicId);
+        const readyIds = new Set(readiness.candidates.filter((candidate) => candidate.readiness.isReady).map((candidate) => candidate.task.id));
+
+        const titleById = new Map(tasks.map((task) => [task.id, task.title]));
+        const waveEntries: Array<{
+          wave: number;
+          tasks: Array<{
+            id: string;
+            title: string;
+            status: string;
+            owner: string | null;
+            ready: boolean;
+            blockedBy: string[];
+            blocks: string[];
+          }>;
+        }> = [];
+        for (let wave = 1; wave <= waveNumber; wave += 1) {
+          waveEntries.push({
+            wave,
+            tasks: tasks
+              .filter((task) => waveByTaskId.get(task.id) === wave)
+              .map((task) => ({
+                id: task.id,
+                title: task.title,
+                status: task.status,
+                owner: task.owner,
+                ready: readyIds.has(task.id),
+                blockedBy: blockedByIds.get(task.id) ?? [],
+                blocks: blocksIds.get(task.id) ?? [],
+              })),
+          });
+        }
+
+        const warnings: Array<{ code: string; message: string; ids: string[] }> = [];
+        if (cycleTaskIds.length > 0) {
+          warnings.push({
+            code: "dependency_cycle",
+            message: "Tasks form a dependency cycle and cannot be assigned a wave.",
+            ids: cycleTaskIds,
+          });
+        }
+        if (crossGranularityEdges.length > 0) {
+          warnings.push({
+            code: "cross_granularity_dependencies",
+            message: "Subtask-level dependencies touch this epic's tasks; they are excluded from wave layering.",
+            ids: [...new Set(crossGranularityEdges.flatMap((edge) => [edge.sourceId, edge.dependsOnId]))],
+          });
+        }
+        if (externalEdges.length > 0) {
+          warnings.push({
+            code: "external_dependencies",
+            message: "Task dependencies cross epic boundaries; they are excluded from wave layering.",
+            ids: [...new Set(externalEdges.flatMap((edge) => [edge.sourceId, edge.dependsOnId]))],
+          });
+        }
+
+        let doneCount = 0;
+        let blockedStatusCount = 0;
+        for (const task of tasks) {
+          if (task.status === "done") doneCount += 1;
+          else if (task.status === "blocked") blockedStatusCount += 1;
+        }
+
+        const humanLines: string[] = [`Epic: ${epic.title}`];
+        humanLines.push(
+          `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
+        );
+        for (const entry of waveEntries) {
+          humanLines.push("");
+          humanLines.push(`Wave ${entry.wave}`);
+          for (const task of entry.tasks) {
+            const blockedByTitles = task.blockedBy.map((id) => titleById.get(id) ?? id).join("; ") || "None";
+            const blocksTitles = task.blocks.map((id) => titleById.get(id) ?? id).join("; ") || "None";
+            const ownerSuffix = task.owner !== null ? ` (${task.owner})` : "";
+            humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.status}${task.ready ? " | ready" : ""}`);
+            humanLines.push(`    Blocked by: ${blockedByTitles} | Blocks: ${blocksTitles}`);
+          }
+        }
+        if (warnings.length > 0) {
+          humanLines.push("");
+          humanLines.push("Warnings:");
+          for (const warning of warnings) {
+            humanLines.push(`  ${warning.code}: ${warning.message} (${warning.ids.join(", ")})`);
+          }
+        }
+
+        return okResult({
+          command: "epic.waves",
+          human: humanLines.join("\n"),
+          data: {
+            epicId: epic.id,
+            title: epic.title,
+            waveCount: waveNumber,
+            waves: waveEntries,
+            summary: {
+              taskCount: tasks.length,
+              readyCount: readiness.summary.readyCount,
+              blockedCount: readiness.summary.blockedCount,
+              doneCount,
+              blockedStatusCount,
+            },
+            warnings,
+          },
+        });
+      }
       case "delete": {
         const epicId: string = parsed.positional[1] ?? "";
         mutations.deleteEpic(epicId);
@@ -1640,7 +1813,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "epic",
-          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|progress|export>",
+          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|progress|waves|export>",
           data: {
             args: context.args,
           },
