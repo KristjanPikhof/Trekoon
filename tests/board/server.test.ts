@@ -294,4 +294,14 @@ describe("board server", (): void => {
     expect(assetError.details.assetRoot).toBe(missingAssetRoot);
     expect(assetError.details.source).toBe("override");
   });
+
+  test("cleans board resources when preferred port persistence fails", (): void => {
+    const workspace: string = createWorkspace();
+    const { stateFile, assetRoot } = prepareBoardAssets(workspace);
+    mkdirSync(stateFile, { recursive: true });
+
+    expect(() => {
+      startBoardServer({ cwd: workspace, token: "persist-failure-token", assetRootOverride: assetRoot });
+    }).toThrow("Board server could not persist preferred port");
+  });
 });

@@ -197,6 +197,14 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
     token,
     eventBus,
   });
+  const closeStartedResources = (server?: ReturnType<typeof Bun.serve>): void => {
+    walWatcher.close();
+    eventBus.close();
+    if (server) {
+      server.stop(true);
+    }
+    database.close();
+  };
 
   const serveBoard = (port: number) =>
     Bun.serve({
@@ -291,25 +299,28 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
     server = serveBoard(preferredPort ?? 0);
   } catch (error) {
     if (preferredPort === null || !isUnavailablePortError(error)) {
-      database.close();
+      closeStartedResources();
       throw error;
     }
 
-    server = serveBoard(0);
+    try {
+      server = serveBoard(0);
+    } catch (fallbackError) {
+      closeStartedResources();
+      throw fallbackError;
+    }
   }
 
   const port: number | undefined = server.port;
   if (port === undefined) {
-    server.stop(true);
-    database.close();
+    closeStartedResources(server);
     throw new Error("Board server did not expose a listening port");
   }
 
   try {
     persistPreferredBoardPort(stateFile, port);
   } catch (error) {
-    server.stop(true);
-    database.close();
+    closeStartedResources(server);
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Board server could not persist preferred port at ${stateFile}: ${message}`);
   }
@@ -326,10 +337,7 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
     hostname: "127.0.0.1",
     port,
     stop(): void {
-      walWatcher.close();
-      eventBus.close();
-      server.stop(true);
-      database.close();
+      closeStartedResources(server);
     },
   };
 }
