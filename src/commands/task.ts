@@ -31,7 +31,7 @@ import {
 
 import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
-import { type CompactBatchResultContract, type CompactTaskSpec, type SearchEntityMatch, type StatusCascadePlan, type TaskRecord } from "../domain/types";
+import { VALID_STATUSES, type CompactBatchResultContract, type CompactTaskSpec, type SearchEntityMatch, type StatusCascadePlan, type TaskRecord } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
@@ -1204,19 +1204,19 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           if (title !== undefined || description !== undefined) {
             return failResult({
               command: "task.update",
-              human: "Bulk update supports only --append and/or --status.",
+              human: "Bulk update supports only --append, --status, and/or --owner.",
               data: { code: "invalid_input" },
               error: {
                 code: "invalid_input",
-                message: "Bulk update supports only --append and --status",
+                message: "Bulk update supports only --append, --status, and --owner",
               },
             });
           }
 
-          if (append === undefined && status === undefined) {
+          if (append === undefined && status === undefined && owner === undefined) {
             return failResult({
               command: "task.update",
-              human: "Bulk update requires --append and/or --status.",
+              human: "Bulk update requires --append, --status, and/or --owner.",
               data: { code: "invalid_input" },
               error: {
                 code: "invalid_input",
@@ -1228,8 +1228,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           const targets = updateAll ? [...domain.listTasks()] : ids.map((id) => domain.getTaskOrThrow(id));
           const tasks = targets.map((target) =>
             append !== undefined
-              ? mutations.appendToTaskDescription({ taskId: target.id, append, status })
-              : mutations.updateTask(target.id, { status }),
+              ? mutations.appendToTaskDescription({ taskId: target.id, append, status, owner })
+              : mutations.updateTask(target.id, { status, owner }),
           );
 
           return okResult({
