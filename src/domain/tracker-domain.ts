@@ -96,6 +96,7 @@ interface ValidatedTaskBatchSpec {
   readonly title: string;
   readonly description: string;
   readonly status: string;
+  readonly owner: string | null;
 }
 
 interface ValidatedSubtaskBatchSpec {

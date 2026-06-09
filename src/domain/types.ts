@@ -31,6 +31,7 @@ export interface CompactTaskSpec {
   readonly title: string;
   readonly description: string;
   readonly status?: string;
+  readonly owner?: string;
 }
 
 export interface CompactSubtaskSpec {
