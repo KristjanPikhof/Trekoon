@@ -310,10 +310,14 @@ transition to any valid status without error.
 
 ## Owner field
 
-Tasks and subtasks have an optional `owner` field:
+Tasks and subtasks have an optional `owner` field. For tasks it can be set at
+creation time, per task, or in bulk:
 
 ```bash
+trekoon task create --epic <epic-id> --title "..." --description "..." --owner "lane-1"
+trekoon epic create ... --task "task-a|Title|Description||lane-1"
 trekoon task update <task-id> --owner "agent-1"
+trekoon task update --ids <task-1>,<task-2> --owner "lane-1"
 trekoon subtask update <subtask-id> --owner "agent-2"
 ```
 

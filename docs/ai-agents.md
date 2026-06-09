@@ -149,6 +149,22 @@ trekoon --toon suggest
 trekoon --toon suggest --epic <epic-id>
 ```
 
+`session` truncates the next candidate's description to a one-line preview
+(`descriptionTruncated: true` when clipped); read the full brief with
+`task show <id>` after claiming.
+
+When planning, prefer the structured file form — it removes all pipe-escaping
+hazards — and validate the graph in one call afterwards:
+
+```bash
+trekoon --toon epic create --from-file plan.json --dry-run   # preflight
+trekoon --toon epic create --from-file plan.json
+trekoon --toon epic waves <epic-id>                          # wave table + warnings
+```
+
+Compact task specs accept owner at creation (`key|title|desc[|status[|owner]]`),
+and bulk owner assignment works with `task update --ids <csv> --owner <lane>`.
+
 If the session shows you're behind, pull tracker events before claiming work:
 
 ```bash
