@@ -285,6 +285,22 @@ describe("epic command", (): void => {
     expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
   });
 
+  test("create --dry-run with a swallowed value fails instead of writing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--dry-run", "true", "--title", "Roadmap", "--description", "desc"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("--dry-run takes no value");
+
+    const listed = await runEpic({ cwd, mode: "toon", args: ["list", "--all"] });
+    expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
+  });
+
   test("waves groups tasks into topological layers with blockedBy/blocks", async (): Promise<void> => {
     const cwd = createWorkspace();
     const result = await runEpic({
