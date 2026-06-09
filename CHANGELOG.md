@@ -2,7 +2,7 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## 0.5.1
+## 0.5.2
 
 ### Changed
 
@@ -10,6 +10,11 @@ All notable changes to Trekoon are documented in this file.
   and Blocked sections, Recently Done history, contextual completed-match
   search, quiet UUID copy, per-item status correction, and read-first task
   detail. Workspace bulk status controls were removed from the human surface.
+
+## 0.5.1
+
+### Changed
+
 - Clarify Trekoon skill command syntax for brainstorm and code-review modes
 - Expand planning handoff guidance with simple and team-lead execution prompt
   options, including delegation and validation instructions for subagent-led
