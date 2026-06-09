@@ -4,7 +4,34 @@ All notable changes to Trekoon are documented in this file.
 
 ## 0.5.2
 
+### Added
+
+- Accept owner at creation time: `task create --owner <lane>`, an optional
+  fifth `|<owner>` field in compact task specs (`key|title|desc[|status[|owner]]`),
+  and `--owner` in bulk `task update --ids/--all`.
+- Add `epic create --from-file plan.json` (or `-` for stdin): structured JSON
+  plans with verbatim field values — no pipe escaping — using the same
+  `@temp-key` reference convention as compact specs.
+- Add `epic create --dry-run`: validates inline specs or a plan file and
+  returns per-spec field summaries, totals, and unknown-temp-key warnings
+  without writing anything.
+- Add `epic waves <id>`: one-call graph validation that groups tasks into
+  topological waves with blockedBy/blocks ids, owners, ready flags, summary
+  counts, and cycle/cross-granularity warnings — replaces the
+  progress + suggest + ready validation sequence.
+- Validate the status field of compact task specs against known statuses so a
+  shifted pipe fails fast instead of silently corrupting records.
+
 ### Changed
+
+- Machine-mode `epic create/expand` and `task/subtask create-many` responses
+  no longer echo description bodies; mappings, counts, ids, titles, and
+  statuses remain. Read full records back with `show` commands.
+- `session` now truncates `next.description` (and subtask descriptions) to a
+  one-line preview with a `descriptionTruncated` flag; fetch full text with
+  `task show` after claiming.
+- Non-TTY stdout now defaults to TOON output instead of raw JSON; `--json`
+  still opts into JSON.
 
 - Redesign the board as a human review console with active Todo, In Progress,
   and Blocked sections, Recently Done history, contextual completed-match
