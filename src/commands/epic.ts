@@ -845,6 +845,14 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return failUnexpectedPositionals("epic.create", unexpectedPositionals);
         }
 
+        // --dry-run is a flag; if the parser captured a following token as its
+        // value, failing fast beats silently performing a real write.
+        const dryRunValue = readOption(commandParsed.options, "dry-run");
+        if (dryRunValue !== undefined) {
+          return failBatchSpec("epic.create", `--dry-run takes no value (got '${dryRunValue}'). Pass it as a bare flag.`, {
+            value: dryRunValue,
+          });
+        }
         const dryRun: boolean = hasFlag(commandParsed.flags, "dry-run");
         const fromFile: string | undefined = readOption(commandParsed.options, "from-file");
 
