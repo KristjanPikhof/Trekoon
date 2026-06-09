@@ -8,8 +8,8 @@ All notable changes to Trekoon are documented in this file.
 
 - Redesign the board as a human review console with active Todo, In Progress,
   and Blocked sections, Recently Done history, contextual completed-match
-  search, quiet UUID copy, guarded bulk status controls, and read-first task
-  detail.
+  search, quiet UUID copy, per-item status correction, and read-first task
+  detail. Workspace bulk status controls were removed from the human surface.
 - Clarify Trekoon skill command syntax for brainstorm and code-review modes
 - Expand planning handoff guidance with simple and team-lead execution prompt
   options, including delegation and validation instructions for subagent-led

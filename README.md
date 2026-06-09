@@ -261,10 +261,11 @@ but Trekoon no longer reads or refreshes them.
 
 Binds to `127.0.0.1` only with a per-session token. Gives you grouped active
 epic sections, per-epic active task lanes, recently done history, quiet UUID
-copy actions, guarded bulk status controls, read-first task details, and
-contextual search that includes completed matches. The board client subscribes
-to `/api/snapshot/stream` (SSE), so mutations from another shell, worktree, or
-browser tab show up live without a manual refresh.
+copy actions, per-item status correction, read-first task details, and
+contextual search that includes completed matches. Bulk workflow changes remain
+CLI-first. The board client subscribes to `/api/snapshot/stream` (SSE), so
+mutations from another shell, worktree, or browser tab show up live without a
+manual refresh.
 
 ## Commands
 
