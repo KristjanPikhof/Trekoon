@@ -37,11 +37,29 @@ Findings: follow login.ts validation -> service -> response mapping.
 
 ## Delegation Graph
 
-No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Add owners: `trekoon --toon task update <task-id> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
+No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files / 5th compact-spec field, or `task create --owner <lane>`. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
 
 ## Efficient Creation
 
-Use `--toon`. Prefer one transactional create/expand for known graphs.
+Prefer the structured plan file for any non-trivial graph — values are passed verbatim (no pipe escaping), and owner is set inline:
+
+```bash
+trekoon --toon epic create --from-file plan.json --dry-run   # preflight: per-spec summary, no writes
+trekoon --toon epic create --from-file plan.json             # or --from-file - for stdin
+```
+
+```json
+{
+  "title": "...", "description": "...",
+  "tasks": [{ "key": "t1", "title": "...", "description": "...", "owner": "lane-1" }],
+  "subtasks": [{ "parent": "@t1", "key": "t1-s1", "title": "...", "description": "..." }],
+  "deps": [{ "source": "@t2", "dependsOn": "@t1" }]
+}
+```
+
+Refs: `@key` = temp key declared in the same plan; anything else = existing UUID. Unknown keys / missing fields / bad statuses fail with per-path issues.
+
+Inline compact specs remain available for small graphs:
 
 | Need | Command |
 |---|---|
@@ -51,15 +69,21 @@ Use `--toon`. Prefer one transactional create/expand for known graphs.
 | Many sibling subtasks | `trekoon --toon subtask create-many <task-id> --subtask ...` |
 | Many deps | `trekoon --toon dep add-many --dep ...` |
 
+Add `--dry-run` to `epic create` (either form) to validate and preview counts before committing. Create/expand machine output omits description bodies; use `result.mappings` + counts.
+
 ## Compact Spec Hazards
+
+These apply to inline compact specs only — `--from-file` plans are immune (values pass verbatim).
 
 Specs are pipe-split. Escapes: `\|` pipe, `\\` slash, `\n`/`\r`/`\t`; other `\X` invalid. Do not paste regex/shell escapes (`\?`, `\.`, `\{`, `\(`, `\[`). Rephrase exact regex/operators like `!=`.
 
 Shapes (status optional/default `todo`; omit unless deliberate):
-- `--task key|title|desc[|status]`
+- `--task key|title|desc[|status[|owner]]` — empty status sets owner with default status: `key|title|desc||lane`
 - `--subtask key|title|desc[|status]` for `subtask create-many`
 - `--subtask parent|key|title|desc[|status]` for `epic create/expand`
 - `--dep source|depends-on` = source blocked by prerequisite.
+
+A non-empty task status must be a valid status (`todo`, `in_progress`, `done`, `blocked`); anything else fails fast, which also catches pipe-shifted fields.
 
 Always provide separate title and description fields. For `epic create/expand`,
 `--subtask "@parent|key|long sentence"` is invalid because the long sentence is
