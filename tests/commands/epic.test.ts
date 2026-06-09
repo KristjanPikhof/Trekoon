@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -166,6 +167,82 @@ describe("epic command", (): void => {
     expect(result.ok).toBeFalse();
     expect(result.error?.code).toBe("invalid_input");
     expect(result.human).toContain("Invalid status 'field'");
+  });
+
+  test("waves groups tasks into topological layers with blockedBy/blocks", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "Top-level work",
+        "--task",
+        "a|Task A|Desc a||lane-1",
+        "--task",
+        "b|Task B|Desc b||lane-2",
+        "--task",
+        "c|Task C|Desc c",
+        "--task",
+        "d|Task D|Desc d",
+        "--dep",
+        "@c|@a",
+        "--dep",
+        "@c|@b",
+        "--dep",
+        "@d|@c",
+      ],
+    });
+    expect(result.ok).toBeTrue();
+    const epicId = (result.data as { epic: { id: string } }).epic.id;
+    const mappings = (result.data as { result: { mappings: Array<{ tempKey: string; id: string }> } }).result.mappings;
+    const idByKey = new Map(mappings.map((mapping) => [mapping.tempKey, mapping.id]));
+
+    const waves = await runEpic({ cwd, mode: "toon", args: ["waves", epicId] });
+    expect(waves.ok).toBeTrue();
+
+    const data = waves.data as {
+      waveCount: number;
+      waves: Array<{
+        wave: number;
+        tasks: Array<{ id: string; title: string; owner: string | null; ready: boolean; blockedBy: string[]; blocks: string[] }>;
+      }>;
+      summary: { taskCount: number; readyCount: number };
+      warnings: Array<{ code: string }>;
+    };
+
+    expect(data.waveCount).toBe(3);
+    expect(data.summary.taskCount).toBe(4);
+    expect(data.summary.readyCount).toBe(2);
+    expect(data.warnings).toEqual([]);
+
+    const waveOne = data.waves[0]?.tasks.map((task) => task.title).sort();
+    expect(waveOne).toEqual(["Task A", "Task B"]);
+    expect(data.waves[1]?.tasks.map((task) => task.title)).toEqual(["Task C"]);
+    expect(data.waves[2]?.tasks.map((task) => task.title)).toEqual(["Task D"]);
+
+    const taskC = data.waves[1]?.tasks[0];
+    expect(taskC?.ready).toBeFalse();
+    expect(taskC?.blockedBy.sort()).toEqual([idByKey.get("a") ?? "", idByKey.get("b") ?? ""].sort());
+    expect(taskC?.blocks).toEqual([idByKey.get("d") ?? ""]);
+
+    const taskA = data.waves[0]?.tasks.find((task) => task.title === "Task A");
+    expect(taskA?.ready).toBeTrue();
+    expect(taskA?.owner).toBe("lane-1");
+
+    expect(waves.human).toContain("Wave 1");
+    expect(waves.human).toContain("Wave 3");
+    expect(waves.human).toContain("Blocked by: Task C");
+  });
+
+  test("waves returns not_found for unknown epic", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({ cwd, mode: "toon", args: ["waves", randomUUID()] });
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("not_found");
   });
 
   test("create rolls back epic when temp-key refs are invalid", async (): Promise<void> => {
