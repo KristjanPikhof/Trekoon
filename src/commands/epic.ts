@@ -28,6 +28,7 @@ import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import {
   COMPACT_TEMP_KEY_PREFIX,
+  VALID_STATUSES,
   type CompactBatchResultContract,
   type CompactDependencySpec,
   type CompactEntityRef,
@@ -49,6 +50,10 @@ import { resolveStoragePaths } from "../storage/path";
 
 function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
+}
+
+function isValidTaskSpecStatus(status: string): boolean {
+  return (VALID_STATUSES as readonly string[]).includes(status);
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
