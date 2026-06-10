@@ -421,7 +421,7 @@ All notable changes to Trekoon are documented in this file.
 ### Changed
 
 - Board snapshot builders are shared between full and delta responses, and
-  owner fields round-trip consistently through both. Blank owner updates
+  owner fields round-trip consistently through both. Whitespace-only owner updates
   are now explicit clears instead of no-ops.
 - Dependency mutation events carry canonical edge identities for add and
   remove, so conflict detection matches on stable IDs across branches.

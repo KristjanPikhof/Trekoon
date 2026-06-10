@@ -265,7 +265,7 @@ const TASK_HELP = [
   "  trekoon task update --all --append <text> [--status <status>] [--owner <lane>]",
   "  trekoon task update --ids <csv> [--append <text>] [--status <status>] [--owner <lane>]",
   "  Requires at least one of --append, --status, --owner.",
-  "  Owner values are trimmed; blank or whitespace-only owner clears to null.",
+  "  Owner values are trimmed; whitespace-only owner values clear to null.",
   "  Per-row updates, not one atomic transaction.",
   "",
   "Update (cascade mode, with positional ID):",

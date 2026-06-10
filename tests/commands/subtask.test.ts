@@ -802,6 +802,15 @@ describe("subtask command", (): void => {
     });
     expect(withAppend.ok).toBeFalse();
     expect(withAppend.error?.code).toBe("invalid_input");
+
+    const withOwner = await runSubtask({
+      cwd,
+      mode: "toon",
+      args: ["update", subtaskId, "--all", "--status", "done", "--owner", "owner-lane"],
+    });
+    expect(withOwner.ok).toBeFalse();
+    expect(withOwner.error?.code).toBe("invalid_input");
+    expect((withOwner.data as { fields: { owner: boolean } }).fields.owner).toBeTrue();
   });
 
   test("update blocks in_progress/done when dependencies unresolved", async (): Promise<void> => {

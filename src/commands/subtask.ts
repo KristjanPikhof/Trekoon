@@ -202,7 +202,7 @@ function isStatusCascadeUpdateStatus(status: string | undefined): status is (typ
 function failCascadeStatusUpdate(command: string, entityLabel: string, data: Record<string, unknown>): CliResult {
   return failResult({
     command,
-    human: `${entityLabel} cascade mode requires --status done or --status todo and does not support --append, --description, or --title.`,
+    human: `${entityLabel} cascade mode requires --status done or --status todo and does not support --append, --description, --title, or --owner.`,
     data: {
       code: "invalid_input",
       ...data,
@@ -867,7 +867,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
 
         const cascadeMode = updateAll && subtaskId.length > 0;
         if (cascadeMode) {
-          if (title !== undefined || description !== undefined || append !== undefined || !isStatusCascadeUpdateStatus(status)) {
+          if (title !== undefined || description !== undefined || append !== undefined || owner !== undefined || !isStatusCascadeUpdateStatus(status)) {
             return failCascadeStatusUpdate("subtask.update", "Subtask", {
               id: subtaskId,
               status,
@@ -876,6 +876,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
                 title: title !== undefined,
                 description: description !== undefined,
                 append: append !== undefined,
+                owner: owner !== undefined,
               },
             });
           }
