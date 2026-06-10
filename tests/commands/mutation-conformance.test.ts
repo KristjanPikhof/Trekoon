@@ -959,6 +959,7 @@ describe("mutation conformance", (): void => {
           title: string;
           description: string;
           status: string;
+          owner: string | null;
           subtasks: Array<{
             id: string;
             taskId: string;
@@ -980,6 +981,7 @@ describe("mutation conformance", (): void => {
           title: "Task alpha",
           description: "Task alpha desc",
           status: "todo",
+          owner: null,
           subtasks: [
             {
               id: subtaskId,
