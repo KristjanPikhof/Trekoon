@@ -23,13 +23,13 @@ Do not stop at analysis while ready work exists or invent non-Trekoon parallel p
 | Situation | Load |
 |---|---|
 | Any Trekoon request | this file |
-| Explicit `brainstorm:` | `reference/brainstorming.md`; after accepted design, `reference/planning.md` |
+| Explicit `brainstorm:` | `reference/brainstorming.md`; after accepted design, `reference/harness-primitives.md` + `reference/planning.md` |
 | Explicit `code-review` | `reference/code-review.md` |
-| Plan/design tracked work | `reference/planning.md` (delegation graph + review tail included) |
+| Plan/design tracked work | `reference/harness-primitives.md` + `reference/planning.md` (questions, delegation graph, review tail included) |
 | Execute/implement/complete | `reference/harness-primitives.md` + `reference/execution.md` |
 | Sync gaps/conflicts/storage | `reference/sync.md` |
 
-`harness-primitives` is required before execution: claim, append, finish, runtime, task tools, review.
+`harness-primitives` is required before planning or execution: questions, delegation/runtime, claim, append, finish, task tools, review.
 
 ## Route Input
 
@@ -42,10 +42,10 @@ trekoon --toon session --item <id>
 Use returned `kind`, `parentEpicId`, payload, readiness, `suggestedNext`. Fallback:
 
 ```bash
-trekoon --toon epic show <id> 2>/dev/null || trekoon --toon task show <id> 2>/dev/null || trekoon --toon subtask show <id> 2>/dev/null
+trekoon --toon epic show <id> --all 2>/dev/null || trekoon --toon task show <id> --all 2>/dev/null || trekoon --toon subtask show <id> 2>/dev/null
 ```
 
-For task/subtask IDs, scope `suggest`/`epic progress` to `parentEpicId`; execute item first, broader epic only if intended.
+Fallback `show` is for orientation; before executing a task, read the full brief with `trekoon --toon task show <task-id> --all`. For task/subtask IDs, scope `suggest`/`epic progress` to `parentEpicId`; execute item first, broader epic only if intended.
 
 | Signal | Mode |
 |---|---|
@@ -66,7 +66,7 @@ For task/subtask IDs, scope `suggest`/`epic progress` to `parentEpicId`; execute
 
 ## Execution Defaults
 
-Start with `session`; add `--epic <id>` when known. Keep moving while ready work exists. After each `task done`, inspect `unblocked`, `warning`/`openSubtaskIds`, `next`. Epic execution delegates independent lanes; parent coordinates deps/comms/synthesis/close. If harness blocks subagents, ask. Non-trivial implementation needs tests + separate review; record evidence.
+Start with `session`; add `--epic <id>` when known. Use `epic waves <id>` for broad lane shaping. After claiming a task, read `task show <task-id> --all` before implementation. Keep moving while ready work exists. After each `task done`, inspect `unblocked`, `warning`/`openSubtaskIds`, `next`. Epic execution delegates independent lanes; parent coordinates deps/comms/synthesis/close. If harness blocks subagents, ask. Non-trivial implementation needs tests + separate review; record evidence.
 
 ## Non-Negotiables
 

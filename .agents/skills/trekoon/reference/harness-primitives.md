@@ -4,7 +4,7 @@ Trekoon is durable state; local todo/task tools display only. If they disagree, 
 
 | Need | Instruction |
 |---|---|
-| Orient | Read `session`/`progress`/`suggest` for ready work, blockers, diagnostics. |
+| Orient | Read `session` for startup, `epic waves` for lane shaping, and `progress`/`suggest` for focused status. |
 | Display | Local tools only for lane/status notes. |
 | Ask | Native question tool if available; else one concise question. |
 | Delegate | Epic execution uses subagents by default for independent work. |
@@ -44,7 +44,7 @@ trekoon --toon task update <task-id> --append "Blocked by <reason>" --status blo
 trekoon --toon task done <task-id>
 ```
 
-`task claim` races safely; loser sees owner; `task update --status in_progress` does not. Append; do not rewrite desc. Bulk append: `--ids <csv>` with only `--append`/`--status`. `task done` auto-walks tasks from `todo`/`blocked`; subtasks must claim or move through `in_progress` before `done`.
+`task claim` races safely; loser sees owner; `task update --status in_progress` does not. After claiming, read `trekoon --toon task show <task-id> --all` for the full brief. Append; do not rewrite desc. Bulk updates should use narrow `--ids`; tasks accept `--append`, `--status`, and/or `--owner`, while epics/subtasks have narrower documented fields. Serialize append/status changes after rereading state. `task done` auto-walks tasks from `todo`/`blocked`; subtasks must claim or move through `in_progress` before `done`.
 
 ## Compact Spec Hazards
 
