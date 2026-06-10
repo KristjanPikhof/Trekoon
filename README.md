@@ -16,7 +16,7 @@ bun add -g trekoon
 
 ```bash
 trekoon init          # set up .trekoon/ in your repo
-trekoon quickstart    # walkthrough of the basics
+trekoon quickstart    # print the quickstart guide
 ```
 
 ## The three workflows
