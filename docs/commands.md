@@ -287,7 +287,7 @@ included in `session`, `task ready`, `task next`, `task show`, `epic show`, and
 Add `--dry-run` to either create form to validate without writing:
 
 ```bash
-trekoon --toon epic create --from-file .trekoon/plans/plan.json --dry-run
+trekoon --toon epic create --from-file .trekoon/plans/plan-<datetime>.json --dry-run
 ```
 
 On failure, fix the reported line in the plan file and rerun — issues are
@@ -439,8 +439,8 @@ Resolves any epic/task/subtask id in one call. Returns
 `item: { id, kind, parentEpicId, entity, readiness, suggestedNext }` where
 `kind` is one of `epic|task|subtask`. Epic and task entities match the full
 `epic show --all` / `task show --all` payloads; subtask entities are resolved
-through this command because there is no `subtask show`. `readiness` is scoped
-to `parentEpicId`. Replaces legacy show fallback cascades.
+through this command because subtasks have no separate show command. `readiness`
+is scoped to `parentEpicId`. Replaces legacy show fallback cascades.
 
 ## Suggest
 
