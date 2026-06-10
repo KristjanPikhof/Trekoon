@@ -204,6 +204,31 @@ describe("epic command", (): void => {
     expect(tree.tasks.find((task) => task.title === "Task one")?.description).toBe(hazardousDescription);
   });
 
+  test("epic show preserves task owner in tree payload and compact human output", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const created = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "Top-level work",
+        "--task",
+        "task-1|Build parser|Parser desc|todo|parser-lane",
+      ],
+    });
+    const epicId = (created.data as { epic: { id: string } }).epic.id;
+
+    const shown = await runEpic({ cwd, mode: "toon", args: ["show", epicId] });
+
+    expect(shown.ok).toBeTrue();
+    const tree = (shown.data as { tree: { tasks: Array<{ owner: string | null }> } }).tree;
+    expect(tree.tasks[0]?.owner).toBe("parser-lane");
+    expect(shown.human).toContain("owner=parser-lane");
+  });
+
   test("create --from-file rejects invalid JSON with invalid_input", async (): Promise<void> => {
     const cwd = createWorkspace();
     writeFileSync(join(cwd, "plan.json"), "{ not json");

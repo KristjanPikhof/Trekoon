@@ -21,6 +21,7 @@ interface NextCandidate {
   readonly description: string;
   readonly descriptionTruncated: boolean;
   readonly status: string;
+  readonly owner: string | null;
   readonly subtasks: ReadonlyArray<{
     readonly id: string;
     readonly taskId: string;
@@ -109,7 +110,8 @@ function formatSessionHuman(result: SessionResult): string {
   if (result.next === null) {
     lines.push("No ready tasks.");
   } else {
-    lines.push(`${result.next.id} | epic=${result.next.epicId} | ${result.next.title} | ${result.next.status}`);
+    const ownerSuffix = result.next.owner !== null ? ` | owner=${result.next.owner}` : "";
+    lines.push(`${result.next.id} | epic=${result.next.epicId} | ${result.next.title} | ${result.next.status}${ownerSuffix}`);
     lines.push(`Description: ${result.next.description}${result.next.descriptionTruncated ? ` (truncated; run: trekoon --toon task show ${result.next.id})` : ""}`);
     if (result.next.subtasks.length > 0) {
       lines.push("Subtasks:");

@@ -415,6 +415,29 @@ describe("task command", (): void => {
     expect((listed.data as { tasks: unknown[] }).tasks).toEqual([]);
   });
 
+  test("task show preserves owner in tree payload and compact human output", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const created = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Owned", "--description", "desc", "--owner", "owner-lane"],
+    });
+    const taskId = (created.data as { task: { id: string } }).task.id;
+
+    const shown = await runTask({ cwd, mode: "toon", args: ["show", taskId] });
+
+    expect(shown.ok).toBeTrue();
+    expect((shown.data as { task: { owner: string | null } }).task.owner).toBe("owner-lane");
+    expect(shown.human).toContain("owner=owner-lane");
+  });
+
   test("task show --all returns subtasks with descriptions", async (): Promise<void> => {
     const cwd = createWorkspace();
     const epicCreated = await runEpic({

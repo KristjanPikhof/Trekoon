@@ -116,6 +116,31 @@ describe("session command", (): void => {
     expect(result.human).toContain("=== Next Task ===");
   });
 
+  test("session preserves next task owner in toon payload and human output", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Owned next", "--description", "do it", "--owner", "agent-lane"],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { next: { owner: string | null } | null };
+    expect(data.next?.owner).toBe("agent-lane");
+    expect(result.human).toContain("owner=agent-lane");
+  });
+
   test("truncates next.description to a single capped preview line", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
