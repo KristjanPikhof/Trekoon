@@ -9,6 +9,7 @@ import { runDep } from "../../src/commands/dep";
 import { runEpic } from "../../src/commands/epic";
 import { runSubtask } from "../../src/commands/subtask";
 import { runTask } from "../../src/commands/task";
+import { openTrekoonDatabase } from "../../src/storage/database";
 
 const tempDirs: string[] = [];
 
@@ -35,6 +36,29 @@ async function createEpic(
 
   expect(result.ok).toBeTrue();
   return (result.data as { epic: { id: string; status: string; title: string } }).epic;
+}
+
+interface StorageCounts {
+  readonly epics: number;
+  readonly tasks: number;
+  readonly subtasks: number;
+  readonly dependencies: number;
+  readonly events: number;
+}
+
+function readStorageCounts(cwd: string): StorageCounts {
+  const storage = openTrekoonDatabase(cwd);
+  try {
+    return {
+      epics: (storage.db.query("SELECT COUNT(*) AS count FROM epics;").get() as { count: number }).count,
+      tasks: (storage.db.query("SELECT COUNT(*) AS count FROM tasks;").get() as { count: number }).count,
+      subtasks: (storage.db.query("SELECT COUNT(*) AS count FROM subtasks;").get() as { count: number }).count,
+      dependencies: (storage.db.query("SELECT COUNT(*) AS count FROM dependencies;").get() as { count: number }).count,
+      events: (storage.db.query("SELECT COUNT(*) AS count FROM events;").get() as { count: number }).count,
+    };
+  } finally {
+    storage.close();
+  }
 }
 
 afterEach((): void => {
@@ -289,7 +313,7 @@ describe("epic command", (): void => {
         "--subtask",
         "@t1|t1-s1|Sub one|Sub desc",
         "--dep",
-        "@t1|@missing",
+        "@t1|@t1-s1",
         "--dry-run",
       ],
     });
@@ -304,11 +328,137 @@ describe("epic command", (): void => {
     expect(data.dryRun).toBeTrue();
     expect(data.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 1 });
     expect(data.tasks[0]).toMatchObject({ tempKey: "t1", owner: "lane-1" });
-    expect(data.warnings.some((warning) => warning.includes("@missing"))).toBeTrue();
+    expect(data.warnings).toEqual([]);
     expect(result.human).toContain("No changes written.");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
 
-    const listed = await runEpic({ cwd, mode: "toon", args: ["list", "--all"] });
-    expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
+  test("create --dry-run rejects missing inline title and writes nothing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--description", "desc", "--dry-run"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("title must be a non-empty string");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --dry-run rejects missing inline description and writes nothing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--dry-run"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("description must be a non-empty string");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --dry-run rejects invalid refs and leaves no partial graph", async (): Promise<void> => {
+    const cases: Array<{ readonly name: string; readonly args: readonly string[]; readonly message: string }> = [
+      {
+        name: "unknown temp ref",
+        args: ["--task", "t1|Task one|Desc one", "--dep", "@t1|@missing"],
+        message: "Unknown temp key @missing",
+      },
+      {
+        name: "missing bare id ref",
+        args: ["--task", "t1|Task one|Desc one", "--dep", `@t1|${randomUUID()}`],
+        message: "dependency batch contains missing ids",
+      },
+      {
+        name: "duplicate dependency edge",
+        args: ["--task", "a|Task A|Desc a", "--task", "b|Task B|Desc b", "--dep", "@b|@a", "--dep", "@b|@a"],
+        message: "dependency batch contains duplicate edges",
+      },
+      {
+        name: "dependency cycle",
+        args: ["--task", "a|Task A|Desc a", "--task", "b|Task B|Desc b", "--dep", "@a|@b", "--dep", "@b|@a"],
+        message: "dependency batch contains cycles",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const cwd = createWorkspace();
+      const result = await runEpic({
+        cwd,
+        mode: "toon",
+        args: ["create", "--title", "Roadmap", "--description", "desc", ...testCase.args, "--dry-run"],
+      });
+
+      expect(result.ok, testCase.name).toBeFalse();
+      expect(result.error?.code, testCase.name).toBe("invalid_input");
+      expect(result.human, testCase.name).toContain(testCase.message);
+      expect(readStorageCounts(cwd), testCase.name).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+    }
+  });
+
+  test("create --dry-run rejects wrong parent kind without mutating existing graph", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epic = await createEpic(cwd, { title: "Existing", description: "desc" });
+    const task = await runTask({ cwd, mode: "toon", args: ["create", "--epic", epic.id, "--title", "Task", "--description", "desc"] });
+    const taskId = (task.data as { task: { id: string } }).task.id;
+    const subtask = await runSubtask({ cwd, mode: "toon", args: ["create", "--task", taskId, "--title", "Sub", "--description", "desc"] });
+    const subtaskId = (subtask.data as { subtask: { id: string } }).subtask.id;
+    const before = readStorageCounts(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "desc",
+        "--subtask",
+        `${subtaskId}|child|Child|Desc`,
+        "--dry-run",
+      ],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("Subtask parent must resolve to a task");
+    expect(readStorageCounts(cwd)).toEqual(before);
+  });
+
+  test("create --dry-run and real create agree on graph validity failures", async (): Promise<void> => {
+    const invalidGraphArgs = [
+      "create",
+      "--title",
+      "Roadmap",
+      "--description",
+      "desc",
+      "--task",
+      "a|Task A|Desc a",
+      "--task",
+      "b|Task B|Desc b",
+      "--dep",
+      "@a|@b",
+      "--dep",
+      "@b|@a",
+    ];
+
+    const dryRunCwd = createWorkspace();
+    const dryRun = await runEpic({ cwd: dryRunCwd, mode: "toon", args: [...invalidGraphArgs, "--dry-run"] });
+    const realCwd = createWorkspace();
+    const real = await runEpic({ cwd: realCwd, mode: "toon", args: invalidGraphArgs });
+
+    expect(dryRun.ok).toBeFalse();
+    expect(real.ok).toBeFalse();
+    expect(dryRun.error?.code).toBe(real.error?.code);
+    expect((dryRun.data as { firstIssue: { type: string } }).firstIssue.type).toBe("cycle");
+    expect((real.data as { firstIssue: { type: string } }).firstIssue.type).toBe("cycle");
+    expect(readStorageCounts(dryRunCwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+    expect(readStorageCounts(realCwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
   });
 
   test("create --dry-run with a swallowed value fails instead of writing", async (): Promise<void> => {
@@ -322,35 +472,7 @@ describe("epic command", (): void => {
     expect(result.ok).toBeFalse();
     expect(result.error?.code).toBe("invalid_input");
     expect(result.human).toContain("--dry-run takes no value");
-
-    const listed = await runEpic({ cwd, mode: "toon", args: ["list", "--all"] });
-    expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
-  });
-
-  test("create --dry-run warns on bare refs that match declared temp keys", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "desc",
-        "--task",
-        "t1|Task one|Desc one",
-        "--task",
-        "t2|Task two|Desc two",
-        "--dep",
-        "@t2|t1",
-        "--dry-run",
-      ],
-    });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as { warnings: string[] };
-    expect(data.warnings.some((warning) => warning.includes("bare ref 't1'") && warning.includes("Use @t1 instead"))).toBeTrue();
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
   });
 
   test("create --from-file - reads the plan from stdin verbatim", async (): Promise<void> => {

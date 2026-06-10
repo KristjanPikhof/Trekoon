@@ -323,20 +323,31 @@ export class MutationService {
     dependencySpecs: readonly CompactDependencySpec[];
   }): CompactEpicCreateResult {
     const epic = this.#domain.createEpic(input);
-    const created = this.#domain.expandEpic({
-      epicId: epic.id,
-      taskSpecs: input.taskSpecs,
-      subtaskSpecs: input.subtaskSpecs,
-      dependencySpecs: input.dependencySpecs,
-    });
+    try {
+      const created = this.#domain.expandEpic({
+        epicId: epic.id,
+        taskSpecs: input.taskSpecs,
+        subtaskSpecs: input.subtaskSpecs,
+        dependencySpecs: input.dependencySpecs,
+      });
 
-    return {
-      epic,
-      tasks: created.tasks,
-      subtasks: created.subtasks,
-      dependencies: created.dependencies,
-      result: created.result,
-    };
+      return {
+        epic,
+        tasks: created.tasks,
+        subtasks: created.subtasks,
+        dependencies: created.dependencies,
+        result: created.result,
+      };
+    } catch (error: unknown) {
+      if (error instanceof DomainError && error.code === "invalid_dependency") {
+        throw new DomainError({
+          code: "invalid_input",
+          message: error.message,
+          details: error.details,
+        });
+      }
+      throw error;
+    }
   }
 
   updateEpic(
