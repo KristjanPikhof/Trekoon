@@ -930,6 +930,7 @@ export class TrackerDomain {
         id: task.id,
         title: task.title,
         status: task.status,
+        owner: task.owner,
         subtasks: (subtasksByTask.get(task.id) ?? []).map((subtask) => ({
           id: subtask.id,
           title: subtask.title,
@@ -949,6 +950,7 @@ export class TrackerDomain {
       title: task.title,
       description: task.description,
       status: task.status,
+      owner: task.owner,
       subtasks: subtasks.map((subtask) => ({
         id: subtask.id,
         taskId: subtask.taskId,
@@ -975,6 +977,7 @@ export class TrackerDomain {
         title: task.title,
         description: task.description,
         status: task.status,
+        owner: task.owner,
         subtasks: (subtasksByTaskId.get(task.id) ?? []).map((subtask) => ({
           id: subtask.id,
           taskId: subtask.taskId,

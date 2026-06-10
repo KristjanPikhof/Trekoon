@@ -150,6 +150,7 @@ export interface EpicTree {
     readonly id: string;
     readonly title: string;
     readonly status: string;
+    readonly owner: string | null;
     readonly subtasks: ReadonlyArray<{
       readonly id: string;
       readonly title: string;
@@ -164,6 +165,7 @@ export interface TaskTreeDetailed {
   readonly title: string;
   readonly description: string;
   readonly status: string;
+  readonly owner: string | null;
   readonly subtasks: ReadonlyArray<{
     readonly id: string;
     readonly taskId: string;
