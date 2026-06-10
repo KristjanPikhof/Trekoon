@@ -11,7 +11,7 @@ Goal: turn a rough topic into an accepted lean design before any Trekoon plannin
 3. Explore 2-3 approaches, recommend the simplest viable one and call out trade-offs/risks.
 4. Present the design incrementally and validate each section with the user.
 5. Do **not** create/update Trekoon epics, tasks, subtasks, deps or status during brainstorming.
-6. Only after the user accepts the design, load `reference/harness-primitives.md` + `reference/planning.md` and create detailed implementation plan.
+6. Only after the user explicitly accepts the design, load `reference/harness-primitives.md` + `reference/planning.md` and create detailed implementation plan. Acceptance means a clear affirmative or planning instruction such as `yes`, `looks good, create the plan`, `proceed`, or `turn this into Trekoon`; confirm ambiguous reactions before creating Trekoon entities.
 
 ## Output During Brainstorming
 

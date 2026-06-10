@@ -37,7 +37,7 @@ Findings: follow login.ts validation -> service -> response mapping.
 
 ## Delegation Graph
 
-No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files / 5th compact-spec field, or `task create --owner <lane>`. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
+No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files / 5th compact-spec field, or `task create --owner <lane>`. Use lane-style owners such as `api-lane`, `ui-lane`, and `docs-lane`; they describe planned work lanes, not necessarily the final executing agent. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
 
 ## Efficient Creation
 
@@ -55,10 +55,26 @@ On a dry-run or create failure, fix the offending line in the file and rerun —
 
 ```json
 {
-  "title": "...", "description": "...",
-  "tasks": [{ "key": "t1", "title": "...", "description": "...", "owner": "lane-1" }],
-  "subtasks": [{ "parent": "@t1", "key": "t1-s1", "title": "...", "description": "..." }],
-  "deps": [{ "source": "@t2", "dependsOn": "@t1" }]
+  "title": "Auth: refresh tokens to reduce login churn (API + UI)",
+  "description": "Add refresh token support, update the login UI, document behavior, review the diff, and fix findings.",
+  "tasks": [
+    { "key": "api", "title": "[API] add refresh token endpoint", "description": "Target files: src/auth/*.ts\nVerify: bun test tests/auth", "owner": "api-lane" },
+    { "key": "ui", "title": "[UI] refresh expired sessions", "description": "Target files: src/ui/session.ts\nVerify: bun test tests/ui/session.test.ts", "owner": "ui-lane" },
+    { "key": "docs", "title": "[Docs] document refresh flow", "description": "Update README/help after API and UI behavior lands.", "owner": "docs-lane" },
+    { "key": "review", "title": "[Review] inspect auth refresh diff", "description": "Review only; append findings, do not fix.", "owner": "review-lane" },
+    { "key": "fixes", "title": "[Fixes] resolve review findings", "description": "Fix accepted review findings and rerun verification.", "owner": "api-lane" }
+  ],
+  "subtasks": [
+    { "parent": "@api", "key": "api-tests", "title": "Add endpoint tests", "description": "Cover success, expiry, and invalid token cases." },
+    { "parent": "@ui", "key": "ui-expiry", "title": "Handle expiry", "description": "Retry once through the refresh endpoint, then require login." }
+  ],
+  "deps": [
+    { "source": "@ui", "dependsOn": "@api" },
+    { "source": "@docs", "dependsOn": "@api" },
+    { "source": "@docs", "dependsOn": "@ui" },
+    { "source": "@review", "dependsOn": "@docs" },
+    { "source": "@fixes", "dependsOn": "@review" }
+  ]
 }
 ```
 

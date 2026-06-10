@@ -6,13 +6,14 @@ Goal: review current development changes or the named scope with a senior-engine
 
 ## Flow
 
-1. Default to reviewing current branch changes when they exist. Preflight with `git status -sb`, find the merge base against `main`/`origin/main` when available, then inspect `git diff --stat <base>...HEAD` and the relevant diff. If no branch diff exists, ask whether to review staged changes, unstaged changes, a branch/range, or a specific path.
-2. Inspect related modules, tests, docs, call sites, and ownership boundaries with targeted `rg`/file reads. For large diffs, split by feature area or subsystem.
-3. Focus on issues introduced or worsened by the reviewed diff. Mention pre-existing problems only when the diff depends on them, exposes them, or makes them worse.
-4. Review correctness first, then general engineering principles: concurrency/async safety, architecture/SOLID, API compatibility, security/reliability, performance/memory, error handling, boundary conditions, documentation, and removal candidates.
-5. Prefer concrete file/line findings over broad advice. Each finding needs impact, evidence, confidence, and a minimal suggested fix.
-6. In multi-agent reviews, merge overlapping findings and show reviewer agreement when available.
-7. Keep the review read-only. Do not edit files, change Trekoon state, or implement fixes until the user explicitly asks.
+1. Default to reviewing current branch changes when no scope is provided. Preflight with `git status -sb`, find the merge base against `main`/`origin/main` when available, then inspect `git diff --stat <base>...HEAD` and the relevant diff. Include staged/unstaged changes with the branch review unless the user asks for branch-only. If no branch diff exists, ask whether to review staged changes, unstaged changes, a branch/range, or a specific path.
+2. If the user provides `code-review: <scope>`, treat scope as user-defined: path/dir, branch/range, Trekoon ID, or natural-language subsystem. If it looks like a Trekoon ID, run `trekoon --toon session --item <id>` for context only; do not mutate Trekoon state.
+3. Inspect related modules, tests, docs, call sites, and ownership boundaries with targeted `rg`/file reads. For large diffs, split by feature area or subsystem.
+4. Focus on issues introduced or worsened by the reviewed diff/scope. Mention pre-existing problems only when the change depends on them, exposes them, or makes them worse.
+5. Review correctness first, then general engineering principles: concurrency/async safety, architecture/SOLID, API compatibility, security/reliability, performance/memory, error handling, boundary conditions, documentation, and removal candidates.
+6. Prefer concrete file/line findings over broad advice. Each finding needs impact, evidence, confidence, and a minimal suggested fix.
+7. In multi-agent reviews, merge overlapping findings and show reviewer agreement when available.
+8. Keep the review read-only. Do not edit files, change Trekoon state, or implement fixes until the user explicitly asks.
 
 ## Severity
 

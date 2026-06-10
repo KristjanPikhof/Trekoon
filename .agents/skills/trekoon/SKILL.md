@@ -39,13 +39,13 @@ Resolve first non-mode arg:
 trekoon --toon session --item <id>
 ```
 
-Use returned `kind`, `parentEpicId`, payload, readiness, `suggestedNext`. `session` is orientation; read the full task brief with `task show <task-id> --all` before execution. Fallback:
+Use returned `kind`, `parentEpicId`, payload, readiness, `suggestedNext`. `session` is orientation; read the full task brief with `task show <task-id> --all` before execution. Fallback only for known epic/task IDs:
 
 ```bash
-trekoon --toon epic show <id> --all 2>/dev/null || trekoon --toon task show <id> --all 2>/dev/null || trekoon --toon subtask show <id> 2>/dev/null
+trekoon --toon epic show <id> --all 2>/dev/null || trekoon --toon task show <id> --all 2>/dev/null
 ```
 
-Fallback `show` is for orientation; before executing a task, read the full brief with `trekoon --toon task show <task-id> --all`. For task/subtask IDs, scope `suggest`/`epic progress` to `parentEpicId`; execute item first, broader epic only if intended.
+Fallback `show` is for orientation; subtask orientation goes through `session --item` because there is no `subtask show` command. Before executing a task, read the full brief with `trekoon --toon task show <task-id> --all`. For task/subtask IDs, scope `suggest`/`epic progress` to `parentEpicId`; execute item first, broader epic only if intended.
 
 | Signal | Mode |
 |---|---|
