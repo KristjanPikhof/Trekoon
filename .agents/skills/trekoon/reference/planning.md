@@ -51,7 +51,7 @@ trekoon --toon epic create --from-file "$PLAN" --dry-run   # preflight: per-spec
 trekoon --toon epic create --from-file "$PLAN"             # create from the same file
 ```
 
-On a dry-run or create failure, fix the offending line in the file and rerun — never re-emit the whole plan. `--from-file -` (stdin heredoc) also works for small plans. Never write plan files anywhere else in the project; `.trekoon/plans/` is gitignored and safe to clean once the epic exists.
+On a dry-run or create failure, fix the offending line in the file and rerun — never re-emit the whole plan. `--from-file <path>` requires a regular file and enforces the plan-size cap before parsing; `--from-file -` reads stdin through the same capped reader. Never write plan files anywhere else in the project; `.trekoon/plans/` is gitignored and safe to clean once the epic exists.
 
 ```json
 {
@@ -90,7 +90,7 @@ Inline compact specs remain available for small graphs:
 | Many sibling subtasks | `trekoon --toon subtask create-many <task-id> --subtask ...` |
 | Many deps | `trekoon --toon dep add-many --dep ...` |
 
-Add `--dry-run` to `epic create` (either form) to validate and preview counts before creating the graph. Create/expand machine output omits description bodies; use `result.mappings` + counts.
+Add `--dry-run` to `epic create` (either form) to validate the same graph as real create without writing rows or events. Create/expand machine output preserves stable record shapes, including descriptions, plus mappings and counts.
 
 ## Compact Spec Hazards
 
@@ -110,7 +110,7 @@ Always provide separate title and description fields. For `epic create/expand`,
 `--subtask "@parent|key|long sentence"` is invalid because the long sentence is
 only the title; add a fourth description field.
 
-Pipe footguns: mid-value raw `|` shifts fields/status; `||`/multi-pipe shell fragments add fields/fail validation; trailing `|` empties desc. Preflight with `--dry-run` (echoes per-spec title/status/owner/desc length without writing); a quick regex check also works: `grep -nE '(^|[^\\])\|\||\|$' specs.txt`. If descriptions need pipes or regex text, switch to `--from-file`.
+Pipe footguns: mid-value raw `|` shifts fields/status and fails fast when invalid; `||`/multi-pipe shell fragments add fields/fail validation; trailing `|` empties desc. Preflight with `--dry-run` (echoes per-spec title/status/owner/desc length without writing); a quick regex check also works: `grep -nE '(^|[^\\])\|\||\|$' specs.txt`. If descriptions need pipes or regex text, switch to `--from-file`.
 
 Bad compact spec:
 

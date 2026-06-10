@@ -70,7 +70,7 @@ Start with `session`; add `--epic <id>` when known. Use `epic waves <id>` for br
 
 ## Non-Negotiables
 
-- Machine output is automatic for non-TTY stdout (toon); `--toon` is still fine explicitly. Use `--json` only when JSON is required.
+- Non-TTY stdout without explicit `--json`/`--toon` remains JSON for compatibility. Agents should pass `--toon` explicitly; use `--json` only when JSON is required.
 - Trekoon updates are workflow state, not bookkeeping.
 - Prefer small reads: `session`, `suggest`, `task ready`, `task next`, `dep list/reverse`, targeted `show`; add `--compact` for subagent prompts/noisy reads.
 - Planning: write the plan JSON to gitignored `.trekoon/plans/plan-<datetime>.json` (verbatim values, no pipe escaping, owner inline), preflight `epic create --from-file <path> --dry-run`, then create the graph from that same file; validate with `epic waves <epic-id>`. Fix failures by editing one line in the file, not re-emitting. Never write plan files elsewhere in the project. Inline compact specs only for small graphs — hazard rules in `planning.md`.
