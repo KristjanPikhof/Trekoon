@@ -274,7 +274,7 @@ manual refresh.
 | Set up a repo | `trekoon init` |
 | Open the local board | `trekoon board open` |
 | Plan work | `trekoon --toon epic create ...`, `trekoon --toon epic expand ...` |
-| Plan from structured JSON | `trekoon --toon epic create --from-file -` (stdin; no plan file on disk) |
+| Plan from structured JSON | `trekoon --toon epic create --from-file .trekoon/plans/plan.json` (gitignored dir; `-` for stdin) |
 | Preflight a plan without writing | `trekoon --toon epic create ... --dry-run` |
 | Validate waves and graph | `trekoon --toon epic waves <id>` |
 | Create tasks in bulk | `trekoon task create-many ...` |
