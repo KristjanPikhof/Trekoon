@@ -343,7 +343,7 @@ export class MutationService {
         throw new DomainError({
           code: "invalid_input",
           message: error.message,
-          details: error.details,
+          ...(error.details !== undefined ? { details: error.details } : {}),
         });
       }
       throw error;
