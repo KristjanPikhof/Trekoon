@@ -8,7 +8,7 @@ task state current as it goes.
 The bundled `trekoon` skill is the operating guide for agents. It teaches the
 agent to:
 
-- use `--toon` on Trekoon commands
+- use explicit `--toon` on Trekoon commands (non-TTY without `--json`/`--toon` stays JSON for compatibility)
 - prefer the smallest read that answers the question
 - treat explicit `brainstorm:` requests as design-only until the user accepts a
   direction
@@ -167,8 +167,8 @@ trekoon --toon epic create --from-file "$PLAN"             # create graph
 trekoon --toon epic waves <epic-id>                        # wave table + warnings
 ```
 
-Never write plan files anywhere else in the project. `--from-file -` reads
-stdin for small plans.
+Never write plan files anywhere else in the project. `--from-file <path>` requires a regular file and enforces the plan-size cap; `--from-file -` reads
+stdin through a capped reader.
 
 Compact task specs accept owner at creation (`key|title|desc[|status[|owner]]`),
 and bulk owner assignment works with `task update --ids <csv> --owner <lane>`.
@@ -183,7 +183,7 @@ Claim work atomically using SQL compare-and-swap (recommended for parallel
 agents), then finish or report a block:
 
 ```bash
-trekoon --toon task claim <task-id> --owner "api-lane"
+trekoon --toon task claim <task-id> --owner "<owner>"
 trekoon --toon task done <task-id>
 trekoon --toon task update <task-id> --append "Blocked by <reason>" --status blocked
 ```
@@ -194,7 +194,7 @@ proceeding — if false, another agent won the race.
 
 ```bash
 # Fallback: non-atomic claim (single-agent or sequential workflows only)
-trekoon --toon task update <task-id> --status in_progress --owner "api-lane"
+trekoon --toon task update <task-id> --status in_progress --owner "<owner>"
 ```
 
 Use `task done` when the task is actually finished. It marks the task complete,
@@ -226,7 +226,7 @@ trekoon --toon task update <task-id> --all --status done
 ```
 
 Epic and task cascades are atomic. If any descendant is blocked, the whole update
-fails. Only `--status done|todo` is supported. See
+fails. Only `--status done|todo` is supported; `--owner` is rejected in cascade mode. See
 [Command reference: Cascade mode](commands.md#cascade-mode-with-positional-id)
 for the full rules.
 

@@ -4,8 +4,8 @@ AI-first task tracking that lives in your repo. You describe what to build, your
 agent plans it as a dependency graph, then executes it task by task.
 
 Trekoon stores work as **epics > tasks > subtasks** with dependency edges in a
-local SQLite database. Every command has structured output (`--toon`, `--json`)
-so agents can read and update state without parsing human text. No server, no
+local SQLite database. Every command has structured output (`--json`, `--toon`)
+so agents can read and update state without parsing human text. Non-TTY output stays JSON unless `--toon` is explicit; agents should opt into `--toon`. No server, no
 accounts. The database lives in `.trekoon/` inside your repo.
 
 ## Install

@@ -124,7 +124,7 @@ trekoon --toon epic waves <epic-id>                        # wave table + graph 
 ```
 
 See [Command reference: Structured plans](commands.md#structured-plans---from-file)
-for the JSON shape. `--from-file -` reads stdin for small plans. Never write
+for the JSON shape. `--from-file <path>` requires a regular file and enforces the plan-size cap; `--from-file -` reads stdin through a capped reader. Never write
 plan files anywhere else in the project. After creation, task owner is visible
 in `session`, `task ready`, `task next`, `task show`, `epic show`, and
 `epic waves` outputs when present.
@@ -155,7 +155,7 @@ Use canonical `--description` and `--dep` in reusable prompts and scripts.
 
 Escape any literal `|` inside field values as `\|`. Three recurring footguns:
 
-- **Single mid-value `|`** on a spec without explicit `|<status>` silently pushes trailing text into the status slot (e.g. `Verify: bun test foo | tail` lets `tail` become the status, and creation still succeeds). Specs that already pass `|<status>` fail loudly on the same input.
+- **Single mid-value `|`** on a spec without explicit `|<status>` pushes trailing text into the status slot (e.g. `Verify: bun test foo | tail` lets `tail` become the status) and fails fast when that shifted status is invalid. Specs that already pass `|<status>` fail loudly on the same input.
 - **`||`** (JS logical-OR `a || b`, shell OR `cmd || cmd`) adds two extra fields per occurrence; the field-count gate rejects with `Task specs must use ...` / `Subtask specs must use ...`. Rephrase `||` as "or" or escape as `\|\|`.
 - **Trailing `|`** is not a terminator. It creates an empty final field; on a 4-field subtask shape that empty field becomes the description and the parser rejects with "is missing a description". Drop trailing pipes.
 
@@ -201,7 +201,7 @@ trekoon task update <task-id> --all --status done
 
 Cascades atomically through all descendants. If any descendant has an unresolved
 external dependency, the whole update fails with no partial writes. Works with
-`--status done` and `--status todo` only.
+`--status done` and `--status todo` only; cascade mode rejects `--owner`, so use bulk task update for owner writes.
 
 ## Export an epic to Markdown
 

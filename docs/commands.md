@@ -30,8 +30,8 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 
 ## Global options
 
-- `--json` — structured JSON output
-- `--toon` — TOON-encoded output (preferred for agent loops)
+- `--json` — structured JSON output; also the default for non-TTY stdout when no explicit machine mode is passed
+- `--toon` — TOON-encoded output (explicit opt-in, preferred for agent loops)
 - `--compact` — strips contract metadata from TOON/JSON envelopes
 - `--compat <mode>` — explicit machine compatibility behavior
 - `--daemon` — (experimental) route the call through a running `trekoon serve` daemon over a Unix socket; transparently falls back to the in-process CLI when no daemon is reachable. Equivalent to `TREKOON_DAEMON=1`.
@@ -208,27 +208,25 @@ Compact shapes:
 - `--dep <source-ref>|<depends-on-ref>`
 
 Task status defaults to `todo`; leave the field empty to set an owner with the
-default status (`task-a|Title|Desc||api-lane`). A non-empty status must be one of
+default status (`task-a|Title|Desc||<lane>`). A non-empty status must be one of
 `todo`, `in_progress`, `done`, `blocked` — anything else fails fast, which also
 catches fields shifted by an unescaped pipe.
 
 For `epic create` / `epic expand`, never collapse a subtask into
 `@parent|key|long title`. The fourth description field is required.
 
-Escape any literal `|` inside field values as `\|`. A single bare `|` in a spec without an explicit `|<status>` field silently pushes the trailing text into the status slot — creation succeeds and the record only breaks on the next status update. Multi-pipe constructs like `||` fail loudly on the field-count check. See the planning skill for the full pipe-escape rules.
+Escape any literal `|` inside field values as `\|`. A single bare `|` in a spec without an explicit `|<status>` field pushes trailing text into the status slot; invalid shifted statuses fail fast instead of creating bad records. Multi-pipe constructs like `||` fail loudly on the field-count check. See the planning skill for the full pipe-escape rules.
 
 ```bash
 trekoon epic create \
   --title "Launch" \
-  --task "task-a|First task|Description|todo|api-lane" \
+  --task "task-a|First task|Description|todo|<lane>" \
   --task "task-b|Second task|Description|todo" \
   --subtask "@task-a|task-a-sub-1|First subtask|Description|todo" \
   --subtask "@task-b|task-b-sub-1|Second subtask|Description|todo"
 ```
 
-Machine-mode create/expand responses omit description bodies (you just wrote
-them); mappings, counts, ids, titles, statuses, and owners are returned. Read
-full records back with `epic show --all` or `task show --all`.
+Machine-mode create/expand responses preserve stable `EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus mappings and counts.
 
 ### Structured plans (`--from-file`)
 
@@ -247,8 +245,7 @@ trekoon --toon epic create --from-file "$PLAN"
 
 If validation fails, fix the offending line in the file and rerun the
 dry-run — no need to rewrite the plan. The directory is gitignored and safe
-to clean once the epic exists. `--from-file -` reads the plan from stdin
-instead (fine for small plans):
+to clean once the epic exists. `--from-file <path>` requires a regular file and enforces the plan-size cap before parsing; `--from-file -` reads the plan from stdin through the same capped reader:
 
 ```bash
 trekoon --toon epic create --from-file - <<'EOF'
@@ -264,7 +261,7 @@ newlines need no escaping):
   "title": "Launch",
   "description": "Goal and scope...",
   "tasks": [
-    { "key": "task-a", "title": "First task", "description": "...", "owner": "api-lane" },
+    { "key": "task-a", "title": "First task", "description": "...", "owner": "<lane>" },
     { "key": "task-b", "title": "Second task", "description": "...", "status": "todo" }
   ],
   "subtasks": [
@@ -293,8 +290,7 @@ trekoon --toon epic create --from-file .trekoon/plans/plan-<datetime>.json --dry
 On failure, fix the reported line in the plan file and rerun — issues are
 reported per path (`$.tasks[3].status: ...`), so retries are one-line edits.
 
-Returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars`, total
-counts, and warnings for unknown `@temp-key` references. No changes are written.
+Dry-run validates the same graph as real create, including required fields, existing refs, unknown `@temp-key` refs, duplicate edges, and cycles. It returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars` plus total counts, and writes no rows or events.
 
 ## Epic waves
 
@@ -340,14 +336,14 @@ Tasks and subtasks have an optional `owner` field. For tasks it can be set at
 creation time, per task, or in bulk:
 
 ```bash
-trekoon task create --epic <epic-id> --title "..." --description "..." --owner "api-lane"
-trekoon epic create ... --task "task-a|Title|Description||api-lane"
-trekoon task update <task-id> --owner "agent-1"
-trekoon task update --ids <task-1>,<task-2> --owner "api-lane"
+trekoon task create --epic <epic-id> --title "..." --description "..." --owner "<lane>"
+trekoon epic create ... --task "task-a|Title|Description||<lane>"
+trekoon task update <task-id> --owner "<owner>"
+trekoon task update --ids <task-1>,<task-2> --owner "<lane>"
 trekoon subtask update <subtask-id> --owner "agent-2"
 ```
 
-Also accepted on `PATCH /api/tasks/{id}` and `PATCH /api/subtasks/{id}`.
+Owner values are trimmed; blank or whitespace-only owner writes clear the owner to `null`. `task update <id> --all --status done|todo --owner <lane>` is rejected because cascade mode supports status only. Owner is also accepted on `PATCH /api/tasks/{id}` and `PATCH /api/subtasks/{id}`.
 
 ## Task claim
 

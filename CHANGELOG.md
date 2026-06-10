@@ -14,9 +14,9 @@ All notable changes to Trekoon are documented in this file.
   `@temp-key` reference convention as compact specs. Plan files belong in the
   gitignored `.trekoon/plans/` directory (timestamped names; fix-in-place
   retries on validation failure).
-- Add `epic create --dry-run`: validates inline specs or a plan file and
-  returns per-spec field summaries, totals, and unknown-temp-key warnings
-  without writing anything.
+- Add `epic create --dry-run`: validates the same graph as real create for
+  inline specs or plan files, returns per-spec field summaries and totals, and
+  writes no rows or events.
 - Add `epic waves <id>`: one-call graph validation that groups tasks into
   topological waves with blockedBy/blocks ids, owners, ready flags, summary
   counts, and cycle/cross-granularity warnings — replaces the
@@ -29,13 +29,13 @@ All notable changes to Trekoon are documented in this file.
 ### Changed
 
 - Machine-mode `epic create/expand` and `task/subtask create-many` responses
-  no longer echo description bodies; mappings, counts, ids, titles, and
-  statuses remain. Read full records back with `show` commands.
+  preserve stable record shapes, including `description`, while still returning
+  mappings and counts where relevant.
 - `session` now truncates `next.description` (and subtask descriptions) to a
   one-line preview with a `descriptionTruncated` flag; fetch full text with
   `task show` after claiming.
-- Non-TTY stdout now defaults to TOON output instead of raw JSON; `--json`
-  still opts into JSON.
+- Non-TTY stdout without explicit `--json`/`--toon` remains JSON for
+  compatibility; `--toon` is the explicit opt-in format preferred for agents.
 
 ## 0.5.2
 
@@ -124,8 +124,7 @@ All notable changes to Trekoon are documented in this file.
 - Document the compact-spec pipe-escape rule on the same surfaces. A bare
   `|` in a field value is a field separator. On a spec without `|<status>`,
   a single unescaped `|` (for example a shell pipe in a verify line)
-  silently pushes trailing text into the status slot, and the bad status
-  only surfaces on the next update. `||` and other multi-pipe input fails
+  shifts trailing text into the status slot and fails fast when invalid. `||` and other multi-pipe input fails
   loudly on the field-count check. Escape literal `|` as `\|`.
 
 ## 0.4.6
