@@ -74,7 +74,7 @@ Inline compact specs remain available for small graphs:
 | Many sibling subtasks | `trekoon --toon subtask create-many <task-id> --subtask ...` |
 | Many deps | `trekoon --toon dep add-many --dep ...` |
 
-Add `--dry-run` to `epic create` (either form) to validate and preview counts before committing. Create/expand machine output omits description bodies; use `result.mappings` + counts.
+Add `--dry-run` to `epic create` (either form) to validate and preview counts before creating the graph. Create/expand machine output omits description bodies; use `result.mappings` + counts.
 
 ## Compact Spec Hazards
 
