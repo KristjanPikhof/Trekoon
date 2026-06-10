@@ -23,8 +23,12 @@ All notable changes to Trekoon are documented in this file.
   `descriptionTruncated` flag when more text exists.
 - Owner updates now trim values, preserve omitted owners, and clear on blank
   input.
-- Agent guidance now uses plan files, dry-run preflight, `epic waves`, and
-  explicit `--toon`; default non-TTY output stays JSON.
+- The SQLite database remains the source of truth. Plan files are now the
+  drafting step, so large plans are faster to create and easier to fix before
+  dry-run validation.
+- Agent guidance now checks plans with `epic create --from-file <path> --dry-run`,
+  reviews lanes with `epic waves`, and opts into `--toon`; default non-TTY
+  output stays JSON.
 
 ### Fixed
 
