@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
@@ -64,6 +64,7 @@ const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_LIST_LIMIT = 10;
 const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
+export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
 const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep", "from-file", "dry-run"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
@@ -437,6 +438,60 @@ function failUnexpectedPositionals(command: string, unexpected: readonly string[
   return failBatchSpec(command, `Unexpected positional arguments: ${unexpected.join(", ")}.`, {
     unexpectedPositionals: unexpected,
   });
+}
+
+class EpicPlanInputError extends Error {
+  readonly details: Record<string, unknown>;
+
+  constructor(message: string, details: Record<string, unknown>) {
+    super(message);
+    this.name = "EpicPlanInputError";
+    this.details = details;
+  }
+}
+
+function assertPlanSizeWithinLimit(source: string, sizeBytes: number): void {
+  if (sizeBytes <= EPIC_PLAN_MAX_BYTES) {
+    return;
+  }
+  throw new EpicPlanInputError(
+    `--from-file ${source} exceeds the maximum plan size of ${EPIC_PLAN_MAX_BYTES} bytes.`,
+    { source, sizeBytes, maxBytes: EPIC_PLAN_MAX_BYTES },
+  );
+}
+
+function readPlanFile(path: string, displayPath: string): string {
+  const stats = statSync(path);
+  if (!stats.isFile()) {
+    throw new EpicPlanInputError(`--from-file ${displayPath} must be a regular file.`, {
+      fromFile: displayPath,
+      fileType: "non_regular",
+    });
+  }
+  assertPlanSizeWithinLimit(displayPath, stats.size);
+  return readFileSync(path, "utf8");
+}
+
+async function readStdinPlan(): Promise<string> {
+  const reader = Bun.stdin.stream().getReader();
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) {
+        break;
+      }
+      totalBytes += next.value.byteLength;
+      assertPlanSizeWithinLimit("-", totalBytes);
+      chunks.push(decoder.decode(next.value, { stream: true }));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  chunks.push(decoder.decode());
+  return chunks.join("");
 }
 
 function failEmptyCompactField(command: string, option: string, index: number, rawSpec: string, field: string): CliResult {
@@ -847,8 +902,14 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
 
           let content: string;
           try {
-            content = fromFile === "-" ? await Bun.stdin.text() : readFileSync(resolve(context.cwd, fromFile), "utf8");
+            content = fromFile === "-" ? await readStdinPlan() : readPlanFile(resolve(context.cwd, fromFile), fromFile);
           } catch (error: unknown) {
+            if (error instanceof EpicPlanInputError) {
+              return failBatchSpec("epic.create", error.message, {
+                fromFile,
+                ...error.details,
+              });
+            }
             const message = error instanceof Error ? error.message : String(error);
             return failBatchSpec("epic.create", `Cannot read --from-file ${fromFile}: ${message}`, {
               fromFile,

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { runDep } from "../../src/commands/dep";
-import { runEpic } from "../../src/commands/epic";
+import { EPIC_PLAN_MAX_BYTES, runEpic } from "../../src/commands/epic";
 import { runSubtask } from "../../src/commands/subtask";
 import { runTask } from "../../src/commands/task";
 import { openTrekoonDatabase } from "../../src/storage/database";
@@ -297,6 +297,41 @@ describe("epic command", (): void => {
     expect(result.human).toContain("mutually exclusive");
   });
 
+  test("create --from-file rejects directories before reading", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    mkdirSync(join(cwd, "plan-dir"));
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan-dir"] });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("must be a regular file");
+    expect((result.data as { fileType: string }).fileType).toBe("non_regular");
+  });
+
+  test("create --from-file rejects oversized files before parsing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    writeFileSync(join(cwd, "plan.json"), "{".padEnd(EPIC_PLAN_MAX_BYTES + 1, "x"));
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("exceeds the maximum plan size");
+    expect((result.data as { maxBytes: number; sizeBytes: number }).maxBytes).toBe(EPIC_PLAN_MAX_BYTES);
+    expect((result.data as { sizeBytes: number }).sizeBytes).toBe(EPIC_PLAN_MAX_BYTES + 1);
+  });
+
+  test("create --from-file accepts valid small files under the cap", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify({ title: "Small", description: "desc" }));
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
+
+    expect(result.ok).toBeTrue();
+    expect((result.data as { epic: { title: string } }).epic.title).toBe("Small");
+  });
+
   test("create --dry-run validates and writes nothing", async (): Promise<void> => {
     const cwd = createWorkspace();
     const result = await runEpic({
@@ -510,6 +545,26 @@ describe("epic command", (): void => {
     const titles = envelope.data.tasks.map((task) => task.title).sort();
     expect(titles).toEqual(["Task two", "Task | with pipe"]);
     expect(envelope.data.tasks.find((task) => task.title.includes("|"))?.owner).toBe("lane-1");
+  });
+
+  test("create --from-file - rejects oversized stdin", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const entrypoint = join(import.meta.dir, "../../src/index.ts");
+    const proc = Bun.spawn(["bun", "run", entrypoint, "epic", "create", "--from-file", "-", "--json"], {
+      cwd,
+      stdin: new TextEncoder().encode("{".padEnd(EPIC_PLAN_MAX_BYTES + 1, "x")),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const stdout = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+
+    expect(exitCode).toBe(1);
+    const envelope = JSON.parse(stdout) as { ok: boolean; error: { code: string }; data: { maxBytes: number; sizeBytes: number } };
+    expect(envelope.ok).toBeFalse();
+    expect(envelope.error.code).toBe("invalid_input");
+    expect(envelope.data.maxBytes).toBe(EPIC_PLAN_MAX_BYTES);
+    expect(envelope.data.sizeBytes).toBe(EPIC_PLAN_MAX_BYTES + 1);
   });
 
   test("waves groups tasks into topological layers with blockedBy/blocks", async (): Promise<void> => {
