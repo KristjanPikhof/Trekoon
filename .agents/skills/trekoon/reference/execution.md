@@ -26,7 +26,7 @@ Spawn one write-capable subagent per independent lane when available. Local task
 Write-capable subagent for Trekoon lane. Epic <epic-id>; owner <lane-name>.
 Execute tasks in order unless descriptions allow parallel subtasks: <ids/titles>.
 Scope: target <paths incl UI/rendering>; read first <paths>; avoid <other-lane paths>.
-For each task: atomic claim --owner; append progress/verification/blockers; task done. Subtasks claim or in_progress before done. If blocked append reason + dependency/failing output and set blocked.
+For each task: atomic claim --owner; read `task show <task-id> --all` as the full work brief; append progress/verification/blockers; task done. Subtasks claim or in_progress before done. If blocked append reason + dependency/failing output and set blocked.
 Assume unrelated files may change; do not revert. Claude Code: parallel Trekoon Bash read-only except atomic claim; serialize status/task done; re-read after sibling cancellation. Use --compact for noisy reads. No branches/commits/pushes/PRs unless asked/allowed.
 Final: completed tasks, files changed, checks, review/gap, task done response, blockers, integration step.
 ```

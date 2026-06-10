@@ -39,7 +39,7 @@ Resolve first non-mode arg:
 trekoon --toon session --item <id>
 ```
 
-Use returned `kind`, `parentEpicId`, payload, readiness, `suggestedNext`. Fallback:
+Use returned `kind`, `parentEpicId`, payload, readiness, `suggestedNext`. `session` is orientation; read the full task brief with `task show <task-id> --all` before execution. Fallback:
 
 ```bash
 trekoon --toon epic show <id> --all 2>/dev/null || trekoon --toon task show <id> --all 2>/dev/null || trekoon --toon subtask show <id> 2>/dev/null
