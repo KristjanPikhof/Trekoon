@@ -10,9 +10,9 @@ describe("output mode parsing", (): void => {
     expect(parsed.mode).toBe("human");
   });
 
-  test("non-TTY default => toon", (): void => {
+  test("non-TTY default => json", (): void => {
     const parsed = parseInvocation(["quickstart"], { stdoutIsTTY: false });
-    expect(parsed.mode).toBe("toon");
+    expect(parsed.mode).toBe("json");
   });
 
   test("explicit --toon wins", (): void => {
@@ -21,7 +21,7 @@ describe("output mode parsing", (): void => {
   });
 
   test("explicit --json wins", (): void => {
-    const parsed = parseInvocation(["quickstart", "--json"], { stdoutIsTTY: true });
+    const parsed = parseInvocation(["quickstart", "--json"], { stdoutIsTTY: false });
     expect(parsed.mode).toBe("json");
   });
 

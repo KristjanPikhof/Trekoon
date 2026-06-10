@@ -122,9 +122,9 @@ export function parseInvocation(argv: readonly string[], options: ParseInvocatio
     compatibilityModeRaw === "legacy-sync-command-ids" ? compatibilityModeRaw : null;
 
   return {
-    // Non-TTY consumers are almost always agents/scripts; toon is the
-    // canonical machine format. Use --json to opt into raw JSON.
-    mode: explicitMode ?? (stdoutIsTTY ? "human" : "toon"),
+    // Preserve the long-standing script contract: non-TTY defaults to
+    // raw JSON unless callers explicitly request TOON.
+    mode: explicitMode ?? (stdoutIsTTY ? "human" : "json"),
     compact,
     compatibilityMode,
     compatibilityModeRaw,

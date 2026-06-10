@@ -60,20 +60,6 @@ function isValidTaskSpecStatus(status: string): boolean {
   return (VALID_STATUSES as readonly string[]).includes(status);
 }
 
-/**
- * Machine-mode create/expand responses omit description bodies: the caller
- * just wrote them, so echoing them back is pure token overhead. Full records
- * remain available via `epic show --all` / `task show`.
- */
-function stripDescription<T extends { description: string }>(record: T): Omit<T, "description"> {
-  const { description: _description, ...rest } = record;
-  return rest;
-}
-
-function stripDescriptions<T extends { description: string }>(records: readonly T[]): Array<Omit<T, "description">> {
-  return records.map(stripDescription);
-}
-
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_LIST_LIMIT = 10;
@@ -1029,14 +1015,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           dependencySpecs: planDeps,
         });
 
-        const echoFull = context.mode === "human";
         return okResult({
           command: "epic.create",
           human: `Created epic ${formatEpic(created.epic)} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
           data: {
-            epic: echoFull ? created.epic : stripDescription(created.epic),
-            tasks: echoFull ? created.tasks : stripDescriptions(created.tasks),
-            subtasks: echoFull ? created.subtasks : stripDescriptions(created.subtasks),
+            epic: created.epic,
+            tasks: created.tasks,
+            subtasks: created.subtasks,
             dependencies: created.dependencies,
             result: created.result,
           },
@@ -1105,14 +1090,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         const result: CompactBatchResultContract & {
           counts: { tasks: number; subtasks: number; dependencies: number };
         } = created.result;
-        const echoFullExpand = context.mode === "human";
         return okResult({
           command: "epic.expand",
           human: `Expanded epic ${epicId} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
           data: {
             epicId,
-            tasks: echoFullExpand ? created.tasks : stripDescriptions(created.tasks),
-            subtasks: echoFullExpand ? created.subtasks : stripDescriptions(created.subtasks),
+            tasks: created.tasks,
+            subtasks: created.subtasks,
             dependencies: created.dependencies,
             result,
           },

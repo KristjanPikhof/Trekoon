@@ -136,6 +136,16 @@ const idempotencyPruneByDatabase = new Map<string, number>();
 let memoryDatabasePruneKeys = new WeakMap<Database, string>();
 let nextMemoryDatabasePruneId = 0;
 
+class DryRunRollback extends Error {
+  readonly result: CompactEpicCreateResult;
+
+  constructor(result: CompactEpicCreateResult) {
+    super("dry-run rollback");
+    this.name = "DryRunRollback";
+    this.result = result;
+  }
+}
+
 /**
  * Test hook: resets the module-level prune throttle so a fresh test run
  * always observes the first call as un-throttled. Production code paths
@@ -190,7 +200,14 @@ export class MutationService {
     // AFTER BEGIN IMMEDIATE is issued by writeTransaction so concurrent
     // writers cannot collide on (created_at, id).
     const git = resolveGitContext(this.#cwd);
-    return writeTransaction(this.#db, (): T => withTransactionEventContext(this.#db, git, fn));
+    try {
+      return writeTransaction(this.#db, (): T => withTransactionEventContext(this.#db, git, fn));
+    } catch (error: unknown) {
+      if (error instanceof DryRunRollback) {
+        return error.result as T;
+      }
+      throw error;
+    }
   }
 
   #dependencyEventEntityId(input: {
@@ -251,25 +268,20 @@ export class MutationService {
     dependencySpecs: readonly CompactDependencySpec[];
   }): CompactEpicCreateResult {
     return this.#writeTransaction((): CompactEpicCreateResult => {
-      const epic = this.#domain.createEpic(input);
-      const created = this.#domain.expandEpic({
-        epicId: epic.id,
-        taskSpecs: input.taskSpecs,
-        subtaskSpecs: input.subtaskSpecs,
-        dependencySpecs: input.dependencySpecs,
-      });
+      const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
+      const { epic, tasks, subtasks, dependencies } = createdGraph;
 
       this.#emitEpicCreated(epic);
 
-      for (const task of created.tasks) {
+      for (const task of tasks) {
         this.#emitTaskCreated(task);
       }
 
-      for (const subtask of created.subtasks) {
+      for (const subtask of subtasks) {
         this.#emitSubtaskCreated(subtask);
       }
 
-      for (const dependency of created.dependencies) {
+      for (const dependency of dependencies) {
         this.#appendEntityEvent(
           "dependency",
           this.#dependencyEventEntityId(dependency),
@@ -284,14 +296,47 @@ export class MutationService {
         );
       }
 
-      return {
-        epic,
-        tasks: created.tasks,
-        subtasks: created.subtasks,
-        dependencies: created.dependencies,
-        result: created.result,
-      };
+      return createdGraph;
     });
+  }
+
+  validateEpicGraph(input: {
+    title: string;
+    description: string;
+    status?: string | undefined;
+    taskSpecs: readonly CompactTaskSpec[];
+    subtaskSpecs: readonly CompactSubtaskSpec[];
+    dependencySpecs: readonly CompactDependencySpec[];
+  }): CompactEpicCreateResult {
+    return this.#writeTransaction((): CompactEpicCreateResult => {
+      const result = this.#createEpicGraphInCurrentTransaction(input);
+      throw new DryRunRollback(result);
+    });
+  }
+
+  #createEpicGraphInCurrentTransaction(input: {
+    title: string;
+    description: string;
+    status?: string | undefined;
+    taskSpecs: readonly CompactTaskSpec[];
+    subtaskSpecs: readonly CompactSubtaskSpec[];
+    dependencySpecs: readonly CompactDependencySpec[];
+  }): CompactEpicCreateResult {
+    const epic = this.#domain.createEpic(input);
+    const created = this.#domain.expandEpic({
+      epicId: epic.id,
+      taskSpecs: input.taskSpecs,
+      subtaskSpecs: input.subtaskSpecs,
+      dependencySpecs: input.dependencySpecs,
+    });
+
+    return {
+      epic,
+      tasks: created.tasks,
+      subtasks: created.subtasks,
+      dependencies: created.dependencies,
+      result: created.result,
+    };
   }
 
   updateEpic(
