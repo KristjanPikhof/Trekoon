@@ -48,4 +48,4 @@ trekoon --toon task done <task-id>
 
 ## Compact Spec Hazards
 
-Inline batch specs are pipe-split; prefer `epic create --from-file -` with a stdin heredoc (verbatim values, no escaping, no plan file on disk). Full hazard matrix and escapes: `planning.md` only.
+Inline batch specs are pipe-split; prefer `epic create --from-file .trekoon/plans/plan-<datetime>.json` (verbatim values, no escaping; gitignored dir, fix-in-place retries). Full hazard matrix and escapes: `planning.md` only.
