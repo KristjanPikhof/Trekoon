@@ -301,6 +301,69 @@ describe("epic command", (): void => {
     expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
   });
 
+  test("create --dry-run warns on bare refs that match declared temp keys", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: [
+        "create",
+        "--title",
+        "Roadmap",
+        "--description",
+        "desc",
+        "--task",
+        "t1|Task one|Desc one",
+        "--task",
+        "t2|Task two|Desc two",
+        "--dep",
+        "@t2|t1",
+        "--dry-run",
+      ],
+    });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { warnings: string[] };
+    expect(data.warnings.some((warning) => warning.includes("bare ref 't1'") && warning.includes("Use @t1 instead"))).toBeTrue();
+  });
+
+  test("create --from-file - reads the plan from stdin verbatim", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const plan = JSON.stringify({
+      title: "Stdin epic",
+      description: "Created over stdin",
+      tasks: [
+        { key: "t1", title: "Task | with pipe", description: "regex \\d+ and | pipes stay verbatim", owner: "lane-1" },
+        { key: "t2", title: "Task two", description: "Second" },
+      ],
+      deps: [{ source: "@t2", dependsOn: "@t1" }],
+    });
+
+    const entrypoint = join(import.meta.dir, "../../src/index.ts");
+    const proc = Bun.spawn(["bun", "run", entrypoint, "epic", "create", "--from-file", "-", "--json"], {
+      cwd,
+      stdin: new TextEncoder().encode(plan),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const stdout = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+
+    expect(exitCode).toBe(0);
+    const envelope = JSON.parse(stdout) as {
+      ok: boolean;
+      data: {
+        tasks: Array<{ title: string; owner: string | null }>;
+        result: { counts: { tasks: number; subtasks: number; dependencies: number } };
+      };
+    };
+    expect(envelope.ok).toBeTrue();
+    expect(envelope.data.result.counts).toEqual({ tasks: 2, subtasks: 0, dependencies: 1 });
+    const titles = envelope.data.tasks.map((task) => task.title).sort();
+    expect(titles).toEqual(["Task two", "Task | with pipe"]);
+    expect(envelope.data.tasks.find((task) => task.title.includes("|"))?.owner).toBe("lane-1");
+  });
+
   test("waves groups tasks into topological layers with blockedBy/blocks", async (): Promise<void> => {
     const cwd = createWorkspace();
     const result = await runEpic({
