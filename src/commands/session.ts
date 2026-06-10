@@ -43,10 +43,15 @@ function previewDescription(description: string): { preview: string; truncated: 
   const firstLine = description.split("\n", 1)[0] ?? "";
   // Spread to code points so the cap never splits a surrogate pair.
   const codePoints = [...firstLine];
-  const capped = codePoints.length > NEXT_DESCRIPTION_PREVIEW_LIMIT
+  const exceedsPreviewLimit = codePoints.length > NEXT_DESCRIPTION_PREVIEW_LIMIT;
+  const capped = exceedsPreviewLimit
     ? `${codePoints.slice(0, NEXT_DESCRIPTION_PREVIEW_LIMIT).join("")}…`
     : firstLine;
-  return { preview: capped, truncated: capped.length < description.length };
+  return { preview: capped, truncated: description.includes("\n") || exceedsPreviewLimit };
+}
+
+function formatClaimOwner(owner: string | null): string {
+  return owner ?? "<owner>";
 }
 
 interface SessionResult {
@@ -171,13 +176,14 @@ function formatItemHuman(result: ItemSessionResult): string {
 function resolveItem(
   domain: TrackerDomain,
   id: string,
-): { kind: ItemKind; parentEpicId: string; entity: unknown } | null {
+): { kind: ItemKind; parentEpicId: string; entity: unknown; taskOwner: string | null } | null {
   const epic = domain.getEpic(id);
   if (epic !== null) {
     return {
       kind: "epic",
       parentEpicId: epic.id,
       entity: domain.buildEpicTreeDetailed(epic.id),
+      taskOwner: null,
     };
   }
 
@@ -187,6 +193,7 @@ function resolveItem(
       kind: "task",
       parentEpicId: task.epicId,
       entity: domain.buildTaskTreeDetailed(task.id),
+      taskOwner: task.owner,
     };
   }
 
@@ -198,18 +205,19 @@ function resolveItem(
       kind: "subtask",
       parentEpicId,
       entity: subtask,
+      taskOwner: null,
     };
   }
 
   return null;
 }
 
-function suggestNextCommand(kind: ItemKind, id: string, parentEpicId: string): string {
+function suggestNextCommand(kind: ItemKind, id: string, parentEpicId: string, taskOwner: string | null): string {
   switch (kind) {
     case "epic":
       return `trekoon --toon epic progress ${id}`;
     case "task":
-      return `trekoon --toon task claim ${id} --owner api-lane`;
+      return `trekoon --toon task claim ${id} --owner ${formatClaimOwner(taskOwner)}`;
     case "subtask":
       return `trekoon --toon session --epic ${parentEpicId}`;
   }
@@ -280,7 +288,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
             readyCount: scopedReadiness.summary.readyCount,
             blockedCount: scopedReadiness.summary.blockedCount,
           },
-          suggestedNext: suggestNextCommand(resolved.kind, itemId, resolved.parentEpicId),
+          suggestedNext: suggestNextCommand(resolved.kind, itemId, resolved.parentEpicId, resolved.taskOwner),
         },
       };
 

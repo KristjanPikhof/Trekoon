@@ -39,6 +39,10 @@ interface SuggestResult {
   readonly context: SuggestContext;
 }
 
+function formatClaimOwner(owner: string | null): string {
+  return owner ?? "<owner>";
+}
+
 function resolveActiveEpic(domain: TrackerDomain, epicId: string | undefined): EpicRecord | null {
   if (epicId !== undefined) {
     return domain.getEpic(epicId);
@@ -125,7 +129,7 @@ function buildSuggestions(
     suggestions.push({
       priority: suggestions.length + 1,
       action: `claim task ${topReady.task.id}`,
-      command: `trekoon --toon task claim ${topReady.task.id} --owner api-lane`,
+      command: `trekoon --toon task claim ${topReady.task.id} --owner ${formatClaimOwner(topReady.task.owner)}`,
       reason: `Highest priority ready task: ${topReady.task.title}`,
       category: "execution",
     });

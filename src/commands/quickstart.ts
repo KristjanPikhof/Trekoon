@@ -38,7 +38,7 @@ const QUICKSTART_TEXT = [
   "",
   "3) Execution loop",
   "  1. Start session:  trekoon --toon session [--epic <epic-id>]",
-  "  2. Claim work:     trekoon --toon task claim <task-id> --owner api-lane",
+  "  2. Claim work:     trekoon --toon task claim <task-id> --owner <owner>",
   "     (atomic CAS; safe for parallel agents. Check data.claimed.)",
   "  3. Log progress:   trekoon --toon task update <task-id> --append \"Done with implementation\"",
   "  4. Finish:         trekoon --toon task done <task-id>",
@@ -172,7 +172,7 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
       ],
       executionLoop: [
         "trekoon --toon session",
-        "trekoon --toon task claim <task-id> --owner api-lane",
+        "trekoon --toon task claim <task-id> --owner <owner>",
         "trekoon --toon task update <task-id> --append \"Completed implementation\"",
         "trekoon --toon task done <task-id>",
       ],

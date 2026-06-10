@@ -59,7 +59,7 @@ const QUICKSTART_HELP = [
   "  1. trekoon --toon session",
   "  2. Stop if diagnostics report recoveryRequired or a tracked/ignored mismatch",
   "  3. If behind: trekoon --toon sync pull --from main",
-  "  4. Claim work: trekoon --toon task claim <task-id> --owner api-lane",
+  "  4. Claim work: trekoon --toon task claim <task-id> --owner <owner>",
   "     (atomic CAS; safe for parallel agents. Check data.claimed.)",
   "  5. Finish: trekoon --toon task done <task-id>",
   "",

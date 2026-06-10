@@ -213,6 +213,90 @@ describe("session command", (): void => {
     expect(data.next?.descriptionTruncated).toBeFalse();
   });
 
+  test("does not mark an exact preview-limit description as truncated", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const exactLimitDescription = "x".repeat(200);
+
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Boundary task", "--description", exactLimitDescription],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      next: { description: string; descriptionTruncated: boolean } | null;
+    };
+    expect(data.next?.description).toBe(exactLimitDescription);
+    expect(data.next?.descriptionTruncated).toBeFalse();
+  });
+
+  test("marks descriptions over the preview limit as truncated even when preview length matches original", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const overLimitDescription = "x".repeat(201);
+
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Over boundary task", "--description", overLimitDescription],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      next: { description: string; descriptionTruncated: boolean } | null;
+    };
+    expect(data.next?.description).toBe(`${"x".repeat(200)}…`);
+    expect(data.next?.description.length).toBe(overLimitDescription.length);
+    expect(data.next?.descriptionTruncated).toBeTrue();
+  });
+
+  test("marks multiline descriptions as truncated even when the first line is short", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Multiline task", "--description", "first line\nsecond line"],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      next: { description: string; descriptionTruncated: boolean } | null;
+    };
+    expect(data.next?.description).toBe("first line");
+    expect(data.next?.descriptionTruncated).toBeTrue();
+  });
+
   test("returns ok with null next when no tasks exist", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
@@ -359,7 +443,7 @@ describe("session command", (): void => {
     const taskCreated = await runTask({
       cwd,
       mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "T", "--description", "d"],
+      args: ["create", "--epic", epicId, "--title", "T", "--description", "d", "--owner", "workflow-lane"],
     });
     const taskId = (taskCreated.data as { task: { id: string } }).task.id;
 
@@ -379,8 +463,32 @@ describe("session command", (): void => {
     expect(data.item.parentEpicId).toBe(epicId);
     expect(data.item.entity.id).toBe(taskId);
     expect(data.item.entity.epicId).toBe(epicId);
-    expect(data.item.suggestedNext).toContain("task claim");
-    expect(data.item.suggestedNext).toContain(taskId);
+    expect(data.item.suggestedNext).toBe(`trekoon --toon task claim ${taskId} --owner workflow-lane`);
+  });
+
+  test("--item uses an owner placeholder in task claim suggestions for unowned work", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Epic", "--description", "e"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const taskCreated = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "T", "--description", "d"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+
+    const result = await runSession({ cwd, mode: "toon", args: ["--item", taskId] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { item: { suggestedNext: string } };
+    expect(data.item.suggestedNext).toBe(`trekoon --toon task claim ${taskId} --owner <owner>`);
   });
 
   test("--item resolves a subtask id and returns parent epic via task", async (): Promise<void> => {

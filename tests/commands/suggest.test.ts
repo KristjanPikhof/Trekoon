@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { runEpic } from "../../src/commands/epic";
 import { runSuggest } from "../../src/commands/suggest";
+import { runTask } from "../../src/commands/task";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
 import { migrateDatabase } from "../../src/storage/migrations";
@@ -50,6 +51,64 @@ afterEach((): void => {
       rmSync(workspace, { recursive: true, force: true });
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// Suggested claim owner guidance
+// ---------------------------------------------------------------------------
+
+describe("suggested claim owner guidance", (): void => {
+  test("uses the ready task owner when suggesting a claim command", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const taskCreated = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Owned task", "--description", "do it", "--owner", "workflow-lane"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+
+    const result = await runSuggest({ cwd, mode: "toon", args: ["--epic", epicId] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { suggestions: readonly { action: string; command: string }[] };
+    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.action === `claim task ${taskId}`);
+    expect(claimSuggestion?.command).toBe(`trekoon --toon task claim ${taskId} --owner workflow-lane`);
+  });
+
+  test("uses an owner placeholder when suggesting a claim command for unowned work", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const taskCreated = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Unowned task", "--description", "do it"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+
+    const result = await runSuggest({ cwd, mode: "toon", args: ["--epic", epicId] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { suggestions: readonly { action: string; command: string }[] };
+    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.action === `claim task ${taskId}`);
+    expect(claimSuggestion?.command).toBe(`trekoon --toon task claim ${taskId} --owner <owner>`);
+  });
 });
 
 // ---------------------------------------------------------------------------
