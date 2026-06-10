@@ -364,6 +364,108 @@ describe("task command", (): void => {
     ]);
   });
 
+  test("task descendant cascade rejects unsupported --owner", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const createdTask = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "build it"],
+    });
+    const taskId = (createdTask.data as { task: { id: string } }).task.id;
+
+    const createdSubtask = await runSubtask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--task", taskId, "--title", "Write tests", "--description", "cover it"],
+    });
+    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
+
+    const rejected = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["update", taskId, "--all", "--status", "done", "--owner", "owner-lane"],
+    });
+
+    expect(rejected.ok).toBeFalse();
+    expect(rejected.error?.code).toBe("invalid_input");
+    expect(rejected.human).toContain("--owner");
+    expect((rejected.data as { fields: { owner: boolean } }).fields.owner).toBeTrue();
+
+    const shown = await runTask({ cwd, mode: "toon", args: ["show", taskId, "--all"] });
+    const task = (shown.data as { task: { status: string; owner: string | null; subtasks: Array<{ id: string; status: string }> } }).task;
+    expect(task.status).toBe("todo");
+    expect(task.owner).toBeNull();
+    expect(task.subtasks.find((subtask) => subtask.id === subtaskId)?.status).toBe("todo");
+  });
+
+  test("bulk append normalizes owner assignment and clearing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const created = await runTask({
+      cwd,
+      mode: "toon",
+      args: [
+        "create-many",
+        "--epic",
+        epicId,
+        "--task",
+        "seed-1|First|Desc one",
+        "--task",
+        "seed-2|Second|Desc two",
+      ],
+    });
+    const createdTasks = (created.data as { tasks: Array<{ id: string }> }).tasks;
+    const idsCsv = createdTasks.map((task) => task.id).join(",");
+
+    const assigned = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["update", "--ids", idsCsv, "--append", "Assigned", "--owner", " lane "],
+    });
+
+    expect(assigned.ok).toBeTrue();
+    expect((assigned.data as { tasks: Array<{ description: string; owner: string | null }> }).tasks).toMatchObject([
+      { description: "Desc one\nAssigned", owner: "lane" },
+      { description: "Desc two\nAssigned", owner: "lane" },
+    ]);
+
+    const cleared = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["update", "--ids", idsCsv, "--append", "Cleared", "--owner", "   "],
+    });
+
+    expect(cleared.ok).toBeTrue();
+    expect((cleared.data as { tasks: Array<{ owner: string | null }> }).tasks).toMatchObject([
+      { owner: null },
+      { owner: null },
+    ]);
+
+    const claimed = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["claim", createdTasks[0]?.id ?? "", "--owner", "claim-lane"],
+    });
+
+    expect(claimed.ok).toBeTrue();
+    expect((claimed.data as { claimed: boolean; currentOwner: string | null; task?: { owner: string | null } }).claimed).toBeTrue();
+    expect((claimed.data as { currentOwner: string | null }).currentOwner).toBe("claim-lane");
+    expect((claimed.data as { task?: { owner: string | null } }).task?.owner).toBe("claim-lane");
+  });
+
   test("task create supports --owner at creation time", async (): Promise<void> => {
     const cwd = createWorkspace();
     const epicCreated = await runEpic({
