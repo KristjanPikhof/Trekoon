@@ -294,7 +294,7 @@ On failure, fix the reported line in the plan file and rerun — issues are
 reported per path (`$.tasks[3].status: ...`), so retries are one-line edits.
 
 Returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars`, total
-counts, and warnings for unknown `@temp-key` references. Nothing is committed.
+counts, and warnings for unknown `@temp-key` references. No changes are written.
 
 ## Epic waves
 

@@ -141,7 +141,7 @@ const EPIC_HELP = [
   "Dry run:",
   "  Add --dry-run to either create form to validate and preview without writing.",
   "  Returns per-spec tempKey/title/status/owner/descriptionChars, totals, and",
-  "  unknown-temp-key warnings. Use it to catch shifted fields before commit.",
+  "  unknown-temp-key warnings. Use it to catch shifted fields before creating the graph.",
   "",
   "Expand:",
   "  trekoon --toon epic expand <epic-id> [--task <spec>] [--subtask <spec>] [--dep <spec>]",

@@ -164,7 +164,7 @@ mkdir -p .trekoon/plans
 PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
 # write the plan JSON to $PLAN, then:
 trekoon --toon epic create --from-file "$PLAN" --dry-run   # preflight
-trekoon --toon epic create --from-file "$PLAN"             # commit
+trekoon --toon epic create --from-file "$PLAN"             # create graph
 trekoon --toon epic waves <epic-id>                        # wave table + warnings
 ```
 
