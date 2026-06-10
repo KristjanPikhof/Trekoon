@@ -232,26 +232,28 @@ records back with `epic show --all` or `task show`.
 
 ### Structured plans (`--from-file`)
 
-For large plans, skip compact specs entirely. Prefer stdin (`--from-file -`)
-so no plan file ever exists on disk — the CLI only reads the path you give
-it, and stray `plan.json` files do not belong in the repository:
-
-```bash
-trekoon --toon epic create --from-file - --dry-run <<'EOF'
-{ "title": "...", "description": "...", "tasks": [...] }
-EOF
-trekoon --toon epic create --from-file - <<'EOF'
-{ "title": "...", "description": "...", "tasks": [...] }
-EOF
-```
-
-If you genuinely need a file (a very large plan, or a human wants to review
-it first), keep it under `.trekoon/plans/` — that directory is gitignored —
-and overwrite the same scratch file per plan instead of accumulating new ones:
+For large plans, skip compact specs entirely. Write the plan JSON to the
+gitignored `.trekoon/plans/` directory with a timestamped name — the CLI
+only reads the path you give it, and stray `plan.json` files do not belong
+anywhere else in the repository:
 
 ```bash
 mkdir -p .trekoon/plans
-trekoon --toon epic create --from-file .trekoon/plans/plan.json
+PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
+# write the plan JSON to $PLAN
+trekoon --toon epic create --from-file "$PLAN" --dry-run
+trekoon --toon epic create --from-file "$PLAN"
+```
+
+If validation fails, fix the offending line in the file and rerun the
+dry-run — no need to rewrite the plan. The directory is gitignored and safe
+to clean once the epic exists. `--from-file -` reads the plan from stdin
+instead (fine for small plans):
+
+```bash
+trekoon --toon epic create --from-file - <<'EOF'
+{ "title": "...", "description": "...", "tasks": [...] }
+EOF
 ```
 
 JSON shape (field values are passed verbatim — pipes, regex characters, and
@@ -283,13 +285,11 @@ per-path issues. `--from-file` is mutually exclusive with the inline
 Add `--dry-run` to either create form to validate without writing:
 
 ```bash
-trekoon --toon epic create --from-file - --dry-run <<'EOF'
-{ "title": "...", "description": "...", "tasks": [...] }
-EOF
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --dry-run
 ```
 
-With stdin there is nothing to clean up after a failed preflight — fix the
-JSON and pipe it again.
+On failure, fix the reported line in the plan file and rerun — issues are
+reported per path (`$.tasks[3].status: ...`), so retries are one-line edits.
 
 Returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars`, total
 counts, and warnings for unknown `@temp-key` references. Nothing is committed.
