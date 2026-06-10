@@ -153,23 +153,21 @@ trekoon --toon suggest --epic <epic-id>
 (`descriptionTruncated: true` when clipped); read the full brief with
 `task show <id>` after claiming.
 
-When planning, prefer the structured form via stdin — it removes all
-pipe-escaping hazards and writes no plan file to the repository — then
-validate the graph in one call:
+When planning, write the structured plan to the gitignored `.trekoon/plans/`
+directory — it removes all pipe-escaping hazards, and a failed preflight is
+fixed by editing one line in the file instead of re-emitting the plan:
 
 ```bash
-trekoon --toon epic create --from-file - --dry-run <<'EOF'   # preflight
-{ "title": "...", "description": "...", "tasks": [...] }
-EOF
-trekoon --toon epic create --from-file - <<'EOF'             # commit
-{ "title": "...", "description": "...", "tasks": [...] }
-EOF
-trekoon --toon epic waves <epic-id>                          # wave table + warnings
+mkdir -p .trekoon/plans
+PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
+# write the plan JSON to $PLAN, then:
+trekoon --toon epic create --from-file "$PLAN" --dry-run   # preflight
+trekoon --toon epic create --from-file "$PLAN"             # commit
+trekoon --toon epic waves <epic-id>                        # wave table + warnings
 ```
 
-Never write `plan.json` files into the project. If a plan file is truly
-needed, use `.trekoon/plans/` (gitignored) and overwrite the same scratch
-file each time.
+Never write plan files anywhere else in the project. `--from-file -` reads
+stdin for small plans.
 
 Compact task specs accept owner at creation (`key|title|desc[|status[|owner]]`),
 and bulk owner assignment works with `task update --ids <csv> --owner <lane>`.
