@@ -149,9 +149,11 @@ trekoon --toon suggest
 trekoon --toon suggest --epic <epic-id>
 ```
 
-`session` truncates the next candidate's description to a one-line preview
-(`descriptionTruncated: true` when clipped); read the full brief with
-`task show <id>` after claiming.
+`session` returns the next candidate's owner, dependencies, and a one-line
+description preview (`descriptionTruncated: true` when clipped); read the full
+brief with `task show <id> --all` after claiming. Task owner is also included in
+`task ready`, `task next`, `task show`, `epic show`, and `epic waves` outputs
+when present.
 
 When planning, write the structured plan to the gitignored `.trekoon/plans/`
 directory — it removes all pipe-escaping hazards, and a failed preflight is

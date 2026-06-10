@@ -125,7 +125,9 @@ trekoon --toon epic waves <epic-id>                        # wave table + graph 
 
 See [Command reference: Structured plans](commands.md#structured-plans---from-file)
 for the JSON shape. `--from-file -` reads stdin for small plans. Never write
-plan files anywhere else in the project.
+plan files anywhere else in the project. After creation, task owner is visible
+in `session`, `task ready`, `task next`, `task show`, `epic show`, and
+`epic waves` outputs when present.
 
 Inline compact specs also work for smaller graphs:
 

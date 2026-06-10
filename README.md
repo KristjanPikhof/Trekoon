@@ -78,7 +78,7 @@ What the agent does during planning:
 5. Adds subtasks with concrete file paths, acceptance criteria, and test commands
 6. Wires dependency edges so the execution order is explicit
 7. Assigns lane owners when multiple agents will work in parallel
-8. Validates the graph with `epic progress` and `suggest` before handing off
+8. Validates the graph with `epic waves`, using `progress`/`suggest` only for focused status checks
 
 For humans: use `plan` when you want Trekoon to turn a feature request or bug
 investigation into a tracked, execution-ready backlog.

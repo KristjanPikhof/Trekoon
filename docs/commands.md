@@ -227,8 +227,8 @@ trekoon epic create \
 ```
 
 Machine-mode create/expand responses omit description bodies (you just wrote
-them); mappings, counts, ids, titles, and statuses are returned. Read full
-records back with `epic show --all` or `task show`.
+them); mappings, counts, ids, titles, statuses, and owners are returned. Read
+full records back with `epic show --all` or `task show --all`.
 
 ### Structured plans (`--from-file`)
 
@@ -278,7 +278,9 @@ References use the same convention as compact specs: `@key` resolves a temp
 key declared in the same plan; any other string is treated as an existing
 UUID. Unknown keys, missing fields, and invalid statuses are rejected with
 per-path issues. `--from-file` is mutually exclusive with the inline
-`--title/--description/--status/--task/--subtask/--dep` options.
+`--title/--description/--status/--task/--subtask/--dep` options. Task owner is
+included in `session`, `task ready`, `task next`, `task show`, `epic show`, and
+`epic waves` outputs when present.
 
 ### Dry run (`--dry-run`)
 

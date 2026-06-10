@@ -41,14 +41,14 @@ No dependency edge = parallel candidate. Different subsystems become lanes; same
 
 ## Efficient Creation
 
-Prefer a structured plan file for any non-trivial graph — values are passed verbatim (no pipe escaping), and owner is set inline. Always write it to the gitignored `.trekoon/plans/` directory with a timestamped name, then preflight and commit the same file:
+Prefer a structured plan file for any non-trivial graph — values are passed verbatim (no pipe escaping), and owner is set inline. Always write it to the gitignored `.trekoon/plans/` directory with a timestamped name, then preflight and create the graph from that same file:
 
 ```bash
 mkdir -p .trekoon/plans
 PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
 # write the plan JSON to $PLAN
 trekoon --toon epic create --from-file "$PLAN" --dry-run   # preflight: per-spec summary, no writes
-trekoon --toon epic create --from-file "$PLAN"             # commit the same file
+trekoon --toon epic create --from-file "$PLAN"             # create from the same file
 ```
 
 On a dry-run or create failure, fix the offending line in the file and rerun — never re-emit the whole plan. `--from-file -` (stdin heredoc) also works for small plans. Never write plan files anywhere else in the project; `.trekoon/plans/` is gitignored and safe to clean once the epic exists.
@@ -138,7 +138,7 @@ After create/expand, validate in one call:
 trekoon --toon epic waves <epic-id>
 ```
 
-Returns tasks grouped into topological waves with `blockedBy`/`blocks`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Fall back to `epic progress`/`suggest`/`task ready` only for status-focused checks.
+Returns tasks grouped into topological waves with `blockedBy`/`blocks`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Owner is also preserved in `session`, `task ready`, `task next`, `task show`, and `epic show`. Fall back to `epic progress`/`suggest`/`task ready` only for status-focused checks.
 
 ## Standard Epic Tail
 

@@ -73,7 +73,7 @@ Start with `session`; add `--epic <id>` when known. Keep moving while ready work
 - Machine output is automatic for non-TTY stdout (toon); `--toon` is still fine explicitly. Use `--json` only when JSON is required.
 - Trekoon updates are workflow state, not bookkeeping.
 - Prefer small reads: `session`, `suggest`, `task ready`, `task next`, `dep list/reverse`, targeted `show`; add `--compact` for subagent prompts/noisy reads.
-- Planning: write the plan JSON to gitignored `.trekoon/plans/plan-<datetime>.json` (verbatim values, no pipe escaping, owner inline), preflight `epic create --from-file <path> --dry-run`, then commit the same file; validate with `epic waves <epic-id>`. Fix failures by editing one line in the file, not re-emitting. Never write plan files elsewhere in the project. Inline compact specs only for small graphs — hazard rules in `planning.md`.
+- Planning: write the plan JSON to gitignored `.trekoon/plans/plan-<datetime>.json` (verbatim values, no pipe escaping, owner inline), preflight `epic create --from-file <path> --dry-run`, then create the graph from that same file; validate with `epic waves <epic-id>`. Fix failures by editing one line in the file, not re-emitting. Never write plan files elsewhere in the project. Inline compact specs only for small graphs — hazard rules in `planning.md`.
 - Bulk updates: narrow `--ids`; tasks accept `--append`/`--status`/`--owner`.
 - Claude Code: parallel `Bash` Trekoon batches are read-only except atomic `task claim`/`subtask claim`; serialize `task done`/status changes after reread.
 - Append progress/verification/blockers with `--append`; rewrite descriptions only to fix plans.
