@@ -674,9 +674,8 @@ export class MutationService {
       const separator = existing.description.length > 0 ? "\n" : "";
       const now = Date.now();
       const nextStatus = input.status ?? existing.status;
-      const nextOwner = input.owner !== undefined
-        ? (input.owner ?? null)
-        : existing.owner;
+      const normalizedOwner = normalizeOwnerInput(input.owner);
+      const nextOwner = normalizedOwner === undefined ? existing.owner : normalizedOwner;
       this.#db
         .query(
           "UPDATE tasks SET description = description || ?, status = ?, owner = ?, updated_at = ?, version = version + 1 WHERE id = ?;",
@@ -715,9 +714,8 @@ export class MutationService {
       const separator = existing.description.length > 0 ? "\n" : "";
       const now = Date.now();
       const nextStatus = input.status ?? existing.status;
-      const nextOwner = input.owner !== undefined
-        ? (input.owner ?? null)
-        : existing.owner;
+      const normalizedOwner = normalizeOwnerInput(input.owner);
+      const nextOwner = normalizedOwner === undefined ? existing.owner : normalizedOwner;
       this.#db
         .query(
           "UPDATE subtasks SET description = description || ?, status = ?, owner = ?, updated_at = ?, version = version + 1 WHERE id = ?;",

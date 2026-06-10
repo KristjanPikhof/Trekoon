@@ -239,7 +239,7 @@ function formatStatusCascadeHuman(entityLabel: string, plan: StatusCascadePlan):
 function failCascadeStatusUpdate(command: string, entityLabel: string, data: Record<string, unknown>): CliResult {
   return failResult({
     command,
-    human: `${entityLabel} descendant cascade requires --status done or --status todo and does not support --append, --description, or --title.`,
+    human: `${entityLabel} descendant cascade requires --status done or --status todo and does not support --append, --description, --owner, or --title.`,
     data: {
       code: "invalid_input",
       ...data,
@@ -1172,7 +1172,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         const cascadeMode = updateAll && taskId.length > 0;
         if (cascadeMode) {
-          if (title !== undefined || description !== undefined || append !== undefined || !isStatusCascadeUpdateStatus(status)) {
+          if (title !== undefined || description !== undefined || append !== undefined || owner !== undefined || !isStatusCascadeUpdateStatus(status)) {
             return failCascadeStatusUpdate("task.update", "Task", {
               id: taskId,
               status,
@@ -1181,6 +1181,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
                 title: title !== undefined,
                 description: description !== undefined,
                 append: append !== undefined,
+                owner: owner !== undefined,
               },
             });
           }
