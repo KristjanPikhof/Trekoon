@@ -22,7 +22,7 @@ All notable changes to Trekoon are documented in this file.
   counts, and cycle/cross-granularity warnings — replaces the
   progress + suggest + ready validation sequence.
 - Validate the status field of compact task specs against known statuses so a
-  shifted pipe fails fast instead of silently corrupting records.
+  shifted pipe is rejected before records are created.
 - Reject `epic create --dry-run <value>`: a token swallowed as the flag's
   value now fails fast instead of silently falling through to a real write.
 
