@@ -6,36 +6,53 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
-- Accept owner at creation time: `task create --owner <lane>`, an optional
-  fifth `|<owner>` field in compact task specs (`key|title|desc[|status[|owner]]`),
-  and `--owner` in bulk `task update --ids/--all`.
-- Add `epic create --from-file <path>` (and `-` for stdin): structured JSON
-  plans with verbatim field values — no pipe escaping — using the same
-  `@temp-key` reference convention as compact specs. Plan files belong in the
-  gitignored `.trekoon/plans/` directory (timestamped names; fix-in-place
-  retries on validation failure).
-- Add `epic create --dry-run`: validates the same graph as real create for
-  inline specs or plan files, returns per-spec field summaries and totals, and
-  writes no rows or events.
-- Add `epic waves <id>`: one-call graph validation that groups tasks into
-  topological waves with blockedBy/blocks ids, owners, ready flags, summary
-  counts, and cycle/cross-granularity warnings — replaces the
-  progress + suggest + ready validation sequence.
-- Validate the status field of compact task specs against known statuses so a
-  shifted pipe is rejected before records are created.
-- Reject `epic create --dry-run <value>`: a token swallowed as the flag's
-  value now fails fast instead of silently falling through to a real write.
+- Added task owners across CLI planning flows: `task create --owner <lane>`,
+  an optional fifth `|<owner>` field in compact task specs, owner support in
+  `epic expand`, and `--owner` in `task update --ids/--all`.
+- Show task owners in task lists/details, epic trees, session next-task output,
+  task suggestions, readiness output, and machine-mode create/update payloads.
+- Added `epic create --from-file <path>` and `--from-file -` for structured
+  JSON plans. Field values are passed through verbatim, including pipes and
+  newlines, while `@temp-key` references keep the same meaning as compact
+  specs. Plan input is capped at 1 MiB.
+- Added `epic create --dry-run` for inline specs and file plans. It validates
+  the same graph as real create, returns per-spec summaries plus records,
+  mappings, and counts, and writes no rows or events.
+- Added `epic waves <id>` for one-call dependency validation. It groups tasks
+  into topological waves with owners, readiness, blockedBy/blocks ids, summary
+  counts, and cycle or cross-granularity warnings.
 
 ### Changed
 
-- Machine-mode `epic create/expand` and `task/subtask create-many` responses
-  preserve stable record shapes, including `description`, while still returning
+- `epic create`, `epic expand`, and `task/subtask create-many` machine replies
+  preserve stable record shapes, including descriptions, while still returning
   mappings and counts where relevant.
-- `session` now truncates `next.description` (and subtask descriptions) to a
-  one-line preview with a `descriptionTruncated` flag; fetch full text with
-  `task show` after claiming.
-- Non-TTY stdout without explicit `--json`/`--toon` remains JSON for
-  compatibility; `--toon` is the explicit opt-in format preferred for agents.
+- `session` now keeps orientation payloads small by returning first-line
+  previews for `next.description` and next-task subtask descriptions, with a
+  `descriptionTruncated` flag when the full text is longer or multiline.
+- Suggested task-claim commands now include the recorded owner when one exists,
+  and use `<owner>` as the placeholder when the task is unowned.
+- Owner updates are normalized consistently: omitted owner values preserve the
+  current owner, non-empty values are trimmed, and blank or whitespace-only
+  values clear the owner.
+- Non-TTY stdout without explicit `--json` or `--toon` remains JSON for
+  compatibility; agent-facing docs now recommend opting into `--toon`
+  explicitly.
+- Planning guidance now uses gitignored `.trekoon/plans/plan-<datetime>.json`
+  files, validates them with `epic create --from-file <path> --dry-run`, creates
+  from the same file, and checks execution lanes with `epic waves <id>`.
+
+### Fixed
+
+- Compact task specs now validate the status field before creating records, so
+  shifted-pipe mistakes fail fast instead of storing invalid statuses.
+- `epic create --dry-run <value>` now fails fast when a value is accidentally
+  passed to the flag, instead of falling through to a real write.
+- `epic create --from-file` reports structured `invalid_input` errors for bad
+  JSON, unknown keys, duplicate temp keys, invalid statuses, bad references,
+  oversized stdin, directories, and missing files.
+- Descendant cascade status updates now reject `--owner` along with other
+  non-status edits, keeping cascade updates status-only and atomic.
 
 ## 0.5.2
 
@@ -124,7 +141,8 @@ All notable changes to Trekoon are documented in this file.
 - Document the compact-spec pipe-escape rule on the same surfaces. A bare
   `|` in a field value is a field separator. On a spec without `|<status>`,
   a single unescaped `|` (for example a shell pipe in a verify line)
-  shifts trailing text into the status slot and fails fast when invalid. `||` and other multi-pipe input fails
+  silently pushes trailing text into the status slot, and the bad status
+  only surfaces on the next update. `||` and other multi-pipe input fails
   loudly on the field-count check. Escape literal `|` as `\|`.
 
 ## 0.4.6
@@ -421,7 +439,7 @@ All notable changes to Trekoon are documented in this file.
 ### Changed
 
 - Board snapshot builders are shared between full and delta responses, and
-  owner fields round-trip consistently through both. Whitespace-only owner updates
+  owner fields round-trip consistently through both. Blank owner updates
   are now explicit clears instead of no-ops.
 - Dependency mutation events carry canonical edge identities for add and
   remove, so conflict detection matches on stable IDs across branches.
