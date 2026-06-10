@@ -37,8 +37,9 @@ import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 
-function formatTask(task: TaskRecord): string {
-  return `${task.id} | epic=${task.epicId} | ${task.title} | ${task.status}`;
+function formatTask(task: Pick<TaskRecord, "id" | "epicId" | "title" | "status" | "owner">): string {
+  const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
+  return `${task.id} | epic=${task.epicId} | ${task.title} | ${task.status}${ownerSuffix}`;
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
@@ -251,8 +252,8 @@ function failCascadeStatusUpdate(command: string, entityLabel: string, data: Rec
 }
 
 function formatTaskListTable(tasks: readonly TaskRecord[]): string {
-  const rows = tasks.map((task) => [task.id, task.epicId, task.title, task.status]);
-  return formatHumanTable(["ID", "EPIC", "TITLE", "STATUS"], rows, { wrapColumns: [2] });
+  const rows = tasks.map((task) => [task.id, task.epicId, task.title, task.status, task.owner ?? ""]);
+  return formatHumanTable(["ID", "EPIC", "TITLE", "STATUS", "OWNER"], rows, { wrapColumns: [2] });
 }
 
 function formatTaskShowDetail(taskTree: {
@@ -261,10 +262,12 @@ function formatTaskShowDetail(taskTree: {
   title: string;
   description: string;
   status: string;
+  owner: string | null;
   subtasks: ReadonlyArray<{ id: string; title: string; description: string; status: string }>;
 }): string {
+  const ownerSuffix = taskTree.owner !== null ? ` | owner=${taskTree.owner}` : "";
   const humanLines: string[] = [
-    `${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${taskTree.status} | desc=${taskTree.description}`,
+    `${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${taskTree.status}${ownerSuffix} | desc=${taskTree.description}`,
   ];
 
   for (const subtask of taskTree.subtasks) {
@@ -279,9 +282,11 @@ function formatTaskShowTree(taskTree: {
   epicId: string;
   title: string;
   status: string;
+  owner: string | null;
   subtasks: ReadonlyArray<{ id: string; title: string; status: string }>;
 }): string {
-  const humanLines: string[] = [`${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${taskTree.status}`];
+  const ownerSuffix = taskTree.owner !== null ? ` | owner=${taskTree.owner}` : "";
+  const humanLines: string[] = [`${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${taskTree.status}${ownerSuffix}`];
   for (const subtask of taskTree.subtasks) {
     humanLines.push(`  subtask ${subtask.id} | ${subtask.title} | ${subtask.status}`);
   }
@@ -295,15 +300,16 @@ function formatTaskShowTable(taskTree: {
   title: string;
   description: string;
   status: string;
+  owner: string | null;
   subtasks: ReadonlyArray<{ id: string; title: string; description: string; status: string }>;
 }): string {
   const sections: string[] = [];
   sections.push("TASK");
   sections.push(
     formatHumanTable(
-      ["ID", "EPIC", "TITLE", "STATUS", "DESCRIPTION"],
-      [[taskTree.id, taskTree.epicId, taskTree.title, taskTree.status, taskTree.description]],
-      { wrapColumns: [2, 4] },
+      ["ID", "EPIC", "TITLE", "STATUS", "OWNER", "DESCRIPTION"],
+      [[taskTree.id, taskTree.epicId, taskTree.title, taskTree.status, taskTree.owner ?? "", taskTree.description]],
+      { wrapColumns: [2, 5] },
     ),
   );
 

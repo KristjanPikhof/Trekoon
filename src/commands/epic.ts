@@ -334,13 +334,15 @@ function formatEpicShowCompact(tree: {
     id: string;
     title: string;
     status: string;
+    owner: string | null;
     subtasks: ReadonlyArray<{ id: string; title: string; status: string }>;
   }>;
 }): string {
   const humanLines: string[] = [`${tree.id} | ${tree.title} | ${tree.status}`];
 
   for (const task of tree.tasks) {
-    humanLines.push(`  task ${task.id} | ${task.title} | ${task.status}`);
+    const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
+    humanLines.push(`  task ${task.id} | ${task.title} | ${task.status}${ownerSuffix}`);
     for (const subtask of task.subtasks) {
       humanLines.push(`    subtask ${subtask.id} | ${subtask.title} | ${subtask.status}`);
     }
@@ -359,13 +361,15 @@ function formatEpicShowDetailed(tree: {
     title: string;
     description: string;
     status: string;
+    owner: string | null;
     subtasks: ReadonlyArray<{ id: string; title: string; description: string; status: string }>;
   }>;
 }): string {
   const humanLines: string[] = [`${tree.id} | ${tree.title} | ${tree.status} | desc=${tree.description}`];
 
   for (const task of tree.tasks) {
-    humanLines.push(`  task ${task.id} | ${task.title} | ${task.status} | desc=${task.description}`);
+    const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
+    humanLines.push(`  task ${task.id} | ${task.title} | ${task.status}${ownerSuffix} | desc=${task.description}`);
     for (const subtask of task.subtasks) {
       humanLines.push(`    subtask ${subtask.id} | ${subtask.title} | ${subtask.status} | desc=${subtask.description}`);
     }
@@ -384,6 +388,7 @@ function formatEpicShowTable(tree: {
     title: string;
     description: string;
     status: string;
+    owner: string | null;
     subtasks: ReadonlyArray<{ id: string; title: string; description: string; status: string }>;
   }>;
 }): string {
@@ -404,9 +409,9 @@ function formatEpicShowTable(tree: {
   sections.push("\nTASKS");
   sections.push(
     formatHumanTable(
-      ["ID", "TITLE", "STATUS", "DESCRIPTION"],
-      tree.tasks.map((task) => [task.id, task.title, task.status, task.description]),
-      { wrapColumns: [1, 3] },
+      ["ID", "TITLE", "STATUS", "OWNER", "DESCRIPTION"],
+      tree.tasks.map((task) => [task.id, task.title, task.status, task.owner ?? "", task.description]),
+      { wrapColumns: [1, 4] },
     ),
   );
 
