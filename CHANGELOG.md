@@ -6,53 +6,34 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
-- Added task owners across CLI planning flows: `task create --owner <lane>`,
-  an optional fifth `|<owner>` field in compact task specs, owner support in
-  `epic expand`, and `--owner` in `task update --ids/--all`.
-- Show task owners in task lists/details, epic trees, session next-task output,
-  task suggestions, readiness output, and machine-mode create/update payloads.
-- Added `epic create --from-file <path>` and `--from-file -` for structured
-  JSON plans. Field values are passed through verbatim, including pipes and
-  newlines, while `@temp-key` references keep the same meaning as compact
-  specs. Plan input is capped at 1 MiB.
-- Added `epic create --dry-run` for inline specs and file plans. It validates
-  the same graph as real create, returns per-spec summaries plus records,
-  mappings, and counts, and writes no rows or events.
-- Added `epic waves <id>` for one-call dependency validation. It groups tasks
-  into topological waves with owners, readiness, blockedBy/blocks ids, summary
-  counts, and cycle or cross-granularity warnings.
+- Task owners now work across CLI planning: create commands, compact task specs,
+  `epic expand`, bulk updates, lists/details, suggestions, readiness output, and
+  machine responses.
+- `epic create --from-file <path|->` loads structured JSON plans with verbatim
+  text, `@temp-key` references, and a 1 MiB input limit.
+- `epic create --dry-run` validates inline specs or file plans without writing.
+- `epic waves <id>` shows dependency waves with owners, readiness, blockers,
+  counts, and graph warnings.
 
 ### Changed
 
-- `epic create`, `epic expand`, and `task/subtask create-many` machine replies
-  preserve stable record shapes, including descriptions, while still returning
-  mappings and counts where relevant.
-- `session` now keeps orientation payloads small by returning first-line
-  previews for `next.description` and next-task subtask descriptions, with a
-  `descriptionTruncated` flag when the full text is longer or multiline.
-- Suggested task-claim commands now include the recorded owner when one exists,
-  and use `<owner>` as the placeholder when the task is unowned.
-- Owner updates are normalized consistently: omitted owner values preserve the
-  current owner, non-empty values are trimmed, and blank or whitespace-only
-  values clear the owner.
-- Non-TTY stdout without explicit `--json` or `--toon` remains JSON for
-  compatibility; agent-facing docs now recommend opting into `--toon`
-  explicitly.
-- Planning guidance now uses gitignored `.trekoon/plans/plan-<datetime>.json`
-  files, validates them with `epic create --from-file <path> --dry-run`, creates
-  from the same file, and checks execution lanes with `epic waves <id>`.
+- Machine create replies keep full record shapes while still returning mappings
+  and counts.
+- `session` now returns short next-task and subtask description previews with a
+  `descriptionTruncated` flag when more text exists.
+- Owner updates now trim values, preserve omitted owners, and clear on blank
+  input.
+- Agent guidance now uses plan files, dry-run preflight, `epic waves`, and
+  explicit `--toon`; default non-TTY output stays JSON.
 
 ### Fixed
 
-- Compact task specs now validate the status field before creating records, so
-  shifted-pipe mistakes fail fast instead of storing invalid statuses.
-- `epic create --dry-run <value>` now fails fast when a value is accidentally
-  passed to the flag, instead of falling through to a real write.
-- `epic create --from-file` reports structured `invalid_input` errors for bad
-  JSON, unknown keys, duplicate temp keys, invalid statuses, bad references,
-  oversized stdin, directories, and missing files.
-- Descendant cascade status updates now reject `--owner` along with other
-  non-status edits, keeping cascade updates status-only and atomic.
+- Compact task specs now reject shifted-pipe status mistakes before creating
+  rows.
+- `epic create --dry-run <value>` now fails fast instead of writing.
+- File-plan errors are now structured for bad JSON, schema issues, references,
+  statuses, oversized input, directories, and missing files.
+- Cascade status updates now reject `--owner`, keeping cascades status-only.
 
 ## 0.5.2
 
