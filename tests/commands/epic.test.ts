@@ -550,17 +550,27 @@ describe("epic command", (): void => {
   test("create --from-file - rejects oversized stdin", async (): Promise<void> => {
     const cwd = createWorkspace();
     const entrypoint = join(import.meta.dir, "../../src/index.ts");
-    const proc = Bun.spawn(["bun", "run", entrypoint, "epic", "create", "--from-file", "-", "--json"], {
-      cwd,
-      stdin: new TextEncoder().encode("{".padEnd(EPIC_PLAN_MAX_BYTES + 1, "x")),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const stdout = await new Response(proc.stdout).text();
-    const exitCode = await proc.exited;
+    const proc = Bun.spawn(
+      [
+        "bash",
+        "-lc",
+        `python3 -c 'import sys; sys.stdout.write("{" + "x" * ${EPIC_PLAN_MAX_BYTES})' | bun run ${JSON.stringify(entrypoint)} epic create --from-file - --json`,
+      ],
+      {
+        cwd,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
 
     expect(exitCode).toBe(1);
-    const envelope = JSON.parse(stdout) as { ok: boolean; error: { code: string }; data: { maxBytes: number; sizeBytes: number } };
+    const envelopeText = stdout.trim().length > 0 ? stdout : stderr;
+    const envelope = JSON.parse(envelopeText) as { ok: boolean; error: { code: string }; data: { maxBytes: number; sizeBytes: number } };
     expect(envelope.ok).toBeFalse();
     expect(envelope.error.code).toBe("invalid_input");
     expect(envelope.data.maxBytes).toBe(EPIC_PLAN_MAX_BYTES);
