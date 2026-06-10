@@ -113,7 +113,7 @@ function buildSuggestions(
     suggestions.push({
       priority: suggestions.length + 1,
       action: `continue task ${inProgressTask.id}`,
-      command: `trekoon --toon task show ${inProgressTask.id}`,
+      command: `trekoon --toon task show ${inProgressTask.id} --all`,
       reason: `In-progress task: ${inProgressTask.title}`,
       category: "execution",
     });
@@ -125,7 +125,7 @@ function buildSuggestions(
     suggestions.push({
       priority: suggestions.length + 1,
       action: `claim task ${topReady.task.id}`,
-      command: `trekoon --toon task claim ${topReady.task.id} --owner <TODO_OWNER>`,
+      command: `trekoon --toon task claim ${topReady.task.id} --owner api-lane`,
       reason: `Highest priority ready task: ${topReady.task.title}`,
       category: "execution",
     });

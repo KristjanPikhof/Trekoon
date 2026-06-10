@@ -209,7 +209,7 @@ function suggestNextCommand(kind: ItemKind, id: string, parentEpicId: string): s
     case "epic":
       return `trekoon --toon epic progress ${id}`;
     case "task":
-      return `trekoon --toon task claim ${id} --owner <TODO_OWNER>`;
+      return `trekoon --toon task claim ${id} --owner api-lane`;
     case "subtask":
       return `trekoon --toon session --epic ${parentEpicId}`;
   }
