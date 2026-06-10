@@ -343,7 +343,7 @@ trekoon task update --ids <task-1>,<task-2> --owner "<lane>"
 trekoon subtask update <subtask-id> --owner "agent-2"
 ```
 
-Owner values are trimmed; whitespace-only owner writes clear the owner to `null`. `task update <id> --all --status done|todo --owner <lane>` is rejected because cascade mode supports status only. Owner is also accepted on `PATCH /api/tasks/{id}` and `PATCH /api/subtasks/{id}`.
+Owner values are trimmed; whitespace-only owner writes clear the owner to `null`. `task update <id> --all --status done|todo --owner <lane>` and `subtask update <id> --all --status done|todo --owner <lane>` are rejected because positional cascade syntax supports status only. Owner is also accepted on `PATCH /api/tasks/{id}` and `PATCH /api/subtasks/{id}`.
 
 ## Task claim
 
