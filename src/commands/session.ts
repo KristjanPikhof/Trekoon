@@ -40,8 +40,10 @@ const NEXT_DESCRIPTION_PREVIEW_LIMIT = 200;
 
 function previewDescription(description: string): { preview: string; truncated: boolean } {
   const firstLine = description.split("\n", 1)[0] ?? "";
-  const capped = firstLine.length > NEXT_DESCRIPTION_PREVIEW_LIMIT
-    ? `${firstLine.slice(0, NEXT_DESCRIPTION_PREVIEW_LIMIT)}…`
+  // Spread to code points so the cap never splits a surrogate pair.
+  const codePoints = [...firstLine];
+  const capped = codePoints.length > NEXT_DESCRIPTION_PREVIEW_LIMIT
+    ? `${codePoints.slice(0, NEXT_DESCRIPTION_PREVIEW_LIMIT).join("")}…`
     : firstLine;
   return { preview: capped, truncated: capped.length < description.length };
 }
