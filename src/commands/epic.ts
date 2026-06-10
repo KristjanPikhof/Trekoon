@@ -766,7 +766,8 @@ function parseExpandDependencySpecs(rawSpecs: readonly string[]): { specs: Compa
 /**
  * Dry-run-only ref check: real creation gets the same validation (with
  * rollback) from the domain layer, but a preflight should surface unknown
- * `@temp-key` references before anything is written.
+ * `@temp-key` references — and bare refs that look like forgotten `@`
+ * prefixes — before anything is written.
  */
 function findUnknownTempKeyRefs(
   tasks: readonly CompactTaskSpec[],
@@ -775,18 +776,24 @@ function findUnknownTempKeyRefs(
 ): string[] {
   const declaredKeys = new Set<string>([...tasks.map((task) => task.tempKey), ...subtasks.map((subtask) => subtask.tempKey)]);
   const issues: string[] = [];
-  for (const subtask of subtasks) {
-    if (subtask.parent.kind === "temp_key" && !declaredKeys.has(subtask.parent.tempKey)) {
-      issues.push(`Subtask '${subtask.tempKey}' references unknown parent temp key @${subtask.parent.tempKey}.`);
+  const checkRef = (ref: CompactEntityRef, label: string): void => {
+    if (ref.kind === "temp_key" && !declaredKeys.has(ref.tempKey)) {
+      issues.push(`${label} references unknown temp key @${ref.tempKey}.`);
     }
+    // A bare ref is treated as an existing UUID, so one that matches a
+    // declared temp key is almost certainly a forgotten @ prefix. The real
+    // create fails on it at the domain layer; warn here so the preflight
+    // catches it first.
+    if (ref.kind === "id" && declaredKeys.has(ref.id)) {
+      issues.push(`${label} uses bare ref '${ref.id}' which matches a declared temp key. Use @${ref.id} instead.`);
+    }
+  };
+  for (const subtask of subtasks) {
+    checkRef(subtask.parent, `Subtask '${subtask.tempKey}' parent`);
   }
   for (const [index, dep] of deps.entries()) {
-    if (dep.source.kind === "temp_key" && !declaredKeys.has(dep.source.tempKey)) {
-      issues.push(`Dependency ${index + 1} references unknown source temp key @${dep.source.tempKey}.`);
-    }
-    if (dep.dependsOn.kind === "temp_key" && !declaredKeys.has(dep.dependsOn.tempKey)) {
-      issues.push(`Dependency ${index + 1} references unknown depends-on temp key @${dep.dependsOn.tempKey}.`);
-    }
+    checkRef(dep.source, `Dependency ${index + 1} source`);
+    checkRef(dep.dependsOn, `Dependency ${index + 1} depends-on`);
   }
   return issues;
 }
@@ -1804,6 +1811,10 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
 
         const warnings: Array<{ code: string; message: string; ids: string[] }> = [];
+        // Defensive: dep add/add-many and batch creation reject cycles at
+        // write time, so this can only fire on legacy or externally mutated
+        // data. Kept so corrupt graphs degrade to a warning instead of
+        // silently dropping tasks from every wave.
         if (cycleTaskIds.length > 0) {
           warnings.push({
             code: "dependency_cycle",
