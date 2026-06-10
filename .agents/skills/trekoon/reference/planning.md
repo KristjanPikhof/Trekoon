@@ -41,18 +41,17 @@ No dependency edge = parallel candidate. Different subsystems become lanes; same
 
 ## Efficient Creation
 
-Prefer the structured plan over stdin for any non-trivial graph — values are passed verbatim (no pipe escaping), owner is set inline, and no plan file touches the repository:
+Prefer a structured plan file for any non-trivial graph — values are passed verbatim (no pipe escaping), and owner is set inline. Always write it to the gitignored `.trekoon/plans/` directory with a timestamped name, then preflight and commit the same file:
 
 ```bash
-trekoon --toon epic create --from-file - --dry-run <<'EOF'   # preflight: per-spec summary, no writes
-{ ...plan... }
-EOF
-trekoon --toon epic create --from-file - <<'EOF'             # commit the same JSON
-{ ...plan... }
-EOF
+mkdir -p .trekoon/plans
+PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
+# write the plan JSON to $PLAN
+trekoon --toon epic create --from-file "$PLAN" --dry-run   # preflight: per-spec summary, no writes
+trekoon --toon epic create --from-file "$PLAN"             # commit the same file
 ```
 
-Never write `plan.json` scratch files into the project. If a file is unavoidable (huge plan, human review), use the gitignored `.trekoon/plans/` directory and overwrite one scratch file per plan.
+On a dry-run or create failure, fix the offending line in the file and rerun — never re-emit the whole plan. `--from-file -` (stdin heredoc) also works for small plans. Never write plan files anywhere else in the project; `.trekoon/plans/` is gitignored and safe to clean once the epic exists.
 
 ```json
 {
