@@ -97,9 +97,9 @@ describe("epic command", (): void => {
 
     expect(result.ok).toBeTrue();
     const data = result.data as {
-      epic: { id: string; title: string };
-      tasks: Array<{ id: string; epicId: string; title: string }>;
-      subtasks: Array<{ id: string; taskId: string; title: string }>;
+      epic: { id: string; title: string; description: string };
+      tasks: Array<{ id: string; epicId: string; title: string; description: string }>;
+      subtasks: Array<{ id: string; taskId: string; title: string; description: string }>;
       dependencies: Array<{ sourceId: string; dependsOnId: string }>;
       result: {
         mappings: Array<{ kind: string; tempKey: string; id: string }>;
@@ -108,10 +108,11 @@ describe("epic command", (): void => {
     };
 
     expect(data.epic.title).toBe("Roadmap");
+    expect(data.epic.description).toBe("Top-level work");
     expect(data.tasks).toHaveLength(1);
-    expect(data.tasks[0]).toMatchObject({ epicId: data.epic.id, title: "Build parser" });
+    expect(data.tasks[0]).toMatchObject({ epicId: data.epic.id, title: "Build parser", description: "Parser desc" });
     expect(data.subtasks).toHaveLength(1);
-    expect(data.subtasks[0]).toMatchObject({ taskId: data.tasks[0]?.id, title: "Write tests" });
+    expect(data.subtasks[0]).toMatchObject({ taskId: data.tasks[0]?.id, title: "Write tests", description: "Test desc" });
     expect(data.dependencies).toMatchObject([
       { sourceId: data.tasks[0]?.id, dependsOnId: data.subtasks[0]?.id },
     ]);

@@ -595,6 +595,45 @@ describe("batch grammar contracts", (): void => {
     ]);
   });
 
+  test("subtask create-many returns created subtasks with full record shape", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const taskCreated = await runTask({
+      cwd,
+      mode: "human",
+      args: ["create", "--epic", epicId, "--title", "Task", "--description", "desc"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+
+    const result = await runSubtask({
+      cwd,
+      mode: "toon",
+      args: [
+        "create-many",
+        "--task",
+        taskId,
+        "--subtask",
+        "seed-1|First|Desc one|todo",
+        "--subtask",
+        "seed-2|Second|Desc two|done",
+      ],
+    });
+
+    expect(result.ok).toBeTrue();
+    expect((result.data as { taskId: string }).taskId).toBe(taskId);
+    expect((result.data as {
+      subtasks: Array<{ taskId: string; title: string; description: string; status: string }>;
+    }).subtasks).toMatchObject([
+      { taskId, title: "First", description: "Desc one", status: "todo" },
+      { taskId, title: "Second", description: "Desc two", status: "done" },
+    ]);
+  });
+
   test("help text distinguishes create-many, expand, and add-many workflows", (): void => {
     const taskHelp = resolveHelpText("task");
     const subtaskHelp = resolveHelpText("subtask");
