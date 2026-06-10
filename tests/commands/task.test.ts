@@ -150,9 +150,9 @@ describe("task command", (): void => {
     });
 
     expect(created.ok).toBeTrue();
-    expect((created.data as { tasks: Array<{ title: string; status: string }> }).tasks).toMatchObject([
-      { title: "First", status: "todo" },
-      { title: "Second", status: "in_progress" },
+    expect((created.data as { tasks: Array<{ title: string; description: string; status: string }> }).tasks).toMatchObject([
+      { title: "First", description: "Desc one", status: "todo" },
+      { title: "Second", description: "Desc two", status: "in_progress" },
     ]);
     expect((created.data as { result: { mappings: Array<{ kind: string; tempKey: string; id: string }> } }).result.mappings).toMatchObject([
       { kind: "task", tempKey: "seed-1" },

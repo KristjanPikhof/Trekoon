@@ -941,23 +941,24 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
 
         if (dryRun) {
-          const unknownRefIssues = findUnknownTempKeyRefs(planTasks, planSubtasks, planDeps);
-          const epicStatus = status ?? "todo";
+          const validated = mutations.validateEpicGraph({
+            title: title ?? "",
+            description: description ?? "",
+            status,
+            taskSpecs: planTasks,
+            subtaskSpecs: planSubtasks,
+            dependencySpecs: planDeps,
+          });
           const humanLines: string[] = [
-            `Dry run: would create epic "${title ?? ""}" (${epicStatus}) with ${planTasks.length} task(s), ${planSubtasks.length} subtask(s), ${planDeps.length} dependenc${planDeps.length === 1 ? "y" : "ies"}.`,
+            `Dry run: would create epic "${validated.epic.title}" (${validated.epic.status}) with ${validated.tasks.length} task(s), ${validated.subtasks.length} subtask(s), and ${validated.dependencies.length} dependenc${validated.dependencies.length === 1 ? "y" : "ies"}.`,
           ];
-          for (const spec of planTasks) {
-            humanLines.push(`  task ${spec.tempKey} | ${spec.title} | ${spec.status ?? "todo"}${spec.owner !== undefined ? ` | ${spec.owner}` : ""} | desc=${spec.description.length} chars`);
+          for (const task of validated.tasks) {
+            const mapping = validated.result.mappings.find((candidate) => candidate.kind === "task" && candidate.id === task.id);
+            humanLines.push(`  task ${mapping?.tempKey ?? task.id} | ${task.title} | ${task.status}${task.owner !== null ? ` | ${task.owner}` : ""} | desc=${task.description.length} chars`);
           }
-          for (const spec of planSubtasks) {
-            const parentLabel = spec.parent.kind === "temp_key" ? `@${spec.parent.tempKey}` : spec.parent.id;
-            humanLines.push(`  subtask ${spec.tempKey} (parent ${parentLabel}) | ${spec.title} | ${spec.status ?? "todo"} | desc=${spec.description.length} chars`);
-          }
-          if (unknownRefIssues.length > 0) {
-            humanLines.push("Warnings:");
-            for (const issue of unknownRefIssues) {
-              humanLines.push(`  ${issue}`);
-            }
+          for (const subtask of validated.subtasks) {
+            const mapping = validated.result.mappings.find((candidate) => candidate.kind === "subtask" && candidate.id === subtask.id);
+            humanLines.push(`  subtask ${mapping?.tempKey ?? subtask.id} (parent ${subtask.taskId}) | ${subtask.title} | ${subtask.status} | desc=${subtask.description.length} chars`);
           }
           humanLines.push("No changes written.");
 
@@ -967,27 +968,31 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             data: {
               dryRun: true,
               source: fromFile !== undefined ? "file" : "flags",
-              epic: { title: title ?? "", status: epicStatus },
-              counts: {
-                tasks: planTasks.length,
-                subtasks: planSubtasks.length,
-                dependencies: planDeps.length,
-              },
-              tasks: planTasks.map((spec) => ({
-                tempKey: spec.tempKey,
-                title: spec.title,
-                status: spec.status ?? "todo",
-                owner: spec.owner ?? null,
-                descriptionChars: spec.description.length,
-              })),
-              subtasks: planSubtasks.map((spec) => ({
-                parent: spec.parent.kind === "temp_key" ? `@${spec.parent.tempKey}` : spec.parent.id,
-                tempKey: spec.tempKey,
-                title: spec.title,
-                status: spec.status ?? "todo",
-                descriptionChars: spec.description.length,
-              })),
-              warnings: unknownRefIssues,
+              epic: { title: validated.epic.title, status: validated.epic.status },
+              counts: validated.result.counts,
+              tasks: validated.tasks.map((task) => {
+                const mapping = validated.result.mappings.find((candidate) => candidate.kind === "task" && candidate.id === task.id);
+                return {
+                  tempKey: mapping?.tempKey ?? task.id,
+                  title: task.title,
+                  status: task.status,
+                  owner: task.owner,
+                  descriptionChars: task.description.length,
+                };
+              }),
+              subtasks: validated.subtasks.map((subtask) => {
+                const mapping = validated.result.mappings.find((candidate) => candidate.kind === "subtask" && candidate.id === subtask.id);
+                return {
+                  parent: subtask.taskId,
+                  tempKey: mapping?.tempKey ?? subtask.id,
+                  title: subtask.title,
+                  status: subtask.status,
+                  descriptionChars: subtask.description.length,
+                };
+              }),
+              dependencies: validated.dependencies,
+              result: validated.result,
+              warnings: [],
             },
           });
         }
