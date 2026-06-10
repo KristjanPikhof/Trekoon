@@ -98,15 +98,14 @@ trekoon <id> execute
 
 What the agent does during execution:
 
-1. Runs `session --epic <id>` to get diagnostics, sync status, and the first
-   ready task
-2. Marks the epic `in_progress`
-3. Groups ready tasks into lanes by subsystem to minimize redundant codebase
-   exploration
-4. Spawns sub-agents for parallel lanes (auth tasks go to one agent, billing
+1. Runs `session --epic <id>` for diagnostics, sync status, and orientation
+2. Runs `epic waves <id>` to shape lanes from dependencies, owners, ready flags,
+   and graph warnings
+3. Marks the epic `in_progress`
+4. Spawns sub-agents for independent lanes (auth tasks go to one agent, billing
    tasks to another)
-5. Each sub-agent claims a task, does the work, appends progress notes, and
-   calls `task done`
+5. Each sub-agent claims a task, reads `task show <id> --all`, does the work,
+   appends progress notes, and calls `task done`
 6. `task done` returns which downstream tasks just became unblocked, so the
    orchestrator knows what to dispatch next
 7. After all tasks complete: review agent or review skill for non-trivial
@@ -139,9 +138,8 @@ The skill bundles reference documents that agents load on demand:
 | --- | --- | --- |
 | Coordinate across harnesses | `reference/harness-primitives.md` | Universal subagent, question, local task display, review, and evidence-recording guidance |
 | Brainstorm before planning | `reference/brainstorming.md` | Design-only exploration, tradeoffs, focused questions, and acceptance before Trekoon items are created |
-| Plan a feature | `reference/planning.md` | Decomposition, writing standard, dependency modeling, validation |
-| Execute an epic | `reference/execution.md` | Graph building, lane grouping, sub-agent dispatch, verification (universal) |
-| Execute with Agent Teams | `reference/execution-with-team.md` | TeamCreate/SendMessage, parallel Claude Code instances in tmux |
+| Plan a feature | `reference/harness-primitives.md` + `reference/planning.md` | Questions, decomposition, writing standard, dependency modeling, validation |
+| Execute an epic | `reference/harness-primitives.md` + `reference/execution.md` | Graph reading, lane grouping, sub-agent dispatch, verification, Agent Teams section |
 
 ### Invoke the skill
 

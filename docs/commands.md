@@ -208,7 +208,7 @@ Compact shapes:
 - `--dep <source-ref>|<depends-on-ref>`
 
 Task status defaults to `todo`; leave the field empty to set an owner with the
-default status (`task-a|Title|Desc||lane-1`). A non-empty status must be one of
+default status (`task-a|Title|Desc||api-lane`). A non-empty status must be one of
 `todo`, `in_progress`, `done`, `blocked` — anything else fails fast, which also
 catches fields shifted by an unescaped pipe.
 
@@ -220,7 +220,7 @@ Escape any literal `|` inside field values as `\|`. A single bare `|` in a spec 
 ```bash
 trekoon epic create \
   --title "Launch" \
-  --task "task-a|First task|Description|todo|lane-1" \
+  --task "task-a|First task|Description|todo|api-lane" \
   --task "task-b|Second task|Description|todo" \
   --subtask "@task-a|task-a-sub-1|First subtask|Description|todo" \
   --subtask "@task-b|task-b-sub-1|Second subtask|Description|todo"
@@ -264,7 +264,7 @@ newlines need no escaping):
   "title": "Launch",
   "description": "Goal and scope...",
   "tasks": [
-    { "key": "task-a", "title": "First task", "description": "...", "owner": "lane-1" },
+    { "key": "task-a", "title": "First task", "description": "...", "owner": "api-lane" },
     { "key": "task-b", "title": "Second task", "description": "...", "status": "todo" }
   ],
   "subtasks": [
@@ -340,10 +340,10 @@ Tasks and subtasks have an optional `owner` field. For tasks it can be set at
 creation time, per task, or in bulk:
 
 ```bash
-trekoon task create --epic <epic-id> --title "..." --description "..." --owner "lane-1"
-trekoon epic create ... --task "task-a|Title|Description||lane-1"
+trekoon task create --epic <epic-id> --title "..." --description "..." --owner "api-lane"
+trekoon epic create ... --task "task-a|Title|Description||api-lane"
 trekoon task update <task-id> --owner "agent-1"
-trekoon task update --ids <task-1>,<task-2> --owner "lane-1"
+trekoon task update --ids <task-1>,<task-2> --owner "api-lane"
 trekoon subtask update <subtask-id> --owner "agent-2"
 ```
 
@@ -437,10 +437,10 @@ trekoon --toon session --item <id>
 
 Resolves any epic/task/subtask id in one call. Returns
 `item: { id, kind, parentEpicId, entity, readiness, suggestedNext }` where
-`kind` is one of `epic|task|subtask`, `entity` is the same shape as
-`epic show --all` / `task show --all` / `subtask show`, and `readiness` is
-scoped to `parentEpicId`. Replaces the legacy
-`epic show || task show || subtask show` fallback cascade.
+`kind` is one of `epic|task|subtask`. Epic and task entities match the full
+`epic show --all` / `task show --all` payloads; subtask entities are resolved
+through this command because there is no `subtask show`. `readiness` is scoped
+to `parentEpicId`. Replaces legacy show fallback cascades.
 
 ## Suggest
 

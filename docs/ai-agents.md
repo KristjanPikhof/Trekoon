@@ -33,8 +33,7 @@ plan-to-completion workflow from one install:
     harness-primitives.md       <- universal agent/task/question/review primitives
     brainstorming.md            <- design-only exploration before planning
     planning.md                 <- decomposition, writing standard, validation
-    execution.md                <- graph building, lane dispatch, verification
-    execution-with-team.md      <- Agent Teams pattern (Claude Code only)
+    execution.md                <- graph reading, lane dispatch, verification, Agent Teams section
 ```
 
 The command shape determines what the agent loads:
@@ -46,7 +45,7 @@ The command shape determines what the agent loads:
 | `/trekoon <id>` | `SKILL.md` only, unless deeper analysis is needed |
 | `/trekoon <id> analyze` | `SKILL.md` plus targeted Trekoon reads |
 | `/trekoon <id> execute` | `harness-primitives.md`, then `execution.md` |
-| `/trekoon <id> team execute` | `harness-primitives.md`, then `execution-with-team.md` |
+| `/trekoon <id> team execute` | `harness-primitives.md`, then `execution.md` |
 
 `brainstorming.md` keeps early design work out of the tracker until the user
 accepts a direction. `harness-primitives.md` is loaded before planning or
@@ -111,7 +110,7 @@ Typical flow:
 
 1. `/trekoon` to load the skill
 2. Brainstorm if the design is unclear (reads `reference/brainstorming.md`)
-3. Plan the accepted work (reads `reference/planning.md` internally)
+3. Plan the accepted work (reads `reference/harness-primitives.md` and `reference/planning.md` internally)
 4. Create the Trekoon graph
 5. Execute the plan (reads `reference/execution.md` internally)
 6. Update progress, blockers, and completion state as you go
@@ -126,7 +125,7 @@ The core loop: **session, work, task done, repeat**.
 
 When you execute an epic, use subagents by default for any meaningful work that
 can run independently. Keep small or tightly coupled tasks in the parent agent.
-Build the Trekoon execution graph, group ready tasks into lanes, keep a local
+Use `epic waves` to read the Trekoon execution graph, group ready tasks into lanes, keep a local
 todo/task display for the user, and synthesize the results. Use the parent
 context for dependency decisions and finishing the epic.
 
@@ -184,7 +183,7 @@ Claim work atomically using SQL compare-and-swap (recommended for parallel
 agents), then finish or report a block:
 
 ```bash
-trekoon --toon task claim <task-id> --owner "agent-1"
+trekoon --toon task claim <task-id> --owner "api-lane"
 trekoon --toon task done <task-id>
 trekoon --toon task update <task-id> --append "Blocked by <reason>" --status blocked
 ```
@@ -195,7 +194,7 @@ proceeding — if false, another agent won the race.
 
 ```bash
 # Fallback: non-atomic claim (single-agent or sequential workflows only)
-trekoon --toon task update <task-id> --status in_progress --owner "agent-1"
+trekoon --toon task update <task-id> --status in_progress --owner "api-lane"
 ```
 
 Use `task done` when the task is actually finished. It marks the task complete,

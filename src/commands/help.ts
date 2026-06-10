@@ -453,7 +453,7 @@ const SESSION_HELP = [
   "  - sync: ahead/behind counts and pendingConflicts vs main",
   "  - next: top ready candidate with subtasks; descriptions are truncated to a",
   "    one-line preview (descriptionTruncated flag set). Read the full text with",
-  "    task show <id> after claiming.",
+  "    task show <id> --all after claiming.",
   "  - nextDeps: blocker list with statuses (empty if none)",
   "  - readiness: readyCount and blockedCount across all open tasks",
   "",
