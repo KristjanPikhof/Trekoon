@@ -371,7 +371,7 @@ describe("epic command", (): void => {
       {
         name: "missing bare id ref",
         args: ["--task", "t1|Task one|Desc one", "--dep", `@t1|${randomUUID()}`],
-        message: "dependency batch contains missing ids",
+        message: "node not found",
       },
       {
         name: "duplicate dependency edge",

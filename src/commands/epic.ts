@@ -754,41 +754,6 @@ function parseExpandDependencySpecs(rawSpecs: readonly string[]): { specs: Compa
   return { specs };
 }
 
-/**
- * Dry-run-only ref check: real creation gets the same validation (with
- * rollback) from the domain layer, but a preflight should surface unknown
- * `@temp-key` references — and bare refs that look like forgotten `@`
- * prefixes — before anything is written.
- */
-function findUnknownTempKeyRefs(
-  tasks: readonly CompactTaskSpec[],
-  subtasks: readonly CompactSubtaskSpec[],
-  deps: readonly CompactDependencySpec[],
-): string[] {
-  const declaredKeys = new Set<string>([...tasks.map((task) => task.tempKey), ...subtasks.map((subtask) => subtask.tempKey)]);
-  const issues: string[] = [];
-  const checkRef = (ref: CompactEntityRef, label: string): void => {
-    if (ref.kind === "temp_key" && !declaredKeys.has(ref.tempKey)) {
-      issues.push(`${label} references unknown temp key @${ref.tempKey}.`);
-    }
-    // A bare ref is treated as an existing UUID, so one that matches a
-    // declared temp key is almost certainly a forgotten @ prefix. The real
-    // create fails on it at the domain layer; warn here so the preflight
-    // catches it first.
-    if (ref.kind === "id" && declaredKeys.has(ref.id)) {
-      issues.push(`${label} uses bare ref '${ref.id}' which matches a declared temp key. Use @${ref.id} instead.`);
-    }
-  };
-  for (const subtask of subtasks) {
-    checkRef(subtask.parent, `Subtask '${subtask.tempKey}' parent`);
-  }
-  for (const [index, dep] of deps.entries()) {
-    checkRef(dep.source, `Dependency ${index + 1} source`);
-    checkRef(dep.dependsOn, `Dependency ${index + 1} depends-on`);
-  }
-  return issues;
-}
-
 function findDuplicateExpandTempKey(tasks: readonly CompactTaskSpec[], subtasks: readonly CompactSubtaskSpec[]): string | null {
   const seen = new Set<string>();
   for (const task of tasks) {

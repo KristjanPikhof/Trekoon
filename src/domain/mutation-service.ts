@@ -339,7 +339,7 @@ export class MutationService {
         result: created.result,
       };
     } catch (error: unknown) {
-      if (error instanceof DomainError && error.code === "invalid_dependency") {
+      if (error instanceof DomainError && (error.code === "invalid_dependency" || error.code === "not_found")) {
         throw new DomainError({
           code: "invalid_input",
           message: error.message,
