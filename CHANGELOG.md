@@ -9,8 +9,8 @@ All notable changes to Trekoon are documented in this file.
 - Task owners now work across CLI planning: create commands, compact task specs,
   `epic expand`, bulk updates, lists/details, suggestions, readiness output, and
   machine responses.
-- `epic create --from-file <path|->` loads structured JSON plans with verbatim
-  text, `@temp-key` references, and a 1 MiB input limit.
+- `epic create --from-file <path>` and `--from-file -` load structured JSON
+  plans with verbatim text, `@temp-key` references, and a 1 MiB input limit.
 - `epic create --dry-run` validates inline specs or file plans without writing.
 - `epic waves <id>` shows dependency waves with owners, readiness, blockers,
   counts, and graph warnings.
@@ -39,10 +39,10 @@ All notable changes to Trekoon are documented in this file.
 
 ### Changed
 
-- Redesign the board as a human review console with active Todo, In Progress,
-  and Blocked sections, Recently Done history, contextual completed-match
-  search, quiet UUID copy, per-item status correction, and read-first task
-  detail. Workspace bulk status controls were removed from the human surface.
+- Redesign the board around active work: Todo, In Progress, Blocked, and
+  Recently Done sections, completed-task search, quiet UUID copy, per-item
+  status correction, and read-first task detail. Workspace bulk status controls
+  were removed from the board.
 
 ## 0.5.1
 
