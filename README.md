@@ -248,7 +248,7 @@ workflow prompts for planning and execution. No build step, no framework
 dependencies, works offline.
 
 ```bash
-trekoon board open      # starts a local server, opens latest active epic
+trekoon board open      # starts a local server, opens latest edited epic
 ```
 
 Board code (HTML, JS, CSS, fonts) comes from the running Trekoon install.
