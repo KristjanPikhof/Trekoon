@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 
+import { type Database } from "bun:sqlite";
+
 import { resolveBoardAssetRoot, type BoardAssetRoot } from "./asset-root";
 import { createBoardEventBus, type BoardEventBus } from "./event-bus";
 import { createBoardApiHandler } from "./routes";
@@ -26,11 +28,16 @@ interface BoardServerState {
   readonly preferredPort: number;
 }
 
+interface LatestEditedEpicRow {
+  readonly id: string;
+}
+
 export interface BoardServerInfo {
   readonly origin: string;
   readonly url: string;
   readonly fallbackUrl: string;
   readonly token: string;
+  readonly initialEpicId: string | null;
   readonly hostname: "127.0.0.1";
   readonly port: number;
   stop(): void;
@@ -136,6 +143,36 @@ function buildTokenStrippedLocation(url: URL): string {
   redirectUrl.searchParams.delete("token");
   const pathname = `/${redirectUrl.pathname.replace(/^\/+/u, "")}`;
   return `${pathname}${redirectUrl.search}${redirectUrl.hash}`;
+}
+
+function findLatestEditedEpicId(db: Database): string | null {
+  const row = db
+    .query(`
+      WITH epic_activity(id, activity_at, tie_breaker_at) AS (
+        SELECT id, updated_at, created_at FROM epics
+        UNION ALL
+        SELECT epic_id, updated_at, created_at FROM tasks
+        UNION ALL
+        SELECT tasks.epic_id, subtasks.updated_at, subtasks.created_at
+        FROM subtasks
+        INNER JOIN tasks ON tasks.id = subtasks.task_id
+      )
+      SELECT id
+      FROM epic_activity
+      ORDER BY activity_at DESC, tie_breaker_at DESC, id ASC
+      LIMIT 1;
+    `)
+    .get() as LatestEditedEpicRow | null;
+
+  return typeof row?.id === "string" && row.id.length > 0 ? row.id : null;
+}
+
+function buildEpicDeepLinkHash(epicId: string | null): string {
+  if (epicId === null) {
+    return "";
+  }
+
+  return `#${new URLSearchParams({ epic: epicId }).toString()}`;
 }
 
 function serializeInlineJson(value: unknown): string {
@@ -326,14 +363,17 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   }
 
   const origin: string = `http://127.0.0.1:${port}`;
-  const url: string = `${origin}/?token=${encodeURIComponent(token)}`;
-  const fallbackUrl: string = origin;
+  const initialEpicId: string | null = findLatestEditedEpicId(database.db);
+  const initialHash: string = buildEpicDeepLinkHash(initialEpicId);
+  const url: string = `${origin}/?token=${encodeURIComponent(token)}${initialHash}`;
+  const fallbackUrl: string = initialHash.length > 0 ? `${origin}/${initialHash}` : origin;
 
   return {
     origin,
     url,
     fallbackUrl,
     token,
+    initialEpicId,
     hostname: "127.0.0.1",
     port,
     stop(): void {

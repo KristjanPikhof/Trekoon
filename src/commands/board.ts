@@ -122,6 +122,9 @@ export async function runBoard(context: CliContext): Promise<CliResult> {
             : `Browser launch failed: ${launch.errorMessage ?? "unknown failure"}`,
           `Open manually if needed: ${server.fallbackUrl}`,
         ];
+        if (server.initialEpicId !== null) {
+          humanLines.push(`Opening latest edited epic: ${server.initialEpicId}`);
+        }
         if (revealToken) {
           humanLines.push(
             `Tokenized URL (do not share, grants full board access): ${server.url}`,
@@ -131,6 +134,7 @@ export async function runBoard(context: CliContext): Promise<CliResult> {
           origin: server.origin,
           fallbackUrl: server.fallbackUrl,
           hostname: server.hostname,
+          initialEpicId: server.initialEpicId,
           port: server.port,
         };
         const launchData: Record<string, unknown> = {

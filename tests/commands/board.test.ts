@@ -81,6 +81,7 @@ describe("board command", (): void => {
         url: "http://127.0.0.1:4321/?token=secret-token",
         fallbackUrl: "http://127.0.0.1:4321",
         hostname: "127.0.0.1",
+        initialEpicId: null,
         port: 4321,
         token: "secret-token",
         stop(): void {
@@ -117,6 +118,7 @@ describe("board command", (): void => {
         origin: "http://127.0.0.1:4321",
         fallbackUrl: "http://127.0.0.1:4321",
         hostname: "127.0.0.1",
+        initialEpicId: null,
         port: 4321,
       },
       launch: {
@@ -136,6 +138,7 @@ describe("board command", (): void => {
         url: "http://127.0.0.1:4321/?token=secret-token",
         fallbackUrl: "http://127.0.0.1:4321",
         hostname: "127.0.0.1",
+        initialEpicId: null,
         port: 4321,
         token: "secret-token",
         stop(): void {
@@ -173,6 +176,7 @@ describe("board command", (): void => {
         origin: "http://127.0.0.1:4321",
         fallbackUrl: "http://127.0.0.1:4321",
         hostname: "127.0.0.1",
+        initialEpicId: null,
         port: 4321,
       },
       launch: {
@@ -191,6 +195,7 @@ describe("board command", (): void => {
         url: "http://127.0.0.1:4321/?token=hidden-secret",
         fallbackUrl: "http://127.0.0.1:4321",
         hostname: "127.0.0.1",
+        initialEpicId: null,
         port: 4321,
         token: "hidden-secret",
         stop(): void {
