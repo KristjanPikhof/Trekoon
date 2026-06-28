@@ -2,6 +2,14 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 0.5.4
+
+### Changed
+
+- `trekoon board open` now opens the board at the epic with the latest activity
+  across epic, task, and subtask edits, and reports the selected epic ID in
+  machine output without revealing the board token.
+
 ## 0.5.3
 
 ### Added
