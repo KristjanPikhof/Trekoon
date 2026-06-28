@@ -53,7 +53,8 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 `trekoon board open` starts a loopback-only server on `127.0.0.1` with a
 random port, opens the browser, and returns the board URL plus a manual
-fallback URL.
+fallback URL. When tracker data exists, the startup URL opens the epic with
+the latest epic, task, or subtask activity.
 
 Board code (HTML, JS, CSS, fonts) comes from the running Trekoon install —
 a global install serves the global package assets; a project-local install

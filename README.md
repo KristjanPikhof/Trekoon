@@ -248,7 +248,7 @@ workflow prompts for planning and execution. No build step, no framework
 dependencies, works offline.
 
 ```bash
-trekoon board open      # starts a local server, opens browser
+trekoon board open      # starts a local server, opens latest active epic
 ```
 
 Board code (HTML, JS, CSS, fonts) comes from the running Trekoon install.
@@ -256,6 +256,8 @@ Board data comes from the repo where `trekoon board open` is invoked. Updating
 Trekoon updates the board bundle; no per-repo asset copy is needed.
 Repos with an old ignored `.trekoon/board` directory keep those files on disk,
 but Trekoon no longer reads or refreshes them.
+When tracker data exists, the board opens at the epic with the latest epic,
+task, or subtask activity.
 
 Binds to `127.0.0.1` only with a per-session token. Gives you grouped active
 epic sections, per-epic active task lanes, recently done history, quiet UUID

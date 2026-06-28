@@ -203,6 +203,7 @@ describe("board server", (): void => {
 
       storage.db.query("UPDATE epics SET updated_at = ? WHERE id = ?;").run(100, olderEpic.id);
       storage.db.query("UPDATE epics SET updated_at = ? WHERE id = ?;").run(500, newerEpic.id);
+      storage.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?;").run(200, activeTask.id);
       storage.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?;").run(600, staleTask.id);
       storage.db.query("UPDATE subtasks SET updated_at = ? WHERE id = ?;").run(900, activeSubtask.id);
 

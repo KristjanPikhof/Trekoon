@@ -96,6 +96,7 @@ const BOARD_HELP = [
   "  open    Start a local board server on 127.0.0.1 and open the browser.",
   "          Returns the board URL and a fallback URL. Board assets are served",
   "          directly from the running Trekoon package; no per-repo install.",
+  "          Opens the latest edited epic when tracker data exists.",
   "",
   "Token visibility:",
   "  By default the board token is redacted from machine output (shown as ****).",

@@ -222,6 +222,14 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   const paths = resolveStoragePaths(cwd);
   const stateFile: string = resolve(paths.storageDir, BOARD_SERVER_STATE_FILENAME);
   const token: string = options.token ?? randomBytes(32).toString("hex");
+  let initialEpicId: string | null;
+  try {
+    initialEpicId = findLatestEditedEpicId(database.db);
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+  const initialHash: string = buildEpicDeepLinkHash(initialEpicId);
   const eventBus: BoardEventBus = createBoardEventBus();
   const walWatcher: WalWatcher = startWalWatcher({
     db: database.db,
@@ -235,8 +243,6 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
     token,
     eventBus,
   });
-  const initialEpicId: string | null = findLatestEditedEpicId(database.db);
-  const initialHash: string = buildEpicDeepLinkHash(initialEpicId);
   const closeStartedResources = (server?: ReturnType<typeof Bun.serve>): void => {
     walWatcher.close();
     eventBus.close();
