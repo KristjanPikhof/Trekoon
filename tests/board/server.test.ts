@@ -5,8 +5,10 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { MutationService } from "../../src/domain/mutation-service";
 import { startBoardServer } from "../../src/board/server";
 import { BoardAssetError } from "../../src/board/types";
+import { openTrekoonDatabase } from "../../src/storage/database";
 import { resolveStoragePaths } from "../../src/storage/path";
 
 const BOARD_SERVER_STATE_FILENAME = "board-server.json";
@@ -180,6 +182,46 @@ describe("board server", (): void => {
       expect(body).toContain("board");
       expect(body).toContain("trekoon-board-bootstrap");
       expect(body).toContain('"token":"overlay token"');
+    } finally {
+      boardServer.stop();
+    }
+  });
+
+  test("deep-links startup URLs to the latest edited epic activity", async (): Promise<void> => {
+    const workspace: string = createWorkspace();
+    const { assetRoot } = prepareBoardAssets(workspace);
+    const storage = openTrekoonDatabase(workspace);
+    let latestEpicId = "";
+
+    try {
+      const mutations = new MutationService(storage.db, workspace);
+      const olderEpic = mutations.createEpic({ title: "Older epic", description: "Contains latest activity" });
+      const newerEpic = mutations.createEpic({ title: "Newer epic", description: "Newer row, older activity" });
+      const activeTask = mutations.createTask({ epicId: olderEpic.id, title: "Active task", description: "Has latest subtask edit" });
+      const staleTask = mutations.createTask({ epicId: newerEpic.id, title: "Stale task", description: "Not latest anymore" });
+      const activeSubtask = mutations.createSubtask({ taskId: activeTask.id, title: "Recent subtask edit" });
+
+      storage.db.query("UPDATE epics SET updated_at = ? WHERE id = ?;").run(100, olderEpic.id);
+      storage.db.query("UPDATE epics SET updated_at = ? WHERE id = ?;").run(500, newerEpic.id);
+      storage.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?;").run(600, staleTask.id);
+      storage.db.query("UPDATE subtasks SET updated_at = ? WHERE id = ?;").run(900, activeSubtask.id);
+
+      latestEpicId = olderEpic.id;
+    } finally {
+      storage.close();
+    }
+
+    const boardServer = startBoardServer({ cwd: workspace, token: "latest-token", assetRootOverride: assetRoot });
+
+    try {
+      expect(boardServer.initialEpicId).toBe(latestEpicId);
+      expect(boardServer.url).toBe(`${boardServer.origin}/?token=latest-token#epic=${latestEpicId}`);
+      expect(boardServer.fallbackUrl).toBe(`${boardServer.origin}/#epic=${latestEpicId}`);
+
+      const response = await fetch(boardServer.url, { redirect: "manual" });
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe(`/#epic=${latestEpicId}`);
     } finally {
       boardServer.stop();
     }
