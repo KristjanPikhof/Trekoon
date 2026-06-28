@@ -131,7 +131,7 @@ describe("board command", (): void => {
   });
 
   test("opens the latest edited epic deep link when the server provides one", async (): Promise<void> => {
-    let launchedUrl: string | null = null;
+    const launchedUrls: string[] = [];
 
     setBoardCommandHooksForTests({
       resolveAssetRoot: () => mockAssetRoot(),
@@ -148,7 +148,7 @@ describe("board command", (): void => {
         },
       }),
       openBoardInBrowser: async (url) => {
-        launchedUrl = url;
+        launchedUrls.push(url);
         return {
           launched: true,
           url,
@@ -166,11 +166,12 @@ describe("board command", (): void => {
     });
 
     expect(result.ok).toBeTrue();
-    expect(launchedUrl).toBe("http://127.0.0.1:4321/?token=secret-token#epic=epic-latest");
+    expect(launchedUrls).toEqual(["http://127.0.0.1:4321/?token=secret-token#epic=epic-latest"]);
     expect(result.human).toContain("Board ready at http://127.0.0.1:4321/#epic=epic-latest");
     expect(result.human).toContain("Opening latest edited epic: epic-latest");
     expect(result.human).not.toContain("secret-token");
-    expect(result.data.server).toEqual({
+    const data = result.data as { server: unknown };
+    expect(data.server).toEqual({
       origin: "http://127.0.0.1:4321",
       fallbackUrl: "http://127.0.0.1:4321/#epic=epic-latest",
       hostname: "127.0.0.1",

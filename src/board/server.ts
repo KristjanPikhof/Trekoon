@@ -138,11 +138,12 @@ function isAuthenticatedBoardRequest(request: Request, url: URL, token: string):
   return cookieToken !== null && cookieToken === token;
 }
 
-function buildTokenStrippedLocation(url: URL): string {
+function buildTokenStrippedLocation(url: URL, fallbackHash = ""): string {
   const redirectUrl = new URL(url);
   redirectUrl.searchParams.delete("token");
   const pathname = `/${redirectUrl.pathname.replace(/^\/+/u, "")}`;
-  return `${pathname}${redirectUrl.search}${redirectUrl.hash}`;
+  const hash = redirectUrl.hash.length > 0 ? redirectUrl.hash : fallbackHash;
+  return `${pathname}${redirectUrl.search}${hash}`;
 }
 
 function findLatestEditedEpicId(db: Database): string | null {
@@ -234,6 +235,8 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
     token,
     eventBus,
   });
+  const initialEpicId: string | null = findLatestEditedEpicId(database.db);
+  const initialHash: string = buildEpicDeepLinkHash(initialEpicId);
   const closeStartedResources = (server?: ReturnType<typeof Bun.serve>): void => {
     walWatcher.close();
     eventBus.close();
@@ -271,7 +274,10 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
           // Preserve a single-slash relative location so the redirect works
           // regardless of how the client reached us, without creating a
           // scheme-relative `//host` Location for odd incoming paths.
-          const location = buildTokenStrippedLocation(url);
+          const location = buildTokenStrippedLocation(
+            url,
+            url.pathname === "/" ? initialHash : "",
+          );
           return new Response(null, {
             status: 302,
             headers: {
@@ -363,8 +369,6 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   }
 
   const origin: string = `http://127.0.0.1:${port}`;
-  const initialEpicId: string | null = findLatestEditedEpicId(database.db);
-  const initialHash: string = buildEpicDeepLinkHash(initialEpicId);
   const url: string = `${origin}/?token=${encodeURIComponent(token)}${initialHash}`;
   const fallbackUrl: string = initialHash.length > 0 ? `${origin}/${initialHash}` : origin;
 
