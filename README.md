@@ -8,6 +8,9 @@ local SQLite database. Every command has structured output (`--json`, `--toon`)
 so agents can read and update state without parsing human text. Non-TTY output stays JSON unless `--toon` is explicit; agents should opt into `--toon`. No server, no
 accounts. The database lives in `.trekoon/` inside your repo.
 
+<img width="auto" height="900" alt="Trekoon preview" src="https://github.com/user-attachments/assets/5f201161-1772-4abe-88ad-9b284887d7f0" />
+
+
 ## Install
 
 ```bash
