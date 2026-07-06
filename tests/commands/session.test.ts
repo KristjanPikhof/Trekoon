@@ -101,6 +101,7 @@ describe("session command", (): void => {
     expect(typeof data.sync.behind).toBe("number");
     expect(typeof data.sync.pendingConflicts).toBe("number");
     expect(data.sync.git).toBeDefined();
+    expect(data.sync.git).not.toHaveProperty("worktreePath");
 
     expect(data.next).not.toBeNull();
     expect(data.next?.title).toBe("First task");
@@ -427,6 +428,55 @@ describe("session command", (): void => {
     expect(data.item.suggestedNext).toContain("epic progress");
     expect(result.human).toContain("=== Item ===");
     expect(result.human).toContain("=== Suggested Next ===");
+  });
+
+  test("--item epic caps embedded task and subtask descriptions at the preview limit", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const longDescription = "x".repeat(250);
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Epic", "--description", "e"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    const taskCreated = await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Long task", "--description", longDescription],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+
+    await runSubtask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--task", taskId, "--title", "Long subtask", "--description", "first line\nsecond line"],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: ["--item", epicId] });
+
+    expect(result.ok).toBeTrue();
+    const entity = (result.data as {
+      item: {
+        entity: {
+          tasks: Array<{
+            description: string;
+            descriptionTruncated: boolean;
+            subtasks: Array<{ description: string; descriptionTruncated: boolean }>;
+          }>;
+        };
+      };
+    }).item.entity;
+
+    const task = entity.tasks[0];
+    expect(task?.descriptionTruncated).toBeTrue();
+    expect(task?.description).toBe(`${"x".repeat(200)}…`);
+
+    const subtask = task?.subtasks[0];
+    expect(subtask?.descriptionTruncated).toBeTrue();
+    expect(subtask?.description).toBe("first line");
   });
 
   test("--item resolves a task id and returns parent epic + claim suggestion", async (): Promise<void> => {
