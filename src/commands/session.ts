@@ -1,13 +1,14 @@
 import { parseArgs, readOption } from "./arg-parser";
 import { unexpectedFailureResult } from "./error-utils";
 import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "./sync-helpers";
-import { buildTaskReadiness, type DependencyBlocker } from "./task-readiness";
+import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } from "./task-readiness";
 
 import { TrackerDomain } from "../domain/tracker-domain";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
-import { type EpicTreeDetailed } from "../domain/types";
+import { VALID_TRANSITIONS, type EpicRecord, type EpicTreeDetailed, type ValidStatus } from "../domain/types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
+import type { SyncStatusSummary } from "../sync/types";
 
 interface SessionReadiness {
   readonly readyCount: number;
@@ -81,6 +82,121 @@ function formatClaimOwner(owner: string | null): string {
   return owner ?? "<owner>";
 }
 
+const MAX_SUGGESTIONS = 3;
+
+interface SessionSuggestion {
+  readonly command: string;
+  readonly reason: string;
+}
+
+function findFirstInProgressTask(readiness: TaskReadinessResult): { id: string; title: string } | null {
+  for (const list of [readiness.candidates, readiness.blocked]) {
+    for (const candidate of list) {
+      if (candidate.task.status === "in_progress") {
+        return { id: candidate.task.id, title: candidate.task.title };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Priority-ranked next-action suggestions (formerly the standalone `suggest`
+ * command): recovery > sync conflicts > sync behind > in-progress work >
+ * ready work > all-blocked review > epic close-out > empty tracker.
+ */
+function buildSessionSuggestions(
+  recoveryRequired: boolean,
+  syncSummary: SyncStatusSummary,
+  readiness: TaskReadinessResult,
+  epicCount: number,
+  activeEpic: EpicRecord | null,
+): readonly SessionSuggestion[] {
+  const suggestions: SessionSuggestion[] = [];
+
+  if (recoveryRequired) {
+    suggestions.push({
+      command: "trekoon --toon init",
+      reason: "Storage needs repair — run init to recover",
+    });
+  }
+
+  if (suggestions.length < MAX_SUGGESTIONS && syncSummary.pendingConflicts > 0) {
+    suggestions.push({
+      command: "trekoon --toon sync conflicts",
+      reason: `${syncSummary.pendingConflicts} unresolved sync conflict${syncSummary.pendingConflicts === 1 ? "" : "s"} blocking accurate state`,
+    });
+  }
+
+  if (suggestions.length < MAX_SUGGESTIONS && syncSummary.behind > 0) {
+    suggestions.push({
+      command: `trekoon --toon sync pull --from ${syncSummary.sourceBranch}`,
+      reason: `${syncSummary.behind} event${syncSummary.behind === 1 ? "" : "s"} behind ${syncSummary.sourceBranch} branch`,
+    });
+  }
+
+  const inProgressTask = findFirstInProgressTask(readiness);
+  if (suggestions.length < MAX_SUGGESTIONS && inProgressTask !== null) {
+    suggestions.push({
+      command: `trekoon --toon task show ${inProgressTask.id} --all`,
+      reason: `In-progress task: ${inProgressTask.title}`,
+    });
+  }
+
+  const topReady = readiness.candidates.find((candidate) => candidate.task.status !== "in_progress");
+  if (suggestions.length < MAX_SUGGESTIONS && topReady) {
+    suggestions.push({
+      command: `trekoon --toon task claim ${topReady.task.id} --owner ${formatClaimOwner(topReady.task.owner)}`,
+      reason: `Highest priority ready task: ${topReady.task.title}`,
+    });
+  }
+
+  if (
+    suggestions.length < MAX_SUGGESTIONS
+    && readiness.summary.totalOpenTasks > 0
+    && readiness.summary.readyCount === 0
+    && inProgressTask === null
+  ) {
+    const blockerCount = readiness.summary.unresolvedDependencyCount;
+    suggestions.push({
+      command: "trekoon --toon task ready",
+      reason: `All ${readiness.summary.blockedCount} open task${readiness.summary.blockedCount === 1 ? " is" : "s are"} blocked by ${blockerCount} unresolved dependenc${blockerCount === 1 ? "y" : "ies"}`,
+    });
+  }
+
+  if (
+    suggestions.length < MAX_SUGGESTIONS
+    && activeEpic !== null
+    && readiness.summary.totalOpenTasks === 0
+    && activeEpic.status !== "done"
+  ) {
+    const epicStatus = activeEpic.status as ValidStatus;
+    const validTargets = VALID_TRANSITIONS.get(epicStatus);
+
+    if (validTargets?.has("done") === true) {
+      suggestions.push({
+        command: `trekoon --toon epic update ${activeEpic.id} --status done`,
+        reason: `All tasks complete — mark epic "${activeEpic.title}" as done`,
+      });
+    } else if (validTargets?.has("in_progress") === true) {
+      suggestions.push({
+        command: `trekoon --toon epic update ${activeEpic.id} --status in_progress`,
+        reason: `All tasks complete — advance epic "${activeEpic.title}" to in_progress first (then mark done)`,
+      });
+    }
+  }
+
+  if (suggestions.length < MAX_SUGGESTIONS && epicCount === 0) {
+    suggestions.push({
+      command: "trekoon --toon quickstart",
+      reason: "No epics found — create your first epic with quickstart",
+    });
+  }
+
+  return suggestions.slice(0, MAX_SUGGESTIONS);
+}
+
 interface SessionResult {
   readonly diagnostics: {
     readonly storageMode: string;
@@ -101,6 +217,7 @@ interface SessionResult {
   readonly next: NextCandidate | null;
   readonly nextDeps: ReadonlyArray<DependencyBlocker>;
   readonly readiness: SessionReadiness;
+  readonly suggestions: ReadonlyArray<SessionSuggestion>;
 }
 
 type ItemKind = "epic" | "task" | "subtask";
@@ -167,6 +284,17 @@ function formatSessionHuman(result: SessionResult): string {
   } else {
     for (const dep of result.nextDeps) {
       lines.push(`${dep.id} | kind=${dep.kind} | status=${dep.status}`);
+    }
+  }
+
+  lines.push("");
+  lines.push("=== Suggestions ===");
+  if (result.suggestions.length === 0) {
+    lines.push("No suggestions — tracker state looks good.");
+  } else {
+    for (const [index, suggestion] of result.suggestions.entries()) {
+      lines.push(`${index + 1}. ${suggestion.command}`);
+      lines.push(`   Reason: ${suggestion.reason}`);
     }
   }
 
@@ -247,7 +375,7 @@ function resolveItem(
 function suggestNextCommand(kind: ItemKind, id: string, parentEpicId: string, taskOwner: string | null): string {
   switch (kind) {
     case "epic":
-      return `trekoon --toon epic progress ${id}`;
+      return `trekoon --toon epic waves ${id} --summary`;
     case "task":
       return `trekoon --toon task claim ${id} --owner ${formatClaimOwner(taskOwner)}`;
     case "subtask":
@@ -337,6 +465,16 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const readiness = buildTaskReadiness(domain, epicId);
     const topCandidate = readiness.candidates[0] ?? null;
 
+    const epicCount = domain.countEpics();
+    const activeEpic = epicId !== undefined ? domain.getEpic(epicId) : domain.findActiveEpic();
+    const suggestions = buildSessionSuggestions(
+      diagnostics.recoveryRequired,
+      syncSummary,
+      readiness,
+      epicCount,
+      activeEpic,
+    );
+
     let nextTask: NextCandidate | null = null;
     if (topCandidate !== null) {
       const tree = domain.buildTaskTreeDetailed(topCandidate.task.id);
@@ -377,6 +515,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
         readyCount: readiness.summary.readyCount,
         blockedCount: readiness.summary.blockedCount,
       },
+      suggestions,
     };
 
     return okResult({

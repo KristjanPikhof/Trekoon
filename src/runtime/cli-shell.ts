@@ -8,7 +8,6 @@ import { runMigrate } from "../commands/migrate";
 import { runQuickstart } from "../commands/quickstart";
 import { runSession } from "../commands/session";
 import { runSkills } from "../commands/skills";
-import { runSuggest } from "../commands/suggest";
 import { runSubtask } from "../commands/subtask";
 import { runSync } from "../commands/sync";
 import { runTask } from "../commands/task";
@@ -33,7 +32,6 @@ const SUPPORTED_ROOT_COMMANDS: readonly string[] = [
   "migrate",
   "sync",
   "skills",
-  "suggest",
   "update",
   "wipe",
 ];
@@ -304,9 +302,6 @@ export async function executeShell(parsed: ParsedInvocation, cwd: string = proce
       break;
     case "skills":
       result = await runSkills(context);
-      break;
-    case "suggest":
-      result = await runSuggest(context);
       break;
     case "update":
       // Route `trekoon update` to `trekoon skills update` internally.
