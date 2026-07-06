@@ -11,18 +11,34 @@ Every machine response uses the same top-level shape:
 ok: true|false
 command: <stable command id>
 data: <payload>
-metadata:
-  contractVersion: "1.0.0"
-  requestId: req-<stable-id>
 ```
 
 Most subcommand IDs are dot-namespaced (`task.list`, `sync.pull`). Root-level
 commands use single tokens (`help`, `init`, `quickstart`, `wipe`, `version`).
 
-Additional metadata appears when relevant:
+`meta.storageRootDiagnostics` appears when storage resolves from a
+non-canonical cwd.
 
-- `metadata.compatibility` when `--compat` mode is active
-- `meta.storageRootDiagnostics` when storage resolves from a non-canonical cwd
+### Envelope metadata (`--verbose`)
+
+Contract metadata is omitted from machine output by default. Pass the global
+`--verbose` flag to include it:
+
+```bash
+trekoon --toon --verbose task list
+```
+
+```text
+ok: true
+command: task.list
+data: ...
+metadata:
+  contractVersion: "1.0.0"
+  requestId: req-<stable-id>
+```
+
+`--compact` (the former metadata-stripping opt-in) is a deprecated no-op alias
+kept for one release; slim output is now the default.
 
 ## Ready queue
 
@@ -83,9 +99,6 @@ ok: true
 command: task.list
 data:
   tasks[]: ...
-metadata:
-  contractVersion: "1.0.0"
-  requestId: req-<stable-id>
 meta:
   pagination: { hasMore, nextCursor }
 ```
@@ -216,30 +229,6 @@ data:
   result:
     mappings[]: { kind: subtask, tempKey, id }
 ```
-
-## Sync compatibility mode
-
-For integrations that still use legacy sync command IDs:
-
-```bash
-trekoon --json --compat legacy-sync-command-ids sync status
-trekoon --toon --compat legacy-sync-command-ids sync pull --from main
-```
-
-- Default output uses canonical dotted IDs (`sync.status`)
-- Compat mode rewrites to legacy forms (`sync_status`)
-- Machine-only, valid only for `sync` commands
-- Output includes `metadata.compatibility` with migration guidance and removal
-  timing
-
-## Compact envelope
-
-```bash
-trekoon --toon --compact task list
-```
-
-`--compact` omits the `metadata` key from the envelope. `ok`, `command`, `data`,
-`error`, and `meta` are unaffected.
 
 ## Status transition errors
 
