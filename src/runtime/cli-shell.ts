@@ -40,7 +40,7 @@ const SUPPORTED_ROOT_COMMANDS: readonly string[] = [
 
 export interface ParsedInvocation {
   readonly mode: OutputMode;
-  readonly compact: boolean;
+  readonly verbose: boolean;
   readonly command: string | null;
   readonly args: readonly string[];
   readonly wantsHelp: boolean;
@@ -54,7 +54,7 @@ export interface ParseInvocationOptions {
 export function parseInvocation(argv: readonly string[], options: ParseInvocationOptions = {}): ParsedInvocation {
   const stdoutIsTTY: boolean = options.stdoutIsTTY ?? Boolean(process.stdout.isTTY);
   let explicitMode: OutputMode | null = null;
-  let compact = false;
+  let verbose = false;
   let wantsHelp = false;
   let wantsVersion = false;
   const positionals: string[] = [];
@@ -75,8 +75,14 @@ export function parseInvocation(argv: readonly string[], options: ParseInvocatio
       continue;
     }
 
+    if (token === "--verbose") {
+      verbose = true;
+      continue;
+    }
+
+    // --compact is the former slim-output opt-in; slim is now the default.
+    // Accepted as a harmless no-op so existing scripts do not break.
     if (token === "--compact") {
-      compact = true;
       continue;
     }
 
@@ -97,7 +103,7 @@ export function parseInvocation(argv: readonly string[], options: ParseInvocatio
     // Preserve the long-standing script contract: non-TTY defaults to
     // raw JSON unless callers explicitly request TOON.
     mode: explicitMode ?? (stdoutIsTTY ? "human" : "json"),
-    compact,
+    verbose,
     command: positionals[0] ?? null,
     args: positionals.slice(1),
     wantsHelp,
@@ -108,10 +114,10 @@ export function parseInvocation(argv: readonly string[], options: ParseInvocatio
 export function renderShellResult(
   result: CliResult,
   mode: OutputMode,
-  options: { compact?: boolean } = {},
+  options: { verbose?: boolean } = {},
 ): string {
   const renderOptions: RenderOptions = {
-    compact: options.compact ?? false,
+    verbose: options.verbose ?? false,
   };
 
   return renderResult(result, mode, renderOptions);

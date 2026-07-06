@@ -10,7 +10,7 @@ import {
 const CONTRACT_VERSION = "1.0.0";
 
 export interface RenderOptions {
-  readonly compact?: boolean;
+  readonly verbose?: boolean;
 }
 
 function hashString(value: string): string {
@@ -83,13 +83,15 @@ export function failResult(input: ResultInput & { readonly error: ToonError }): 
 }
 
 export function toToonEnvelope(result: CliResult, options: RenderOptions = {}): ToonEnvelope {
-  const compact: boolean = options.compact ?? false;
+  // Contract metadata (contractVersion/requestId) is opt-in via --verbose;
+  // default machine output stays slim.
+  const verbose: boolean = options.verbose ?? false;
 
   return {
     ok: result.ok,
     command: result.command,
     data: result.data,
-    ...(!compact ? { metadata: createContractMetadata(result) } : {}),
+    ...(verbose ? { metadata: createContractMetadata(result) } : {}),
     ...(result.error ? { error: result.error } : {}),
     ...(result.meta ? { meta: result.meta } : {}),
   };

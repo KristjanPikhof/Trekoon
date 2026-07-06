@@ -6,7 +6,7 @@ export async function run(argv: readonly string[] = process.argv.slice(2)): Prom
   const parsed = parseInvocation(argv);
 
   const result = await executeShell(parsed);
-  const rendered: string = renderShellResult(result, parsed.mode, { compact: parsed.compact });
+  const rendered: string = renderShellResult(result, parsed.mode, { verbose: parsed.verbose });
 
   if (result.ok) {
     process.stdout.write(`${rendered}\n`);
