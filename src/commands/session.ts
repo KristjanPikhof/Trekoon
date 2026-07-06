@@ -50,6 +50,33 @@ function previewDescription(description: string): { preview: string; truncated: 
   return { preview: capped, truncated: description.includes("\n") || exceedsPreviewLimit };
 }
 
+/**
+ * `session --item <epic>` embeds the whole epic tree; full descriptions can
+ * dwarf the rest of the payload. Cap every task/subtask description at the
+ * same preview limit used for the next-candidate orientation read.
+ */
+function capEpicTreeDescriptions(tree: EpicTreeDetailed): unknown {
+  return {
+    ...tree,
+    tasks: tree.tasks.map((task) => {
+      const taskPreview = previewDescription(task.description);
+      return {
+        ...task,
+        description: taskPreview.preview,
+        descriptionTruncated: taskPreview.truncated,
+        subtasks: task.subtasks.map((subtask) => {
+          const subtaskPreview = previewDescription(subtask.description);
+          return {
+            ...subtask,
+            description: subtaskPreview.preview,
+            descriptionTruncated: subtaskPreview.truncated,
+          };
+        }),
+      };
+    }),
+  };
+}
+
 function formatClaimOwner(owner: string | null): string {
   return owner ?? "<owner>";
 }
@@ -187,7 +214,7 @@ function resolveItem(
     return {
       kind: "epic",
       parentEpicId: epic.id,
-      entity: domain.buildEpicTreeDetailed(epic.id),
+      entity: capEpicTreeDescriptions(domain.buildEpicTreeDetailed(epic.id)),
       taskOwner: null,
     };
   }
