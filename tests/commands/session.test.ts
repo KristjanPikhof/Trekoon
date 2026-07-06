@@ -89,6 +89,7 @@ describe("session command", (): void => {
       next: { id: string; title: string; status: string } | null;
       nextDeps: unknown[];
       readiness: { readyCount: number; blockedCount: number };
+      suggestions: Array<{ command: string; reason: string }>;
     };
 
     expect(data.diagnostics).toBeDefined();
@@ -111,6 +112,9 @@ describe("session command", (): void => {
 
     expect(data.readiness.readyCount).toBeGreaterThanOrEqual(1);
     expect(data.readiness.blockedCount).toBeGreaterThanOrEqual(0);
+
+    expect(Array.isArray(data.suggestions)).toBeTrue();
+    expect(data.suggestions.length).toBeLessThanOrEqual(3);
 
     expect(result.human).toContain("=== Session ===");
     expect(result.human).toContain("=== Sync ===");
@@ -425,7 +429,8 @@ describe("session command", (): void => {
     expect(data.item.entity.id).toBe(epicId);
     expect(data.item.entity.title).toBe("Epic");
     expect(data.item.readiness.readyCount).toBeGreaterThanOrEqual(1);
-    expect(data.item.suggestedNext).toContain("epic progress");
+    expect(data.item.suggestedNext).toContain("epic waves");
+    expect(data.item.suggestedNext).toContain("--summary");
     expect(result.human).toContain("=== Item ===");
     expect(result.human).toContain("=== Suggested Next ===");
   });
