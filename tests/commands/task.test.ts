@@ -1533,16 +1533,20 @@ describe("task command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      completed: { id: string; status: string };
-      next: { id: string } | null;
-      nextDeps: unknown[] | null;
+      completed: { id: string; epicId: string; title: string; status: string; owner: string | null };
+      nextCandidate: { id: string; title: string } | null;
       readiness: { readyCount: number; blockedCount: number };
     };
 
     expect(data.completed.id).toBe(firstId);
     expect(data.completed.status).toBe("done");
-    expect(data.next).not.toBeNull();
-    expect(data.next?.id).toBe(secondId);
+    expect(Object.keys(data.completed).sort()).toEqual(["epicId", "id", "owner", "status", "title"]);
+    expect(data.nextCandidate).not.toBeNull();
+    expect(data.nextCandidate?.id).toBe(secondId);
+    expect(data.nextCandidate?.title).toBe("Second");
+    expect(data).not.toHaveProperty("next");
+    expect(data).not.toHaveProperty("nextDeps");
+    expect(data).not.toHaveProperty("openSubtaskCount");
     expect(result.human).toContain("marked done");
   });
 
@@ -1568,13 +1572,13 @@ describe("task command", (): void => {
 
     const data = result.data as {
       completed: { id: string; status: string };
-      next: unknown;
+      nextCandidate: unknown;
       readiness: { readyCount: number };
     };
 
     expect(data.completed.id).toBe(taskId);
     expect(data.completed.status).toBe("done");
-    expect(data.next).toBeNull();
+    expect(data.nextCandidate).toBeNull();
     expect(data.readiness.readyCount).toBe(0);
   });
 
