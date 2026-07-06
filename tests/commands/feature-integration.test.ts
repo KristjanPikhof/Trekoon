@@ -8,7 +8,6 @@ import { runDep } from "../../src/commands/dep";
 import { runEpic } from "../../src/commands/epic";
 import { runSession } from "../../src/commands/session";
 import { runSubtask } from "../../src/commands/subtask";
-import { runSuggest } from "../../src/commands/suggest";
 import { runTask } from "../../src/commands/task";
 import { buildTaskReadiness } from "../../src/commands/task-readiness";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
@@ -160,14 +159,14 @@ describe("session --epic scoping", (): void => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. Epic progress
+// 2. Epic waves --summary (replaces epic progress)
 // ---------------------------------------------------------------------------
-describe("epic progress", (): void => {
-  test("returns correct counts and next candidate", async (): Promise<void> => {
+describe("epic waves --summary", (): void => {
+  test("returns counts only with no per-task arrays", async (): Promise<void> => {
     const cwd = createWorkspace();
 
     const epicId = await seedEpic(cwd, "Progress Epic", "Track progress");
-    const taskTodo = await seedTask(cwd, epicId, "Todo task", "desc");
+    await seedTask(cwd, epicId, "Todo task", "desc");
     const taskInProgress = await seedTask(cwd, epicId, "IP task", "desc");
     const taskDone = await seedTask(cwd, epicId, "Done task", "desc");
     const taskBlocked = await seedTask(cwd, epicId, "Blocked task", "desc");
@@ -181,30 +180,48 @@ describe("epic progress", (): void => {
     const result = await runEpic({
       cwd,
       mode: "toon",
-      args: ["progress", epicId],
+      args: ["waves", epicId, "--summary"],
     });
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
       epicId: string;
       title: string;
-      total: number;
-      doneCount: number;
-      inProgressCount: number;
-      blockedCount: number;
-      todoCount: number;
-      readyCount: number;
-      nextCandidate: { id: string; title: string } | null;
+      waveCount: number;
+      summary: {
+        taskCount: number;
+        readyCount: number;
+        blockedCount: number;
+        doneCount: number;
+        blockedStatusCount: number;
+      };
     };
 
-    expect(data.total).toBe(4);
-    expect(data.doneCount).toBe(1);
-    expect(data.inProgressCount).toBe(1);
-    expect(data.blockedCount).toBe(1);
-    expect(data.todoCount).toBe(1);
+    expect(data.epicId).toBe(epicId);
+    expect(data.title).toBe("Progress Epic");
+    // No deps: every task lands in wave 1
+    expect(data.waveCount).toBe(1);
+    expect(data.summary.taskCount).toBe(4);
     // ready = in_progress(1) + todo(1) = 2 open tasks with no deps
-    expect(data.readyCount).toBe(2);
-    expect(data.nextCandidate).not.toBeNull();
+    expect(data.summary.readyCount).toBe(2);
+    expect(data.summary.blockedCount).toBe(0);
+    expect(data.summary.doneCount).toBe(1);
+    expect(data.summary.blockedStatusCount).toBe(1);
+
+    // Counts only — no per-task arrays
+    expect(Object.keys(data).sort()).toEqual(["epicId", "summary", "title", "waveCount"]);
+    expect(data).not.toHaveProperty("waves");
+    expect(data).not.toHaveProperty("warnings");
+  });
+
+  test("progress subcommand was removed and falls through to invalid_subcommand", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicId = await seedEpic(cwd, "Removed Progress Epic", "desc");
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["progress", epicId] });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_subcommand");
   });
 });
 
