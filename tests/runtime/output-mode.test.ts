@@ -2,7 +2,7 @@ import { decode } from "@toon-format/toon";
 import { describe, expect, test } from "bun:test";
 
 import { okResult, renderResult, toToonEnvelope } from "../../src/io/output";
-import { parseInvocation, renderShellResult } from "../../src/runtime/cli-shell";
+import { parseInvocation } from "../../src/runtime/cli-shell";
 
 describe("output mode parsing", (): void => {
   test("TTY default => human", (): void => {
@@ -25,13 +25,18 @@ describe("output mode parsing", (): void => {
     expect(parsed.mode).toBe("json");
   });
 
-  test("parses explicit compatibility mode", (): void => {
-    const parsed = parseInvocation(["sync", "status", "--json", "--compat", "legacy-sync-command-ids"], {
+  test("treats removed --compat flag as a positional token", (): void => {
+    const parsed = parseInvocation(["--compat", "legacy-sync-command-ids", "sync", "status", "--json"], {
       stdoutIsTTY: false,
     });
 
-    expect(parsed.mode).toBe("json");
-    expect(parsed.compatibilityMode).toBe("legacy-sync-command-ids");
+    expect(parsed.command).toBe("--compat");
+  });
+
+  test("treats removed --daemon flag as a positional token", (): void => {
+    const parsed = parseInvocation(["--daemon", "session"], { stdoutIsTTY: false });
+
+    expect(parsed.command).toBe("--daemon");
   });
 });
 
@@ -74,68 +79,20 @@ describe("output rendering", (): void => {
     expect(decode(toonOutput) as unknown).toEqual(toToonEnvelope(result));
   });
 
-  test("renders legacy sync command IDs in compatibility mode", (): void => {
+  test("sync command IDs render with canonical dotted names", (): void => {
     const result = okResult({
       command: "sync.status",
       human: "sync human",
       data: { branch: "main" },
     });
 
-    const jsonOutput = renderResult(result, "json", { compatibilityMode: "legacy-sync-command-ids" });
+    const jsonOutput = renderResult(result, "json");
     const envelope = JSON.parse(jsonOutput) as {
       command: string;
-      metadata: {
-        compatibility: {
-          mode: string;
-          canonicalCommand: string;
-          compatibilityCommand: string;
-          removalAfter: string;
-        };
-      };
+      metadata: Record<string, unknown>;
     };
 
-    expect(envelope.command).toBe("sync_status");
-    expect(envelope.metadata.compatibility.mode).toBe("legacy-sync-command-ids");
-    expect(envelope.metadata.compatibility.canonicalCommand).toBe("sync.status");
-    expect(envelope.metadata.compatibility.compatibilityCommand).toBe("sync_status");
-    expect(envelope.metadata.compatibility.removalAfter).toBe("2026-09-30");
-  });
-
-  test("does not add compatibility metadata to rendered help envelopes", (): void => {
-    const result = okResult({
-      command: "help",
-      human: "help text",
-      data: { topic: "sync" },
-    });
-
-    const jsonOutput = renderShellResult(result, "json", "legacy-sync-command-ids");
-    const envelope = JSON.parse(jsonOutput) as {
-      command: string;
-      metadata: {
-        compatibility?: unknown;
-      };
-    };
-
-    expect(envelope.command).toBe("help");
-    expect(envelope.metadata.compatibility).toBeUndefined();
-  });
-
-  test("does not add compatibility metadata to rendered version envelopes", (): void => {
-    const result = okResult({
-      command: "version",
-      human: "0.2.0",
-      data: { version: "0.2.0" },
-    });
-
-    const jsonOutput = renderShellResult(result, "json", "legacy-sync-command-ids");
-    const envelope = JSON.parse(jsonOutput) as {
-      command: string;
-      metadata: {
-        compatibility?: unknown;
-      };
-    };
-
-    expect(envelope.command).toBe("version");
+    expect(envelope.command).toBe("sync.status");
     expect(envelope.metadata.compatibility).toBeUndefined();
   });
 

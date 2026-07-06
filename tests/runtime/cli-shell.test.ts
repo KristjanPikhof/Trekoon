@@ -262,37 +262,36 @@ describe("cli shell dispatch", (): void => {
     expect(data.dryRun).toBeTrue();
   });
 
-  test("rejects unsupported compatibility mode", async (): Promise<void> => {
+  test("rejects removed serve command as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["sync", "status", "--json", "--compat", "unknown-mode"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["serve", "--json"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_args");
-    expect(result.human).toContain("Unsupported compatibility mode");
+    expect(result.error?.code).toBe("unknown_command");
   });
 
-  test("rejects missing compatibility mode value", async (): Promise<void> => {
+  test("rejects removed --daemon flag as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["sync", "status", "--json", "--compat"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["--daemon", "session", "--json"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_args");
-    expect(result.human).toContain("--compat requires");
+    expect(result.error?.code).toBe("unknown_command");
+    expect((result.data as { command: string }).command).toBe("--daemon");
   });
 
-  test("rejects compatibility mode for non-sync commands", async (): Promise<void> => {
+  test("rejects removed --compat flag as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["task", "list", "--json", "--compat", "legacy-sync-command-ids"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["--compat", "legacy-sync-command-ids", "sync", "status", "--json"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_args");
-    expect(result.human).toContain("only supports sync commands");
+    expect(result.error?.code).toBe("unknown_command");
+    expect((result.data as { command: string }).command).toBe("--compat");
   });
 
   test("adds machine-readable diagnostics for nested cwd", async (): Promise<void> => {
