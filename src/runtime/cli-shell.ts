@@ -145,10 +145,7 @@ function readResultStorageResolutionDiagnostics(result: CliResult) {
     || typeof candidate.recoveryRequired !== "boolean"
     || typeof candidate.recoveryStatus !== "string"
     || !isStringArray(candidate.legacyDatabaseFiles)
-    || !isStringArray(candidate.backupFiles)
     || !isStringArray(candidate.trackedStorageFiles)
-    || typeof candidate.autoMigratedLegacyState !== "boolean"
-    || (candidate.importedFromLegacyDatabase !== null && typeof candidate.importedFromLegacyDatabase !== "string")
     || typeof candidate.operatorAction !== "string"
   ) {
     return null;
@@ -165,10 +162,7 @@ function readResultStorageResolutionDiagnostics(result: CliResult) {
     recoveryRequired: candidate.recoveryRequired,
     recoveryStatus: candidate.recoveryStatus,
     legacyDatabaseFiles: candidate.legacyDatabaseFiles,
-    backupFiles: candidate.backupFiles,
     trackedStorageFiles: candidate.trackedStorageFiles,
-    autoMigratedLegacyState: candidate.autoMigratedLegacyState,
-    importedFromLegacyDatabase: candidate.importedFromLegacyDatabase,
     operatorAction: candidate.operatorAction,
   };
 }
@@ -203,10 +197,7 @@ function withStorageRootDiagnostics(result: CliResult, cwd: string): CliResult {
         recoveryRequired: resolutionDiagnostics.recoveryRequired,
         recoveryStatus: resolutionDiagnostics.recoveryStatus,
         legacyDatabaseFiles: resolutionDiagnostics.legacyDatabaseFiles,
-        backupFiles: resolutionDiagnostics.backupFiles,
         trackedStorageFiles: resolutionDiagnostics.trackedStorageFiles,
-        autoMigratedLegacyState: resolutionDiagnostics.autoMigratedLegacyState,
-        importedFromLegacyDatabase: resolutionDiagnostics.importedFromLegacyDatabase,
         operatorAction: resolutionDiagnostics.operatorAction,
         warnings: diagnostics.warnings,
         errors: diagnostics.errors,

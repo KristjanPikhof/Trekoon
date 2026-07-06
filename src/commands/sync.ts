@@ -120,7 +120,7 @@ function formatDomainErrorHuman(message: string, details: Record<string, unknown
 }
 
 function isStorageBootstrapError(code: string): boolean {
-  return code === "tracked_ignored_mismatch" || code === "ambiguous_legacy_state" || code === "legacy_import_failed";
+  return code === "tracked_ignored_mismatch" || code === "ambiguous_legacy_state";
 }
 
 function formatTheirsConfirmation(preview: ResolvePreviewSummary): string {
