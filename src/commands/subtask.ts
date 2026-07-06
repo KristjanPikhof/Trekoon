@@ -693,6 +693,95 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
               }),
         });
       }
+      case "show": {
+        const showUnknownOption = findUnknownOption(parsed, SHOW_OPTIONS);
+        if (showUnknownOption !== undefined) {
+          return unknownOption("subtask.show", showUnknownOption, SHOW_OPTIONS);
+        }
+
+        const unexpectedShowPositionals = readUnexpectedPositionals(parsed, 2);
+        if (unexpectedShowPositionals.length > 0) {
+          return failUnexpectedPositionals("subtask.show", unexpectedShowPositionals);
+        }
+
+        const subtaskId: string = parsed.positional[1] ?? "";
+        if (subtaskId.length === 0) {
+          return failResult({
+            command: "subtask.show",
+            human: "Provide a subtask id. Usage: trekoon subtask show <id>",
+            data: { code: "invalid_input" },
+            error: {
+              code: "invalid_input",
+              message: "Missing subtask id",
+            },
+          });
+        }
+
+        const subtask = domain.getSubtask(subtaskId);
+        if (!subtask) {
+          const matchingTask = domain.getTask(subtaskId);
+          if (matchingTask) {
+            return failResult({
+              command: "subtask.show",
+              human: `ID belongs to a task. Use: trekoon task show ${subtaskId}`,
+              data: {
+                code: "wrong_entity_type",
+                id: subtaskId,
+                expected: "subtask",
+                actual: "task",
+                hint: `trekoon task show ${subtaskId}`,
+              },
+              error: {
+                code: "wrong_entity_type",
+                message: `ID belongs to task '${subtaskId}', not a subtask`,
+              },
+            });
+          }
+
+          const matchingEpic = domain.getEpic(subtaskId);
+          if (matchingEpic) {
+            return failResult({
+              command: "subtask.show",
+              human: `ID belongs to an epic. Use: trekoon epic show ${subtaskId}`,
+              data: {
+                code: "wrong_entity_type",
+                id: subtaskId,
+                expected: "subtask",
+                actual: "epic",
+                hint: `trekoon epic show ${subtaskId}`,
+              },
+              error: {
+                code: "wrong_entity_type",
+                message: `ID belongs to epic '${subtaskId}', not a subtask`,
+              },
+            });
+          }
+
+          return failResult({
+            command: "subtask.show",
+            human: `Subtask not found: ${subtaskId}`,
+            data: { code: "not_found", id: subtaskId },
+            error: {
+              code: "not_found",
+              message: `Subtask not found: ${subtaskId}`,
+            },
+          });
+        }
+
+        const parentTask = domain.getTaskOrThrow(subtask.taskId);
+
+        return okResult({
+          command: "subtask.show",
+          human: formatSubtaskShowTable(subtask, parentTask),
+          data: {
+            subtask,
+            parentTask: {
+              id: parentTask.id,
+              title: parentTask.title,
+            },
+          },
+        });
+      }
       case "search": {
         const searchUnknownOption = findUnknownOption(parsed, SEARCH_OPTIONS);
         if (searchUnknownOption !== undefined) {
@@ -1060,7 +1149,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "subtask",
-          human: "Usage: trekoon subtask <create|create-many|list|search|replace|update|delete|claim>",
+          human: "Usage: trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim>",
           data: {
             args: context.args,
           },

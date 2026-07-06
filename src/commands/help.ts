@@ -286,7 +286,7 @@ const TASK_HELP = [
 ].join("\n");
 
 const SUBTASK_HELP = [
-  "Usage: trekoon subtask <create|create-many|list|search|replace|update|delete|claim> [options]",
+  "Usage: trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim> [options]",
   "",
   "Create-many:",
   "  trekoon subtask create-many [<task-id>] [--task <task-id>] --subtask <spec> [--subtask <spec> ...]",
@@ -303,6 +303,11 @@ const SUBTASK_HELP = [
   "  --task <id> | --status <csv> | --limit <n> | --cursor <n> | --all | --view table|compact",
   "  Pagination: --cursor is offset-like. Machine output has meta.pagination.hasMore / nextCursor.",
   "  --all is mutually exclusive with --status, --limit, and --cursor.",
+  "",
+  "Show:",
+  "  trekoon subtask show <subtask-id>",
+  "  Returns the subtask record plus its parent task id and title.",
+  "  Human mode renders SUBTASK and PARENT TASK tables.",
   "",
   "Search/Replace:",
   "  trekoon subtask search <subtask-id> \"search text\" [--fields title|description|title,description] [--preview]",
