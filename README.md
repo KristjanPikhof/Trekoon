@@ -1,6 +1,6 @@
 # Trekoon
 
-**Task tracking built for AI agents.** You say what you want. Your agent plans it, tracks it, and builds it. Nothing gets lost.
+**Task tracking built for AI agents.** You say what you want. Your agent plans it, tracks it and builds it. Nothing gets lost. This framework guides agents reliably creating the **plan** AND **executing** it.
 
 <img width="auto" height="900" alt="Trekoon preview" src="https://github.com/user-attachments/assets/5f201161-1772-4abe-88ad-9b284887d7f0" />
 
@@ -8,7 +8,7 @@
 
 AI agents are great at writing code and **bad at remembering the plan**. Long chats drift. Context runs out. Half-finished work disappears.
 
-Trekoon fixes that:
+Trekoon fixes:
 
 - **The plan lives in your repo**, not in the chat. Close the chat, come back tomorrow, nothing is lost.
 - **Agents always know what to do next.** Every finished task tells the agent exactly which task is ready now.
@@ -33,35 +33,37 @@ trekoon skills install  # teaches your agent how to use it
 
 Done. The **skill** part matters: it is the instruction set that makes your agent plan and execute the right way.
 
-## How to use it (3 steps)
+## How to use it
 
-Type these in your AI chat:
+### Main commands:
 
 ```text
 /trekoon plan <what you want built>
-/trekoon <epic-id>
 /trekoon <epic-id> execute
 ```
 
-1. **Plan.** The agent breaks your idea into tasks with clear order: what depends on what, which files to touch, how to verify each step.
-2. **Check.** Look at the plan. Change anything you don't like.
-3. **Execute.** The agent works through the tasks until everything is done. Big independent chunks go to parallel sub-agents automatically.
+1. **Plan.** The agent breaks your idea, from current conversation context, into tasks with clear order: what depends on what, which files to touch, how to verify each step.
+2. **Execute.** The agent works through the tasks until everything is done. Big independent chunks go to parallel sub-agents automatically.
 
-Not sure what you want yet? Start with **brainstorm** first:
+The best way to proceed is to discuss an active idea or problem with the agent. As soon as the agent suggests a concept you like, you can ask it to create a **Trekoon plan** based on your current discussion and any extra steps you want to include in the process. For instance, you could request a **code-review** after implementation that would be a part of the plan.
+
+### Not sure what you want yet? Start with **brainstorm** first:
 
 ```text
 /trekoon brainstorm: <rough idea>
 ```
 
-The agent explores options with you and builds nothing until you say yes.
+The agent explores options with you and in the end creates a **plan** that you can **exceute** in a new session.
 
-Want a second pair of eyes on the code?
+### Want a second pair of eyes on the code?
 
 ```text
 /trekoon code-review
 ```
 
-The agent reviews the changes, lists problems by severity, and fixes them only when you ask.
+The agent reviews the changes, lists problems by severity and fixes them only when you ask. You can always specify what you want to review or how many subagents to use.
+
+If there are many findings, it would be best idea to create a **Trekoon plan** and later **execute** it in a new session for best results.
 
 ## Watch it work
 
@@ -69,7 +71,7 @@ The agent reviews the changes, lists problems by severity, and fixes them only w
 trekoon board open
 ```
 
-Opens a live board in your browser: what is in progress, what is blocked, what is done. Updates by itself while agents work. Local only, protected with a token.
+Opens a live board of latest epic in your browser: what is in progress, what is blocked, what is done. Updates by itself while agents work. Local only, protected with a token.
 
 ## The commands agents use
 
