@@ -558,6 +558,25 @@ These pragmas apply per open connection. Recovery path on suspected
 corruption: `trekoon migrate backup`, then copy a known-good backup over
 `.trekoon/trekoon.db`.
 
+### Storage location edge cases
+
+Storage resolves to `<shared-storage-root>/.trekoon`, where the shared root is
+the parent of `git rev-parse --git-common-dir`. For normal repos that is the
+primary worktree root, and all linked worktrees share it. Three layouts behave
+differently:
+
+- **Bare repos** — the shared root is the *parent directory of the bare
+  directory*, so storage lands next to (not inside) the bare repo. Two bare
+  repos in the same parent directory would share one Trekoon database; keep
+  bare repos in separate parent directories.
+- **Submodules** — `--git-common-dir` points into the superproject's
+  `.git/modules/<name>`, so submodule storage lands inside the superproject's
+  `.git` directory and is shared by that superproject's direct submodules.
+- **Detached-HEAD worktrees** — mutations work normally, but their events
+  record no branch name, so `sync status`/`sync pull` ahead/behind counts and
+  conflict detection never see that work. Check out a branch in worktrees
+  whose Trekoon activity you want to sync across branches.
+
 ## Related docs
 
 - [Quickstart](quickstart.md)
