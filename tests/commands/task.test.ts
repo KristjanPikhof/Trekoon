@@ -1455,55 +1455,15 @@ describe("task command", (): void => {
     expect(summary.appliedLimit).toBe(1);
   });
 
-  test("next returns top candidate and null when none are ready", async (): Promise<void> => {
+  test("next subcommand was removed and falls through to invalid_subcommand", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
 
-    const first = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "First", "--description", "desc", "--status", "in_progress"],
-    });
-    const second = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Second", "--description", "desc", "--status", "todo"],
-    });
-    const firstId = (first.data as { task: { id: string } }).task.id;
-    const secondId = (second.data as { task: { id: string } }).task.id;
+    const result = await runTask({ cwd, mode: "toon", args: ["next"] });
 
-    const next = await runTask({ cwd, mode: "toon", args: ["next"] });
-    expect(next.ok).toBeTrue();
-    const nextCandidate = (next.data as { candidate: { task: { id: string } } | null }).candidate;
-    expect(nextCandidate?.task.id).toBe(firstId);
-
-    const blockerTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Only blocked", "--description", "desc", "--status", "todo"],
-    });
-    const blockerTaskId = (blockerTask.data as { task: { id: string } }).task.id;
-    const blockerSubtask = await runSubtask({
-      cwd,
-      mode: "human",
-      args: ["create", "--task", secondId, "--title", "Blocker", "--description", "desc", "--status", "todo"],
-    });
-    const blockerSubtaskId = (blockerSubtask.data as { subtask: { id: string } }).subtask.id;
-    await runDep({ cwd, mode: "human", args: ["add", blockerTaskId, blockerSubtaskId] });
-
-    await runTask({ cwd, mode: "human", args: ["update", firstId, "--status", "done"] });
-    await runTask({ cwd, mode: "human", args: ["update", secondId, "--status", "in_progress"] });
-    await runTask({ cwd, mode: "human", args: ["update", secondId, "--status", "done"] });
-
-    const noneReady = await runTask({ cwd, mode: "toon", args: ["next"] });
-    expect(noneReady.ok).toBeTrue();
-    expect((noneReady.data as { candidate: unknown }).candidate).toBeNull();
-    expect((noneReady.data as { summary: { blockedCount: number } }).summary.blockedCount).toBe(1);
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_subcommand");
+    expect(result.human).toContain("ready");
+    expect(result.human).not.toContain("next");
   });
 
   test("done marks task as done and returns next ready task", async (): Promise<void> => {
