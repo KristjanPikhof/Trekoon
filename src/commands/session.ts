@@ -6,8 +6,8 @@ import { buildTaskReadiness, type DependencyBlocker } from "./task-readiness";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
+import { type EpicTreeDetailed } from "../domain/types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
-import { type GitContextSnapshot } from "../sync/types";
 
 interface SessionReadiness {
   readonly readyCount: number;
@@ -64,7 +64,12 @@ interface SessionResult {
     readonly ahead: number;
     readonly behind: number;
     readonly pendingConflicts: number;
-    readonly git: GitContextSnapshot;
+    // worktreePath is intentionally omitted: it is machine-local noise for an
+    // orientation read and is available via `sync status` when needed.
+    readonly git: {
+      readonly branchName: string | null;
+      readonly headSha: string | null;
+    };
   };
   readonly next: NextCandidate | null;
   readonly nextDeps: ReadonlyArray<DependencyBlocker>;
@@ -277,7 +282,10 @@ export async function runSession(context: CliContext): Promise<CliResult> {
           ahead: syncSummary.ahead,
           behind: syncSummary.behind,
           pendingConflicts: syncSummary.pendingConflicts,
-          git: syncSummary.git,
+          git: {
+            branchName: syncSummary.git.branchName,
+            headSha: syncSummary.git.headSha,
+          },
         },
         item: {
           id: itemId,
@@ -331,7 +339,10 @@ export async function runSession(context: CliContext): Promise<CliResult> {
         ahead: syncSummary.ahead,
         behind: syncSummary.behind,
         pendingConflicts: syncSummary.pendingConflicts,
-        git: syncSummary.git,
+        git: {
+          branchName: syncSummary.git.branchName,
+          headSha: syncSummary.git.headSha,
+        },
       },
       next: nextTask,
       nextDeps: topCandidate?.blockerSummary.blockedBy ?? [],
