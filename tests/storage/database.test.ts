@@ -84,70 +84,6 @@ function createLegacyDatabaseFile(workspace: string, title: string): string {
   return realpathSync(databaseFile);
 }
 
-interface LegacyWalBackedDatabase {
-  readonly databaseFile: string;
-  readonly walFrames: number;
-}
-
-function createLegacyWalBackedDatabaseFile(
-  workspace: string,
-  title: string,
-): LegacyWalBackedDatabase {
-  const databaseFile: string = resolveLegacyWorktreeDatabaseFile(workspace);
-  mkdirSync(join(workspace, TREKOON_STORAGE_DIRNAME), { recursive: true });
-  const initializer = new Database(databaseFile, { create: true });
-
-  try {
-    initializer.exec("PRAGMA journal_mode = WAL;");
-    initializer.exec("PRAGMA wal_autocheckpoint = 0;");
-    migrateDatabase(initializer);
-  } finally {
-    initializer.close(false);
-  }
-
-  let walFrames = 0;
-  const blocker = new Database(databaseFile);
-
-  try {
-    blocker.exec("PRAGMA journal_mode = WAL;");
-    blocker.exec("BEGIN;");
-    blocker.query("SELECT COUNT(*) AS count FROM epics;").get();
-
-    const writer = new Database(databaseFile);
-
-    try {
-      writer.exec("PRAGMA journal_mode = WAL;");
-      writer.exec("PRAGMA wal_autocheckpoint = 0;");
-      writer.exec("PRAGMA foreign_keys = ON;");
-      writer.query("INSERT INTO epics (id, title, description, status, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?);").run(
-      `epic-${title}`,
-      title,
-      `Legacy ${title}`,
-      "todo",
-      1,
-      1,
-      1,
-      );
-    } finally {
-      writer.close(false);
-    }
-
-    const checkpointResult: string = execFileSync("sqlite3", [databaseFile, "PRAGMA wal_checkpoint(NOOP);"], {
-      encoding: "utf8",
-    }).trim();
-    const checkpointFields: string[] = checkpointResult.split("|");
-    walFrames = Number.parseInt(checkpointFields[1] ?? "0", 10);
-  } finally {
-    blocker.exec("ROLLBACK;");
-    blocker.close(false);
-  }
-
-  return {
-    databaseFile: realpathSync(databaseFile),
-    walFrames,
-  };
-}
-
 function listEpicTitles(databaseFile: string): string[] {
   const db = new Database(databaseFile, { create: false, readonly: true });
 
@@ -251,12 +187,12 @@ describe("storage lifecycle", (): void => {
     }
   });
 
-  test("imports a single legacy worktree database into shared storage", (): void => {
+  test("fails fast when a legacy worktree database is present", (): void => {
     const workspace: string = createWorkspace();
     createCommittedGitRepository(workspace);
     const linkedWorktree: string = createWorkspace();
 
-    execFileSync("git", ["worktree", "add", "-b", "storage-import-test", linkedWorktree, "HEAD"], {
+    execFileSync("git", ["worktree", "add", "-b", "storage-legacy-fail-fast", linkedWorktree, "HEAD"], {
       cwd: workspace,
       stdio: "ignore",
     });
@@ -266,54 +202,38 @@ describe("storage lifecycle", (): void => {
 
     expect(existsSync(sharedDatabaseFile)).toBe(false);
 
-    const storage = openTrekoonDatabase(linkedWorktree);
+    expect((): void => {
+      openTrekoonDatabase(linkedWorktree);
+    }).toThrow(DomainError);
 
     try {
-      expect(storage.diagnostics.recoveryStatus).toBe("safe_auto_migrate");
-      expect(storage.diagnostics.autoMigratedLegacyState).toBe(true);
-      expect(storage.diagnostics.importedFromLegacyDatabase).toBe(legacyDatabaseFile);
-      expect(storage.diagnostics.backupFiles).toHaveLength(1);
-      expect(existsSync(storage.diagnostics.backupFiles[0]!)).toBe(true);
-      expect(listEpicTitles(storage.paths.databaseFile)).toEqual(["linked-worktree"]);
-    } finally {
-      storage.close();
+      openTrekoonDatabase(linkedWorktree);
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(DomainError);
+      const domainError = error as DomainError;
+      expect(domainError.code).toBe("ambiguous_legacy_state");
+      expect(domainError.details?.status).toBe("legacy_state_detected");
+      expect(domainError.details?.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
+      expect(domainError.details?.trackedStorageFiles).toEqual([]);
+      expect(domainError.details?.operatorAction).toContain("no longer imports legacy worktree-local databases automatically");
+      expect(domainError.details?.operatorAction).toContain("sqlite3");
+      expect(domainError.details?.operatorAction).toContain("mkdir -p");
+      expect(domainError.details?.operatorAction).toContain(legacyDatabaseFile);
+      expect(domainError.details?.operatorAction).toContain(sharedDatabaseFile);
+      expect(domainError.details?.operatorAction).toContain("Rerun trekoon init afterwards.");
     }
+
+    // Fail-fast must be read-only: no shared DB, no import, legacy untouched.
+    expect(existsSync(sharedDatabaseFile)).toBe(false);
+    expect(listEpicTitles(legacyDatabaseFile)).toEqual(["linked-worktree"]);
   });
 
-  test("imports committed legacy WAL state into shared storage", (): void => {
-    const workspace: string = createWorkspace();
-    createCommittedGitRepository(workspace);
-    const linkedWorktree: string = createWorkspace();
-
-    execFileSync("git", ["worktree", "add", "-b", "storage-import-wal", linkedWorktree, "HEAD"], {
-      cwd: workspace,
-      stdio: "ignore",
-    });
-
-    const legacyWalDatabase: LegacyWalBackedDatabase = createLegacyWalBackedDatabaseFile(linkedWorktree, "wal-backed");
-    expect(existsSync(`${legacyWalDatabase.databaseFile}-wal`)).toBe(true);
-    expect(legacyWalDatabase.walFrames).toBeGreaterThan(0);
-
-    const storage = openTrekoonDatabase(linkedWorktree);
-
-    try {
-      expect(storage.diagnostics.recoveryStatus).toBe("safe_auto_migrate");
-      expect(storage.diagnostics.autoMigratedLegacyState).toBe(true);
-      expect(storage.diagnostics.importedFromLegacyDatabase).toBe(legacyWalDatabase.databaseFile);
-      expect(storage.diagnostics.backupFiles).toHaveLength(1);
-      expect(existsSync(storage.diagnostics.backupFiles[0]!)).toBe(true);
-      expect(listEpicTitles(storage.paths.databaseFile)).toEqual(["wal-backed"]);
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("imports legacy state when worktree paths contain spaces", (): void => {
+  test("legacy fail-fast guidance quotes paths containing spaces", (): void => {
     const workspace: string = createWorkspace("trekoon storage root ");
     createCommittedGitRepository(workspace);
     const linkedWorktree: string = createWorkspace("trekoon linked worktree ");
 
-    execFileSync("git", ["worktree", "add", "-b", "storage-import-spaces", linkedWorktree, "HEAD"], {
+    execFileSync("git", ["worktree", "add", "-b", "storage-legacy-spaces", linkedWorktree, "HEAD"], {
       cwd: workspace,
       stdio: "ignore",
     });
@@ -324,21 +244,22 @@ describe("storage lifecycle", (): void => {
     expect(legacyDatabaseFile).toContain(" ");
     expect(sharedDatabaseFile).toContain(" ");
 
-    const storage = openTrekoonDatabase(linkedWorktree);
-
     try {
-      expect(storage.diagnostics.recoveryStatus).toBe("safe_auto_migrate");
-      expect(storage.diagnostics.autoMigratedLegacyState).toBe(true);
-      expect(storage.diagnostics.importedFromLegacyDatabase).toBe(legacyDatabaseFile);
-      expect(storage.diagnostics.backupFiles).toHaveLength(1);
-      expect(existsSync(storage.diagnostics.backupFiles[0]!)).toBe(true);
-      expect(listEpicTitles(storage.paths.databaseFile)).toEqual(["spaced-worktree"]);
-    } finally {
-      storage.close();
+      openTrekoonDatabase(linkedWorktree);
+      throw new Error("expected openTrekoonDatabase to throw");
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(DomainError);
+      const domainError = error as DomainError;
+      expect(domainError.code).toBe("ambiguous_legacy_state");
+      expect(domainError.details?.operatorAction).toContain(`'${legacyDatabaseFile}'`);
+      expect(domainError.details?.operatorAction).toContain(`"${sharedDatabaseFile}"`);
     }
+
+    expect(existsSync(sharedDatabaseFile)).toBe(false);
+    expect(listEpicTitles(legacyDatabaseFile)).toEqual(["spaced-worktree"]);
   });
 
-  test("reports importable legacy state without mutating storage", (): void => {
+  test("reports detected legacy state without mutating storage", (): void => {
     const workspace: string = createWorkspace();
     createCommittedGitRepository(workspace);
     const linkedWorktree: string = createWorkspace();
@@ -353,61 +274,26 @@ describe("storage lifecycle", (): void => {
 
     const diagnostics = resolveStorageResolutionDiagnostics(linkedWorktree);
 
-    expect(diagnostics.recoveryStatus).toBe("safe_auto_migrate");
+    expect(diagnostics.recoveryStatus).toBe("legacy_state_detected");
     expect(diagnostics.legacyStateDetected).toBe(true);
-    expect(diagnostics.autoMigratedLegacyState).toBe(false);
-    expect(diagnostics.importedFromLegacyDatabase).toBeNull();
+    expect(diagnostics.recoveryRequired).toBe(true);
     expect(diagnostics.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
-    expect(diagnostics.backupFiles).toEqual([]);
-    expect(diagnostics.operatorAction).toContain("can be imported into shared storage during init/open");
+    expect(diagnostics.operatorAction).toContain("no longer imports legacy worktree-local databases automatically");
     expect(existsSync(sharedDatabaseFile)).toBe(false);
     expect(listEpicTitles(legacyDatabaseFile)).toEqual(["linked-worktree"]);
   });
 
-  test("imports identical legacy databases from multiple worktrees once", (): void => {
+  test("fails fast when multiple worktrees hold legacy databases", (): void => {
     const workspace: string = createWorkspace();
     createCommittedGitRepository(workspace);
     const linkedWorktreeA: string = createWorkspace();
     const linkedWorktreeB: string = createWorkspace();
 
-    execFileSync("git", ["worktree", "add", "-b", "storage-identical-a", linkedWorktreeA, "HEAD"], {
+    execFileSync("git", ["worktree", "add", "-b", "storage-legacy-multi-a", linkedWorktreeA, "HEAD"], {
       cwd: workspace,
       stdio: "ignore",
     });
-    execFileSync("git", ["worktree", "add", "-b", "storage-identical-b", linkedWorktreeB, "HEAD"], {
-      cwd: workspace,
-      stdio: "ignore",
-    });
-
-    const legacyDatabaseFileA: string = createLegacyDatabaseFile(linkedWorktreeA, "same-state");
-    const legacyDatabaseFileB: string = resolveLegacyWorktreeDatabaseFile(linkedWorktreeB);
-    mkdirSync(join(linkedWorktreeB, TREKOON_STORAGE_DIRNAME), { recursive: true });
-    copyFileSync(legacyDatabaseFileA, legacyDatabaseFileB);
-
-    const storage = openTrekoonDatabase(linkedWorktreeA);
-
-    try {
-      expect(storage.diagnostics.recoveryStatus).toBe("safe_auto_migrate");
-      expect(storage.diagnostics.autoMigratedLegacyState).toBe(true);
-      expect(storage.diagnostics.legacyDatabaseFiles).toHaveLength(2);
-      expect(storage.diagnostics.backupFiles).toHaveLength(2);
-      expect(listEpicTitles(storage.paths.databaseFile)).toEqual(["same-state"]);
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("refuses to merge divergent legacy worktree databases", (): void => {
-    const workspace: string = createWorkspace();
-    createCommittedGitRepository(workspace);
-    const linkedWorktreeA: string = createWorkspace();
-    const linkedWorktreeB: string = createWorkspace();
-
-    execFileSync("git", ["worktree", "add", "-b", "storage-divergent-a", linkedWorktreeA, "HEAD"], {
-      cwd: workspace,
-      stdio: "ignore",
-    });
-    execFileSync("git", ["worktree", "add", "-b", "storage-divergent-b", linkedWorktreeB, "HEAD"], {
+    execFileSync("git", ["worktree", "add", "-b", "storage-legacy-multi-b", linkedWorktreeB, "HEAD"], {
       cwd: workspace,
       stdio: "ignore",
     });
@@ -425,7 +311,7 @@ describe("storage lifecycle", (): void => {
       expect(error).toBeInstanceOf(DomainError);
       const domainError = error as DomainError;
       expect(domainError.code).toBe("ambiguous_legacy_state");
-      expect(domainError.details?.status).toBe("ambiguous_recovery");
+      expect(domainError.details?.status).toBe("legacy_state_detected");
       expect(domainError.details?.legacyDatabaseFiles).toEqual(
         [
           canonicalPath(resolveLegacyWorktreeDatabaseFile(linkedWorktreeA)),
@@ -433,12 +319,10 @@ describe("storage lifecycle", (): void => {
         ].sort(),
       );
       expect(domainError.details?.trackedStorageFiles).toEqual([]);
-      expect(domainError.details?.operatorAction).toContain("Choose one source database");
-      expect(domainError.details?.operatorAction).toContain("sqlite3 .backup");
+      expect(domainError.details?.operatorAction).toContain("choose one legacy source");
       expect(domainError.details?.operatorAction).toContain("mkdir -p");
       expect(domainError.details?.operatorAction).toContain(canonicalPath(resolveLegacyWorktreeDatabaseFile(linkedWorktreeA)));
-      expect(domainError.details?.operatorAction).toContain("remove or reconcile the other divergent legacy database files before rerunning trekoon init");
-      expect(domainError.details?.operatorAction).not.toContain("Example: cp ");
+      expect(domainError.details?.operatorAction).toContain(canonicalPath(resolveLegacyWorktreeDatabaseFile(linkedWorktreeB)));
       expect(domainError.details?.operatorAction).toContain(resolveStoragePaths(linkedWorktreeA).databaseFile);
     }
   });
@@ -540,13 +424,11 @@ describe("storage lifecycle", (): void => {
       expect(error).toBeInstanceOf(DomainError);
       const domainError = error as DomainError;
       expect(domainError.code).toBe("ambiguous_legacy_state");
-      expect(domainError.details?.status).toBe("ambiguous_recovery");
+      expect(domainError.details?.status).toBe("legacy_state_detected");
       expect(domainError.details?.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
       expect(domainError.details?.trackedStorageFiles).toEqual([]);
-      expect(domainError.details?.operatorAction).toContain("Choose one source database");
-      expect(domainError.details?.operatorAction).toContain(`sqlite3 '${legacyDatabaseFile}' '.backup`);
-      expect(domainError.details?.operatorAction).toContain("remove the remaining divergent legacy database before rerunning trekoon init");
-      expect(domainError.details?.operatorAction).not.toContain(`sqlite3 '${resolveStoragePaths(workspace).databaseFile}' '.backup`);
+      expect(domainError.details?.operatorAction).toContain("remove the stale legacy database file(s)");
+      expect(domainError.details?.operatorAction).toContain(`'${legacyDatabaseFile}'`);
       expect(domainError.details?.operatorAction).toContain(resolveStoragePaths(workspace).databaseFile);
     }
 
