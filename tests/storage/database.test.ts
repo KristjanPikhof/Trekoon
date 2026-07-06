@@ -438,6 +438,56 @@ describe("storage lifecycle", (): void => {
     expect(listEpicTitles(legacyDatabaseFile)).toEqual(["stale-linked-worktree"]);
   });
 
+  test("clean linked worktree detects stale legacy database on a sibling worktree", (): void => {
+    const workspace: string = createWorkspace();
+    createCommittedGitRepository(workspace);
+    const legacyWorktree: string = createWorkspace();
+    const cleanWorktree: string = createWorkspace();
+
+    execFileSync("git", ["worktree", "add", "-b", "storage-sibling-legacy", legacyWorktree, "HEAD"], {
+      cwd: workspace,
+      stdio: "ignore",
+    });
+    execFileSync("git", ["worktree", "add", "-b", "storage-sibling-clean", cleanWorktree, "HEAD"], {
+      cwd: workspace,
+      stdio: "ignore",
+    });
+
+    const legacyDatabaseFile: string = createLegacyDatabaseFile(legacyWorktree, "sibling-legacy");
+
+    // Opening from the clean worktree (no local legacy DB) must not take a
+    // local-only shortcut: sibling legacy state requires the same fail-fast.
+    try {
+      openTrekoonDatabase(cleanWorktree);
+      throw new Error("expected openTrekoonDatabase to throw");
+    } catch (error: unknown) {
+      expect(error).toBeInstanceOf(DomainError);
+      const domainError = error as DomainError;
+      expect(domainError.code).toBe("ambiguous_legacy_state");
+      expect(domainError.details?.status).toBe("legacy_state_detected");
+      expect(domainError.details?.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
+    }
+
+    // The read-only diagnostics path must agree with the open path.
+    const diagnostics = resolveStorageResolutionDiagnostics(cleanWorktree);
+    expect(diagnostics.recoveryRequired).toBe(true);
+    expect(diagnostics.recoveryStatus).toBe("legacy_state_detected");
+    expect(diagnostics.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
+
+    // After the operator removes the stale legacy file, a fresh process
+    // (simulated by clearing the inspection cache) opens cleanly.
+    rmSync(join(legacyWorktree, TREKOON_STORAGE_DIRNAME), { recursive: true, force: true });
+    clearWorktreeInspectionCache();
+
+    const storage = openTrekoonDatabase(cleanWorktree);
+    try {
+      expect(storage.diagnostics.recoveryRequired).toBe(false);
+      expect(storage.diagnostics.recoveryStatus).toBe("no_legacy_state");
+    } finally {
+      storage.close();
+    }
+  });
+
   test("bootstraps required sync tables", (): void => {
     const workspace: string = createWorkspace();
     const storage = openTrekoonDatabase(workspace);
