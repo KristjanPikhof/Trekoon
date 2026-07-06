@@ -256,28 +256,37 @@ emitting one `task.updated` event — there is no intermediate `in_progress`
 event when starting from `todo`/`blocked`. This is the only sanctioned
 bypass of the status-machine checker.
 
-## Epic progress
+## Epic waves summary
 
 ```bash
-trekoon --toon epic progress <epic-id>
+trekoon --toon epic waves <epic-id> --summary
 ```
+
+Counts-only progress view with no per-task arrays (replaces the removed
+`epic progress` command):
 
 ```text
 ok: true
-command: epic.progress
+command: epic.waves
 data:
   epicId: <epic-id>
   title: <epic-title>
-  total
-  doneCount
-  inProgressCount
-  blockedCount
-  todoCount
-  readyCount
-  nextCandidate: { id, title } | null
+  waveCount
+  summary:
+    taskCount
+    readyCount
+    blockedCount
+    doneCount
+    blockedStatusCount
 ```
 
-## Task done (enhanced)
+Without `--summary`, `epic waves` groups tasks into topological waves. Each
+wave entry carries `blockedBy` ids, `owner`, `status`, and a `ready` flag
+(there are no per-task `blocks` arrays), plus summary counts and graph
+warnings (`dependency_cycle`, `cross_granularity_dependencies`,
+`external_dependencies`).
+
+## Task done
 
 ```bash
 trekoon --toon task done <task-id>
@@ -287,8 +296,7 @@ trekoon --toon task done <task-id>
 ok: true
 command: task.done
 data:
-  completed: { ...task record... }
-  openSubtaskCount
+  completed: { id, epicId, title, status, owner }
   openSubtaskIds[]
   warning: "Warning: N subtask(s) still open." | null
   unblocked[]:
@@ -297,38 +305,88 @@ data:
     title
     status
     wasBlockedBy[]
-  next: { ...task tree... } | null
-  nextDeps[]
+  nextCandidate: { id, title } | null
   readiness:
     readyCount
     blockedCount
 ```
 
-## Suggest
+`nextCandidate` is an id/title pointer, not a full task tree. Read the next
+task's brief with `task show <id> --all` (or `task brief <id>`) before
+dispatching it.
+
+## Session
 
 ```bash
-trekoon --toon suggest [--epic <epic-id>]
+trekoon --toon session [--epic <epic-id>]
 ```
 
 ```text
 ok: true
-command: suggest
+command: session
 data:
-  suggestions[]:
-    priority
-    action
-    command
-    reason
-    category: recovery|sync|execution|planning
-  context:
-    totalEpics
-    activeEpic: <epic-id> | null
-    readyTasks
-    blockedTasks
-    inProgressTasks
-    syncBehind
+  diagnostics: { storageMode, recoveryRequired, recoveryStatus }
+  sync:
+    ahead
+    behind
     pendingConflicts
+    git: { branchName, headSha }
+  next: { ...task preview...; descriptionTruncated } | null
+  nextDeps[]
+  readiness: { readyCount, blockedCount }
+  suggestions[]: { command, reason }
 ```
+
+`suggestions` holds up to 3 priority-ranked next actions based on recovery
+state, sync status, and task readiness (replaces the removed `suggest`
+command; honors `--epic` scoping). `sync.git` carries `branchName` and
+`headSha` only. `next` descriptions are truncated to a one-line preview with
+`descriptionTruncated: true` when clipped; `session --item <id>` epic trees cap
+task/subtask descriptions at 200 characters the same way.
+
+## Subtask show
+
+```bash
+trekoon --toon subtask show <subtask-id>
+```
+
+```text
+ok: true
+command: subtask.show
+data:
+  subtask: { ...full subtask record... }
+  parentTask: { id, title }
+```
+
+Unknown ids return `not_found`; task or epic ids return `wrong_entity_type`
+with a hint.
+
+## Task brief
+
+```bash
+trekoon --toon task brief <task-id> [--owner <lane>]
+```
+
+Generates a subagent handoff brief for one task. Human mode prints a
+paste-ready prompt.
+
+```text
+ok: true
+command: task.brief
+data:
+  task: { id, title, description, status, owner }
+  epic: { id, title }
+  blockedBy[]: { id, title, status }
+  commands:
+    claim: trekoon --toon task claim <task-id> --owner <lane>
+    append: trekoon --toon task update <task-id> --append "<note>"
+    done: trekoon --toon task done <task-id>
+  standards: <verbatim .trekoon/standards.md contents> | null
+```
+
+When `--owner` is omitted, the literal placeholder `<owner>` is substituted
+into the command strings. `standards` is `null` when `.trekoon/standards.md`
+does not exist.
 
 ## Task claim
 
