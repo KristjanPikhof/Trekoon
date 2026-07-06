@@ -664,13 +664,14 @@ error:
 ## Error code registry
 
 All machine-visible error codes emitted by Trekoon. Every `error.code` value in
-any `ok: false` response will be one of the following strings.
+any `ok: false` response will be one of the following strings. The registry
+also covers graph-warning codes surfaced in `epic waves` `warnings[].code`.
 
 | Code | Description |
 |---|---|
 | `already_done` | Entity is already in `done` status; transition is a no-op. |
 | `already_resolved` | Conflict was resolved by another process before this write. |
-| `ambiguous_legacy_state` | Legacy worktree state is ambiguous and cannot be automatically resolved. |
+| `ambiguous_legacy_state` | A legacy (pre-`.trekoon`) worktree-local layout was detected; Trekoon never auto-resolves it. Follow the guidance message (snapshot or remove the stale files, then rerun `init`). |
 | `backpressure` | SSE snapshot stream disconnected a slow client whose queued bytes exceeded the hard limit. |
 | `backup_already_exists` | A backup file already exists at the target path; overwrite was not requested. |
 | `backup_database_missing` | Source database file not found when attempting to create a backup. |
@@ -678,10 +679,12 @@ any `ok: false` response will be one of the following strings.
 | `cancelled` | Operation was cancelled by the user (e.g. confirmation prompt rejected). |
 | `confirmation_required` | Human-mode operation requires explicit confirmation before proceeding. |
 | `conflict_set_changed` | Batch conflict set changed between preview and confirmed write. |
-| `daemon_start_failed` | Daemon failed to start (socket bind error or already running). |
+| `cross_granularity_dependencies` | Graph warning: dependency edges mix task and subtask granularity; excluded from wave layering. |
 | `database_busy` | SQLite database is locked; retry after a short wait. |
 | `dependency_blocked` | Cascade update blocked because one or more descendants have unresolved dependencies. |
+| `dependency_cycle` | Graph warning: the epic's task dependency graph contains a cycle. |
 | `disallowed_field` | Sync resolve attempted to write a field that is not on the allow-list. |
+| `external_dependencies` | Graph warning: dependency edges reach outside the epic; excluded from wave layering. |
 | `events_failed` | Event log query or export failed. |
 | `install_failed` | Skill installation failed (file copy or permission error). |
 | `internal_error` | Unexpected internal error; inspect server logs for details. |
@@ -692,7 +695,6 @@ any `ok: false` response will be one of the following strings.
 | `invalid_source` | Source entity for a dependency or sync operation does not exist or is of wrong kind. |
 | `invalid_state` | Entity or system is in a state that does not permit the requested operation. |
 | `invalid_subcommand` | Unrecognised subcommand for this command group. |
-| `legacy_import_failed` | Import from a legacy (pre-`.trekoon`) data directory failed. |
 | `migrate_failed` | Database schema migration failed. |
 | `migration_down_unsupported` | Down-migrations are not supported; only forward migrations are allowed. |
 | `missing_asset` | Expected bundled asset (skill file, template) was not found. |
