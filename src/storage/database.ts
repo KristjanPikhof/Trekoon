@@ -83,8 +83,7 @@ function buildStorageResolutionDiagnostics(
   recovery: WorktreeRecoveryDiagnostics,
 ): StorageResolutionDiagnostics {
   const legacyStateDetected: boolean = recovery.legacyDatabaseFiles.length > 0;
-  const recoveryRequired: boolean =
-    recovery.status === "ambiguous_recovery" || recovery.status === "tracked_ignored_mismatch";
+  const recoveryRequired: boolean = recovery.status !== "no_legacy_state";
 
   return {
     invocationCwd: paths.invocationCwd,
@@ -97,10 +96,7 @@ function buildStorageResolutionDiagnostics(
     recoveryRequired,
     recoveryStatus: recovery.status,
     legacyDatabaseFiles: recovery.legacyDatabaseFiles,
-    backupFiles: recovery.backupFiles,
     trackedStorageFiles: recovery.trackedStorageFiles,
-    autoMigratedLegacyState: recovery.autoMigrated,
-    importedFromLegacyDatabase: recovery.importedFrom,
     operatorAction: recovery.operatorAction,
   };
 }
@@ -117,22 +113,7 @@ export function resolveStorageResolutionDiagnostics(
       throw error;
     }
 
-    const details: Record<string, unknown> = error.details ?? {};
-    const recovery: WorktreeRecoveryDiagnostics = {
-      status: (details.status as WorktreeRecoveryDiagnostics["status"] | undefined) ?? "no_legacy_state",
-      legacyDatabaseFiles: Array.isArray(details.legacyDatabaseFiles)
-        ? (details.legacyDatabaseFiles as string[])
-        : [],
-      backupFiles: Array.isArray(details.backupFiles) ? (details.backupFiles as string[]) : [],
-      trackedStorageFiles: Array.isArray(details.trackedStorageFiles)
-        ? (details.trackedStorageFiles as string[])
-        : [],
-      autoMigrated: details.autoMigrated === true,
-      importedFrom: typeof details.importedFrom === "string" ? details.importedFrom : null,
-      operatorAction: typeof details.operatorAction === "string" ? details.operatorAction : error.message,
-    };
-
-    return buildStorageResolutionDiagnostics(paths, recovery);
+    return buildStorageResolutionDiagnostics(paths, recoveryDiagnosticsFromError(error));
   }
 }
 
@@ -182,10 +163,7 @@ export function writeTransaction<T>(db: Database, fn: (db: Database) => T): T {
 const NO_LEGACY_RECOVERY: WorktreeRecoveryDiagnostics = {
   status: "no_legacy_state",
   legacyDatabaseFiles: [],
-  backupFiles: [],
   trackedStorageFiles: [],
-  autoMigrated: false,
-  importedFrom: null,
   operatorAction: "No legacy worktree-local database detected.",
 };
 
@@ -380,12 +358,15 @@ export function openTrekoonDatabase(
   }
 
   // Fast path: if no legacy .trekoon/trekoon.db exists in the current worktree,
-  // skip the git-heavy recoverWorktreeDatabaseState entirely.
+  // skip the git-heavy inspectWorktreeDatabaseState entirely. When a legacy
+  // layout IS present, inspection throws (ambiguous_legacy_state or
+  // tracked_ignored_mismatch) so the open fails fast with operator guidance
+  // instead of auto-importing legacy state.
   const legacyDbFile: string = resolveLegacyWorktreeDatabaseFile(paths.worktreeRoot);
   const recovery: WorktreeRecoveryDiagnostics =
     legacyDbFile !== paths.databaseFile && !existsSync(legacyDbFile)
       ? NO_LEGACY_RECOVERY
-      : recoverWorktreeDatabaseState(paths);
+      : inspectWorktreeDatabaseState(paths);
 
   const diagnostics: StorageResolutionDiagnostics = buildStorageResolutionDiagnostics(paths, recovery);
 
