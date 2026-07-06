@@ -141,195 +141,11 @@ const NO_LEGACY_RECOVERY: WorktreeRecoveryDiagnostics = {
   operatorAction: "No legacy worktree-local database detected.",
 };
 
-/**
- * Process-level cache of opened TrekoonDatabase handles. Enabled only when
- * `TREKOON_DAEMON_INPROCESS=1` is set (the daemon spike sets this on startup).
- * In normal one-shot CLI invocations this map stays empty and the cache layer
- * is bypassed entirely, so default behavior is unchanged.
- *
- * Cached handles override `close()` so callers that follow the
- * `try { ... } finally { db?.close(); }` pattern do not actually tear down
- * the shared connection — instead, `close()` decrements an in-use refcount.
- * The daemon shutdown path calls `closeCachedDatabases()`.
- *
- * The cache is bounded LRU (insertion-order on Map; touched on access) so a
- * long-running daemon serving many distinct cwds does not accumulate open
- * SQLite connections / FDs without bound. Eviction closes the underlying
- * database after a passive WAL checkpoint.
- *
- * In-use protection: each `openTrekoonDatabase` call increments the entry's
- * refcount; the matching `close()` decrements it. Eviction skips entries
- * whose refcount is > 0 — closing them mid-query would surface as
- * SQLITE_MISUSE on the in-flight handler. If every cached entry is in use
- * when a new cwd is opened, we permit temporary growth past the cap and
- * emit a single warning; the next eviction-check after a `close()` will
- * reduce the cache back under the cap.
- */
-const CACHED_DATABASES_CAPACITY = 16;
-
-interface CachedEntry {
-  readonly handle: TrekoonDatabase;
-  refcount: number;
-}
-
-const cachedDatabases: Map<string, CachedEntry> = new Map();
-let warnedOnTransientOvergrowth = false;
-
-function isDaemonInProcessCacheEnabled(): boolean {
-  return process.env.TREKOON_DAEMON_INPROCESS === "1";
-}
-
-function closeCachedHandle(handle: TrekoonDatabase): void {
-  try {
-    handle.db.exec("PRAGMA wal_checkpoint(PASSIVE);");
-  } catch {
-    /* best effort */
-  }
-  try {
-    handle.db.close(false);
-  } catch {
-    /* best effort */
-  }
-}
-
-/**
- * Evict the least-recently-used handle when the cache is at capacity. Map
- * iteration order in JS is insertion order; we re-insert on access (`touch`)
- * to model LRU semantics. Entries whose refcount is > 0 are SKIPPED — closing
- * an in-use handle would surface as SQLITE_MISUSE for the caller currently
- * borrowing it. A subsequent `releaseCachedDatabase` after the caller's
- * `close()` will re-run eviction so transient over-cap growth is bounded by
- * the number of concurrently-borrowed entries, which is in practice tiny.
- */
-function evictLruIfNeeded(): void {
-  while (cachedDatabases.size >= CACHED_DATABASES_CAPACITY) {
-    let evicted = false;
-    for (const [key, entry] of cachedDatabases) {
-      if (entry.refcount > 0) {
-        continue;
-      }
-      cachedDatabases.delete(key);
-      closeCachedHandle(entry.handle);
-      evicted = true;
-      break;
-    }
-
-    if (!evicted) {
-      // Every cached entry is currently borrowed. Allow temporary growth
-      // past the cap rather than closing an in-use handle. Surface a single
-      // warning so an operator can spot pathological concurrency.
-      if (!warnedOnTransientOvergrowth) {
-        warnedOnTransientOvergrowth = true;
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[trekoon daemon] all ${CACHED_DATABASES_CAPACITY} cached database handles are in use; temporarily growing cache past the cap`,
-        );
-      }
-      return;
-    }
-  }
-}
-
-function touchCachedDatabase(key: string, entry: CachedEntry): void {
-  // Re-insert to move to the most-recently-used (tail) end of insertion order.
-  cachedDatabases.delete(key);
-  cachedDatabases.set(key, entry);
-}
-
-/**
- * Decrement the refcount for a cached entry. Called from the cached handle's
- * `close()` method. After a release, re-run eviction in case the cache had
- * grown past the cap because every entry was borrowed.
- */
-function releaseCachedDatabase(key: string): void {
-  const entry = cachedDatabases.get(key);
-  if (!entry) {
-    return;
-  }
-  if (entry.refcount > 0) {
-    entry.refcount -= 1;
-  }
-  if (cachedDatabases.size > CACHED_DATABASES_CAPACITY) {
-    evictLruIfNeeded();
-  }
-}
-
-export function closeCachedDatabases(): void {
-  for (const [key, entry] of cachedDatabases) {
-    if (entry.refcount > 0) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[trekoon daemon] leaving cached database open during shutdown because it is still borrowed: ${key}`,
-      );
-      continue;
-    }
-    closeCachedHandle(entry.handle);
-    cachedDatabases.delete(key);
-  }
-  warnedOnTransientOvergrowth = false;
-}
-
-/**
- * Test-only: report the current size of the daemon-mode database cache.
- * Production code never inspects this — used by `tests/runtime/cache-bound`.
- */
-export function cachedDatabasesSize(): number {
-  return cachedDatabases.size;
-}
-
 export function openTrekoonDatabase(
   workingDirectory: string = process.cwd(),
   options: OpenTrekoonDatabaseOptions = {},
 ): TrekoonDatabase {
   const paths: StoragePaths = resolveStoragePaths(workingDirectory);
-
-  // Daemon-mode reuse: when running inside `trekoon serve`, return a cached
-  // connection so each request avoids the migration probe and database open.
-  if (isDaemonInProcessCacheEnabled()) {
-    const cachedEntry = cachedDatabases.get(paths.databaseFile);
-    if (cachedEntry) {
-      // Honor autoMigrate on the cached-handle path: a previous request that
-      // opened this DB with `{autoMigrate: false}` (e.g. migrate-status) may
-      // have left the schema below LATEST_MIGRATION_VERSION. The next request
-      // that asks for autoMigrate (the default) must still get a migrated DB.
-      if (
-        (options.autoMigrate ?? true)
-        && readCurrentMigrationVersionReadOnly(cachedEntry.handle.db) < LATEST_MIGRATION_VERSION
-      ) {
-        migrateDatabase(cachedEntry.handle.db);
-      }
-
-      // Re-inspect worktree state on every cache hit so out-of-band changes
-      // (legacy DB restored after daemon start, fresh tracked/ignored
-      // mismatch, etc.) surface to callers through fresh diagnostics. The
-      // cached `handle.diagnostics` is a frozen snapshot from the original
-      // open and would otherwise mask a freshly-required recovery — leading
-      // `session` and friends to silently proceed against a stale state.
-      const refreshedRecovery: WorktreeRecoveryDiagnostics = reinspectRecoveryForCacheHit(paths);
-      const refreshedDiagnostics: StorageResolutionDiagnostics =
-        buildStorageResolutionDiagnostics(paths, refreshedRecovery);
-
-      // Refresh LRU position on access and increment the in-use refcount so
-      // `evictLruIfNeeded` cannot close this entry under the borrower.
-      cachedEntry.refcount += 1;
-      touchCachedDatabase(paths.databaseFile, cachedEntry);
-
-      const cacheKey: string = paths.databaseFile;
-      // Return a per-request handle wrapper that exposes the refreshed
-      // diagnostics while sharing the underlying connection. The wrapper's
-      // close() releases the same cache key the cached entry's close()
-      // does, so refcount accounting stays consistent regardless of which
-      // handle the caller holds.
-      return {
-        db: cachedEntry.handle.db,
-        paths: cachedEntry.handle.paths,
-        diagnostics: refreshedDiagnostics,
-        close(): void {
-          releaseCachedDatabase(cacheKey);
-        },
-      };
-    }
-  }
 
   // Fast path: if no legacy .trekoon/trekoon.db exists in the current worktree,
   // skip the git-heavy inspectWorktreeDatabaseState entirely. When a legacy
@@ -381,10 +197,7 @@ export function openTrekoonDatabase(
 
   // cache_size negative value -> KiB, positive value -> pages.
   // Default: 64 MiB. Override with TREKOON_SQLITE_CACHE_MIB (integer MiB).
-  // Negative values are rejected. With 16-handle daemon mode the per-process
-  // page cache approaches CACHED_DATABASES_CAPACITY × cache_size, so
-  // operators should lower TREKOON_SQLITE_CACHE_MIB (e.g. to 16) when memory
-  // is constrained.
+  // Negative values are rejected. Applies per connection.
   const cacheMibRaw: string = (process.env.TREKOON_SQLITE_CACHE_MIB ?? "").trim();
   const cacheMib: number = cacheMibRaw.length > 0 ? Number(cacheMibRaw) : 64;
   if (!Number.isInteger(cacheMib) || cacheMib < 0) {
@@ -407,36 +220,14 @@ export function openTrekoonDatabase(
     migrateDatabase(db);
   }
 
-  if (isDaemonInProcessCacheEnabled()) {
-    const cacheKey: string = paths.databaseFile;
-    const cachedHandle: TrekoonDatabase = {
-      db,
-      paths,
-      diagnostics,
-      close(): void {
-        // The daemon owns the lifetime (freed via closeCachedDatabases()), but
-        // we still need to track in-use refcount so eviction does not close a
-        // handle that an in-flight request is still using.
-        releaseCachedDatabase(cacheKey);
-      },
-    };
-    // Bound the cache before insertion so a daemon serving many distinct
-    // cwds doesn't accumulate open FDs without limit. Eviction will skip
-    // entries that other requests are currently borrowing.
-    evictLruIfNeeded();
-    // Initial refcount = 1 reflects the borrow taken by THIS caller.
-    cachedDatabases.set(cacheKey, { handle: cachedHandle, refcount: 1 });
-    return cachedHandle;
-  }
-
   return {
     db,
     paths,
     diagnostics,
     close(): void {
-      // Best-effort checkpoint: matches closeCachedHandle's posture. WAL
-      // checkpointing is maintenance, not durability — skipping it cannot
-      // corrupt the DB. Suppressing errors here lets read-only contexts
+      // Best-effort checkpoint. WAL checkpointing is maintenance, not
+      // durability — skipping it cannot corrupt the DB.
+      // Suppressing errors here lets read-only contexts
       // (read-only filesystem, immutable DB file, sandboxed agents) close
       // cleanly instead of throwing SQLITE_READONLY on the very last
       // syscall before db.close().
