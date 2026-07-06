@@ -569,7 +569,9 @@ describe("task command", (): void => {
     expect(task.description).toBe("build it");
     expect(task.subtasks.length).toBe(1);
     expect(task.subtasks[0]?.description).toBe("subtask details");
-    expect((shown.data as { subtasksCount: number }).subtasksCount).toBe(1);
+    expect(shown.data).not.toHaveProperty("subtasksCount");
+    expect(shown.data).not.toHaveProperty("includeAll");
+    expect(shown.meta).toBeUndefined();
   });
 
   test("show defaults to tree in machine mode", async (): Promise<void> => {
@@ -931,7 +933,7 @@ describe("task command", (): void => {
     expect(shown.human).toContain("trekoon epic show");
   });
 
-  test("task show --all exposes zero subtask count", async (): Promise<void> => {
+  test("task show --all returns an empty subtasks array when none exist", async (): Promise<void> => {
     const cwd = createWorkspace();
     const epicCreated = await runEpic({
       cwd,
@@ -949,7 +951,8 @@ describe("task command", (): void => {
 
     const shown = await runTask({ cwd, mode: "toon", args: ["show", taskId, "--all"] });
     expect(shown.ok).toBeTrue();
-    expect((shown.data as { subtasksCount: number }).subtasksCount).toBe(0);
+    expect((shown.data as { task: { subtasks: unknown[] } }).task.subtasks).toEqual([]);
+    expect(shown.data).not.toHaveProperty("subtasksCount");
   });
 
   test("bulk update supports --ids with --append and --status", async (): Promise<void> => {
