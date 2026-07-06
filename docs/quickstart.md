@@ -224,37 +224,17 @@ trekoon migrate rollback              # one version back
 trekoon migrate rollback --to-version 1
 ```
 
-## Daemon mode (experimental)
-
-> **Not for routine agent use.** `trekoon serve` and `--daemon` are
-> experimental; use the default one-shot CLI path in automated workflows.
-
-`trekoon serve` starts a foreground daemon on a Unix-domain socket inside
-`.trekoon`. Subsequent calls skip Bun startup, module load, and database
-open — per `bench/daemon-session.ts`: daemon median < 10 ms vs. cold
-one-shot median > 50 ms:
-
-```bash
-trekoon serve                         # start the daemon (foreground)
-trekoon --daemon session              # route a call through the daemon
-TREKOON_DAEMON=1 trekoon session      # same, via environment variable
-```
-
-If the socket is missing or unreachable the client falls back silently to the
-normal one-shot path. The socket is 0o600 and `.trekoon` is forced to 0o700.
-
 ## Check progress
 
 ```bash
-trekoon epic progress <epic-id>
-trekoon suggest
-trekoon suggest --epic <epic-id>
+trekoon epic waves <epic-id> --summary
+trekoon --toon session --epic <epic-id>
 ```
 
-`epic progress` returns task status counts and the next ready candidate. For a
-full dependency picture — tasks grouped into execution waves with
-blocked-by/blocks links and graph warnings — use `trekoon epic waves <epic-id>`.
-`suggest` gives priority-ranked next-action recommendations.
+`epic waves --summary` returns wave and task status counts. For a full
+dependency picture — tasks grouped into execution waves with blocked-by links
+and graph warnings — use `trekoon epic waves <epic-id>`. `session` includes
+`suggestions`: priority-ranked next-action recommendations.
 
 ## Status machine
 
