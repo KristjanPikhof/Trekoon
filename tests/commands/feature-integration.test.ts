@@ -438,12 +438,11 @@ describe("subtask validation warning", (): void => {
     expect(doneResult.ok).toBeTrue();
 
     const doneData = doneResult.data as {
-      openSubtaskCount: number;
       openSubtaskIds: string[];
       warning: string | null;
     };
-    expect(doneData.openSubtaskCount).toBe(1);
-    expect(doneData.openSubtaskIds).toContain(subId);
+    expect(doneData).not.toHaveProperty("openSubtaskCount");
+    expect(doneData.openSubtaskIds).toEqual([subId]);
     expect(doneData.warning).toBeString();
     expect(doneData.warning).toContain("open");
   });
