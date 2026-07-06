@@ -104,52 +104,40 @@ describe("output rendering", (): void => {
     const jsonOutput = renderResult(result, "json");
     const envelope = JSON.parse(jsonOutput) as {
       command: string;
-      metadata: Record<string, unknown>;
+      metadata?: Record<string, unknown>;
     };
 
     expect(envelope.command).toBe("sync.status");
-    expect(envelope.metadata.compatibility).toBeUndefined();
-  });
-
-  test("compact envelope omits metadata field entirely", (): void => {
-    const result = okResult({
-      command: "task.list",
-      human: "ok",
-      data: { tasks: [] },
-    });
-
-    const envelope = toToonEnvelope(result, { compact: true });
-
     expect(envelope.metadata).toBeUndefined();
   });
 
-  test("compact envelope output identical in bytes to non-compact sans metadata", (): void => {
+  test("default envelope output identical in bytes to verbose sans metadata", (): void => {
     const result = okResult({
       command: "task.list",
       human: "ok",
       data: { tasks: [{ id: "abc123" }] },
     });
 
-    const compact = JSON.stringify(toToonEnvelope(result, { compact: true }));
-    const full = JSON.stringify(toToonEnvelope(result, { compact: false }));
-    const fullWithoutMetadata = JSON.stringify({ ...JSON.parse(full) as object, metadata: undefined });
+    const slim = JSON.stringify(toToonEnvelope(result));
+    const verbose = JSON.stringify(toToonEnvelope(result, { verbose: true }));
+    const verboseWithoutMetadata = JSON.stringify({ ...JSON.parse(verbose) as object, metadata: undefined });
 
-    // compact should not contain a requestId or metadata key
-    expect(compact).not.toContain("requestId");
-    expect(compact).not.toContain("metadata");
+    // default should not contain a requestId or metadata key
+    expect(slim).not.toContain("requestId");
+    expect(slim).not.toContain("metadata");
     // both carry the same ok/command/data
-    expect(compact).toContain('"task.list"');
-    expect(fullWithoutMetadata).toContain('"task.list"');
+    expect(slim).toContain('"task.list"');
+    expect(verboseWithoutMetadata).toContain('"task.list"');
   });
 
-  test("non-compact envelope still produces contract metadata with requestId", (): void => {
+  test("verbose envelope includes contract metadata with requestId", (): void => {
     const result = okResult({
       command: "task.show",
       human: "ok",
       data: { id: "xyz" },
     });
 
-    const envelope = toToonEnvelope(result, { compact: false });
+    const envelope = toToonEnvelope(result, { verbose: true });
 
     expect(envelope.metadata).toBeDefined();
     expect(envelope.metadata!.contractVersion).toBe("1.0.0");
