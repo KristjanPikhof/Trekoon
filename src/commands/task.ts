@@ -921,6 +921,120 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           data: { task: taskTree },
         });
       }
+      case "brief": {
+        const briefUnknownOption = findUnknownOption(parsed, BRIEF_OPTIONS);
+        if (briefUnknownOption !== undefined) {
+          return unknownOption("task.brief", briefUnknownOption, BRIEF_OPTIONS);
+        }
+
+        const unexpectedBriefPositionals = readUnexpectedPositionals(parsed, 2);
+        if (unexpectedBriefPositionals.length > 0) {
+          return failUnexpectedPositionals("task.brief", unexpectedBriefPositionals);
+        }
+
+        const missingBriefOption = readMissingOptionValue(parsed.missingOptionValues, "owner");
+        if (missingBriefOption !== undefined) {
+          return failMissingOptionValue("task.brief", missingBriefOption);
+        }
+
+        const taskId: string = parsed.positional[1] ?? "";
+        if (taskId.length === 0) {
+          return failResult({
+            command: "task.brief",
+            human: "Provide a task id. Usage: trekoon task brief <id> [--owner <lane>]",
+            data: { code: "invalid_input" },
+            error: {
+              code: "invalid_input",
+              message: "Missing task id",
+            },
+          });
+        }
+
+        const task = domain.getTask(taskId);
+        if (!task) {
+          const matchingEpic = domain.getEpic(taskId);
+          if (matchingEpic) {
+            return failResult({
+              command: "task.brief",
+              human: `ID belongs to an epic. Use: trekoon epic show ${taskId}`,
+              data: {
+                code: "wrong_entity_type",
+                id: taskId,
+                expected: "task",
+                actual: "epic",
+                hint: `trekoon epic show ${taskId}`,
+              },
+              error: {
+                code: "wrong_entity_type",
+                message: `ID belongs to epic '${taskId}', not a task`,
+              },
+            });
+          }
+
+          return failResult({
+            command: "task.brief",
+            human: `Task not found: ${taskId}`,
+            data: { code: "not_found", id: taskId },
+            error: {
+              code: "not_found",
+              message: `Task not found: ${taskId}`,
+            },
+          });
+        }
+
+        const rawOwner = readOption(parsed.options, "owner");
+        const owner = rawOwner !== undefined && rawOwner.trim().length > 0 ? rawOwner.trim() : BRIEF_OWNER_PLACEHOLDER;
+
+        const epic = domain.getEpicOrThrow(task.epicId);
+        const blockedBy: TaskBriefBlocker[] = [];
+        for (const dependency of domain.listDependencies(taskId)) {
+          if (dependency.dependsOnKind !== "task") {
+            continue;
+          }
+          const blockerTask = domain.getTask(dependency.dependsOnId);
+          // Skip orphaned dependency rows where the referenced task no longer exists.
+          if (!blockerTask) {
+            continue;
+          }
+          blockedBy.push({
+            id: blockerTask.id,
+            title: blockerTask.title,
+            status: blockerTask.status,
+          });
+        }
+
+        const standardsFile = join(database.paths.storageDir, STANDARDS_FILENAME);
+        const standards = existsSync(standardsFile) ? readFileSync(standardsFile, "utf8") : null;
+
+        const commands = buildTaskBriefCommands(taskId, owner);
+        const briefTask = {
+          id: task.id,
+          title: task.title,
+          description: task.description,
+          status: task.status,
+          owner: task.owner,
+        };
+        const briefEpic = { id: epic.id, title: epic.title };
+
+        return okResult({
+          command: "task.brief",
+          human: formatTaskBriefHuman({
+            task: briefTask,
+            epic: briefEpic,
+            blockedBy,
+            commands,
+            standards,
+            owner,
+          }),
+          data: {
+            task: briefTask,
+            epic: briefEpic,
+            blockedBy,
+            commands,
+            standards,
+          },
+        });
+      }
       case "ready": {
         const missingReadyOption =
           readMissingOptionValue(parsed.missingOptionValues, "limit", "l") ??
@@ -1456,7 +1570,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "task",
-          human: "Usage: trekoon task <create|create-many|list|show|ready|done|search|replace|update|delete|claim>",
+          human: "Usage: trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>",
           data: {
             args: context.args,
           },

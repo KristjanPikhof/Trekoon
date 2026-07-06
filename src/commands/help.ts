@@ -211,7 +211,7 @@ const EPIC_HELP = [
 ].join("\n");
 
 const TASK_HELP = [
-  "Usage: trekoon task <create|create-many|list|show|ready|done|search|replace|update|delete|claim> [options]",
+  "Usage: trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim> [options]",
   "",
   "Create:",
   "  trekoon task create --epic <epic-id> --title \"...\" --description \"...\" [--status <status>] [--owner <lane>]",
@@ -235,6 +235,16 @@ const TASK_HELP = [
   "  --view table (default) | compact | tree | detail",
   "  With --all in machine mode, defaults to detail view.",
   "  Task owner is included when present.",
+  "",
+  "Brief:",
+  "  trekoon task brief <task-id> [--owner <lane>]",
+  "  Generates a paste-ready subagent handoff brief for one task: full title and",
+  "  description, epic context, direct task blockers with statuses, and the exact",
+  "  claim/append/done command sequence. --owner substitutes the lane name into",
+  "  the commands; when omitted, the literal placeholder <owner> is used.",
+  "  When .trekoon/standards.md exists, its verbatim contents are included",
+  "  (machine data: standards; null when the file is absent).",
+  "  Machine data: task, epic, blockedBy, commands {claim, append, done}, standards.",
   "",
   "Ready:",
   "  ready  Returns unblocked candidates sorted by status, blockers, createdAt, id.",
