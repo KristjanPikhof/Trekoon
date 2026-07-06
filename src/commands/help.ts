@@ -12,6 +12,7 @@ const ROOT_HELP = [
   "Global options:",
   "  --json       Structured JSON output (default for non-TTY stdout)",
   "  --toon       TOON-encoded output (explicit opt-in; preferred for agents)",
+  "  --verbose    Include envelope metadata (contractVersion, requestId) in machine output",
   "  --help       Show help for root or a command",
   "  --version    Print CLI version",
   "",
