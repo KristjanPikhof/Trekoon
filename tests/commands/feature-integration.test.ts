@@ -468,21 +468,20 @@ describe("subtask validation warning", (): void => {
     expect(doneResult.ok).toBeTrue();
 
     const doneData = doneResult.data as {
-      openSubtaskCount: number;
       openSubtaskIds: string[];
       warning: string | null;
     };
-    expect(doneData.openSubtaskCount).toBe(0);
+    expect(doneData).not.toHaveProperty("openSubtaskCount");
     expect(doneData.openSubtaskIds).toEqual([]);
     expect(doneData.warning).toBeNull();
   });
 });
 
 // ---------------------------------------------------------------------------
-// 6. Compact envelope stripping
+// 6. Envelope metadata gating
 // ---------------------------------------------------------------------------
-describe("compact envelope stripping", (): void => {
-  test("compact strips metadata from TOON output", async (): Promise<void> => {
+describe("envelope metadata gating", (): void => {
+  test("metadata is omitted by default and included with verbose", async (): Promise<void> => {
     const cwd = createWorkspace();
     const epicId = await seedEpic(cwd, "Compact Epic", "desc");
 
@@ -493,14 +492,14 @@ describe("compact envelope stripping", (): void => {
     });
     expect(result.ok).toBeTrue();
 
-    // Without compact: metadata is present
-    const fullEnvelope = toToonEnvelope(result);
-    expect(fullEnvelope).toHaveProperty("metadata");
-    expect(fullEnvelope.metadata).toBeDefined();
+    // Default: metadata is omitted
+    const defaultEnvelope = toToonEnvelope(result);
+    expect(defaultEnvelope).not.toHaveProperty("metadata");
 
-    // With compact: metadata is stripped
-    const compactEnvelope = toToonEnvelope(result, { compact: true });
-    expect(compactEnvelope).not.toHaveProperty("metadata");
+    // With verbose: metadata is present
+    const verboseEnvelope = toToonEnvelope(result, { verbose: true });
+    expect(verboseEnvelope).toHaveProperty("metadata");
+    expect(verboseEnvelope.metadata).toBeDefined();
   });
 });
 
