@@ -1,8 +1,6 @@
 import { encode } from "@toon-format/toon";
 import {
   type CliResult,
-  type CompatibilityMetadata,
-  type CompatibilityMode,
   type ContractMetadata,
   type OutputMode,
   type ToonEnvelope,
@@ -10,50 +8,9 @@ import {
 } from "../runtime/command-types";
 
 const CONTRACT_VERSION = "1.0.0";
-const COMPATIBILITY_DEPRECATED_SINCE = "0.1.8";
-const COMPATIBILITY_REMOVAL_AFTER = "2026-09-30";
 
 export interface RenderOptions {
-  readonly compatibilityMode?: CompatibilityMode | null;
   readonly compact?: boolean;
-}
-
-function toLegacySyncCommandId(command: string): string {
-  const mapping: Record<string, string> = {
-    "sync.status": "sync_status",
-    "sync.pull": "sync_pull",
-    "sync.resolve": "sync_resolve",
-    "sync.conflicts": "sync_conflicts",
-    "sync.conflicts.list": "sync_conflicts_list",
-    "sync.conflicts.show": "sync_conflicts_show",
-  };
-
-  return mapping[command] ?? command;
-}
-
-function resolveCompatibilityCommand(command: string, compatibilityMode: CompatibilityMode | null): string {
-  if (compatibilityMode === "legacy-sync-command-ids") {
-    return toLegacySyncCommandId(command);
-  }
-
-  return command;
-}
-
-function createCompatibilityMetadata(command: string, compatibilityMode: CompatibilityMode | null): CompatibilityMetadata | undefined {
-  if (compatibilityMode !== "legacy-sync-command-ids") {
-    return undefined;
-  }
-
-  const compatibilityCommand: string = toLegacySyncCommandId(command);
-  return {
-    mode: compatibilityMode,
-    warningCode: "compatibility_mode_deprecated",
-    deprecatedSince: COMPATIBILITY_DEPRECATED_SINCE,
-    removalAfter: COMPATIBILITY_REMOVAL_AFTER,
-    migration: "Drop --compat legacy-sync-command-ids and parse canonical dotted command IDs.",
-    canonicalCommand: command,
-    compatibilityCommand,
-  };
 }
 
 function hashString(value: string): string {
@@ -66,7 +23,7 @@ function hashString(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-function createContractMetadata(result: CliResult, compatibilityMode: CompatibilityMode | null): ContractMetadata {
+function createContractMetadata(result: CliResult): ContractMetadata {
   const requestSignature = JSON.stringify({
     ok: result.ok,
     command: result.command,
@@ -75,19 +32,9 @@ function createContractMetadata(result: CliResult, compatibilityMode: Compatibil
     meta: result.meta ?? null,
   });
 
-  const base: ContractMetadata = {
+  return {
     contractVersion: CONTRACT_VERSION,
     requestId: `req-${hashString(requestSignature)}`,
-  };
-
-  const compatibility = createCompatibilityMetadata(result.command, compatibilityMode);
-  if (!compatibility) {
-    return base;
-  }
-
-  return {
-    ...base,
-    compatibility,
   };
 }
 
@@ -136,15 +83,13 @@ export function failResult(input: ResultInput & { readonly error: ToonError }): 
 }
 
 export function toToonEnvelope(result: CliResult, options: RenderOptions = {}): ToonEnvelope {
-  const compatibilityMode: CompatibilityMode | null = options.compatibilityMode ?? null;
   const compact: boolean = options.compact ?? false;
-  const command: string = resolveCompatibilityCommand(result.command, compatibilityMode);
 
   return {
     ok: result.ok,
-    command,
+    command: result.command,
     data: result.data,
-    ...(!compact ? { metadata: createContractMetadata(result, compatibilityMode) } : {}),
+    ...(!compact ? { metadata: createContractMetadata(result) } : {}),
     ...(result.error ? { error: result.error } : {}),
     ...(result.meta ? { meta: result.meta } : {}),
   };
