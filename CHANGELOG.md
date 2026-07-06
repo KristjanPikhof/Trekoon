@@ -4,6 +4,8 @@ All notable changes to Trekoon are documented in this file.
 
 ## Unreleased
 
+## 0.6.0
+
 ### Added
 
 - `subtask show <id>` returns the subtask record plus its parent task's id and
