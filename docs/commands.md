@@ -192,44 +192,11 @@ Rules:
 
 ## Epic create and expand
 
-### Temp-key rules
-
-Temp keys in `--task` and `--subtask` share one flat namespace per `epic create` / `epic expand` invocation — reusing a key across any two records in the same call fails the batch. Prefix subtask keys with the parent task key to keep them unique (e.g. `task-a-sub-1` under `task-a`).
-
-`task create-many` and `subtask create-many` use their own scoped namespaces, independent of each other and of `epic create`.
-
-Compact shapes:
-
-- `--task <temp-key>|<title>|<description>[|<status>[|<owner>]]`
-- `epic create/expand --subtask <parent-ref>|<temp-key>|<title>|<description>[|<status>]`
-- `subtask create-many --subtask <temp-key>|<title>|<description>[|<status>]`
-- `--dep <source-ref>|<depends-on-ref>`
-
-Task status defaults to `todo`; leave the field empty to set an owner with the
-default status (`task-a|Title|Desc||<lane>`). A non-empty status must be one of
-`todo`, `in_progress`, `done`, `blocked` — anything else fails fast, which also
-catches fields shifted by an unescaped pipe.
-
-For `epic create` / `epic expand`, never collapse a subtask into
-`@parent|key|long title`. The fourth description field is required.
-
-Escape any literal `|` inside field values as `\|`. A single bare `|` in a spec without an explicit `|<status>` field pushes trailing text into the status slot; invalid shifted statuses fail fast instead of creating bad records. Multi-pipe constructs like `||` fail loudly on the field-count check. See the planning skill for the full pipe-escape rules.
-
-```bash
-trekoon epic create \
-  --title "Launch" \
-  --task "task-a|First task|Description|todo|<lane>" \
-  --task "task-b|Second task|Description|todo" \
-  --subtask "@task-a|task-a-sub-1|First subtask|Description|todo" \
-  --subtask "@task-b|task-b-sub-1|Second subtask|Description|todo"
-```
-
-Machine-mode create/expand responses preserve stable `EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus mappings and counts.
-
 ### Structured plans (`--from-file`)
 
-For large plans, skip compact specs entirely. Write the plan JSON to the
-gitignored `.trekoon/plans/` directory with a timestamped name — the CLI
+`--from-file` is the planning path: field values are passed verbatim, so
+descriptions can contain any characters without escaping. Write the plan JSON
+to the gitignored `.trekoon/plans/` directory with a timestamped name — the CLI
 only reads the path you give it, and stray `plan.json` files do not belong
 anywhere else in the repository:
 
@@ -269,13 +236,25 @@ newlines need no escaping):
 }
 ```
 
-References use the same convention as compact specs: `@key` resolves a temp
-key declared in the same plan; any other string is treated as an existing
-UUID. Unknown keys, missing fields, and invalid statuses are rejected with
-per-path issues. `--from-file` is mutually exclusive with the inline
-`--title/--description/--status/--task/--subtask/--dep` options. Task owner is
-included in `session`, `task ready`, `task next`, `task show`, `epic show`, and
-`epic waves` outputs when present.
+References: `@key` resolves a temp key declared in the same plan; any other
+string is treated as an existing UUID. Temp keys share one flat namespace per
+plan — prefix subtask keys with the parent task key to keep them unique (e.g.
+`task-a-sub-1` under `task-a`). Unknown keys, missing fields, and invalid
+statuses are rejected with per-path issues. `--from-file` is mutually exclusive
+with the inline `--title/--description/--status/--task/--subtask/--dep`
+options. Task owner is included in `session`, `task ready`, `task show`,
+`epic show`, and `epic waves` outputs when present.
+
+Machine-mode create/expand responses preserve stable
+`EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus
+mappings and counts.
+
+### Inline specs
+
+Inline pipe-delimited `--task`/`--subtask`/`--dep` specs still exist for tiny
+graphs (`trekoon --toon epic create --title "..." --description "..." --task
+"key|Title|Description"`), but they are not recommended — use `--from-file`,
+which needs no escaping.
 
 ### Dry run (`--dry-run`)
 
