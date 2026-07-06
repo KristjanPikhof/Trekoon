@@ -1762,7 +1762,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             owner: string | null;
             ready: boolean;
             blockedBy: string[];
-            blocks: string[];
           }>;
         }> = [];
         for (let wave = 1; wave <= waveNumber; wave += 1) {
@@ -1777,7 +1776,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
                 owner: task.owner,
                 ready: readyIds.has(task.id),
                 blockedBy: blockedByIds.get(task.id) ?? [],
-                blocks: blocksIds.get(task.id) ?? [],
               })),
           });
         }
@@ -1825,7 +1823,9 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           humanLines.push(`Wave ${entry.wave}`);
           for (const task of entry.tasks) {
             const blockedByTitles = task.blockedBy.map((id) => titleById.get(id) ?? id).join("; ") || "None";
-            const blocksTitles = task.blocks.map((id) => titleById.get(id) ?? id).join("; ") || "None";
+            // `blocks` was dropped from the machine payload; the reverse-edge
+            // map is still kept locally for the human rendering.
+            const blocksTitles = (blocksIds.get(task.id) ?? []).map((id) => titleById.get(id) ?? id).join("; ") || "None";
             const ownerSuffix = task.owner !== null ? ` (${task.owner})` : "";
             humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.status}${task.ready ? " | ready" : ""}`);
             humanLines.push(`    Blocked by: ${blockedByTitles} | Blocks: ${blocksTitles}`);
