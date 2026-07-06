@@ -39,6 +39,7 @@ const DEFAULT_SUBTASK_LIST_LIMIT = 10;
 const DEFAULT_OPEN_SUBTASK_STATUSES = ["in_progress", "todo"] as const;
 const CREATE_OPTIONS = ["task", "t", "title", "description", "d", "status", "s"] as const;
 const LIST_OPTIONS = ["task", "t", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
+const SHOW_OPTIONS = [] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
 const REPLACE_OPTIONS = ["search", "replace", "fields", "preview", "apply"] as const;
 const CREATE_MANY_OPTIONS = ["task", "t", "subtask"] as const;
@@ -212,6 +213,21 @@ function failCascadeStatusUpdate(command: string, entityLabel: string, data: Rec
       message: `${entityLabel} cascade mode requires status-only done/todo input`,
     },
   });
+}
+
+function formatSubtaskShowTable(subtask: SubtaskRecord, parentTask: { id: string; title: string }): string {
+  const sections: string[] = [];
+  sections.push("SUBTASK");
+  sections.push(
+    formatHumanTable(
+      ["ID", "TASK", "TITLE", "STATUS", "OWNER", "DESCRIPTION"],
+      [[subtask.id, subtask.taskId, subtask.title, subtask.status, subtask.owner ?? "", subtask.description]],
+      { wrapColumns: [2, 5] },
+    ),
+  );
+  sections.push("\nPARENT TASK");
+  sections.push(formatHumanTable(["ID", "TITLE"], [[parentTask.id, parentTask.title]], { wrapColumns: [1] }));
+  return sections.join("\n");
 }
 
 function formatSubtaskListTable(subtasks: readonly SubtaskRecord[]): string {
