@@ -832,23 +832,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "task.show",
             human: formatTask(task),
-            data: { task, includeAll: false },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: false,
-                    },
-                    truncation: {
-                      applied: true,
-                      scope: "compact",
-                    },
-                  },
-                }),
+            data: { task },
           });
         }
 
@@ -858,23 +842,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "task.show",
             human: formatTaskShowTree(taskTree),
-            data: { task: taskTree, includeAll: true, subtasksCount: taskTree.subtasks.length },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: true,
-                    },
-                    truncation: {
-                      applied: effectiveView === "tree",
-                      scope: "tree",
-                    },
-                  },
-                }),
+            data: { task: taskTree },
           });
         }
 
@@ -1337,17 +1305,11 @@ export async function runTask(context: CliContext): Promise<CliResult> {
                 wasBlockedBy: [taskId],
               }));
 
-            const nextTree = nextCandidate !== null ? txDomain.buildTaskTreeDetailed(nextCandidate.task.id) : null;
-            const nextDeps = nextCandidate?.blockerSummary.blockedBy ?? [];
-
             return {
               completed,
-              openSubtaskCount: openSubtasks.length,
               openSubtaskIds: openSubtasks.map((s) => s.id),
               unblocked: unblockedTasks,
-              next: nextTree,
-              nextCandidate,
-              nextDeps,
+              nextCandidateTask: nextCandidate?.task ?? null,
               readiness: {
                 readyCount: readiness.summary.readyCount,
                 blockedCount: readiness.summary.blockedCount,
@@ -1356,8 +1318,9 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           },
         });
 
-        const subtaskWarning = snapshot.openSubtaskCount > 0
-          ? `Warning: ${snapshot.openSubtaskCount} subtask(s) still open.`
+        const openSubtaskCount = snapshot.openSubtaskIds.length;
+        const subtaskWarning = openSubtaskCount > 0
+          ? `Warning: ${openSubtaskCount} subtask(s) still open.`
           : null;
 
         let human = `Task ${snapshot.completed.title} marked done.`;
@@ -1367,8 +1330,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         if (snapshot.unblocked.length > 0) {
           human += `\nUnblocked: ${snapshot.unblocked.map((t) => t.title).join(", ")}`;
         }
-        if (snapshot.next !== null && snapshot.nextCandidate !== null) {
-          human += `\nNext: ${formatTask(snapshot.nextCandidate.task)}`;
+        if (snapshot.nextCandidateTask !== null) {
+          human += `\nNext: ${formatTask(snapshot.nextCandidateTask)}`;
         }
         human += `\nReadiness: ready=${snapshot.readiness.readyCount}, blocked=${snapshot.readiness.blockedCount}.`;
 
@@ -1376,13 +1339,19 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           command: "task.done",
           human,
           data: {
-            completed: snapshot.completed,
-            openSubtaskCount: snapshot.openSubtaskCount,
+            completed: {
+              id: snapshot.completed.id,
+              epicId: snapshot.completed.epicId,
+              title: snapshot.completed.title,
+              status: snapshot.completed.status,
+              owner: snapshot.completed.owner,
+            },
             openSubtaskIds: snapshot.openSubtaskIds,
             warning: subtaskWarning,
             unblocked: snapshot.unblocked,
-            next: snapshot.next,
-            nextDeps: snapshot.nextDeps,
+            nextCandidate: snapshot.nextCandidateTask !== null
+              ? { id: snapshot.nextCandidateTask.id, title: snapshot.nextCandidateTask.title }
+              : null,
             readiness: snapshot.readiness,
           },
         });
