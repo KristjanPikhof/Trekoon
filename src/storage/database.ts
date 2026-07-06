@@ -81,7 +81,7 @@ export function resolveStorageResolutionDiagnostics(
   const paths: StoragePaths = resolveStoragePaths(workingDirectory);
 
   try {
-    return buildStorageResolutionDiagnostics(paths, inspectWorktreeDatabaseState(paths));
+    return buildStorageResolutionDiagnostics(paths, inspectWorktreeDatabaseStateCached(paths));
   } catch (error) {
     if (!(error instanceof DomainError)) {
       throw error;
@@ -133,30 +133,19 @@ export function writeTransaction<T>(db: Database, fn: (db: Database) => T): T {
   }
 }
 
-/** Sentinel recovery result for the common case: no legacy worktree DB present. */
-const NO_LEGACY_RECOVERY: WorktreeRecoveryDiagnostics = {
-  status: "no_legacy_state",
-  legacyDatabaseFiles: [],
-  trackedStorageFiles: [],
-  operatorAction: "No legacy worktree-local database detected.",
-};
-
 export function openTrekoonDatabase(
   workingDirectory: string = process.cwd(),
   options: OpenTrekoonDatabaseOptions = {},
 ): TrekoonDatabase {
   const paths: StoragePaths = resolveStoragePaths(workingDirectory);
 
-  // Fast path: if no legacy .trekoon/trekoon.db exists in the current worktree,
-  // skip the git-heavy inspectWorktreeDatabaseState entirely. When a legacy
-  // layout IS present, inspection throws (ambiguous_legacy_state or
-  // tracked_ignored_mismatch) so the open fails fast with operator guidance
-  // instead of auto-importing legacy state.
-  const legacyDbFile: string = resolveLegacyWorktreeDatabaseFile(paths.worktreeRoot);
-  const recovery: WorktreeRecoveryDiagnostics =
-    legacyDbFile !== paths.databaseFile && !existsSync(legacyDbFile)
-      ? NO_LEGACY_RECOVERY
-      : inspectWorktreeDatabaseState(paths);
+  // Full worktree inspection, cached per sharedStorageRoot for the process.
+  // A local-worktree legacy check alone is not enough: a linked worktree with
+  // no local legacy DB must still detect stale legacy databases and tracked
+  // .trekoon files on *sibling* worktrees. When inspection finds a problem it
+  // throws (ambiguous_legacy_state or tracked_ignored_mismatch) so the open
+  // fails fast with operator guidance instead of auto-importing legacy state.
+  const recovery: WorktreeRecoveryDiagnostics = inspectWorktreeDatabaseStateCached(paths);
 
   const diagnostics: StorageResolutionDiagnostics = buildStorageResolutionDiagnostics(paths, recovery);
 

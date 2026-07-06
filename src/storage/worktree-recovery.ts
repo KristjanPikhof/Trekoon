@@ -169,6 +169,67 @@ function formatLegacyStateAction(paths: StoragePaths, legacyFiles: readonly stri
   ].join(" ");
 }
 
+type CachedInspection =
+  | { readonly kind: "ok"; readonly diagnostics: WorktreeRecoveryDiagnostics }
+  | { readonly kind: "error"; readonly error: DomainError };
+
+/**
+ * Process-wide inspection cache keyed by `sharedStorageRoot`.
+ *
+ * Inspection spawns git subprocesses (`worktree list` plus one `ls-files` per
+ * worktree root), so both `openTrekoonDatabase` and
+ * `resolveStorageResolutionDiagnostics` share one result per repo per process
+ * instead of paying for it twice per CLI invocation. Keeping a single source
+ * of truth also guarantees `data.diagnostics` and `meta.storageRootDiagnostics`
+ * can never disagree about `recoveryRequired`.
+ */
+const inspectionCache: Map<string, CachedInspection> = new Map();
+
+/** Test hook: reset the process-wide inspection cache. */
+export function clearWorktreeInspectionCache(): void {
+  inspectionCache.clear();
+}
+
+/**
+ * Cached wrapper around {@link inspectWorktreeDatabaseState}.
+ *
+ * A legacy database in the *current* worktree (or a primary-worktree open,
+ * where the legacy path and the shared database path coincide) always runs a
+ * fresh inspection: that check is a single `existsSync` and legacy state can
+ * legitimately appear mid-process. Only the clean-local case — where the
+ * expensive part is enumerating *sibling* worktrees — is cached. Thrown
+ * inspection errors are cached and rethrown so repeated opens fail
+ * consistently with identical operator guidance.
+ */
+export function inspectWorktreeDatabaseStateCached(paths: StoragePaths): WorktreeRecoveryDiagnostics {
+  const localLegacyDbFile: string = resolveLegacyWorktreeDatabaseFile(paths.worktreeRoot);
+  const localLegacyPresent: boolean =
+    localLegacyDbFile === paths.databaseFile || existsSync(localLegacyDbFile);
+
+  if (localLegacyPresent) {
+    return inspectWorktreeDatabaseState(paths);
+  }
+
+  const cached: CachedInspection | undefined = inspectionCache.get(paths.sharedStorageRoot);
+  if (cached !== undefined) {
+    if (cached.kind === "error") {
+      throw cached.error;
+    }
+    return cached.diagnostics;
+  }
+
+  try {
+    const diagnostics: WorktreeRecoveryDiagnostics = inspectWorktreeDatabaseState(paths);
+    inspectionCache.set(paths.sharedStorageRoot, { kind: "ok", diagnostics });
+    return diagnostics;
+  } catch (error) {
+    if (error instanceof DomainError) {
+      inspectionCache.set(paths.sharedStorageRoot, { kind: "error", error });
+    }
+    throw error;
+  }
+}
+
 /**
  * Detection-only inspection of legacy worktree-local Trekoon state.
  *
