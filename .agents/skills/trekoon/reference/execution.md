@@ -16,7 +16,7 @@ trekoon --toon epic show <epic-id> --all                     # full tree when ne
 trekoon --toon epic update <epic-id> --status in_progress
 ```
 
-Use wave entries (`blockedBy`, `blocks`, owner, ready flags, warnings) as the primary execution map. Group ready tasks by wave, dir, subsystem/domain, owner, and context. Prefer lane-style owner names such as `api-lane`, `ui-lane`, and `docs-lane`; do not overwrite an existing owner without coordination. Parallel lanes touch different areas and lack deps; sequential lanes have hard deps. Keep lanes ~3-4 tasks; split large lanes. If harness blocks subagents, ask with lane count.
+Use wave entries (`blockedBy`, owner, ready flags, warnings) as the primary execution map. Group ready tasks by wave, dir, subsystem/domain, owner, and context. Prefer lane-style owner names such as `api-lane`, `ui-lane`, and `docs-lane`; do not overwrite an existing owner without coordination. Parallel lanes touch different areas and lack deps; sequential lanes have hard deps. Keep lanes ~3-4 tasks; split large lanes. If harness blocks subagents, ask with lane count.
 
 ## Delegate Lanes
 

@@ -280,7 +280,8 @@ One-call graph validation after create/expand. Groups the epic's tasks into
 topological waves (wave 1 has no in-epic prerequisites; wave N+1 depends only
 on earlier waves) and returns, per task: `blockedBy` ids, `owner`,
 `status`, and a `ready` flag. Also returns summary counts (`taskCount`,
-`readyCount`, `blockedCount`, `doneCount`) and graph warnings
+`readyCount`, `blockedCount`, `doneCount`, `blockedStatusCount`) and graph
+warnings
 (`dependency_cycle`, `cross_granularity_dependencies`,
 `external_dependencies`). Wave layering ignores statuses so it stays stable
 mid-execution and matches the handoff wave-table structure.
