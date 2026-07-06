@@ -37,7 +37,7 @@ Findings: follow login.ts validation -> service -> response mapping.
 
 ## Delegation Graph
 
-No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files / 5th compact-spec field, or `task create --owner <lane>`. Use lane-style owners such as `api-lane`, `ui-lane`, and `docs-lane`; they describe planned work lanes, not necessarily the final executing agent. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
+No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files, or `task create --owner <lane>`. Use lane-style owners such as `api-lane`, `ui-lane`, and `docs-lane`; they describe planned work lanes, not necessarily the final executing agent. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
 
 ## Efficient Creation
 
@@ -100,7 +100,7 @@ After create/expand, validate in one call:
 trekoon --toon epic waves <epic-id>
 ```
 
-Returns tasks grouped into topological waves with `blockedBy`/`blocks`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Owner is also preserved in `session`, `task ready`, `task next`, `task show`, and `epic show`. Fall back to `epic progress`/`suggest`/`task ready` only for status-focused checks.
+Returns tasks grouped into topological waves with `blockedBy`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Owner is also preserved in `session`, `task ready`, `task show`, and `epic show`. For counts-only progress checks use `epic waves <epic-id> --summary`; for candidate lists use `task ready`.
 
 ## Standard Epic Tail
 
@@ -119,14 +119,14 @@ Epic: <full-epic-uuid>
 Branch: <recommended-branch-name>
 
 Wave 1
-| Task title | Blocked by | Blocks |
-|---|---|---|
-| <task title> (<owner/lane>) | None | <task title> or <None> |
+| Task title | Blocked by |
+|---|---|
+| <task title> (<owner/lane>) | None |
 
 Wave 2
-| Task title | Blocked by | Blocks |
-|---|---|---|
-| <task title> (<owner/lane>) | <task title> | <task title> / <None> |
+| Task title | Blocked by |
+|---|---|
+| <task title> (<owner/lane>) | <task title> |
 
 Choose execution prompt:
 
