@@ -5,11 +5,26 @@ import { Database } from "bun:sqlite";
 import { DomainError } from "../domain/types";
 import { LATEST_MIGRATION_VERSION, migrateDatabase, readCurrentMigrationVersionReadOnly } from "./migrations";
 import { resolveLegacyWorktreeDatabaseFile, resolveStoragePaths, type StoragePaths } from "./path";
-import {
-  inspectWorktreeDatabaseState,
-  recoverWorktreeDatabaseState,
-  type WorktreeRecoveryDiagnostics,
-} from "./worktree-recovery";
+import { inspectWorktreeDatabaseState, type WorktreeRecoveryDiagnostics } from "./worktree-recovery";
+
+/**
+ * Convert an inspection DomainError (tracked_ignored_mismatch or
+ * ambiguous_legacy_state) into diagnostics so read-only callers can report
+ * `recoveryRequired` instead of crashing.
+ */
+function recoveryDiagnosticsFromError(error: DomainError): WorktreeRecoveryDiagnostics {
+  const details: Record<string, unknown> = error.details ?? {};
+  return {
+    status: (details.status as WorktreeRecoveryDiagnostics["status"] | undefined) ?? "no_legacy_state",
+    legacyDatabaseFiles: Array.isArray(details.legacyDatabaseFiles)
+      ? (details.legacyDatabaseFiles as string[])
+      : [],
+    trackedStorageFiles: Array.isArray(details.trackedStorageFiles)
+      ? (details.trackedStorageFiles as string[])
+      : [],
+    operatorAction: typeof details.operatorAction === "string" ? details.operatorAction : error.message,
+  };
+}
 
 /**
  * Re-inspect worktree state on a daemon-mode cache hit so out-of-band changes
@@ -33,20 +48,7 @@ function reinspectRecoveryForCacheHit(paths: StoragePaths): WorktreeRecoveryDiag
     if (!(error instanceof DomainError)) {
       throw error;
     }
-    const details: Record<string, unknown> = error.details ?? {};
-    return {
-      status: (details.status as WorktreeRecoveryDiagnostics["status"] | undefined) ?? "no_legacy_state",
-      legacyDatabaseFiles: Array.isArray(details.legacyDatabaseFiles)
-        ? (details.legacyDatabaseFiles as string[])
-        : [],
-      backupFiles: Array.isArray(details.backupFiles) ? (details.backupFiles as string[]) : [],
-      trackedStorageFiles: Array.isArray(details.trackedStorageFiles)
-        ? (details.trackedStorageFiles as string[])
-        : [],
-      autoMigrated: details.autoMigrated === true,
-      importedFrom: typeof details.importedFrom === "string" ? details.importedFrom : null,
-      operatorAction: typeof details.operatorAction === "string" ? details.operatorAction : error.message,
-    };
+    return recoveryDiagnosticsFromError(error);
   }
 }
 
@@ -61,10 +63,7 @@ export interface StorageResolutionDiagnostics {
   readonly recoveryRequired: boolean;
   readonly recoveryStatus: WorktreeRecoveryDiagnostics["status"];
   readonly legacyDatabaseFiles: readonly string[];
-  readonly backupFiles: readonly string[];
   readonly trackedStorageFiles: readonly string[];
-  readonly autoMigratedLegacyState: boolean;
-  readonly importedFromLegacyDatabase: string | null;
   readonly operatorAction: string;
 }
 
