@@ -644,17 +644,17 @@ describe("task done unblocked diff", (): void => {
 });
 
 // ---------------------------------------------------------------------------
-// 9. Suggest command
+// 9. Session suggestions (formerly the standalone suggest command)
 // ---------------------------------------------------------------------------
-describe("suggest command", (): void => {
-  test("returns structured suggestions array", async (): Promise<void> => {
+describe("session suggestions", (): void => {
+  test("returns structured suggestions array of {command, reason} entries", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
     const epicId = await seedEpic(cwd, "Suggest Epic", "desc");
     await seedTask(cwd, epicId, "Some task", "desc");
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -662,32 +662,20 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{
-        priority: number;
-        action: string;
-        command: string;
-        reason: string;
-        category: string;
-      }>;
-      context: {
-        totalEpics: number;
-        activeEpic: string | null;
-        readyTasks: number;
-        blockedTasks: number;
-        inProgressTasks: number;
-        syncBehind: number;
-        pendingConflicts: number;
-      };
+      suggestions: Array<{ command: string; reason: string }>;
     };
     expect(Array.isArray(data.suggestions)).toBeTrue();
-    expect(data.context.totalEpics).toBe(1);
+    expect(data.suggestions.length).toBeLessThanOrEqual(3);
+    for (const suggestion of data.suggestions) {
+      expect(Object.keys(suggestion).sort()).toEqual(["command", "reason"]);
+    }
   });
 
   test("no epics path suggests quickstart", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -695,11 +683,11 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{ action: string; category: string }>;
+      suggestions: Array<{ command: string; reason: string }>;
     };
-    const quickstartSuggestion = data.suggestions.find((s) => s.action === "quickstart");
+    const quickstartSuggestion = data.suggestions.find((s) => s.command === "trekoon --toon quickstart");
     expect(quickstartSuggestion).toBeDefined();
-    expect(quickstartSuggestion?.category).toBe("planning");
+    expect(quickstartSuggestion?.reason).toContain("No epics found");
   });
 
   test("all tasks done suggests marking epic done", async (): Promise<void> => {
@@ -716,7 +704,7 @@ describe("suggest command", (): void => {
     await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
     await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "done"] });
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -724,11 +712,11 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{ action: string; category: string }>;
+      suggestions: Array<{ command: string; reason: string }>;
     };
-    const markDoneSuggestion = data.suggestions.find((s) => s.action.includes("mark epic"));
+    const markDoneSuggestion = data.suggestions.find((s) => s.command === `trekoon --toon epic update ${epicId} --status done`);
     expect(markDoneSuggestion).toBeDefined();
-    expect(markDoneSuggestion?.category).toBe("planning");
+    expect(markDoneSuggestion?.reason).toContain("mark epic");
   });
 
   test("todo epic with all tasks done suggests advancing to in_progress first", async (): Promise<void> => {
@@ -742,7 +730,7 @@ describe("suggest command", (): void => {
     await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
     await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "done"] });
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -750,17 +738,17 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{ action: string; command: string; category: string }>;
+      suggestions: Array<{ command: string; reason: string }>;
     };
     // Should NOT suggest marking epic done directly (invalid todo->done transition)
-    const markDoneSuggestion = data.suggestions.find((s) => s.action.includes("mark epic"));
+    const markDoneSuggestion = data.suggestions.find((s) => s.command.includes("--status done"));
     expect(markDoneSuggestion).toBeUndefined();
 
     // Should suggest advancing to in_progress first
-    const advanceSuggestion = data.suggestions.find((s) => s.action.includes("advance epic"));
+    const advanceSuggestion = data.suggestions.find((s) => s.command.includes("--status in_progress"));
     expect(advanceSuggestion).toBeDefined();
-    expect(advanceSuggestion?.command).toContain("--status in_progress");
-    expect(advanceSuggestion?.category).toBe("planning");
+    expect(advanceSuggestion?.command).toBe(`trekoon --toon epic update ${epicId} --status in_progress`);
+    expect(advanceSuggestion?.reason).toContain("advance epic");
   });
 
   test("ready tasks path suggests claiming a task", async (): Promise<void> => {
@@ -770,7 +758,7 @@ describe("suggest command", (): void => {
     const epicId = await seedEpic(cwd, "Ready Epic", "desc");
     await seedTask(cwd, epicId, "Ready task", "desc");
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -778,11 +766,11 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{ action: string; category: string }>;
+      suggestions: Array<{ command: string; reason: string }>;
     };
-    const claimSuggestion = data.suggestions.find((s) => s.action.includes("claim task"));
+    const claimSuggestion = data.suggestions.find((s) => s.command.includes("task claim"));
     expect(claimSuggestion).toBeDefined();
-    expect(claimSuggestion?.category).toBe("execution");
+    expect(claimSuggestion?.reason).toContain("ready task");
   });
 
   test("in-progress task path suggests continuing", async (): Promise<void> => {
@@ -793,7 +781,7 @@ describe("suggest command", (): void => {
     const taskId = await seedTask(cwd, epicId, "IP task", "desc");
     await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -801,11 +789,11 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{ action: string; category: string }>;
+      suggestions: Array<{ command: string; reason: string }>;
     };
-    const continueSuggestion = data.suggestions.find((s) => s.action.includes("continue task"));
+    const continueSuggestion = data.suggestions.find((s) => s.command === `trekoon --toon task show ${taskId} --all`);
     expect(continueSuggestion).toBeDefined();
-    expect(continueSuggestion?.category).toBe("execution");
+    expect(continueSuggestion?.reason).toContain("In-progress task");
   });
 
   test("--epic scopes suggestions to that specific epic", async (): Promise<void> => {
@@ -815,11 +803,11 @@ describe("suggest command", (): void => {
     const epicA = await seedEpic(cwd, "Scoped Epic A", "First epic");
     const epicB = await seedEpic(cwd, "Scoped Epic B", "Second epic");
 
-    await seedTask(cwd, epicA, "Task A1", "desc");
-    await seedTask(cwd, epicA, "Task A2", "desc");
-    await seedTask(cwd, epicB, "Task B1", "desc");
+    const taskA1 = await seedTask(cwd, epicA, "Task A1", "desc");
+    const taskA2 = await seedTask(cwd, epicA, "Task A2", "desc");
+    const taskB1 = await seedTask(cwd, epicB, "Task B1", "desc");
 
-    const scopedResult = await runSuggest({
+    const scopedResult = await runSession({
       cwd,
       mode: "toon",
       args: ["--epic", epicA],
@@ -827,16 +815,16 @@ describe("suggest command", (): void => {
     expect(scopedResult.ok).toBeTrue();
 
     const scopedData = scopedResult.data as {
-      suggestions: Array<{ action: string; command: string }>;
-      context: {
-        activeEpic: string | null;
-        readyTasks: number;
-      };
+      suggestions: Array<{ command: string; reason: string }>;
+      readiness: { readyCount: number };
     };
-    // Active epic should be the one we specified
-    expect(scopedData.context.activeEpic).toBe(epicA);
     // Ready tasks should reflect only Epic A's tasks (2), not Epic B's
-    expect(scopedData.context.readyTasks).toBe(2);
+    expect(scopedData.readiness.readyCount).toBe(2);
+    // Claim suggestion must target one of Epic A's tasks
+    const claimSuggestion = scopedData.suggestions.find((s) => s.command.includes("task claim"));
+    expect(claimSuggestion).toBeDefined();
+    expect([taskA1, taskA2].some((id) => claimSuggestion?.command.includes(id) === true)).toBeTrue();
+    expect(claimSuggestion?.command.includes(taskB1)).toBeFalse();
   });
 
   test("all blocked path suggests reviewing blocked tasks", async (): Promise<void> => {
@@ -853,7 +841,7 @@ describe("suggest command", (): void => {
     // Mark the blocker as blocked so it's not "ready" either
     await runTask({ cwd, mode: "toon", args: ["update", blockerTask, "--status", "blocked"] });
 
-    const result = await runSuggest({
+    const result = await runSession({
       cwd,
       mode: "toon",
       args: [],
@@ -861,11 +849,11 @@ describe("suggest command", (): void => {
     expect(result.ok).toBeTrue();
 
     const data = result.data as {
-      suggestions: Array<{ action: string; category: string }>;
+      suggestions: Array<{ command: string; reason: string }>;
     };
-    const reviewSuggestion = data.suggestions.find((s) => s.action === "review blocked tasks");
+    const reviewSuggestion = data.suggestions.find((s) => s.command === "trekoon --toon task ready");
     expect(reviewSuggestion).toBeDefined();
-    expect(reviewSuggestion?.category).toBe("planning");
+    expect(reviewSuggestion?.reason).toContain("blocked by");
   });
 });
 
