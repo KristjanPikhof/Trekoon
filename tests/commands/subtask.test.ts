@@ -1064,7 +1064,7 @@ describe("subtask command", (): void => {
     expect(shown.human).toContain("PARENT TASK");
     expect(shown.human).toContain(subtaskId);
     expect(shown.human).toContain(taskId);
-    expect(shown.human).toContain("A subtask");
+    expect(shown.human).toContain("todo");
     expect(shown.human).toContain("Implement");
   });
 
