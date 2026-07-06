@@ -107,6 +107,21 @@ describe("git context cache", (): void => {
     resolveGitContext(cwd);
     expect(gitContextCacheSize()).toBe(1);
   });
+
+  test("LRU bound: size never exceeds capacity when many distinct worktrees are resolved", (): void => {
+    const CACHE_CAPACITY = 16;
+    expect(gitContextCacheSize()).toBe(0);
+
+    const totalWorktrees = CACHE_CAPACITY * 2 + 3;
+    for (let index = 0; index < totalWorktrees; index += 1) {
+      const cwd = createWorkspace();
+      initGitRepository(cwd);
+      resolveGitContext(cwd);
+      expect(gitContextCacheSize()).toBeLessThanOrEqual(CACHE_CAPACITY);
+    }
+
+    expect(gitContextCacheSize()).toBe(CACHE_CAPACITY);
+  }, 10_000);
 });
 
 describe("session startup performance", (): void => {
