@@ -369,16 +369,32 @@ candidate.
 - Auto-transitions through `in_progress` when current status is `todo` or
   `blocked`, emitting two sync events for the intermediate step
 - Reports newly unblocked downstream tasks (`data.unblocked`)
-- Warns about incomplete subtasks (`data.warning`, `data.openSubtaskCount`)
+- Warns about incomplete subtasks (`data.warning`, `data.openSubtaskIds`)
+- Returns `data.nextCandidate` as `{ id, title }` (or `null`); read the next
+  task's full brief with `task show <id> --all` or `task brief <id>`
 
-## Epic progress
+## Task brief
 
 ```bash
-trekoon epic progress <epic-id>
+trekoon task brief <task-id> [--owner <lane>]
 ```
 
-Returns status counts (`total`, `doneCount`, `inProgressCount`, `blockedCount`,
-`todoCount`), `readyCount`, and `nextCandidate`.
+Generates a paste-ready subagent handoff brief for one task: full title and
+description, epic context, direct blockers with statuses, and the exact
+claim/append/done command sequence. `--owner` substitutes the lane name into
+the commands; when omitted, the literal placeholder `<owner>` is used. When
+`.trekoon/standards.md` exists, its verbatim contents are included (machine
+`data.standards`; `null` when the file is absent).
+
+## Subtask show
+
+```bash
+trekoon subtask show <subtask-id>
+```
+
+Returns the subtask record plus its parent task's `id` and `title`. Human mode
+renders SUBTASK and PARENT TASK tables. Unknown ids return `not_found`; task or
+epic ids return `wrong_entity_type` with a hint.
 
 ## Epic export
 
@@ -415,20 +431,14 @@ trekoon --toon session --item <id>
 Resolves any epic/task/subtask id in one call. Returns
 `item: { id, kind, parentEpicId, entity, readiness, suggestedNext }` where
 `kind` is one of `epic|task|subtask`. Epic and task entities match the full
-`epic show --all` / `task show --all` payloads; subtask entities are resolved
-through this command because subtasks have no separate show command. `readiness`
-is scoped to `parentEpicId`. Replaces legacy show fallback cascades.
+`epic show --all` / `task show --all` payloads (for a single subtask,
+`subtask show <id>` is the narrower read). `readiness` is scoped to
+`parentEpicId`. Replaces legacy show fallback cascades.
 
-## Suggest
-
-```bash
-trekoon suggest [--epic <epic-id>]
-```
-
-Returns up to 3 priority-ranked next-action suggestions based on recovery state,
-sync status, task readiness, and epic progress. Categories: `recovery`, `sync`,
-`execution`, `planning`. Each suggestion includes `action`, `command`, and
-`reason`.
+`session` also returns `data.suggestions` — up to 3 priority-ranked next
+actions, each `{ command, reason }`, based on recovery state, sync status, and
+task readiness. It replaces the removed `suggest` command and honors `--epic`
+scoping.
 
 ## Sync commands
 
@@ -523,55 +533,6 @@ file so operators can identify it.
 
 To restore from a backup: stop any process holding the DB, then copy the
 backup file over `.trekoon/trekoon.db`.
-
-## Daemon (experimental)
-
-`trekoon serve` runs Trekoon as a long-lived process listening
-on a Unix-domain socket inside `<storage-root>/.trekoon/daemon.sock`. The
-daemon holds the SQLite connection in memory, so subsequent invocations skip
-Bun startup, module load, migration probes, and database open.
-
-Status: **experimental**. Not on by default. The default one-shot CLI behavior
-is unchanged whether or not the daemon is running.
-
-Activate the client with one of:
-
-```bash
-TREKOON_DAEMON=1 trekoon session
-trekoon --daemon session
-```
-
-If no daemon is reachable, the client transparently falls back to the in-process
-one-shot path. Calls run against the daemon return envelopes equivalent to the
-in-process call modulo:
-
-- The per-request `requestId` and `persistedAt` fields.
-- Environment variables. The client's `process.env` is **not** forwarded over
-  the socket; the daemon process uses the environment captured at `trekoon
-  serve` startup. If a command's behavior depends on an env var (e.g. an
-  override flag), set it before launching the daemon — not on the client side.
-
-The daemon request contract is `{argv, cwd}` only — there is no per-call env
-channel. This narrows the secret-leak surface area and keeps the equivalence
-claim crisp.
-
-Security:
-
-- Socket file mode `0o600`; parent `.trekoon/` directory forced to `0o700`.
-- The umask is tightened to `0o077` around `server.listen()` so the socket
-  inode is created with restrictive perms (no TOCTOU window before chmod).
-- Daemon error envelopes return a sanitized message only — no stack trace,
-  which would otherwise leak filesystem paths or secret-bearing error text.
-  Stacks are still routed to the daemon's local `console.error` for operator
-  debugging.
-- Client env is not transmitted over the socket (see equivalence note above).
-- Stale sockets from prior crashes are unlinked at startup.
-- On `Ctrl-C` / `SIGTERM` the socket is unlinked and the cached database
-  connection is closed.
-
-Performance (see `bench/daemon-session.ts`): daemon median < 10 ms,
-cold one-shot median > 50 ms — roughly a 5–10× latency reduction for
-repeated calls by reusing the held-open SQLite connection.
 
 ## Related docs
 
