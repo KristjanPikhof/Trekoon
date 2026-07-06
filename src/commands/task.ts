@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   SEARCH_REPLACE_FIELDS,
   describeCompactPipeIssue,
@@ -53,6 +56,9 @@ const REPLACE_OPTIONS = ["search", "replace", "fields", "preview", "apply"] as c
 const CREATE_MANY_OPTIONS = ["epic", "e", "task"] as const;
 const UPDATE_OPTIONS = ["all", "ids", "append", "description", "d", "status", "s", "title", "t", "owner"] as const;
 const CLAIM_OPTIONS = ["owner"] as const;
+const BRIEF_OPTIONS = ["owner"] as const;
+const BRIEF_OWNER_PLACEHOLDER = "<owner>";
+const STANDARDS_FILENAME = "standards.md";
 const STATUS_CASCADE_UPDATE_STATUSES = ["done", "todo"] as const;
 const DESCRIPTION_OPTION_ALIASES = [{ canonical: "description", aliases: ["desc"] }] as const;
 
@@ -327,6 +333,69 @@ function formatTaskShowTable(taskTree: {
     ),
   );
   return sections.join("\n");
+}
+
+interface TaskBriefBlocker {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+}
+
+interface TaskBriefCommands {
+  readonly claim: string;
+  readonly append: string;
+  readonly done: string;
+}
+
+function buildTaskBriefCommands(taskId: string, owner: string): TaskBriefCommands {
+  return {
+    claim: `trekoon --toon task claim ${taskId} --owner ${owner}`,
+    append: `trekoon --toon task update ${taskId} --append "<note>"`,
+    done: `trekoon --toon task done ${taskId}`,
+  };
+}
+
+function formatTaskBriefHuman(brief: {
+  task: { id: string; title: string; description: string; status: string; owner: string | null };
+  epic: { id: string; title: string };
+  blockedBy: readonly TaskBriefBlocker[];
+  commands: TaskBriefCommands;
+  standards: string | null;
+  owner: string;
+}): string {
+  const lines: string[] = [
+    `Write-capable subagent for Trekoon lane. Epic ${brief.epic.id} (${brief.epic.title}); owner ${brief.owner}.`,
+    "",
+    `Task: ${brief.task.id} | ${brief.task.title} | ${brief.task.status}${brief.task.owner !== null ? ` | owner=${brief.task.owner}` : ""}`,
+    "",
+    "Description:",
+    brief.task.description,
+    "",
+    "Blocked by:",
+  ];
+
+  if (brief.blockedBy.length === 0) {
+    lines.push("  None.");
+  } else {
+    for (const blocker of brief.blockedBy) {
+      lines.push(`  ${blocker.id} | ${blocker.title} | ${blocker.status}`);
+    }
+  }
+
+  lines.push(
+    "",
+    "Command sequence:",
+    `  1. Claim:  ${brief.commands.claim}`,
+    `  2. Append progress/verification/blockers: ${brief.commands.append}`,
+    `  3. Finish: ${brief.commands.done}`,
+    "If blocked, append the reason + dependency/failing output and set status blocked.",
+  );
+
+  if (brief.standards !== null) {
+    lines.push("", "Standards (.trekoon/standards.md):", brief.standards);
+  }
+
+  return lines.join("\n");
 }
 
 function failFromError(error: unknown): CliResult {
