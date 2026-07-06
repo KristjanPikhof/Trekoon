@@ -272,6 +272,18 @@ describe("cli shell dispatch", (): void => {
     expect(result.error?.code).toBe("unknown_command");
   });
 
+  test("rejects removed suggest command as unknown_command", async (): Promise<void> => {
+    const workspace = createWorkspace();
+    const parsed = parseInvocation(["suggest", "--json"], { stdoutIsTTY: false });
+
+    const result = await executeShell(parsed, workspace);
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("unknown_command");
+    const data = result.data as { supportedCommands: string[] };
+    expect(data.supportedCommands).not.toContain("suggest");
+  });
+
   test("rejects removed --daemon flag as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
     const parsed = parseInvocation(["--daemon", "session", "--json"], { stdoutIsTTY: false });
