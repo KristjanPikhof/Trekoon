@@ -999,4 +999,123 @@ describe("subtask command", (): void => {
     expect(siblingSubtask?.title).toBe(`Sibling ${literalSearch}`);
     expect(siblingSubtask?.description).toBe(`Sibling ${literalSearch}`);
   });
+
+  test("show returns the subtask record with parent task id and title", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const taskCreated = await runTask({
+      cwd,
+      mode: "human",
+      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "task desc"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    const created = await runSubtask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--task", taskId, "--title", "A subtask", "--description", "subtask desc", "--status", "in_progress"],
+    });
+    const subtaskId = (created.data as { subtask: { id: string } }).subtask.id;
+
+    const shown = await runSubtask({ cwd, mode: "toon", args: ["show", subtaskId] });
+    expect(shown.ok).toBeTrue();
+    expect(shown.command).toBe("subtask.show");
+    expect((shown.data as { subtask: Record<string, unknown> }).subtask).toMatchObject({
+      id: subtaskId,
+      taskId,
+      title: "A subtask",
+      description: "subtask desc",
+      status: "in_progress",
+    });
+    expect((shown.data as { parentTask: unknown }).parentTask).toEqual({
+      id: taskId,
+      title: "Implement",
+    });
+  });
+
+  test("show renders subtask and parent task tables in human mode", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const taskCreated = await runTask({
+      cwd,
+      mode: "human",
+      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "task desc"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    const created = await runSubtask({
+      cwd,
+      mode: "human",
+      args: ["create", "--task", taskId, "--title", "A subtask", "--description", "subtask desc"],
+    });
+    const subtaskId = (created.data as { subtask: { id: string } }).subtask.id;
+
+    const shown = await runSubtask({ cwd, mode: "human", args: ["show", subtaskId] });
+    expect(shown.ok).toBeTrue();
+    expect(shown.human).toContain("SUBTASK");
+    expect(shown.human).toContain("PARENT TASK");
+    expect(shown.human).toContain(subtaskId);
+    expect(shown.human).toContain(taskId);
+    expect(shown.human).toContain("todo");
+    expect(shown.human).toContain("Implement");
+  });
+
+  test("show returns not_found for an unknown subtask id", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    expect(epicCreated.ok).toBeTrue();
+
+    const shown = await runSubtask({ cwd, mode: "toon", args: ["show", "00000000-0000-0000-0000-000000000000"] });
+    expect(shown.ok).toBeFalse();
+    expect(shown.error?.code).toBe("not_found");
+    expect((shown.data as { id: string }).id).toBe("00000000-0000-0000-0000-000000000000");
+  });
+
+  test("show returns wrong_entity_type with a hint for task and epic ids", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "human",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const taskCreated = await runTask({
+      cwd,
+      mode: "human",
+      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "task desc"],
+    });
+    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+
+    const shownTask = await runSubtask({ cwd, mode: "toon", args: ["show", taskId] });
+    expect(shownTask.ok).toBeFalse();
+    expect(shownTask.error?.code).toBe("wrong_entity_type");
+    expect(shownTask.human).toContain(`trekoon task show ${taskId}`);
+    expect(shownTask.data as Record<string, unknown>).toMatchObject({
+      expected: "subtask",
+      actual: "task",
+      hint: `trekoon task show ${taskId}`,
+    });
+
+    const shownEpic = await runSubtask({ cwd, mode: "toon", args: ["show", epicId] });
+    expect(shownEpic.ok).toBeFalse();
+    expect(shownEpic.error?.code).toBe("wrong_entity_type");
+    expect(shownEpic.human).toContain(`trekoon epic show ${epicId}`);
+    expect(shownEpic.data as Record<string, unknown>).toMatchObject({
+      expected: "subtask",
+      actual: "epic",
+      hint: `trekoon epic show ${epicId}`,
+    });
+  });
 });

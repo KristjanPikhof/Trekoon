@@ -2,7 +2,7 @@ import { decode } from "@toon-format/toon";
 import { describe, expect, test } from "bun:test";
 
 import { okResult, renderResult, toToonEnvelope } from "../../src/io/output";
-import { parseInvocation, renderShellResult } from "../../src/runtime/cli-shell";
+import { parseInvocation } from "../../src/runtime/cli-shell";
 
 describe("output mode parsing", (): void => {
   test("TTY default => human", (): void => {
@@ -25,18 +25,39 @@ describe("output mode parsing", (): void => {
     expect(parsed.mode).toBe("json");
   });
 
-  test("parses explicit compatibility mode", (): void => {
-    const parsed = parseInvocation(["sync", "status", "--json", "--compat", "legacy-sync-command-ids"], {
+  test("treats removed --compat flag as a positional token", (): void => {
+    const parsed = parseInvocation(["--compat", "legacy-sync-command-ids", "sync", "status", "--json"], {
       stdoutIsTTY: false,
     });
 
-    expect(parsed.mode).toBe("json");
-    expect(parsed.compatibilityMode).toBe("legacy-sync-command-ids");
+    expect(parsed.command).toBe("--compat");
+  });
+
+  test("treats removed --daemon flag as a positional token", (): void => {
+    const parsed = parseInvocation(["--daemon", "session"], { stdoutIsTTY: false });
+
+    expect(parsed.command).toBe("--daemon");
+  });
+
+  test("--verbose sets the verbose flag", (): void => {
+    const parsed = parseInvocation(["task", "list", "--verbose", "--json"], { stdoutIsTTY: false });
+
+    expect(parsed.verbose).toBeTrue();
+    expect(parsed.command).toBe("task");
+    expect(parsed.args).toEqual(["list"]);
+  });
+
+  test("--compact is accepted as a harmless no-op", (): void => {
+    const parsed = parseInvocation(["task", "list", "--compact", "--json"], { stdoutIsTTY: false });
+
+    expect(parsed.verbose).toBeFalse();
+    expect(parsed.command).toBe("task");
+    expect(parsed.args).toEqual(["list"]);
   });
 });
 
 describe("output rendering", (): void => {
-  test("envelope exposes top-level contract metadata", (): void => {
+  test("default envelope omits contract metadata", (): void => {
     const envelope = toToonEnvelope(
       okResult({
         command: "task.list",
@@ -45,8 +66,7 @@ describe("output rendering", (): void => {
       }),
     );
 
-    expect(envelope.metadata!.contractVersion).toBe("1.0.0");
-    expect(envelope.metadata!.requestId).toMatch(/^req-[0-9a-f]{8}$/);
+    expect(envelope.metadata).toBeUndefined();
   });
 
   test("renders JSON envelope with --json mode", (): void => {
@@ -74,110 +94,50 @@ describe("output rendering", (): void => {
     expect(decode(toonOutput) as unknown).toEqual(toToonEnvelope(result));
   });
 
-  test("renders legacy sync command IDs in compatibility mode", (): void => {
+  test("sync command IDs render with canonical dotted names", (): void => {
     const result = okResult({
       command: "sync.status",
       human: "sync human",
       data: { branch: "main" },
     });
 
-    const jsonOutput = renderResult(result, "json", { compatibilityMode: "legacy-sync-command-ids" });
+    const jsonOutput = renderResult(result, "json");
     const envelope = JSON.parse(jsonOutput) as {
       command: string;
-      metadata: {
-        compatibility: {
-          mode: string;
-          canonicalCommand: string;
-          compatibilityCommand: string;
-          removalAfter: string;
-        };
-      };
+      metadata?: Record<string, unknown>;
     };
 
-    expect(envelope.command).toBe("sync_status");
-    expect(envelope.metadata.compatibility.mode).toBe("legacy-sync-command-ids");
-    expect(envelope.metadata.compatibility.canonicalCommand).toBe("sync.status");
-    expect(envelope.metadata.compatibility.compatibilityCommand).toBe("sync_status");
-    expect(envelope.metadata.compatibility.removalAfter).toBe("2026-09-30");
-  });
-
-  test("does not add compatibility metadata to rendered help envelopes", (): void => {
-    const result = okResult({
-      command: "help",
-      human: "help text",
-      data: { topic: "sync" },
-    });
-
-    const jsonOutput = renderShellResult(result, "json", "legacy-sync-command-ids");
-    const envelope = JSON.parse(jsonOutput) as {
-      command: string;
-      metadata: {
-        compatibility?: unknown;
-      };
-    };
-
-    expect(envelope.command).toBe("help");
-    expect(envelope.metadata.compatibility).toBeUndefined();
-  });
-
-  test("does not add compatibility metadata to rendered version envelopes", (): void => {
-    const result = okResult({
-      command: "version",
-      human: "0.2.0",
-      data: { version: "0.2.0" },
-    });
-
-    const jsonOutput = renderShellResult(result, "json", "legacy-sync-command-ids");
-    const envelope = JSON.parse(jsonOutput) as {
-      command: string;
-      metadata: {
-        compatibility?: unknown;
-      };
-    };
-
-    expect(envelope.command).toBe("version");
-    expect(envelope.metadata.compatibility).toBeUndefined();
-  });
-
-  test("compact envelope omits metadata field entirely", (): void => {
-    const result = okResult({
-      command: "task.list",
-      human: "ok",
-      data: { tasks: [] },
-    });
-
-    const envelope = toToonEnvelope(result, { compact: true });
-
+    expect(envelope.command).toBe("sync.status");
     expect(envelope.metadata).toBeUndefined();
   });
 
-  test("compact envelope output identical in bytes to non-compact sans metadata", (): void => {
+  test("default envelope output identical in bytes to verbose sans metadata", (): void => {
     const result = okResult({
       command: "task.list",
       human: "ok",
       data: { tasks: [{ id: "abc123" }] },
     });
 
-    const compact = JSON.stringify(toToonEnvelope(result, { compact: true }));
-    const full = JSON.stringify(toToonEnvelope(result, { compact: false }));
-    const fullWithoutMetadata = JSON.stringify({ ...JSON.parse(full) as object, metadata: undefined });
+    const slim = JSON.stringify(toToonEnvelope(result));
+    const verbose = JSON.stringify(toToonEnvelope(result, { verbose: true }));
+    const verboseWithoutMetadata = JSON.stringify({ ...JSON.parse(verbose) as object, metadata: undefined });
 
-    // compact should not contain a requestId or metadata key
-    expect(compact).not.toContain("requestId");
-    expect(compact).not.toContain("metadata");
+    // default should not contain a requestId or metadata key
+    expect(slim).not.toContain("requestId");
+    expect(slim).not.toContain("metadata");
     // both carry the same ok/command/data
-    expect(compact).toContain('"task.list"');
-    expect(fullWithoutMetadata).toContain('"task.list"');
+    expect(slim).toContain('"task.list"');
+    expect(verboseWithoutMetadata).toContain('"task.list"');
   });
 
-  test("non-compact envelope still produces contract metadata with requestId", (): void => {
+  test("verbose envelope includes contract metadata with requestId", (): void => {
     const result = okResult({
       command: "task.show",
       human: "ok",
       data: { id: "xyz" },
     });
 
-    const envelope = toToonEnvelope(result, { compact: false });
+    const envelope = toToonEnvelope(result, { verbose: true });
 
     expect(envelope.metadata).toBeDefined();
     expect(envelope.metadata!.contractVersion).toBe("1.0.0");

@@ -1296,23 +1296,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.show",
             human: formatEpic(epic),
-            data: { epic, includeAll: false },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: false,
-                    },
-                    truncation: {
-                      applied: true,
-                      scope: "compact",
-                    },
-                  },
-                }),
+            data: { epic },
           });
         }
 
@@ -1322,23 +1306,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.show",
             human: formatEpicShowCompact(tree),
-            data: { tree, includeAll: false },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: false,
-                    },
-                    truncation: {
-                      applied: true,
-                      scope: "tree",
-                    },
-                  },
-                }),
+            data: { tree },
           });
         }
 
@@ -1347,23 +1315,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         return okResult({
           command: "epic.show",
           human: effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree),
-          data: { tree, includeAll: true },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  defaults: {
-                    view: view === undefined ? effectiveView : null,
-                  },
-                  filters: {
-                    includeAll: true,
-                  },
-                  truncation: {
-                    applied: false,
-                    scope: "full",
-                  },
-                },
-              }),
+          data: { tree },
         });
       }
       case "search": {
@@ -1659,82 +1611,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           data: { epic },
         });
       }
-      case "progress": {
-        const epicId: string = parsed.positional[1] ?? "";
-        if (epicId.length === 0) {
-          return failResult({
-            command: "epic.progress",
-            human: "Provide an epic id. Usage: trekoon epic progress <epic-id>",
-            data: { code: "invalid_input" },
-            error: {
-              code: "invalid_input",
-              message: "Missing epic id",
-            },
-          });
-        }
-
-        const epic = domain.getEpic(epicId);
-        if (!epic) {
-          return failResult({
-            command: "epic.progress",
-            human: `Epic not found: ${epicId}`,
-            data: { code: "not_found", id: epicId },
-            error: {
-              code: "not_found",
-              message: `Epic not found: ${epicId}`,
-            },
-          });
-        }
-
-        const allTasks = domain.listTasks(epicId);
-        let doneCount = 0;
-        let inProgressCount = 0;
-        let blockedCount = 0;
-        let todoCount = 0;
-        for (const t of allTasks) {
-          if (t.status === "done") doneCount += 1;
-          else if (t.status === "in_progress") inProgressCount += 1;
-          else if (t.status === "blocked") blockedCount += 1;
-          else if (t.status === "todo") todoCount += 1;
-        }
-
-        const readiness = buildTaskReadiness(domain, epicId);
-        const readyCount = readiness.summary.readyCount;
-        const nextCandidate = readiness.candidates[0] ?? null;
-
-        const nextTask = nextCandidate !== null
-          ? { id: nextCandidate.task.id, title: nextCandidate.task.title }
-          : null;
-
-        const total = allTasks.length;
-        let human = `Epic: ${epic.title}\n`;
-        human += `Total: ${total}, Done: ${doneCount}, In Progress: ${inProgressCount}, Blocked: ${blockedCount}, Todo: ${todoCount}, Ready: ${readyCount}`;
-        if (nextTask !== null) {
-          human += `\nNext candidate: ${nextTask.id} | ${nextTask.title}`;
-        }
-
-        return okResult({
-          command: "epic.progress",
-          human,
-          data: {
-            epicId: epic.id,
-            title: epic.title,
-            total,
-            doneCount,
-            inProgressCount,
-            blockedCount,
-            todoCount,
-            readyCount,
-            nextCandidate: nextTask,
-          },
-        });
-      }
       case "waves": {
         const epicId: string = parsed.positional[1] ?? "";
+        const summaryOnly: boolean = hasFlag(parsed.flags, "summary");
         if (epicId.length === 0) {
           return failResult({
             command: "epic.waves",
-            human: "Provide an epic id. Usage: trekoon epic waves <epic-id>",
+            human: "Provide an epic id. Usage: trekoon epic waves <epic-id> [--summary]",
             data: { code: "invalid_input" },
             error: {
               code: "invalid_input",
@@ -1810,7 +1693,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             owner: string | null;
             ready: boolean;
             blockedBy: string[];
-            blocks: string[];
           }>;
         }> = [];
         for (let wave = 1; wave <= waveNumber; wave += 1) {
@@ -1825,7 +1707,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
                 owner: task.owner,
                 ready: readyIds.has(task.id),
                 blockedBy: blockedByIds.get(task.id) ?? [],
-                blocks: blocksIds.get(task.id) ?? [],
               })),
           });
         }
@@ -1864,6 +1745,28 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           else if (task.status === "blocked") blockedStatusCount += 1;
         }
 
+        if (summaryOnly) {
+          return okResult({
+            command: "epic.waves",
+            human: [
+              `Epic: ${epic.title}`,
+              `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, blocked=${readiness.summary.blockedCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
+            ].join("\n"),
+            data: {
+              epicId: epic.id,
+              title: epic.title,
+              waveCount: waveNumber,
+              summary: {
+                taskCount: tasks.length,
+                readyCount: readiness.summary.readyCount,
+                blockedCount: readiness.summary.blockedCount,
+                doneCount,
+                blockedStatusCount,
+              },
+            },
+          });
+        }
+
         const humanLines: string[] = [`Epic: ${epic.title}`];
         humanLines.push(
           `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
@@ -1873,7 +1776,9 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           humanLines.push(`Wave ${entry.wave}`);
           for (const task of entry.tasks) {
             const blockedByTitles = task.blockedBy.map((id) => titleById.get(id) ?? id).join("; ") || "None";
-            const blocksTitles = task.blocks.map((id) => titleById.get(id) ?? id).join("; ") || "None";
+            // `blocks` was dropped from the machine payload; the reverse-edge
+            // map is still kept locally for the human rendering.
+            const blocksTitles = (blocksIds.get(task.id) ?? []).map((id) => titleById.get(id) ?? id).join("; ") || "None";
             const ownerSuffix = task.owner !== null ? ` (${task.owner})` : "";
             humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.status}${task.ready ? " | ready" : ""}`);
             humanLines.push(`    Blocked by: ${blockedByTitles} | Blocks: ${blocksTitles}`);
@@ -1996,7 +1901,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "epic",
-          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|progress|waves|export>",
+          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export>",
           data: {
             args: context.args,
           },

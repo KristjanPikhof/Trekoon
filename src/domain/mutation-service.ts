@@ -1726,8 +1726,8 @@ export class MutationService {
 
   #pruneExpiredIdempotencyKeys(now: number = Date.now()): void {
     // Skip if we swept recently — see BOARD_IDEMPOTENCY_PRUNE_INTERVAL_MS
-    // for rationale. The throttle is per database file so daemon processes
-    // serving several workspaces do not suppress each other's cleanup.
+    // for rationale. The throttle is per database file so long-running
+    // processes serving several workspaces do not suppress each other's cleanup.
     const pruneKey = idempotencyPruneKeyForDatabase(this.#db);
     const lastPrunedAt = idempotencyPruneByDatabase.get(pruneKey) ?? 0;
     if (now - lastPrunedAt < BOARD_IDEMPOTENCY_PRUNE_INTERVAL_MS) {

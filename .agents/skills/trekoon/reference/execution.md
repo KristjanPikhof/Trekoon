@@ -16,20 +16,17 @@ trekoon --toon epic show <epic-id> --all                     # full tree when ne
 trekoon --toon epic update <epic-id> --status in_progress
 ```
 
-Use wave entries (`blockedBy`, `blocks`, owner, ready flags, warnings) as the primary execution map. Group ready tasks by wave, dir, subsystem/domain, owner, and context. Prefer lane-style owner names such as `api-lane`, `ui-lane`, and `docs-lane`; do not overwrite an existing owner without coordination. Parallel lanes touch different areas and lack deps; sequential lanes have hard deps. Keep lanes ~3-4 tasks; split large lanes. If harness blocks subagents, ask with lane count.
+Use wave entries (`blockedBy`, owner, ready flags, warnings) as the primary execution map. Group ready tasks by wave, dir, subsystem/domain, owner, and context. Prefer lane-style owner names such as `api-lane`, `ui-lane`, and `docs-lane`; do not overwrite an existing owner without coordination. Parallel lanes touch different areas and lack deps; sequential lanes have hard deps. Keep lanes ~3-4 tasks; split large lanes. If harness blocks subagents, ask with lane count.
 
 ## Delegate Lanes
 
-Spawn one write-capable subagent per independent lane when available. Local task tools display only; Trekoon is durable. Brief:
+Spawn one write-capable subagent per independent lane when available. Local task tools display only; Trekoon is durable. Generate each lane's brief with:
 
-```text
-Write-capable subagent for Trekoon lane. Epic <epic-id>; owner <lane-name>.
-Execute tasks in order unless descriptions allow parallel subtasks: <ids/titles>.
-Scope: target <paths incl UI/rendering>; read first <paths>; avoid <other-lane paths>.
-For each task: atomic claim --owner; read `task show <task-id> --all` as the full work brief; append progress/verification/blockers; task done. Subtasks claim or in_progress before done. If blocked append reason + dependency/failing output and set blocked.
-Assume unrelated files may change; do not revert. Claude Code: parallel Trekoon Bash read-only except atomic claim; serialize status/task done; re-read after sibling cancellation. Use --compact for noisy reads. No branches/commits/pushes/PRs unless asked/allowed.
-Final: completed tasks, files changed, checks, review/gap, task done response, blockers, integration step.
+```bash
+trekoon task brief <task-id> --owner <lane-name>
 ```
+
+It returns the full task description, epic context, direct blockers with statuses, the exact claim/append/done command sequence, and `.trekoon/standards.md` contents when present (human mode prints a paste-ready prompt). Paste it into the subagent prompt, then add lane-specific scope: target paths (incl UI/rendering), read-first paths, other-lane paths to avoid, and the expected final report (completed tasks, files changed, checks, review/gap, `task done` response, blockers, integration step). Remind subagents: subtasks claim or move through `in_progress` before done; if blocked, append reason + failing output and set `blocked`; assume unrelated files may change and do not revert; Claude Code parallel Trekoon Bash stays read-only except atomic claim; no branches/commits/pushes/PRs unless asked/allowed.
 
 ## Work Loop
 
@@ -41,7 +38,7 @@ Final: completed tasks, files changed, checks, review/gap, task done response, b
    ```
 4. Append progress/verification/blockers and finish per `harness-primitives.md`.
 5. Important subtasks: `subtask claim <id> --owner <name>`, `subtask update <id> --append "Verified ..." --status done`.
-6. After each `task done`, inspect `unblocked`, `warning`/`openSubtaskIds`, `next`; dispatch newly unblocked safe work, else inspect `next`, else `suggest --epic`. If open subtasks remain, verify completion.
+6. After each `task done`, inspect `unblocked`, `warning`/`openSubtaskIds`, `nextCandidate`; dispatch newly unblocked safe work, else claim `nextCandidate`, else check `session --epic <epic-id>` `suggestions`. If open subtasks remain, verify completion.
 
 ## Recovery Cases
 
@@ -56,8 +53,7 @@ Before tasks/epic done, checks pass and evidence is appended. Non-trivial implem
 Close only after all tasks are `done` or rest is `blocked` with reasons:
 
 ```bash
-trekoon --toon epic progress <epic-id>
-trekoon --toon suggest --epic <epic-id>
+trekoon --toon epic waves <epic-id> --summary
 trekoon --toon epic update <epic-id> --status done
 ```
 
@@ -91,10 +87,6 @@ mark the epic done.
 
 ## Read/Update Cheat Sheet
 
-Use `--toon`; add `--compact` for noisy reads. Common reads: `session`, `session --epic`, `epic waves`, `suggest --epic`, `epic progress`, `task next`, `task ready --epic --limit 50`, `dep list/reverse`, `task/epic show --all`.
+Use `--toon`. Common reads: `session`, `session --epic`, `epic waves`, `epic waves --summary`, `task ready --limit 1`, `task ready --epic --limit 50`, `dep list/reverse`, `task/epic show --all`, `subtask show`, `task brief`.
 
 Descriptions are logs. Append progress; rewrite only when plan is wrong. Bulk updates use `--ids <csv>`/`--all` (prefer narrow `--ids`) with no positional ID; `--append`/`--description` are exclusive. Tasks accept `--append`, `--status`, and/or `--owner`; epics/subtasks use their narrower documented bulk fields. Serialize append/status changes after rereading state.
-
-## Claude Agent Teams
-
-Only when user explicitly asks for Claude Code Agent Teams and `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=true`; otherwise standard subagents. Tools: `TeamCreate`, `TaskCreate/List/Update/Get`, `Agent` with `team_name`, `SendMessage`, `TeamDelete`. Flow: `epic waves` graph, epic `in_progress`, create team, one `TaskCreate` per lane with standard brief/claim/full `task show --all`/append/done/block and `blockedBy`, spawn 3-5 `general-purpose` teammates (`Explore`/`Plan` read-only), coordinate, update owners, if all block run `suggest --epic`, close epic, `shutdown_request`, `TeamDelete`.

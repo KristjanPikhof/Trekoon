@@ -37,11 +37,11 @@ Findings: follow login.ts validation -> service -> response mapping.
 
 ## Delegation Graph
 
-No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files / 5th compact-spec field, or `task create --owner <lane>`. Use lane-style owners such as `api-lane`, `ui-lane`, and `docs-lane`; they describe planned work lanes, not necessarily the final executing agent. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
+No dependency edge = parallel candidate. Different subsystems become lanes; same subsystem groups/sequences. Keep active lanes ~3-4 tasks. Set owners at creation: the `owner` field in plan files, or `task create --owner <lane>`. Use lane-style owners such as `api-lane`, `ui-lane`, and `docs-lane`; they describe planned work lanes, not necessarily the final executing agent. Bulk after the fact: `trekoon --toon task update --ids <csv> --owner <lane-name>`. Use task deps for hard prereqs; subtask deps only when task-level too coarse.
 
 ## Efficient Creation
 
-Prefer a structured plan file for any non-trivial graph — values are passed verbatim (no pipe escaping), and owner is set inline. Always write it to the gitignored `.trekoon/plans/` directory with a timestamped name, then preflight and create the graph from that same file:
+Create graphs from a structured plan file — values are passed verbatim (no escaping), and owner is set inline. Always write it to the gitignored `.trekoon/plans/` directory with a timestamped name, then preflight and create the graph from that same file:
 
 ```bash
 mkdir -p .trekoon/plans
@@ -80,63 +80,9 @@ On a dry-run or create failure, fix the offending line in the file and rerun —
 
 Refs: `@key` = temp key declared in the same plan; anything else = existing UUID. Unknown keys / missing fields / bad statuses fail with per-path issues.
 
-Inline compact specs remain available for small graphs:
+Use `--from-file` for graph creation and `epic expand`/`task create-many`/`subtask create-many`/`dep add-many` for additions. Inline pipe-delimited specs exist for tiny graphs but are not recommended — plan files are always safer.
 
-| Need | Command |
-|---|---|
-| New known graph | `trekoon --toon epic create ... --task ... --subtask ... --dep ...` |
-| Existing additions | `trekoon --toon epic expand <epic-id> ...` |
-| Many sibling tasks | `trekoon --toon task create-many --epic <epic-id> --task ...` |
-| Many sibling subtasks | `trekoon --toon subtask create-many <task-id> --subtask ...` |
-| Many deps | `trekoon --toon dep add-many --dep ...` |
-
-Add `--dry-run` to `epic create` (either form) to validate the same graph as real create without writing rows or events. Create/expand machine output preserves stable record shapes, including descriptions, plus mappings and counts.
-
-## Compact Spec Hazards
-
-These apply to inline compact specs only — `--from-file` plans are immune (values pass verbatim).
-
-Specs are pipe-split. Escapes: `\|` pipe, `\\` slash, `\n`/`\r`/`\t`; other `\X` invalid. Do not paste regex/shell escapes (`\?`, `\.`, `\{`, `\(`, `\[`). Rephrase exact regex/operators like `!=`.
-
-Shapes (status optional/default `todo`; omit unless deliberate):
-- `--task key|title|desc[|status[|owner]]` — empty status sets owner with default status: `key|title|desc||lane`
-- `--subtask key|title|desc[|status]` for `subtask create-many`
-- `--subtask parent|key|title|desc[|status]` for `epic create/expand`
-- `--dep source|depends-on` = source blocked by prerequisite.
-
-A non-empty task status must be a valid status (`todo`, `in_progress`, `done`, `blocked`); anything else fails fast, which also catches pipe-shifted fields.
-
-Always provide separate title and description fields. For `epic create/expand`,
-`--subtask "@parent|key|long sentence"` is invalid because the long sentence is
-only the title; add a fourth description field.
-
-Pipe footguns: mid-value raw `|` shifts fields/status and fails fast when invalid; `||`/multi-pipe shell fragments add fields/fail validation; trailing `|` empties desc. Preflight with `--dry-run` (echoes per-spec title/status/owner/desc length without writing); a quick regex check also works: `grep -nE '(^|[^\\])\|\||\|$' specs.txt`. If descriptions need pipes or regex text, switch to `--from-file`.
-
-Bad compact spec:
-
-```text
---task "task-docs|[Docs] verify token text|Search currentUpdatedAt|updatedAt-ms and /stream\?token=\{token\}.|todo"
-```
-
-Good compact spec:
-
-```text
---task "task-docs|[Docs] verify token text|Search docs for currentUpdatedAt, updatedAt-ms, stream token query contract, and token parameter examples.|todo"
-```
-
-Bad subtask spec:
-
-```text
---subtask "@task-docs|task-docs-search|Search docs for token examples and update stale wording."
-```
-
-Good subtask spec:
-
-```text
---subtask "@task-docs|task-docs-search|Search token examples|Search docs for token examples and update stale wording."
-```
-
-Temp-key refs: same command = `@key`; later commands/`dep add-many` = real UUID. Bare refs are IDs. Task and subtask temp keys share one namespace per command — prefix subtask keys with the parent key (`t1-s1`) so they never collide. `epic create` returns `result.mappings`.
+Add `--dry-run` to `epic create` to validate the same graph as real create without writing rows or events. Create/expand machine output preserves stable record shapes, including descriptions, plus mappings and counts.
 
 ## Append, Validate, Handoff
 
@@ -154,7 +100,7 @@ After create/expand, validate in one call:
 trekoon --toon epic waves <epic-id>
 ```
 
-Returns tasks grouped into topological waves with `blockedBy`/`blocks`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Owner is also preserved in `session`, `task ready`, `task next`, `task show`, and `epic show`. Fall back to `epic progress`/`suggest`/`task ready` only for status-focused checks.
+Returns tasks grouped into topological waves with `blockedBy`, owner, ready flags, summary counts, and graph warnings (cycles, cross-granularity/external deps). Confirm counts match the plan, wave 1 ready count is right, warnings are empty, and copy the wave structure straight into the handoff table. Owner is also preserved in `session`, `task ready`, `task show`, and `epic show`. For counts-only progress checks use `epic waves <epic-id> --summary`; for candidate lists use `task ready`.
 
 ## Standard Epic Tail
 
@@ -173,14 +119,14 @@ Epic: <full-epic-uuid>
 Branch: <recommended-branch-name>
 
 Wave 1
-| Task title | Blocked by | Blocks |
-|---|---|---|
-| <task title> (<owner/lane>) | None | <task title> or <None> |
+| Task title | Blocked by |
+|---|---|
+| <task title> (<owner/lane>) | None |
 
 Wave 2
-| Task title | Blocked by | Blocks |
-|---|---|---|
-| <task title> (<owner/lane>) | <task title> | <task title> / <None> |
+| Task title | Blocked by |
+|---|---|
+| <task title> (<owner/lane>) | <task title> |
 
 Choose execution prompt:
 

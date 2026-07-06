@@ -42,8 +42,8 @@ interface GitDirInfo {
 
 /**
  * Process-level cache, keyed by worktree path. Bounded LRU so a long-running
- * daemon serving requests for many distinct cwds (e.g. running across
- * unrelated clones) does not grow this map without bound.
+ * process resolving many distinct cwds (e.g. running across unrelated
+ * clones) does not grow this map without bound.
  */
 const GIT_CONTEXT_CACHE_CAPACITY = 16;
 const gitContextCache: Map<string, GitContextCore> = new Map();

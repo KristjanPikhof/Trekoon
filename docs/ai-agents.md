@@ -33,7 +33,7 @@ plan-to-completion workflow from one install:
     harness-primitives.md       <- universal agent/task/question/review primitives
     brainstorming.md            <- design-only exploration before planning
     planning.md                 <- decomposition, writing standard, validation
-    execution.md                <- graph reading, lane dispatch, verification, Agent Teams section
+    execution.md                <- graph reading, lane dispatch via task brief, verification
 ```
 
 The command shape determines what the agent loads:
@@ -45,7 +45,6 @@ The command shape determines what the agent loads:
 | `/trekoon <id>` | `SKILL.md` only, unless deeper analysis is needed |
 | `/trekoon <id> analyze` | `SKILL.md` plus targeted Trekoon reads |
 | `/trekoon <id> execute` | `harness-primitives.md`, then `execution.md` |
-| `/trekoon <id> team execute` | `harness-primitives.md`, then `execution.md` |
 
 `brainstorming.md` keeps early design work out of the tracker until the user
 accepts a direction. `harness-primitives.md` is loaded before planning or
@@ -88,13 +87,14 @@ The skill accepts an optional entity ID and action text:
 /trekoon                              -> loads the skill normally
 /trekoon brainstorm: <topic>          -> explores design only; creates no Trekoon items
 /trekoon <id>                         -> resolves the entity, shows status and next steps
-/trekoon <id> analyze                 -> runs epic progress + suggest, reports findings
+/trekoon <id> analyze                 -> runs epic waves --summary, reports findings
 /trekoon <id> execute                 -> starts the execution loop for the entity's epic
 /trekoon <id> plan the implementation -> decomposes into tasks/subtasks/deps
 ```
 
 The skill resolves the ID as an epic, task, or subtask. For tasks and subtasks,
-it scopes session/suggest/progress calls to the parent epic automatically.
+it scopes session and `epic waves --summary` calls to the parent epic
+automatically.
 
 ## Companion skills
 
@@ -114,10 +114,6 @@ Typical flow:
 4. Create the Trekoon graph
 5. Execute the plan (reads `reference/execution.md` internally)
 6. Update progress, blockers, and completion state as you go
-
-> **Experimental — not for routine agent use:** `trekoon serve` and the
-> `--daemon` flag are experimental. Use the default one-shot CLI path for
-> any production or automated agent workflow until daemon mode stabilizes.
 
 ## Default execution loop
 
@@ -141,21 +137,15 @@ trekoon --toon session
 trekoon --toon session --epic <epic-id>
 ```
 
-Or use `suggest` for priority-ranked recommendations:
-
-```bash
-trekoon --toon suggest
-trekoon --toon suggest --epic <epic-id>
-```
-
-`session` returns the next candidate's owner, dependencies, and a one-line
-description preview (`descriptionTruncated: true` when clipped); read the full
-brief with `task show <id> --all` after claiming. Task owner is also included in
-`task ready`, `task next`, `task show`, `epic show`, and `epic waves` outputs
-when present.
+`session` returns the next candidate's owner, dependencies, a one-line
+description preview (`descriptionTruncated: true` when clipped), and
+`suggestions` — up to 3 priority-ranked next actions, each `{ command,
+reason }`. Read the full brief with `task show <id> --all` after claiming. Task
+owner is also included in `task ready`, `task show`, `epic show`, and
+`epic waves` outputs when present.
 
 When planning, write the structured plan to the gitignored `.trekoon/plans/`
-directory — it removes all pipe-escaping hazards, and a failed preflight is
+directory — values are passed verbatim, and a failed preflight is
 fixed by editing one line in the file instead of re-emitting the plan:
 
 ```bash
@@ -170,8 +160,8 @@ trekoon --toon epic waves <epic-id>                        # wave table + warnin
 Never write plan files anywhere else in the project. `--from-file <path>` requires a regular file and enforces the plan-size cap; `--from-file -` reads
 stdin through a capped reader.
 
-Compact task specs accept owner at creation (`key|title|desc[|status[|owner]]`),
-and bulk owner assignment works with `task update --ids <csv> --owner <lane>`.
+Plan-file tasks accept `owner` at creation, and bulk owner assignment works
+with `task update --ids <csv> --owner <lane>`.
 
 If the session shows you're behind, pull tracker events before claiming work:
 
@@ -200,10 +190,14 @@ trekoon --toon task update <task-id> --status in_progress --owner "<owner>"
 Use `task done` when the task is actually finished. It marks the task complete,
 auto-transitions through `in_progress` if needed, reports newly unblocked
 downstream tasks, warns about incomplete subtasks, and returns the next ready
-candidate. Strip envelope metadata with `--compact` when you don't need it:
+candidate as `nextCandidate: { id, title }`. Envelope metadata is omitted by
+default; pass `--verbose` when you need `contractVersion`/`requestId`.
+
+When dispatching a task to a subagent, generate the handoff prompt instead of
+writing it by hand:
 
 ```bash
-trekoon --toon --compact task done <task-id>
+trekoon --toon task brief <task-id> --owner <lane>
 ```
 
 ## Status machine
@@ -282,13 +276,14 @@ Use the narrowest command that answers the question:
 
 | Need | Command |
 | --- | --- |
-| Session startup | `trekoon --toon session` |
+| Session startup (includes suggestions) | `trekoon --toon session` |
 | Session scoped to epic | `trekoon --toon session --epic <epic-id>` |
-| Next-action suggestions | `trekoon --toon suggest` |
-| Epic progress summary | `trekoon --toon epic progress <epic-id>` |
-| Next task only | `trekoon --toon task next` |
+| Epic progress summary | `trekoon --toon epic waves <epic-id> --summary` |
+| Next task only | `trekoon --toon task ready --limit 1` |
 | A few ready options | `trekoon --toon task ready --limit 5` |
 | One task with subtasks | `trekoon --toon task show <task-id> --all` |
+| One subtask with its parent | `trekoon --toon subtask show <subtask-id>` |
+| Subagent handoff prompt | `trekoon --toon task brief <task-id> --owner <lane>` |
 | One epic tree | `trekoon --toon epic show <epic-id> --all` |
 | Export epic to Markdown | `trekoon --toon epic export <epic-id>` |
 | Snapshot the DB before manual recovery | `trekoon --toon migrate backup [--retain <n>]` |
@@ -313,8 +308,8 @@ forgiving input, but agents should not teach those spellings in reusable
 prompts.
 
 For Claude Code and similar harnesses with parallel tool calls, keep parallel
-Trekoon `Bash` batches read-only. It is safe to fan out `session`, `progress`,
-`ready`, `suggest`, and targeted `show` commands. Do not batch multiple
+Trekoon `Bash` batches read-only. It is safe to fan out `session`, `ready`,
+`epic waves --summary`, and targeted `show` commands. Do not batch multiple
 status-changing Trekoon commands in one parallel tool turn; if one transition
 fails, sibling calls may be cancelled and the agent must re-read state before
 retrying. Use `task claim` / `subtask claim` for atomic races, then serialize

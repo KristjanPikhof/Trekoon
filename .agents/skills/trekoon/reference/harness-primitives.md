@@ -4,7 +4,7 @@ Trekoon is durable state; local todo/task tools display only. If they disagree, 
 
 | Need | Instruction |
 |---|---|
-| Orient | Read `session` for startup, `epic waves` for lane shaping, and `progress`/`suggest` for focused status. |
+| Orient | Read `session` for startup (includes `suggestions`), `epic waves` for lane shaping, and `epic waves --summary` for focused status. |
 | Display | Local tools only for lane/status notes. |
 | Ask | Native question tool if available; else one concise question. |
 | Delegate | Epic execution uses subagents by default for independent work. |
@@ -16,11 +16,11 @@ Trekoon is durable state; local todo/task tools display only. If they disagree, 
 
 ## Delegation And Runtime
 
-Treat "execute this epic/plan", "use/spawn subagents", "delegate/parallelize lanes", and "team execute" as orchestration. If independent lanes/subagents exist, delegate by default; parent coordinates deps, orientation, synthesis. Keep tiny/tightly coupled tasks in parent. If harness needs permission, ask with lane count.
+Treat "execute this epic/plan", "use/spawn subagents", and "delegate/parallelize lanes" as orchestration. If independent lanes/subagents exist, delegate by default; parent coordinates deps, orientation, synthesis. Keep tiny/tightly coupled tasks in parent. If harness needs permission, ask with lane count. Generate lane handoff prompts with `trekoon --toon task brief <task-id> --owner <lane>`.
 
 Harness notes:
 - Codex: use exposed subagents; if policy needs explicit wording, ask before broad execution. Do not silently do broad work in parent. Use `spawn_agent`/`send_input`/`wait_agent`/`resume_agent`/`close_agent` when available.
-- Claude Code: normal subagents for bounded work; Agent Teams only when explicitly requested/supported. Parallel `Bash` Trekoon calls read-only except atomic claim; serialize status/`task done`.
+- Claude Code: normal subagents for bounded work. Parallel `Bash` Trekoon calls read-only except atomic claim; serialize status/`task done`.
 - OpenCode: `@explore` read-only; `@general`/native Task write-capable; `question` when available.
 - Pi/other: native task/subagent/question tools.
 
@@ -46,6 +46,6 @@ trekoon --toon task done <task-id>
 
 `task claim` races safely; loser sees owner; `task update --status in_progress` does not. After claiming, read `trekoon --toon task show <task-id> --all` for the full brief. Append; do not rewrite desc. Bulk updates should use narrow `--ids`; tasks accept `--append`, `--status`, and/or `--owner`, while epics/subtasks have narrower documented fields. Serialize append/status changes after rereading state. `task done` auto-walks tasks from `todo`/`blocked`; subtasks must claim or move through `in_progress` before `done`.
 
-## Compact Spec Hazards
+## Planning Input
 
-Inline batch specs are pipe-split; prefer `epic create --from-file .trekoon/plans/plan-<datetime>.json` (verbatim values, no escaping; gitignored dir, fix-in-place retries). Full hazard matrix and escapes: `planning.md` only.
+Create graphs from plan files: `epic create --from-file .trekoon/plans/plan-<datetime>.json` (verbatim values, no escaping; gitignored dir, fix-in-place retries). Details: `planning.md`.

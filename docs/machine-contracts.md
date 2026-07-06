@@ -11,18 +11,34 @@ Every machine response uses the same top-level shape:
 ok: true|false
 command: <stable command id>
 data: <payload>
-metadata:
-  contractVersion: "1.0.0"
-  requestId: req-<stable-id>
 ```
 
 Most subcommand IDs are dot-namespaced (`task.list`, `sync.pull`). Root-level
 commands use single tokens (`help`, `init`, `quickstart`, `wipe`, `version`).
 
-Additional metadata appears when relevant:
+`meta.storageRootDiagnostics` appears when storage resolves from a
+non-canonical cwd.
 
-- `metadata.compatibility` when `--compat` mode is active
-- `meta.storageRootDiagnostics` when storage resolves from a non-canonical cwd
+### Envelope metadata (`--verbose`)
+
+Contract metadata is omitted from machine output by default. Pass the global
+`--verbose` flag to include it:
+
+```bash
+trekoon --toon --verbose task list
+```
+
+```text
+ok: true
+command: task.list
+data: ...
+metadata:
+  contractVersion: "1.0.0"
+  requestId: req-<stable-id>
+```
+
+`--compact` (the former metadata-stripping opt-in) is a deprecated no-op alias
+kept for one release; slim output is now the default.
 
 ## Ready queue
 
@@ -83,9 +99,6 @@ ok: true
 command: task.list
 data:
   tasks[]: ...
-metadata:
-  contractVersion: "1.0.0"
-  requestId: req-<stable-id>
 meta:
   pagination: { hasMore, nextCursor }
 ```
@@ -217,30 +230,6 @@ data:
     mappings[]: { kind: subtask, tempKey, id }
 ```
 
-## Sync compatibility mode
-
-For integrations that still use legacy sync command IDs:
-
-```bash
-trekoon --json --compat legacy-sync-command-ids sync status
-trekoon --toon --compat legacy-sync-command-ids sync pull --from main
-```
-
-- Default output uses canonical dotted IDs (`sync.status`)
-- Compat mode rewrites to legacy forms (`sync_status`)
-- Machine-only, valid only for `sync` commands
-- Output includes `metadata.compatibility` with migration guidance and removal
-  timing
-
-## Compact envelope
-
-```bash
-trekoon --toon --compact task list
-```
-
-`--compact` omits the `metadata` key from the envelope. `ok`, `command`, `data`,
-`error`, and `meta` are unaffected.
-
 ## Status transition errors
 
 Invalid transitions return:
@@ -267,28 +256,37 @@ emitting one `task.updated` event — there is no intermediate `in_progress`
 event when starting from `todo`/`blocked`. This is the only sanctioned
 bypass of the status-machine checker.
 
-## Epic progress
+## Epic waves summary
 
 ```bash
-trekoon --toon epic progress <epic-id>
+trekoon --toon epic waves <epic-id> --summary
 ```
+
+Counts-only progress view with no per-task arrays (replaces the removed
+`epic progress` command):
 
 ```text
 ok: true
-command: epic.progress
+command: epic.waves
 data:
   epicId: <epic-id>
   title: <epic-title>
-  total
-  doneCount
-  inProgressCount
-  blockedCount
-  todoCount
-  readyCount
-  nextCandidate: { id, title } | null
+  waveCount
+  summary:
+    taskCount
+    readyCount
+    blockedCount
+    doneCount
+    blockedStatusCount
 ```
 
-## Task done (enhanced)
+Without `--summary`, `epic waves` groups tasks into topological waves. Each
+wave entry carries `blockedBy` ids, `owner`, `status`, and a `ready` flag
+(there are no per-task `blocks` arrays), plus summary counts and graph
+warnings (`dependency_cycle`, `cross_granularity_dependencies`,
+`external_dependencies`).
+
+## Task done
 
 ```bash
 trekoon --toon task done <task-id>
@@ -298,8 +296,7 @@ trekoon --toon task done <task-id>
 ok: true
 command: task.done
 data:
-  completed: { ...task record... }
-  openSubtaskCount
+  completed: { id, epicId, title, status, owner }
   openSubtaskIds[]
   warning: "Warning: N subtask(s) still open." | null
   unblocked[]:
@@ -308,38 +305,88 @@ data:
     title
     status
     wasBlockedBy[]
-  next: { ...task tree... } | null
-  nextDeps[]
+  nextCandidate: { id, title } | null
   readiness:
     readyCount
     blockedCount
 ```
 
-## Suggest
+`nextCandidate` is an id/title pointer, not a full task tree. Read the next
+task's brief with `task show <id> --all` (or `task brief <id>`) before
+dispatching it.
+
+## Session
 
 ```bash
-trekoon --toon suggest [--epic <epic-id>]
+trekoon --toon session [--epic <epic-id>]
 ```
 
 ```text
 ok: true
-command: suggest
+command: session
 data:
-  suggestions[]:
-    priority
-    action
-    command
-    reason
-    category: recovery|sync|execution|planning
-  context:
-    totalEpics
-    activeEpic: <epic-id> | null
-    readyTasks
-    blockedTasks
-    inProgressTasks
-    syncBehind
+  diagnostics: { storageMode, recoveryRequired, recoveryStatus }
+  sync:
+    ahead
+    behind
     pendingConflicts
+    git: { branchName, headSha }
+  next: { ...task preview...; descriptionTruncated } | null
+  nextDeps[]
+  readiness: { readyCount, blockedCount }
+  suggestions[]: { command, reason }
 ```
+
+`suggestions` holds up to 3 priority-ranked next actions based on recovery
+state, sync status, and task readiness (replaces the removed `suggest`
+command; honors `--epic` scoping). `sync.git` carries `branchName` and
+`headSha` only. `next` descriptions are truncated to a one-line preview with
+`descriptionTruncated: true` when clipped; `session --item <id>` epic trees cap
+task/subtask descriptions at 200 characters the same way.
+
+## Subtask show
+
+```bash
+trekoon --toon subtask show <subtask-id>
+```
+
+```text
+ok: true
+command: subtask.show
+data:
+  subtask: { ...full subtask record... }
+  parentTask: { id, title }
+```
+
+Unknown ids return `not_found`; task or epic ids return `wrong_entity_type`
+with a hint.
+
+## Task brief
+
+```bash
+trekoon --toon task brief <task-id> [--owner <lane>]
+```
+
+Generates a subagent handoff brief for one task. Human mode prints a
+paste-ready prompt.
+
+```text
+ok: true
+command: task.brief
+data:
+  task: { id, title, description, status, owner }
+  epic: { id, title }
+  blockedBy[]: { id, title, status }
+  commands:
+    claim: trekoon --toon task claim <task-id> --owner <lane>
+    append: trekoon --toon task update <task-id> --append "<note>"
+    done: trekoon --toon task done <task-id>
+  standards: <verbatim .trekoon/standards.md contents> | null
+```
+
+When `--owner` is omitted, the literal placeholder `<owner>` is substituted
+into the command strings. `standards` is `null` when `.trekoon/standards.md`
+does not exist.
 
 ## Task claim
 
@@ -617,13 +664,14 @@ error:
 ## Error code registry
 
 All machine-visible error codes emitted by Trekoon. Every `error.code` value in
-any `ok: false` response will be one of the following strings.
+any `ok: false` response will be one of the following strings. The registry
+also covers graph-warning codes surfaced in `epic waves` `warnings[].code`.
 
 | Code | Description |
 |---|---|
 | `already_done` | Entity is already in `done` status; transition is a no-op. |
 | `already_resolved` | Conflict was resolved by another process before this write. |
-| `ambiguous_legacy_state` | Legacy worktree state is ambiguous and cannot be automatically resolved. |
+| `ambiguous_legacy_state` | A legacy (pre-`.trekoon`) worktree-local layout was detected; Trekoon never auto-resolves it. Follow the guidance message (snapshot or remove the stale files, then rerun `init`). |
 | `backpressure` | SSE snapshot stream disconnected a slow client whose queued bytes exceeded the hard limit. |
 | `backup_already_exists` | A backup file already exists at the target path; overwrite was not requested. |
 | `backup_database_missing` | Source database file not found when attempting to create a backup. |
@@ -631,10 +679,12 @@ any `ok: false` response will be one of the following strings.
 | `cancelled` | Operation was cancelled by the user (e.g. confirmation prompt rejected). |
 | `confirmation_required` | Human-mode operation requires explicit confirmation before proceeding. |
 | `conflict_set_changed` | Batch conflict set changed between preview and confirmed write. |
-| `daemon_start_failed` | Daemon failed to start (socket bind error or already running). |
+| `cross_granularity_dependencies` | Graph warning: dependency edges mix task and subtask granularity; excluded from wave layering. |
 | `database_busy` | SQLite database is locked; retry after a short wait. |
 | `dependency_blocked` | Cascade update blocked because one or more descendants have unresolved dependencies. |
+| `dependency_cycle` | Graph warning: the epic's task dependency graph contains a cycle. |
 | `disallowed_field` | Sync resolve attempted to write a field that is not on the allow-list. |
+| `external_dependencies` | Graph warning: dependency edges reach outside the epic; excluded from wave layering. |
 | `events_failed` | Event log query or export failed. |
 | `install_failed` | Skill installation failed (file copy or permission error). |
 | `internal_error` | Unexpected internal error; inspect server logs for details. |
@@ -645,7 +695,6 @@ any `ok: false` response will be one of the following strings.
 | `invalid_source` | Source entity for a dependency or sync operation does not exist or is of wrong kind. |
 | `invalid_state` | Entity or system is in a state that does not permit the requested operation. |
 | `invalid_subcommand` | Unrecognised subcommand for this command group. |
-| `legacy_import_failed` | Import from a legacy (pre-`.trekoon`) data directory failed. |
 | `migrate_failed` | Database schema migration failed. |
 | `migration_down_unsupported` | Down-migrations are not supported; only forward migrations are allowed. |
 | `missing_asset` | Expected bundled asset (skill file, template) was not found. |

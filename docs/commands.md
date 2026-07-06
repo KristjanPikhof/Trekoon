@@ -9,11 +9,10 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
-- `trekoon epic <create|expand|list|show|search|replace|update|delete|progress|waves|export>`
+- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export>`
 - `trekoon session [--epic <epic-id>] [--item <id>]`
-- `trekoon suggest [--epic <epic-id>]`
-- `trekoon task <create|create-many|list|show|ready|next|done|search|replace|update|delete|claim>`
-- `trekoon subtask <create|create-many|list|search|replace|update|delete|claim>`
+- `trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>`
+- `trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim>`
 - `trekoon dep <add|add-many|remove|list|reverse>`
 - `trekoon events prune [--dry-run] [--archive] [--retention-days <n>]`
 - `trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]`
@@ -26,15 +25,13 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon skills install -g|--global [--editor opencode|claude|codex|pi]`
 - `trekoon skills update`
 - `trekoon wipe --yes`
-- `trekoon serve` (experimental)
 
 ## Global options
 
 - `--json` — structured JSON output; also the default for non-TTY stdout when no explicit machine mode is passed
 - `--toon` — TOON-encoded output (explicit opt-in, preferred for agent loops)
-- `--compact` — strips contract metadata from TOON/JSON envelopes
-- `--compat <mode>` — explicit machine compatibility behavior
-- `--daemon` — (experimental) route the call through a running `trekoon serve` daemon over a Unix socket; transparently falls back to the in-process CLI when no daemon is reachable. Equivalent to `TREKOON_DAEMON=1`.
+- `--verbose` — include envelope metadata (`contractVersion`, `requestId`) in machine output; omitted by default
+- `--compact` — deprecated no-op alias (slim output is now the default), kept for one release
 - `--help` — root and command help
 - `--version` — CLI version
 
@@ -195,44 +192,11 @@ Rules:
 
 ## Epic create and expand
 
-### Temp-key rules
-
-Temp keys in `--task` and `--subtask` share one flat namespace per `epic create` / `epic expand` invocation — reusing a key across any two records in the same call fails the batch. Prefix subtask keys with the parent task key to keep them unique (e.g. `task-a-sub-1` under `task-a`).
-
-`task create-many` and `subtask create-many` use their own scoped namespaces, independent of each other and of `epic create`.
-
-Compact shapes:
-
-- `--task <temp-key>|<title>|<description>[|<status>[|<owner>]]`
-- `epic create/expand --subtask <parent-ref>|<temp-key>|<title>|<description>[|<status>]`
-- `subtask create-many --subtask <temp-key>|<title>|<description>[|<status>]`
-- `--dep <source-ref>|<depends-on-ref>`
-
-Task status defaults to `todo`; leave the field empty to set an owner with the
-default status (`task-a|Title|Desc||<lane>`). A non-empty status must be one of
-`todo`, `in_progress`, `done`, `blocked` — anything else fails fast, which also
-catches fields shifted by an unescaped pipe.
-
-For `epic create` / `epic expand`, never collapse a subtask into
-`@parent|key|long title`. The fourth description field is required.
-
-Escape any literal `|` inside field values as `\|`. A single bare `|` in a spec without an explicit `|<status>` field pushes trailing text into the status slot; invalid shifted statuses fail fast instead of creating bad records. Multi-pipe constructs like `||` fail loudly on the field-count check. See the planning skill for the full pipe-escape rules.
-
-```bash
-trekoon epic create \
-  --title "Launch" \
-  --task "task-a|First task|Description|todo|<lane>" \
-  --task "task-b|Second task|Description|todo" \
-  --subtask "@task-a|task-a-sub-1|First subtask|Description|todo" \
-  --subtask "@task-b|task-b-sub-1|Second subtask|Description|todo"
-```
-
-Machine-mode create/expand responses preserve stable `EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus mappings and counts.
-
 ### Structured plans (`--from-file`)
 
-For large plans, skip compact specs entirely. Write the plan JSON to the
-gitignored `.trekoon/plans/` directory with a timestamped name — the CLI
+`--from-file` is the planning path: field values are passed verbatim, so
+descriptions can contain any characters without escaping. Write the plan JSON
+to the gitignored `.trekoon/plans/` directory with a timestamped name — the CLI
 only reads the path you give it, and stray `plan.json` files do not belong
 anywhere else in the repository:
 
@@ -272,13 +236,25 @@ newlines need no escaping):
 }
 ```
 
-References use the same convention as compact specs: `@key` resolves a temp
-key declared in the same plan; any other string is treated as an existing
-UUID. Unknown keys, missing fields, and invalid statuses are rejected with
-per-path issues. `--from-file` is mutually exclusive with the inline
-`--title/--description/--status/--task/--subtask/--dep` options. Task owner is
-included in `session`, `task ready`, `task next`, `task show`, `epic show`, and
-`epic waves` outputs when present.
+References: `@key` resolves a temp key declared in the same plan; any other
+string is treated as an existing UUID. Temp keys share one flat namespace per
+plan — prefix subtask keys with the parent task key to keep them unique (e.g.
+`task-a-sub-1` under `task-a`). Unknown keys, missing fields, and invalid
+statuses are rejected with per-path issues. `--from-file` is mutually exclusive
+with the inline `--title/--description/--status/--task/--subtask/--dep`
+options. Task owner is included in `session`, `task ready`, `task show`,
+`epic show`, and `epic waves` outputs when present.
+
+Machine-mode create/expand responses preserve stable
+`EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus
+mappings and counts.
+
+### Inline specs
+
+Inline pipe-delimited `--task`/`--subtask`/`--dep` specs still exist for tiny
+graphs (`trekoon --toon epic create --title "..." --description "..." --task
+"key|Title|Description"`), but they are not recommended — use `--from-file`,
+which needs no escaping.
 
 ### Dry run (`--dry-run`)
 
@@ -297,17 +273,22 @@ Dry-run validates the same graph as real create, including required fields, exis
 
 ```bash
 trekoon epic waves <epic-id>
+trekoon epic waves <epic-id> --summary
 ```
 
 One-call graph validation after create/expand. Groups the epic's tasks into
 topological waves (wave 1 has no in-epic prerequisites; wave N+1 depends only
-on earlier waves) and returns, per task: `blockedBy`/`blocks` ids, `owner`,
+on earlier waves) and returns, per task: `blockedBy` ids, `owner`,
 `status`, and a `ready` flag. Also returns summary counts (`taskCount`,
-`readyCount`, `blockedCount`, `doneCount`) and graph warnings
+`readyCount`, `blockedCount`, `doneCount`, `blockedStatusCount`) and graph
+warnings
 (`dependency_cycle`, `cross_granularity_dependencies`,
 `external_dependencies`). Wave layering ignores statuses so it stays stable
-mid-execution; replaces the `epic progress` + `suggest` + `task ready`
-validation sequence and matches the handoff wave-table structure.
+mid-execution and matches the handoff wave-table structure.
+
+`--summary` returns a counts-only progress view — `{ epicId, title, waveCount,
+summary }` with no per-task arrays. It replaces the removed `epic progress`
+command.
 
 Boundary: layering and warnings only consider dependencies that touch the
 epic's task ids. Pure subtask-to-subtask dependencies are not surfaced here;
@@ -389,16 +370,32 @@ candidate.
 - Auto-transitions through `in_progress` when current status is `todo` or
   `blocked`, emitting two sync events for the intermediate step
 - Reports newly unblocked downstream tasks (`data.unblocked`)
-- Warns about incomplete subtasks (`data.warning`, `data.openSubtaskCount`)
+- Warns about incomplete subtasks (`data.warning`, `data.openSubtaskIds`)
+- Returns `data.nextCandidate` as `{ id, title }` (or `null`); read the next
+  task's full brief with `task show <id> --all` or `task brief <id>`
 
-## Epic progress
+## Task brief
 
 ```bash
-trekoon epic progress <epic-id>
+trekoon task brief <task-id> [--owner <lane>]
 ```
 
-Returns status counts (`total`, `doneCount`, `inProgressCount`, `blockedCount`,
-`todoCount`), `readyCount`, and `nextCandidate`.
+Generates a paste-ready subagent handoff brief for one task: full title and
+description, epic context, direct blockers with statuses, and the exact
+claim/append/done command sequence. `--owner` substitutes the lane name into
+the commands; when omitted, the literal placeholder `<owner>` is used. When
+`.trekoon/standards.md` exists, its verbatim contents are included (machine
+`data.standards`; `null` when the file is absent).
+
+## Subtask show
+
+```bash
+trekoon subtask show <subtask-id>
+```
+
+Returns the subtask record plus its parent task's `id` and `title`. Human mode
+renders SUBTASK and PARENT TASK tables. Unknown ids return `not_found`; task or
+epic ids return `wrong_entity_type` with a hint.
 
 ## Epic export
 
@@ -435,20 +432,14 @@ trekoon --toon session --item <id>
 Resolves any epic/task/subtask id in one call. Returns
 `item: { id, kind, parentEpicId, entity, readiness, suggestedNext }` where
 `kind` is one of `epic|task|subtask`. Epic and task entities match the full
-`epic show --all` / `task show --all` payloads; subtask entities are resolved
-through this command because subtasks have no separate show command. `readiness`
-is scoped to `parentEpicId`. Replaces legacy show fallback cascades.
+`epic show --all` / `task show --all` payloads (for a single subtask,
+`subtask show <id>` is the narrower read). `readiness` is scoped to
+`parentEpicId`. Replaces legacy show fallback cascades.
 
-## Suggest
-
-```bash
-trekoon suggest [--epic <epic-id>]
-```
-
-Returns up to 3 priority-ranked next-action suggestions based on recovery state,
-sync status, task readiness, and epic progress. Categories: `recovery`, `sync`,
-`execution`, `planning`. Each suggestion includes `action`, `command`, and
-`reason`.
+`session` also returns `data.suggestions` — up to 3 priority-ranked next
+actions, each `{ command, reason }`, based on recovery state, sync status, and
+task readiness. It replaces the removed `suggest` command and honors `--epic`
+scoping.
 
 ## Sync commands
 
@@ -544,54 +535,47 @@ file so operators can identify it.
 To restore from a backup: stop any process holding the DB, then copy the
 backup file over `.trekoon/trekoon.db`.
 
-## Daemon (experimental)
+## Storage and durability
 
-`trekoon serve` runs Trekoon as a long-lived process listening
-on a Unix-domain socket inside `<storage-root>/.trekoon/daemon.sock`. The
-daemon holds the SQLite connection in memory, so subsequent invocations skip
-Bun startup, module load, migration probes, and database open.
+Trekoon stores all state in `.trekoon/trekoon.db` (SQLite, WAL mode). The
+database file lives outside the git object store; never commit it. Open-time
+PRAGMAs are tuned for read+write throughput:
 
-Status: **experimental**. Not on by default. The default one-shot CLI behavior
-is unchanged whether or not the daemon is running.
+- `journal_mode = WAL` — required for concurrent readers + a single writer.
+- `synchronous = NORMAL` — paired with WAL per the
+  [SQLite recommendation](https://www.sqlite.org/wal.html#performance_considerations).
+  On a hard kernel/OS crash, the last few unfsynced transactions may be lost,
+  but the database file itself never corrupts. To restore the pre-tuning
+  behaviour (`synchronous = FULL`), set `TREKOON_SQLITE_DURABILITY=full`
+  before invoking any `trekoon` command.
+- `temp_store = MEMORY`, `mmap_size = 256 MiB`, `wal_autocheckpoint = 1000` —
+  keep hot reads in-process and bound the WAL size under sustained writes.
+- `cache_size` — defaults to 64 MiB per connection. Override with
+  `TREKOON_SQLITE_CACHE_MIB=<N>` (non-negative integer) when memory is
+  constrained.
 
-Activate the client with one of:
+These pragmas apply per open connection. Recovery path on suspected
+corruption: `trekoon migrate backup`, then copy a known-good backup over
+`.trekoon/trekoon.db`.
 
-```bash
-TREKOON_DAEMON=1 trekoon session
-trekoon --daemon session
-```
+### Storage location edge cases
 
-If no daemon is reachable, the client transparently falls back to the in-process
-one-shot path. Calls run against the daemon return envelopes equivalent to the
-in-process call modulo:
+Storage resolves to `<shared-storage-root>/.trekoon`, where the shared root is
+the parent of `git rev-parse --git-common-dir`. For normal repos that is the
+primary worktree root, and all linked worktrees share it. Three layouts behave
+differently:
 
-- The per-request `requestId` and `persistedAt` fields.
-- Environment variables. The client's `process.env` is **not** forwarded over
-  the socket; the daemon process uses the environment captured at `trekoon
-  serve` startup. If a command's behavior depends on an env var (e.g. an
-  override flag), set it before launching the daemon — not on the client side.
-
-The daemon request contract is `{argv, cwd}` only — there is no per-call env
-channel. This narrows the secret-leak surface area and keeps the equivalence
-claim crisp.
-
-Security:
-
-- Socket file mode `0o600`; parent `.trekoon/` directory forced to `0o700`.
-- The umask is tightened to `0o077` around `server.listen()` so the socket
-  inode is created with restrictive perms (no TOCTOU window before chmod).
-- Daemon error envelopes return a sanitized message only — no stack trace,
-  which would otherwise leak filesystem paths or secret-bearing error text.
-  Stacks are still routed to the daemon's local `console.error` for operator
-  debugging.
-- Client env is not transmitted over the socket (see equivalence note above).
-- Stale sockets from prior crashes are unlinked at startup.
-- On `Ctrl-C` / `SIGTERM` the socket is unlinked and the cached database
-  connection is closed.
-
-Performance (see `bench/daemon-session.ts`): daemon median < 10 ms,
-cold one-shot median > 50 ms — roughly a 5–10× latency reduction for
-repeated calls by reusing the held-open SQLite connection.
+- **Bare repos** — the shared root is the *parent directory of the bare
+  directory*, so storage lands next to (not inside) the bare repo. Two bare
+  repos in the same parent directory would share one Trekoon database; keep
+  bare repos in separate parent directories.
+- **Submodules** — `--git-common-dir` points into the superproject's
+  `.git/modules/<name>`, so submodule storage lands inside the superproject's
+  `.git` directory and is shared by that superproject's direct submodules.
+- **Detached-HEAD worktrees** — mutations work normally, but their events
+  record no branch name, so `sync status`/`sync pull` ahead/behind counts and
+  conflict detection never see that work. Check out a branch in worktrees
+  whose Trekoon activity you want to sync across branches.
 
 ## Related docs
 

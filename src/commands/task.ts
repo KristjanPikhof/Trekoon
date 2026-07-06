@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   SEARCH_REPLACE_FIELDS,
   describeCompactPipeIssue,
@@ -53,6 +56,9 @@ const REPLACE_OPTIONS = ["search", "replace", "fields", "preview", "apply"] as c
 const CREATE_MANY_OPTIONS = ["epic", "e", "task"] as const;
 const UPDATE_OPTIONS = ["all", "ids", "append", "description", "d", "status", "s", "title", "t", "owner"] as const;
 const CLAIM_OPTIONS = ["owner"] as const;
+const BRIEF_OPTIONS = ["owner"] as const;
+const BRIEF_OWNER_PLACEHOLDER = "<owner>";
+const STANDARDS_FILENAME = "standards.md";
 const STATUS_CASCADE_UPDATE_STATUSES = ["done", "todo"] as const;
 const DESCRIPTION_OPTION_ALIASES = [{ canonical: "description", aliases: ["desc"] }] as const;
 
@@ -327,6 +333,69 @@ function formatTaskShowTable(taskTree: {
     ),
   );
   return sections.join("\n");
+}
+
+interface TaskBriefBlocker {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+}
+
+interface TaskBriefCommands {
+  readonly claim: string;
+  readonly append: string;
+  readonly done: string;
+}
+
+function buildTaskBriefCommands(taskId: string, owner: string): TaskBriefCommands {
+  return {
+    claim: `trekoon --toon task claim ${taskId} --owner ${owner}`,
+    append: `trekoon --toon task update ${taskId} --append "<note>"`,
+    done: `trekoon --toon task done ${taskId}`,
+  };
+}
+
+function formatTaskBriefHuman(brief: {
+  task: { id: string; title: string; description: string; status: string; owner: string | null };
+  epic: { id: string; title: string };
+  blockedBy: readonly TaskBriefBlocker[];
+  commands: TaskBriefCommands;
+  standards: string | null;
+  owner: string;
+}): string {
+  const lines: string[] = [
+    `Write-capable subagent for Trekoon lane. Epic ${brief.epic.id} (${brief.epic.title}); owner ${brief.owner}.`,
+    "",
+    `Task: ${brief.task.id} | ${brief.task.title} | ${brief.task.status}${brief.task.owner !== null ? ` | owner=${brief.task.owner}` : ""}`,
+    "",
+    "Description:",
+    brief.task.description,
+    "",
+    "Blocked by:",
+  ];
+
+  if (brief.blockedBy.length === 0) {
+    lines.push("  None.");
+  } else {
+    for (const blocker of brief.blockedBy) {
+      lines.push(`  ${blocker.id} | ${blocker.title} | ${blocker.status}`);
+    }
+  }
+
+  lines.push(
+    "",
+    "Command sequence:",
+    `  1. Claim:  ${brief.commands.claim}`,
+    `  2. Append progress/verification/blockers: ${brief.commands.append}`,
+    `  3. Finish: ${brief.commands.done}`,
+    "If blocked, append the reason + dependency/failing output and set status blocked.",
+  );
+
+  if (brief.standards !== null) {
+    lines.push("", "Standards (.trekoon/standards.md):", brief.standards);
+  }
+
+  return lines.join("\n");
 }
 
 function failFromError(error: unknown): CliResult {
@@ -832,23 +901,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "task.show",
             human: formatTask(task),
-            data: { task, includeAll: false },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: false,
-                    },
-                    truncation: {
-                      applied: true,
-                      scope: "compact",
-                    },
-                  },
-                }),
+            data: { task },
           });
         }
 
@@ -858,46 +911,128 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "task.show",
             human: formatTaskShowTree(taskTree),
-            data: { task: taskTree, includeAll: true, subtasksCount: taskTree.subtasks.length },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: true,
-                    },
-                    truncation: {
-                      applied: effectiveView === "tree",
-                      scope: "tree",
-                    },
-                  },
-                }),
+            data: { task: taskTree },
           });
         }
 
         return okResult({
           command: "task.show",
           human: effectiveView === "table" ? formatTaskShowTable(taskTree) : formatTaskShowDetail(taskTree),
-          data: { task: taskTree, includeAll: true, subtasksCount: taskTree.subtasks.length },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  defaults: {
-                    view: view === undefined ? effectiveView : null,
-                  },
-                  filters: {
-                    includeAll: true,
-                  },
-                  truncation: {
-                    applied: false,
-                    scope: "full",
-                  },
-                },
-              }),
+          data: { task: taskTree },
+        });
+      }
+      case "brief": {
+        const briefUnknownOption = findUnknownOption(parsed, BRIEF_OPTIONS);
+        if (briefUnknownOption !== undefined) {
+          return unknownOption("task.brief", briefUnknownOption, BRIEF_OPTIONS);
+        }
+
+        const unexpectedBriefPositionals = readUnexpectedPositionals(parsed, 2);
+        if (unexpectedBriefPositionals.length > 0) {
+          return failUnexpectedPositionals("task.brief", unexpectedBriefPositionals);
+        }
+
+        const missingBriefOption = readMissingOptionValue(parsed.missingOptionValues, "owner");
+        if (missingBriefOption !== undefined) {
+          return failMissingOptionValue("task.brief", missingBriefOption);
+        }
+
+        const taskId: string = parsed.positional[1] ?? "";
+        if (taskId.length === 0) {
+          return failResult({
+            command: "task.brief",
+            human: "Provide a task id. Usage: trekoon task brief <id> [--owner <lane>]",
+            data: { code: "invalid_input" },
+            error: {
+              code: "invalid_input",
+              message: "Missing task id",
+            },
+          });
+        }
+
+        const task = domain.getTask(taskId);
+        if (!task) {
+          const matchingEpic = domain.getEpic(taskId);
+          if (matchingEpic) {
+            return failResult({
+              command: "task.brief",
+              human: `ID belongs to an epic. Use: trekoon epic show ${taskId}`,
+              data: {
+                code: "wrong_entity_type",
+                id: taskId,
+                expected: "task",
+                actual: "epic",
+                hint: `trekoon epic show ${taskId}`,
+              },
+              error: {
+                code: "wrong_entity_type",
+                message: `ID belongs to epic '${taskId}', not a task`,
+              },
+            });
+          }
+
+          return failResult({
+            command: "task.brief",
+            human: `Task not found: ${taskId}`,
+            data: { code: "not_found", id: taskId },
+            error: {
+              code: "not_found",
+              message: `Task not found: ${taskId}`,
+            },
+          });
+        }
+
+        const rawOwner = readOption(parsed.options, "owner");
+        const owner = rawOwner !== undefined && rawOwner.trim().length > 0 ? rawOwner.trim() : BRIEF_OWNER_PLACEHOLDER;
+
+        const epic = domain.getEpicOrThrow(task.epicId);
+        const blockedBy: TaskBriefBlocker[] = [];
+        for (const dependency of domain.listDependencies(taskId)) {
+          if (dependency.dependsOnKind !== "task") {
+            continue;
+          }
+          const blockerTask = domain.getTask(dependency.dependsOnId);
+          // Skip orphaned dependency rows where the referenced task no longer exists.
+          if (!blockerTask) {
+            continue;
+          }
+          blockedBy.push({
+            id: blockerTask.id,
+            title: blockerTask.title,
+            status: blockerTask.status,
+          });
+        }
+
+        const standardsFile = join(database.paths.storageDir, STANDARDS_FILENAME);
+        const standards = existsSync(standardsFile) ? readFileSync(standardsFile, "utf8") : null;
+
+        const commands = buildTaskBriefCommands(taskId, owner);
+        const briefTask = {
+          id: task.id,
+          title: task.title,
+          description: task.description,
+          status: task.status,
+          owner: task.owner,
+        };
+        const briefEpic = { id: epic.id, title: epic.title };
+
+        return okResult({
+          command: "task.brief",
+          human: formatTaskBriefHuman({
+            task: briefTask,
+            epic: briefEpic,
+            blockedBy,
+            commands,
+            standards,
+            owner,
+          }),
+          data: {
+            task: briefTask,
+            epic: briefEpic,
+            blockedBy,
+            commands,
+            standards,
+          },
         });
       }
       case "ready": {
@@ -950,34 +1085,6 @@ export async function runTask(context: CliContext): Promise<CliResult> {
             summary: {
               ...summary,
             },
-          },
-        });
-      }
-      case "next": {
-        const missingNextOption = readMissingOptionValue(parsed.missingOptionValues, "epic", "e");
-        if (missingNextOption !== undefined) {
-          return failMissingOptionValue("task.next", missingNextOption);
-        }
-
-        const epicId = readOption(parsed.options, "epic", "e");
-        const readiness = buildTaskReadiness(domain, epicId);
-        const candidate = readiness.candidates[0] ?? null;
-
-        return okResult({
-          command: "task.next",
-          human:
-            candidate === null
-              ? formatTaskReadyHumanOutput(readiness)
-              : `${formatTaskReadyCandidateLine(candidate)}\nSummary: ready=${readiness.summary.readyCount}, blocked=${readiness.summary.blockedCount}, unresolvedDependencies=${readiness.summary.unresolvedDependencyCount}.`,
-          data: {
-            candidate,
-            summary: readiness.summary,
-            blocked: readiness.blocked.map((item) => ({
-              task: item.task,
-              readiness: item.readiness,
-              blockerSummary: item.blockerSummary,
-              ranking: item.ranking,
-            })),
           },
         });
       }
@@ -1337,17 +1444,11 @@ export async function runTask(context: CliContext): Promise<CliResult> {
                 wasBlockedBy: [taskId],
               }));
 
-            const nextTree = nextCandidate !== null ? txDomain.buildTaskTreeDetailed(nextCandidate.task.id) : null;
-            const nextDeps = nextCandidate?.blockerSummary.blockedBy ?? [];
-
             return {
               completed,
-              openSubtaskCount: openSubtasks.length,
               openSubtaskIds: openSubtasks.map((s) => s.id),
               unblocked: unblockedTasks,
-              next: nextTree,
-              nextCandidate,
-              nextDeps,
+              nextCandidateTask: nextCandidate?.task ?? null,
               readiness: {
                 readyCount: readiness.summary.readyCount,
                 blockedCount: readiness.summary.blockedCount,
@@ -1356,8 +1457,9 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           },
         });
 
-        const subtaskWarning = snapshot.openSubtaskCount > 0
-          ? `Warning: ${snapshot.openSubtaskCount} subtask(s) still open.`
+        const openSubtaskCount = snapshot.openSubtaskIds.length;
+        const subtaskWarning = openSubtaskCount > 0
+          ? `Warning: ${openSubtaskCount} subtask(s) still open.`
           : null;
 
         let human = `Task ${snapshot.completed.title} marked done.`;
@@ -1367,8 +1469,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         if (snapshot.unblocked.length > 0) {
           human += `\nUnblocked: ${snapshot.unblocked.map((t) => t.title).join(", ")}`;
         }
-        if (snapshot.next !== null && snapshot.nextCandidate !== null) {
-          human += `\nNext: ${formatTask(snapshot.nextCandidate.task)}`;
+        if (snapshot.nextCandidateTask !== null) {
+          human += `\nNext: ${formatTask(snapshot.nextCandidateTask)}`;
         }
         human += `\nReadiness: ready=${snapshot.readiness.readyCount}, blocked=${snapshot.readiness.blockedCount}.`;
 
@@ -1376,13 +1478,19 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           command: "task.done",
           human,
           data: {
-            completed: snapshot.completed,
-            openSubtaskCount: snapshot.openSubtaskCount,
+            completed: {
+              id: snapshot.completed.id,
+              epicId: snapshot.completed.epicId,
+              title: snapshot.completed.title,
+              status: snapshot.completed.status,
+              owner: snapshot.completed.owner,
+            },
             openSubtaskIds: snapshot.openSubtaskIds,
             warning: subtaskWarning,
             unblocked: snapshot.unblocked,
-            next: snapshot.next,
-            nextDeps: snapshot.nextDeps,
+            nextCandidate: snapshot.nextCandidateTask !== null
+              ? { id: snapshot.nextCandidateTask.id, title: snapshot.nextCandidateTask.title }
+              : null,
             readiness: snapshot.readiness,
           },
         });
@@ -1462,7 +1570,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "task",
-          human: "Usage: trekoon task <create|create-many|list|show|ready|next|done|search|replace|update|delete|claim>",
+          human: "Usage: trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>",
           data: {
             args: context.args,
           },

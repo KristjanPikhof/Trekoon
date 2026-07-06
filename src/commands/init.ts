@@ -15,30 +15,15 @@ const GITIGNORE_CONTENT = "*\n";
 
 function buildRecoverySummary(database: TrekoonDatabase): string[] {
   const diagnostics = database.diagnostics;
-  const lines: string[] = [];
 
   if (diagnostics.recoveryStatus === "no_legacy_state") {
-    lines.push("Recovery status: no legacy worktree-local state detected.");
-    return lines;
+    return ["Recovery status: no legacy worktree-local state detected."];
   }
 
-  if (diagnostics.recoveryStatus === "safe_auto_migrate") {
-    if (diagnostics.autoMigratedLegacyState) {
-      lines.push("Recovery status: safe auto-migrate completed.");
-      lines.push(`Imported from: ${diagnostics.importedFromLegacyDatabase}`);
-      lines.push(`Backups created: ${diagnostics.backupFiles.join(", ")}`);
-    } else {
-      lines.push("Recovery status: legacy worktree-local state detected.");
-      lines.push("Shared storage already exists; no import was required.");
-    }
-
-    lines.push(`Operator action: ${diagnostics.operatorAction}`);
-    return lines;
-  }
-
-  lines.push(`Recovery status: ${diagnostics.recoveryStatus}`);
-  lines.push(`Operator action: ${diagnostics.operatorAction}`);
-  return lines;
+  return [
+    `Recovery status: ${diagnostics.recoveryStatus}`,
+    `Operator action: ${diagnostics.operatorAction}`,
+  ];
 }
 
 function recoveryFailureResult(error: DomainError): CliResult | null {
@@ -141,10 +126,7 @@ export async function runInit(context: CliContext): Promise<CliResult> {
         recoveryRequired: diagnostics.recoveryRequired,
         recoveryStatus: diagnostics.recoveryStatus,
         legacyDatabaseFiles: diagnostics.legacyDatabaseFiles,
-        backupFiles: diagnostics.backupFiles,
         trackedStorageFiles: diagnostics.trackedStorageFiles,
-        autoMigratedLegacyState: diagnostics.autoMigratedLegacyState,
-        importedFromLegacyDatabase: diagnostics.importedFromLegacyDatabase,
         operatorAction: diagnostics.operatorAction,
       },
     });

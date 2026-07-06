@@ -6,10 +6,10 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { runEpic } from "../../src/commands/epic";
-import { runSuggest } from "../../src/commands/suggest";
+import { runSession } from "../../src/commands/session";
 import { runTask } from "../../src/commands/task";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
-import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
+import { writeTransaction } from "../../src/storage/database";
 import { migrateDatabase } from "../../src/storage/migrations";
 
 const tempDirs: string[] = [];
@@ -53,9 +53,48 @@ afterEach((): void => {
   }
 });
 
+interface SessionSuggestion {
+  readonly command: string;
+  readonly reason: string;
+}
+
 // ---------------------------------------------------------------------------
-// Suggested claim owner guidance
+// Session suggestions (formerly the standalone suggest command)
 // ---------------------------------------------------------------------------
+
+describe("session suggestions shape", (): void => {
+  test("caps at 3 entries and each entry has only command and reason", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+
+    const epicCreated = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc"],
+    });
+    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+
+    await runTask({
+      cwd,
+      mode: "toon",
+      args: ["create", "--epic", epicId, "--title", "Some task", "--description", "do it"],
+    });
+
+    const result = await runSession({ cwd, mode: "toon", args: [] });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { suggestions: readonly SessionSuggestion[] };
+    expect(Array.isArray(data.suggestions)).toBeTrue();
+    expect(data.suggestions.length).toBeGreaterThanOrEqual(1);
+    expect(data.suggestions.length).toBeLessThanOrEqual(3);
+    for (const suggestion of data.suggestions) {
+      expect(Object.keys(suggestion).sort()).toEqual(["command", "reason"]);
+      expect(typeof suggestion.command).toBe("string");
+      expect(typeof suggestion.reason).toBe("string");
+    }
+    expect(result.human).toContain("=== Suggestions ===");
+  });
+});
 
 describe("suggested claim owner guidance", (): void => {
   test("uses the ready task owner when suggesting a claim command", async (): Promise<void> => {
@@ -76,11 +115,11 @@ describe("suggested claim owner guidance", (): void => {
     });
     const taskId = (taskCreated.data as { task: { id: string } }).task.id;
 
-    const result = await runSuggest({ cwd, mode: "toon", args: ["--epic", epicId] });
+    const result = await runSession({ cwd, mode: "toon", args: ["--epic", epicId] });
 
     expect(result.ok).toBeTrue();
-    const data = result.data as { suggestions: readonly { action: string; command: string }[] };
-    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.action === `claim task ${taskId}`);
+    const data = result.data as { suggestions: readonly SessionSuggestion[] };
+    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.command.includes("task claim"));
     expect(claimSuggestion?.command).toBe(`trekoon --toon task claim ${taskId} --owner workflow-lane`);
   });
 
@@ -102,25 +141,24 @@ describe("suggested claim owner guidance", (): void => {
     });
     const taskId = (taskCreated.data as { task: { id: string } }).task.id;
 
-    const result = await runSuggest({ cwd, mode: "toon", args: ["--epic", epicId] });
+    const result = await runSession({ cwd, mode: "toon", args: ["--epic", epicId] });
 
     expect(result.ok).toBeTrue();
-    const data = result.data as { suggestions: readonly { action: string; command: string }[] };
-    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.action === `claim task ${taskId}`);
+    const data = result.data as { suggestions: readonly SessionSuggestion[] };
+    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.command.includes("task claim"));
     expect(claimSuggestion?.command).toBe(`trekoon --toon task claim ${taskId} --owner <owner>`);
   });
 });
 
 // ---------------------------------------------------------------------------
-// findActiveEpic selection logic (via suggest context.activeEpic)
+// Active-epic-driven suggestions (via session data.suggestions)
 // ---------------------------------------------------------------------------
 
-describe("findActiveEpic selection logic", (): void => {
-  test("returns in_progress epic when one exists", async (): Promise<void> => {
+describe("active-epic-driven suggestions", (): void => {
+  test("suggests marking the active in_progress epic done when no open tasks remain", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    // Create a todo epic then advance it to in_progress
     const created = await runEpic({
       cwd,
       mode: "toon",
@@ -134,61 +172,25 @@ describe("findActiveEpic selection logic", (): void => {
       args: ["update", epicId, "--status", "in_progress"],
     });
 
-    const result = await runSuggest({ cwd, mode: "toon", args: [] });
+    const result = await runSession({ cwd, mode: "toon", args: [] });
 
     expect(result.ok).toBeTrue();
-    const data = result.data as { context: { activeEpic: string | null } };
-    expect(data.context.activeEpic).toBe(epicId);
+    const data = result.data as { suggestions: readonly SessionSuggestion[] };
+    const markDone = data.suggestions.find((suggestion) => suggestion.command.includes("--status done"));
+    expect(markDone?.command).toBe(`trekoon --toon epic update ${epicId} --status done`);
   });
 
-  test("returns most-recently-updated todo epic when no in_progress epic exists", async (): Promise<void> => {
+  test("suggests quickstart when no epics exist", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    // Create two todo epics; update the second one so it has a later updated_at
-    await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Older Todo", "--description", "first"],
-    });
-
-    const created2 = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Newer Todo", "--description", "second"],
-    });
-    const newerEpicId = (created2.data as { epic: { id: string } }).epic.id;
-
-    // Touch the newer epic to bump updated_at beyond the older one
-    await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["update", newerEpicId, "--description", "second (touched)"],
-    });
-
-    const result = await runSuggest({ cwd, mode: "toon", args: [] });
+    const result = await runSession({ cwd, mode: "toon", args: [] });
 
     expect(result.ok).toBeTrue();
-    const data = result.data as { context: { activeEpic: string | null } };
-    expect(data.context.activeEpic).toBe(newerEpicId);
-  });
-
-  test("returns null and suggests quickstart when no epics exist", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const result = await runSuggest({ cwd, mode: "toon", args: [] });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as {
-      context: { activeEpic: string | null; totalEpics: number };
-      suggestions: readonly { action: string }[];
-    };
-    expect(data.context.activeEpic).toBeNull();
-    expect(data.context.totalEpics).toBe(0);
-
-    const actions = data.suggestions.map((s) => s.action);
-    expect(actions).toContain("quickstart");
+    const data = result.data as { suggestions: readonly SessionSuggestion[] };
+    const quickstartSuggestion = data.suggestions.find((suggestion) => suggestion.command === "trekoon --toon quickstart");
+    expect(quickstartSuggestion).toBeDefined();
+    expect(quickstartSuggestion?.reason).toContain("No epics found");
   });
 });
 

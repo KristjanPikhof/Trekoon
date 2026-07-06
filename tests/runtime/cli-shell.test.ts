@@ -262,37 +262,48 @@ describe("cli shell dispatch", (): void => {
     expect(data.dryRun).toBeTrue();
   });
 
-  test("rejects unsupported compatibility mode", async (): Promise<void> => {
+  test("rejects removed serve command as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["sync", "status", "--json", "--compat", "unknown-mode"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["serve", "--json"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_args");
-    expect(result.human).toContain("Unsupported compatibility mode");
+    expect(result.error?.code).toBe("unknown_command");
   });
 
-  test("rejects missing compatibility mode value", async (): Promise<void> => {
+  test("rejects removed suggest command as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["sync", "status", "--json", "--compat"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["suggest", "--json"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_args");
-    expect(result.human).toContain("--compat requires");
+    expect(result.error?.code).toBe("unknown_command");
+    const data = result.data as { supportedCommands: string[] };
+    expect(data.supportedCommands).not.toContain("suggest");
   });
 
-  test("rejects compatibility mode for non-sync commands", async (): Promise<void> => {
+  test("rejects removed --daemon flag as unknown_command", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["task", "list", "--json", "--compat", "legacy-sync-command-ids"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["--daemon", "session", "--json"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_args");
-    expect(result.human).toContain("only supports sync commands");
+    expect(result.error?.code).toBe("unknown_command");
+    expect((result.data as { command: string }).command).toBe("--daemon");
+  });
+
+  test("rejects removed --compat flag as unknown_command", async (): Promise<void> => {
+    const workspace = createWorkspace();
+    const parsed = parseInvocation(["--compat", "legacy-sync-command-ids", "sync", "status", "--json"], { stdoutIsTTY: false });
+
+    const result = await executeShell(parsed, workspace);
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("unknown_command");
+    expect((result.data as { command: string }).command).toBe("--compat");
   });
 
   test("adds machine-readable diagnostics for nested cwd", async (): Promise<void> => {
@@ -327,10 +338,7 @@ describe("cli shell dispatch", (): void => {
         recoveryRequired: boolean;
         recoveryStatus: string;
         legacyDatabaseFiles: string[];
-        backupFiles: string[];
         trackedStorageFiles: string[];
-        autoMigratedLegacyState: boolean;
-        importedFromLegacyDatabase: string | null;
         operatorAction: string;
         warnings: Array<{ code: string }>;
         errors: unknown[];
@@ -356,10 +364,7 @@ describe("cli shell dispatch", (): void => {
     expect(meta.storageRootDiagnostics?.recoveryRequired).toBeFalse();
     expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("no_legacy_state");
     expect(meta.storageRootDiagnostics?.legacyDatabaseFiles).toEqual([]);
-    expect(meta.storageRootDiagnostics?.backupFiles).toEqual([]);
     expect(meta.storageRootDiagnostics?.trackedStorageFiles).toEqual([]);
-    expect(meta.storageRootDiagnostics?.autoMigratedLegacyState).toBeFalse();
-    expect(meta.storageRootDiagnostics?.importedFromLegacyDatabase).toBeNull();
     expect(meta.storageRootDiagnostics?.operatorAction).toBe("No legacy worktree-local database detected.");
     expect(meta.storageRootDiagnostics?.warnings.map((warning) => warning.code)).toEqual(["storage_root_diverged_from_cwd"]);
     expect(meta.storageRootDiagnostics?.errors).toEqual([]);
@@ -441,20 +446,16 @@ describe("cli shell dispatch", (): void => {
     const meta = result.meta as {
       storageRootDiagnostics?: {
         legacyStateDetected: boolean;
+        recoveryRequired: boolean;
         recoveryStatus: string;
-        autoMigratedLegacyState: boolean;
-        importedFromLegacyDatabase: string | null;
         legacyDatabaseFiles: string[];
-        backupFiles: string[];
       };
     };
 
     expect(meta.storageRootDiagnostics?.legacyStateDetected).toBeTrue();
-    expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("safe_auto_migrate");
-    expect(meta.storageRootDiagnostics?.autoMigratedLegacyState).toBeFalse();
-    expect(meta.storageRootDiagnostics?.importedFromLegacyDatabase).toBeNull();
+    expect(meta.storageRootDiagnostics?.recoveryRequired).toBeTrue();
+    expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("legacy_state_detected");
     expect(meta.storageRootDiagnostics?.legacyDatabaseFiles).toEqual([realpathSync(legacyDatabaseFile)]);
-    expect(meta.storageRootDiagnostics?.backupFiles).toEqual([]);
     expect(existsSync(sharedDatabaseFile)).toBeFalse();
     expect(existsSync(`${legacyDatabaseFile}.pre-shared-import.bak`)).toBeFalse();
   });
@@ -481,48 +482,41 @@ describe("cli shell dispatch", (): void => {
     const meta = result.meta as {
       storageRootDiagnostics?: {
         legacyStateDetected: boolean;
+        recoveryRequired: boolean;
         recoveryStatus: string;
-        autoMigratedLegacyState: boolean;
-        importedFromLegacyDatabase: string | null;
-        backupFiles: string[];
       };
     };
 
     expect(meta.storageRootDiagnostics?.legacyStateDetected).toBeTrue();
-    expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("safe_auto_migrate");
-    expect(meta.storageRootDiagnostics?.autoMigratedLegacyState).toBeFalse();
-    expect(meta.storageRootDiagnostics?.importedFromLegacyDatabase).toBeNull();
-    expect(meta.storageRootDiagnostics?.backupFiles).toEqual([]);
+    expect(meta.storageRootDiagnostics?.recoveryRequired).toBeTrue();
+    expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("legacy_state_detected");
     expect(existsSync(sharedDatabaseFile)).toBeFalse();
     expect(existsSync(`${legacyDatabaseFile}.pre-shared-import.bak`)).toBeFalse();
   });
 
-  test("init meta reflects automatic legacy migration results", async (): Promise<void> => {
+  test("init fails fast with guidance when a legacy worktree database exists", async (): Promise<void> => {
     const workspace = createWorkspace();
     createCommittedGitRepository(workspace);
     const linkedWorktree = createWorkspace();
 
-    execFileSync("git", ["worktree", "add", "-b", "shell-init-auto-migrate", linkedWorktree, "HEAD"], {
+    execFileSync("git", ["worktree", "add", "-b", "shell-init-legacy-fail-fast", linkedWorktree, "HEAD"], {
       cwd: workspace,
       stdio: "ignore",
     });
 
-    const legacyDatabaseFile = createLegacyDatabaseFile(linkedWorktree, "cli-auto-migrate");
+    const legacyDatabaseFile = createLegacyDatabaseFile(linkedWorktree, "cli-legacy-fail-fast");
     const sharedDatabaseFile = resolveStoragePaths(linkedWorktree).databaseFile;
 
     const result = await executeShell(parseInvocation(["init", "--toon"], { stdoutIsTTY: false }), linkedWorktree);
 
-    expect(result.ok).toBeTrue();
+    expect(result.ok).toBeFalse();
     expect(result.command).toBe("init");
+    expect(result.error?.code).toBe("ambiguous_legacy_state");
 
     const data = result.data as {
-      recoveryStatus: string;
-      legacyStateDetected: boolean;
-      recoveryRequired: boolean;
+      status: string;
       legacyDatabaseFiles: string[];
-      backupFiles: string[];
-      autoMigratedLegacyState: boolean;
-      importedFromLegacyDatabase: string | null;
+      trackedStorageFiles: string[];
       operatorAction: string;
     };
     const meta = result.meta as {
@@ -531,36 +525,25 @@ describe("cli shell dispatch", (): void => {
         legacyStateDetected: boolean;
         recoveryRequired: boolean;
         legacyDatabaseFiles: string[];
-        backupFiles: string[];
-        autoMigratedLegacyState: boolean;
-        importedFromLegacyDatabase: string | null;
         operatorAction: string;
       };
     };
 
-    expect(existsSync(sharedDatabaseFile)).toBeTrue();
-    expect(data.recoveryStatus).toBe("safe_auto_migrate");
-    expect(data.legacyStateDetected).toBeTrue();
-    expect(data.recoveryRequired).toBeFalse();
+    expect(data.status).toBe("legacy_state_detected");
     expect(data.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
-    expect(data.backupFiles).toHaveLength(1);
-    expect(data.autoMigratedLegacyState).toBeTrue();
-    expect(data.importedFromLegacyDatabase).toBe(legacyDatabaseFile);
-    expect(data.operatorAction).toContain("Imported legacy worktree database into shared storage");
+    expect(data.trackedStorageFiles).toEqual([]);
+    expect(data.operatorAction).toContain("no longer imports legacy worktree-local databases automatically");
+    expect(data.operatorAction).toContain(legacyDatabaseFile);
+    expect(data.operatorAction).toContain(sharedDatabaseFile);
 
-    expect(meta.storageRootDiagnostics).toEqual({
-      ...meta.storageRootDiagnostics,
-      recoveryStatus: data.recoveryStatus,
-      legacyStateDetected: data.legacyStateDetected,
-      recoveryRequired: data.recoveryRequired,
-      legacyDatabaseFiles: data.legacyDatabaseFiles,
-      backupFiles: data.backupFiles,
-      autoMigratedLegacyState: data.autoMigratedLegacyState,
-      importedFromLegacyDatabase: data.importedFromLegacyDatabase,
-      operatorAction: data.operatorAction,
-    });
-    expect(meta.storageRootDiagnostics?.backupFiles).toHaveLength(1);
-    expect(existsSync(meta.storageRootDiagnostics?.backupFiles[0] ?? "")).toBeTrue();
+    expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("legacy_state_detected");
+    expect(meta.storageRootDiagnostics?.legacyStateDetected).toBeTrue();
+    expect(meta.storageRootDiagnostics?.recoveryRequired).toBeTrue();
+    expect(meta.storageRootDiagnostics?.legacyDatabaseFiles).toEqual([legacyDatabaseFile]);
+    expect(meta.storageRootDiagnostics?.operatorAction).toContain("no longer imports legacy worktree-local databases automatically");
+
+    // Fail-fast must be read-only: no shared DB was created, no import ran.
+    expect(existsSync(sharedDatabaseFile)).toBeFalse();
   });
 
   test("returns shared wipe scope data without parsing text", async (): Promise<void> => {

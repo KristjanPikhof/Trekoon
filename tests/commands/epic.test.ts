@@ -577,7 +577,7 @@ describe("epic command", (): void => {
     expect(envelope.data.sizeBytes).toBe(EPIC_PLAN_MAX_BYTES + 1);
   });
 
-  test("waves groups tasks into topological layers with blockedBy/blocks", async (): Promise<void> => {
+  test("waves groups tasks into topological layers with blockedBy", async (): Promise<void> => {
     const cwd = createWorkspace();
     const result = await runEpic({
       cwd,
@@ -616,7 +616,7 @@ describe("epic command", (): void => {
       waveCount: number;
       waves: Array<{
         wave: number;
-        tasks: Array<{ id: string; title: string; owner: string | null; ready: boolean; blockedBy: string[]; blocks: string[] }>;
+        tasks: Array<{ id: string; title: string; owner: string | null; ready: boolean; blockedBy: string[] }>;
       }>;
       summary: { taskCount: number; readyCount: number };
       warnings: Array<{ code: string }>;
@@ -635,7 +635,7 @@ describe("epic command", (): void => {
     const taskC = data.waves[1]?.tasks[0];
     expect(taskC?.ready).toBeFalse();
     expect(taskC?.blockedBy.sort()).toEqual([idByKey.get("a") ?? "", idByKey.get("b") ?? ""].sort());
-    expect(taskC?.blocks).toEqual([idByKey.get("d") ?? ""]);
+    expect(taskC).not.toHaveProperty("blocks");
 
     const taskA = data.waves[0]?.tasks.find((task) => task.title === "Task A");
     expect(taskA?.ready).toBeTrue();
