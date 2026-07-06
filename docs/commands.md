@@ -9,11 +9,10 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
-- `trekoon epic <create|expand|list|show|search|replace|update|delete|progress|waves|export>`
+- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export>`
 - `trekoon session [--epic <epic-id>] [--item <id>]`
-- `trekoon suggest [--epic <epic-id>]`
-- `trekoon task <create|create-many|list|show|ready|next|done|search|replace|update|delete|claim>`
-- `trekoon subtask <create|create-many|list|search|replace|update|delete|claim>`
+- `trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>`
+- `trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim>`
 - `trekoon dep <add|add-many|remove|list|reverse>`
 - `trekoon events prune [--dry-run] [--archive] [--retention-days <n>]`
 - `trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]`
@@ -26,15 +25,13 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon skills install -g|--global [--editor opencode|claude|codex|pi]`
 - `trekoon skills update`
 - `trekoon wipe --yes`
-- `trekoon serve` (experimental)
 
 ## Global options
 
 - `--json` — structured JSON output; also the default for non-TTY stdout when no explicit machine mode is passed
 - `--toon` — TOON-encoded output (explicit opt-in, preferred for agent loops)
-- `--compact` — strips contract metadata from TOON/JSON envelopes
-- `--compat <mode>` — explicit machine compatibility behavior
-- `--daemon` — (experimental) route the call through a running `trekoon serve` daemon over a Unix socket; transparently falls back to the in-process CLI when no daemon is reachable. Equivalent to `TREKOON_DAEMON=1`.
+- `--verbose` — include envelope metadata (`contractVersion`, `requestId`) in machine output; omitted by default
+- `--compact` — deprecated no-op alias (slim output is now the default), kept for one release
 - `--help` — root and command help
 - `--version` — CLI version
 

@@ -81,7 +81,7 @@ What the agent does during planning:
 5. Adds subtasks with concrete file paths, acceptance criteria, and test commands
 6. Wires dependency edges so the execution order is explicit
 7. Assigns lane owners when multiple agents will work in parallel
-8. Validates the graph with `epic waves`, using `progress`/`suggest` only for focused status checks
+8. Validates the graph with `epic waves`, using `epic waves --summary` for focused status checks
 
 For humans: use `plan` when you want Trekoon to turn a feature request or bug
 investigation into a tracked, execution-ready backlog.
@@ -142,7 +142,7 @@ The skill bundles reference documents that agents load on demand:
 | Coordinate across harnesses | `reference/harness-primitives.md` | Universal subagent, question, local task display, review, and evidence-recording guidance |
 | Brainstorm before planning | `reference/brainstorming.md` | Design-only exploration, tradeoffs, focused questions, and acceptance before Trekoon items are created |
 | Plan a feature | `reference/harness-primitives.md` + `reference/planning.md` | Questions, decomposition, writing standard, dependency modeling, validation |
-| Execute an epic | `reference/harness-primitives.md` + `reference/execution.md` | Graph reading, lane grouping, sub-agent dispatch, verification, Agent Teams section |
+| Execute an epic | `reference/harness-primitives.md` + `reference/execution.md` | Graph reading, lane grouping, sub-agent dispatch via `task brief`, verification |
 
 ### Invoke the skill
 
@@ -152,7 +152,7 @@ The skill bundles reference documents that agents load on demand:
 /trekoon plan                → decompose into tasks/subtasks/deps
 /trekoon <id>                → show status and next steps for an entity
 /trekoon <id> execute        → start the execution loop
-/trekoon <id> analyze        → run progress + suggest, report findings
+/trekoon <id> analyze        → run epic waves --summary, report findings
 ```
 
 ### Example prompts
@@ -186,21 +186,6 @@ Plan and execute end to end:
 dependency order until the epic is complete
 ```
 
-## Agent Teams
-
-For larger epics, use the current harness's native subagent mechanism for
-meaningful work that can run independently. Claude Code Agent Teams are one
-runtime-specific option: instead of sequential sub-agents, you get real parallel
-Claude Code instances coordinated through `TeamCreate` and `SendMessage`, each
-running in its own tmux pane.
-
-Requires Claude Code env variable `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=true`.
-
-The team lead orchestrator creates a team, populates a shared task list, spawns
-3-5 teammates per lane, and coordinates via messages. Teammates claim tasks,
-report completions and blockers, and the lead dispatches new work as tasks get
-unblocked.
-
 ## Status machine
 
 Trekoon enforces valid transitions. You can't skip straight from `todo` to
@@ -232,12 +217,8 @@ PRAGMAs are tuned for read+write throughput:
 - `temp_store = MEMORY`, `mmap_size = 256 MiB`, `wal_autocheckpoint = 1000` —
   keep hot reads in-process and bound the WAL size under sustained writes.
 - `cache_size` — defaults to 64 MiB per connection. Override with
-  `TREKOON_SQLITE_CACHE_MIB=<N>` (non-negative integer). In daemon mode
-  (`trekoon serve`) up to 16 connections may be cached simultaneously, so
-  peak page-cache usage approaches `CACHED_DATABASES_CAPACITY × cache_size`
-  (e.g. 16 × 64 MiB = 1 GiB at the default). Lower `TREKOON_SQLITE_CACHE_MIB`
-  when memory is constrained (e.g. `TREKOON_SQLITE_CACHE_MIB=16` → 256 MiB
-  total for a 16-handle daemon).
+  `TREKOON_SQLITE_CACHE_MIB=<N>` (non-negative integer) when memory is
+  constrained.
 
 These pragmas apply per open connection. Recovery path on suspected
 corruption: `trekoon migrate backup`, then copy a known-good backup over
@@ -283,10 +264,11 @@ manual refresh.
 | Create tasks in bulk | `trekoon task create-many ...` |
 | Assign owners in bulk | `trekoon task update --ids id1,id2 --owner <lane>` |
 | Add dependencies | `trekoon dep add-many ...` |
-| Start an agent session | `trekoon session --epic <id>` |
+| Start an agent session | `trekoon session --epic <id>` (includes next-action suggestions) |
 | Resolve any epic/task/subtask id | `trekoon session --item <id>` |
-| Get next-action suggestions | `trekoon suggest --epic <id>` |
-| Check epic progress | `trekoon epic progress <id>` |
+| Check epic progress | `trekoon epic waves <id> --summary` |
+| Inspect one subtask | `trekoon subtask show <id>` |
+| Generate a subagent handoff brief | `trekoon task brief <id> --owner <lane>` |
 | Export epic to Markdown | `trekoon epic export <id>` |
 | Claim a task atomically | `trekoon task claim <id> --owner <owner>` |
 | Claim a subtask atomically | `trekoon subtask claim <id> --owner <owner>` |
@@ -294,10 +276,10 @@ manual refresh.
 | Sync across worktrees | `trekoon sync pull --from main` |
 | Back up the DB before migrations | `trekoon migrate backup` |
 | Reveal full board token | `trekoon board open --reveal-token` |
-| Run experimental daemon | `trekoon serve` (experimental) |
 | Get help | `trekoon [command] -h` |
 
-Every command supports `--toon`, `--json`, `--compact` for structured output.
+Every command supports `--toon` and `--json` for structured output; add
+`--verbose` to include envelope metadata.
 
 Trekoon accepts a few forgiving aliases (`--desc` for `--description`, and
 common dependency aliases such as `--deps` for `--dep`). Prefer canonical
