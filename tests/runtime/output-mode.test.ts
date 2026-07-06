@@ -38,10 +38,26 @@ describe("output mode parsing", (): void => {
 
     expect(parsed.command).toBe("--daemon");
   });
+
+  test("--verbose sets the verbose flag", (): void => {
+    const parsed = parseInvocation(["task", "list", "--verbose", "--json"], { stdoutIsTTY: false });
+
+    expect(parsed.verbose).toBeTrue();
+    expect(parsed.command).toBe("task");
+    expect(parsed.args).toEqual(["list"]);
+  });
+
+  test("--compact is accepted as a harmless no-op", (): void => {
+    const parsed = parseInvocation(["task", "list", "--compact", "--json"], { stdoutIsTTY: false });
+
+    expect(parsed.verbose).toBeFalse();
+    expect(parsed.command).toBe("task");
+    expect(parsed.args).toEqual(["list"]);
+  });
 });
 
 describe("output rendering", (): void => {
-  test("envelope exposes top-level contract metadata", (): void => {
+  test("default envelope omits contract metadata", (): void => {
     const envelope = toToonEnvelope(
       okResult({
         command: "task.list",
@@ -50,8 +66,7 @@ describe("output rendering", (): void => {
       }),
     );
 
-    expect(envelope.metadata!.contractVersion).toBe("1.0.0");
-    expect(envelope.metadata!.requestId).toMatch(/^req-[0-9a-f]{8}$/);
+    expect(envelope.metadata).toBeUndefined();
   });
 
   test("renders JSON envelope with --json mode", (): void => {
