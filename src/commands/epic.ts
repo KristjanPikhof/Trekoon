@@ -1296,23 +1296,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.show",
             human: formatEpic(epic),
-            data: { epic, includeAll: false },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: false,
-                    },
-                    truncation: {
-                      applied: true,
-                      scope: "compact",
-                    },
-                  },
-                }),
+            data: { epic },
           });
         }
 
@@ -1322,23 +1306,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.show",
             human: formatEpicShowCompact(tree),
-            data: { tree, includeAll: false },
-            ...(context.mode === "human"
-              ? {}
-              : {
-                  meta: {
-                    defaults: {
-                      view: view === undefined ? effectiveView : null,
-                    },
-                    filters: {
-                      includeAll: false,
-                    },
-                    truncation: {
-                      applied: true,
-                      scope: "tree",
-                    },
-                  },
-                }),
+            data: { tree },
           });
         }
 
@@ -1347,23 +1315,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         return okResult({
           command: "epic.show",
           human: effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree),
-          data: { tree, includeAll: true },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  defaults: {
-                    view: view === undefined ? effectiveView : null,
-                  },
-                  filters: {
-                    includeAll: true,
-                  },
-                  truncation: {
-                    applied: false,
-                    scope: "full",
-                  },
-                },
-              }),
+          data: { tree },
         });
       }
       case "search": {

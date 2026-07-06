@@ -849,23 +849,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         return okResult({
           command: "task.show",
           human: effectiveView === "table" ? formatTaskShowTable(taskTree) : formatTaskShowDetail(taskTree),
-          data: { task: taskTree, includeAll: true, subtasksCount: taskTree.subtasks.length },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  defaults: {
-                    view: view === undefined ? effectiveView : null,
-                  },
-                  filters: {
-                    includeAll: true,
-                  },
-                  truncation: {
-                    applied: false,
-                    scope: "full",
-                  },
-                },
-              }),
+          data: { task: taskTree },
         });
       }
       case "ready": {
