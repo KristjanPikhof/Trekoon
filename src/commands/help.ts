@@ -12,8 +12,6 @@ const ROOT_HELP = [
   "Global options:",
   "  --json       Structured JSON output (default for non-TTY stdout)",
   "  --toon       TOON-encoded output (explicit opt-in; preferred for agents)",
-  "  --compat <mode>  Machine compatibility mode",
-  "  --daemon     (experimental) Route the call through trekoon serve over a Unix socket",
   "  --help       Show help for root or a command",
   "  --version    Print CLI version",
   "",
@@ -34,7 +32,6 @@ const ROOT_HELP = [
   "  sync         Pull events and resolve conflicts across branches",
   "  skills       Install, link, or update the Trekoon skill",
   "  update       Alias for skills update",
-  "  serve        (experimental) Run a long-lived daemon over a Unix socket",
 ].join("\n");
 
 const INIT_HELP = [
@@ -434,12 +431,6 @@ const SYNC_HELP = [
   "    --use ours  -> stays in_progress",
   "    --use theirs -> becomes done",
   "",
-  "Compatibility:",
-  "  --compat legacy-sync-command-ids",
-  "      Emits legacy sync command IDs (sync_status, sync_pull, ...) in machine",
-  "      output. Includes deprecation metadata. Window closes after 2026-09-30.",
-  "      Migration: drop --compat and use dotted IDs (sync.status).",
-  "",
   "Examples:",
   "  trekoon sync status",
   "  trekoon sync status --from main",
@@ -546,34 +537,6 @@ const SKILLS_HELP = [
   "  trekoon update",
 ].join("\n");
 
-const SERVE_HELP = [
-  "Usage: trekoon serve [--json|--toon]",
-  "",
-  "Status: EXPERIMENTAL spike. Not on by default. The default one-shot CLI",
-  "behavior is unchanged when this command is not running.",
-  "",
-  "Starts a foreground Trekoon daemon on a Unix-domain socket inside the",
-  "shared .trekoon directory. The daemon holds the SQLite connection and the",
-  "CLI shell in memory, so subsequent invocations skip Bun startup, module",
-  "load, and database open.",
-  "",
-  "Activate the client side with one of:",
-  "  TREKOON_DAEMON=1 trekoon session",
-  "  trekoon --daemon session",
-  "If the socket is missing or unreachable, the client transparently falls",
-  "back to the in-process one-shot path.",
-  "",
-  "Security:",
-  "  - Socket file mode is 0o600.",
-  "  - Parent .trekoon directory is forced to 0o700.",
-  "  - Stale sockets from prior crashes are cleaned up on start.",
-  "  - On Ctrl-C / SIGTERM the socket is unlinked.",
-  "",
-  "Examples:",
-  "  trekoon serve",
-  "  trekoon --daemon session",
-].join("\n");
-
 const COMMAND_HELP: Record<string, string> = {
   init: INIT_HELP,
   board: BOARD_HELP,
@@ -590,7 +553,6 @@ const COMMAND_HELP: Record<string, string> = {
   suggest: SUGGEST_HELP,
   skills: SKILLS_HELP,
   update: "Usage: trekoon update [--json|--toon]\n\nAlias for: trekoon skills update\n\nProbes and repairs all installed global and local skill symlinks.",
-  serve: SERVE_HELP,
   help: "Usage: trekoon help [command] [--json|--toon]",
 };
 
