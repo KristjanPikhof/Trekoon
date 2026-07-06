@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 
 import { Database } from "bun:sqlite";
 
 import { DomainError } from "../domain/types";
 import { migrateDatabase } from "./migrations";
-import { resolveLegacyWorktreeDatabaseFile, resolveStoragePaths, type StoragePaths } from "./path";
-import { inspectWorktreeDatabaseState, type WorktreeRecoveryDiagnostics } from "./worktree-recovery";
+import { resolveStoragePaths, type StoragePaths } from "./path";
+import { inspectWorktreeDatabaseStateCached, type WorktreeRecoveryDiagnostics } from "./worktree-recovery";
 
 /**
  * Convert an inspection DomainError (tracked_ignored_mismatch or

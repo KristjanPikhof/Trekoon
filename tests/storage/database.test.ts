@@ -14,6 +14,7 @@ import {
   resolveStoragePaths,
   TREKOON_STORAGE_DIRNAME,
 } from "../../src/storage/path";
+import { clearWorktreeInspectionCache } from "../../src/storage/worktree-recovery";
 
 const tempDirs: string[] = [];
 
@@ -39,6 +40,7 @@ function createCommittedGitRepository(workspace: string): void {
 }
 
 afterEach((): void => {
+  clearWorktreeInspectionCache();
   while (tempDirs.length > 0) {
     const next: string | undefined = tempDirs.pop();
     if (next) {
