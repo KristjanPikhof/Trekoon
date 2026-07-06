@@ -39,6 +39,24 @@ All notable changes to Trekoon are documented in this file.
 - Planning docs now teach `epic create --from-file` as the only planning
   path; inline pipe-delimited specs remain supported for tiny graphs but are
   no longer documented in detail.
+- Documented storage location edge cases in `docs/commands.md` and the skill
+  sync reference: bare repos resolve storage to the bare directory's parent,
+  submodules store under the superproject's `.git/modules`, and detached-HEAD
+  worktrees write branchless events that `sync status`/`sync pull` counts and
+  conflict detection never see.
+
+### Fixed
+
+- Opening the database from a clean linked worktree now detects stale legacy
+  databases and tracked `.trekoon` files on sibling worktrees. A fast path
+  previously skipped the full worktree inspection on linked worktrees, so
+  `init` and `session` could report a false all-clear while
+  `meta.storageRootDiagnostics` disagreed. Inspection results are now cached
+  per shared storage root and shared by the open and diagnostics paths, so
+  both surfaces always agree at no extra git-subprocess cost per invocation.
+- `session` sync-conflict suggestion now emits the valid
+  `trekoon --toon sync conflicts list` command instead of the incomplete
+  `sync conflicts`, which failed with a usage error when copied.
 
 ### Removed
 
