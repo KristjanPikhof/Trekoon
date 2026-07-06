@@ -273,17 +273,21 @@ Dry-run validates the same graph as real create, including required fields, exis
 
 ```bash
 trekoon epic waves <epic-id>
+trekoon epic waves <epic-id> --summary
 ```
 
 One-call graph validation after create/expand. Groups the epic's tasks into
 topological waves (wave 1 has no in-epic prerequisites; wave N+1 depends only
-on earlier waves) and returns, per task: `blockedBy`/`blocks` ids, `owner`,
+on earlier waves) and returns, per task: `blockedBy` ids, `owner`,
 `status`, and a `ready` flag. Also returns summary counts (`taskCount`,
 `readyCount`, `blockedCount`, `doneCount`) and graph warnings
 (`dependency_cycle`, `cross_granularity_dependencies`,
 `external_dependencies`). Wave layering ignores statuses so it stays stable
-mid-execution; replaces the `epic progress` + `suggest` + `task ready`
-validation sequence and matches the handoff wave-table structure.
+mid-execution and matches the handoff wave-table structure.
+
+`--summary` returns a counts-only progress view — `{ epicId, title, waveCount,
+summary }` with no per-task arrays. It replaces the removed `epic progress`
+command.
 
 Boundary: layering and warnings only consider dependencies that touch the
 epic's task ids. Pure subtask-to-subtask dependencies are not surfaced here;
