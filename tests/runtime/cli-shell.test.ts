@@ -326,10 +326,7 @@ describe("cli shell dispatch", (): void => {
         recoveryRequired: boolean;
         recoveryStatus: string;
         legacyDatabaseFiles: string[];
-        backupFiles: string[];
         trackedStorageFiles: string[];
-        autoMigratedLegacyState: boolean;
-        importedFromLegacyDatabase: string | null;
         operatorAction: string;
         warnings: Array<{ code: string }>;
         errors: unknown[];
@@ -355,10 +352,7 @@ describe("cli shell dispatch", (): void => {
     expect(meta.storageRootDiagnostics?.recoveryRequired).toBeFalse();
     expect(meta.storageRootDiagnostics?.recoveryStatus).toBe("no_legacy_state");
     expect(meta.storageRootDiagnostics?.legacyDatabaseFiles).toEqual([]);
-    expect(meta.storageRootDiagnostics?.backupFiles).toEqual([]);
     expect(meta.storageRootDiagnostics?.trackedStorageFiles).toEqual([]);
-    expect(meta.storageRootDiagnostics?.autoMigratedLegacyState).toBeFalse();
-    expect(meta.storageRootDiagnostics?.importedFromLegacyDatabase).toBeNull();
     expect(meta.storageRootDiagnostics?.operatorAction).toBe("No legacy worktree-local database detected.");
     expect(meta.storageRootDiagnostics?.warnings.map((warning) => warning.code)).toEqual(["storage_root_diverged_from_cwd"]);
     expect(meta.storageRootDiagnostics?.errors).toEqual([]);
