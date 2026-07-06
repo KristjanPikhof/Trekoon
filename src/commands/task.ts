@@ -905,34 +905,6 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           },
         });
       }
-      case "next": {
-        const missingNextOption = readMissingOptionValue(parsed.missingOptionValues, "epic", "e");
-        if (missingNextOption !== undefined) {
-          return failMissingOptionValue("task.next", missingNextOption);
-        }
-
-        const epicId = readOption(parsed.options, "epic", "e");
-        const readiness = buildTaskReadiness(domain, epicId);
-        const candidate = readiness.candidates[0] ?? null;
-
-        return okResult({
-          command: "task.next",
-          human:
-            candidate === null
-              ? formatTaskReadyHumanOutput(readiness)
-              : `${formatTaskReadyCandidateLine(candidate)}\nSummary: ready=${readiness.summary.readyCount}, blocked=${readiness.summary.blockedCount}, unresolvedDependencies=${readiness.summary.unresolvedDependencyCount}.`,
-          data: {
-            candidate,
-            summary: readiness.summary,
-            blocked: readiness.blocked.map((item) => ({
-              task: item.task,
-              readiness: item.readiness,
-              blockerSummary: item.blockerSummary,
-              ranking: item.ranking,
-            })),
-          },
-        });
-      }
       case "search": {
         const searchUnknownOption = findUnknownOption(parsed, SEARCH_OPTIONS);
         if (searchUnknownOption !== undefined) {
@@ -1415,7 +1387,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "task",
-          human: "Usage: trekoon task <create|create-many|list|show|ready|next|done|search|replace|update|delete|claim>",
+          human: "Usage: trekoon task <create|create-many|list|show|ready|done|search|replace|update|delete|claim>",
           data: {
             args: context.args,
           },
