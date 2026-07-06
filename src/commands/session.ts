@@ -124,7 +124,7 @@ function buildSessionSuggestions(
 
   if (suggestions.length < MAX_SUGGESTIONS && syncSummary.pendingConflicts > 0) {
     suggestions.push({
-      command: "trekoon --toon sync conflicts",
+      command: "trekoon --toon sync conflicts list",
       reason: `${syncSummary.pendingConflicts} unresolved sync conflict${syncSummary.pendingConflicts === 1 ? "" : "s"} blocking accurate state`,
     });
   }
