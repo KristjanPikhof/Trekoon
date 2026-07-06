@@ -2,6 +2,55 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## Unreleased
+
+### Added
+
+- `subtask show <id>` returns the subtask record plus its parent task's id and
+  title, giving subtasks orientation parity with tasks and epics.
+- `task brief <task-id> [--owner <lane>]` generates a paste-ready subagent
+  handoff brief: full task description, epic context, blockers with statuses,
+  exact claim/append/done command strings, and verbatim
+  `.trekoon/standards.md` contents when the file exists.
+- `epic waves <id> --summary` returns a counts-only progress view
+  (`epicId`, `title`, `waveCount`, `summary`) with no per-task arrays.
+- Global `--verbose` flag includes envelope metadata (`contractVersion`,
+  `requestId`) in machine output.
+
+### Changed
+
+- Machine envelope metadata is now omitted by default; opt in with
+  `--verbose`. `--compact` is kept as a deprecated no-op alias for one
+  release.
+- Slimmed machine payloads: `task done` returns a trimmed completed record
+  and a `nextCandidate: { id, title }` pointer instead of a full next-task
+  tree; `epic waves` dropped per-task `blocks` arrays (`blockedBy` remains);
+  task/epic show dropped the `meta` defaults block, `includeAll`, and
+  `subtasksCount`; `session` dropped `sync.git.worktreePath` and caps
+  `--item` epic tree descriptions at a 200-character preview with
+  `descriptionTruncated` flags.
+- `session` now returns `data.suggestions` (up to 3 `{ command, reason }`
+  next actions), absorbing the former `suggest` command.
+- Rewrote the Trekoon skill for the simplified surface: shorter SKILL.md
+  router, `task brief`-based lane dispatch, and session-suggestion
+  orientation.
+- Planning docs now teach `epic create --from-file` as the only planning
+  path; inline pipe-delimited specs remain supported for tiny graphs but are
+  no longer documented in detail.
+
+### Removed
+
+- Experimental daemon: `trekoon serve`, the `--daemon` flag, and the
+  `TREKOON_DAEMON` environment variable.
+- `--compat legacy-sync-command-ids` sync compatibility shim.
+- `suggest` command (use `session` `data.suggestions`).
+- `task next` subcommand (use `task ready --limit 1`).
+- `epic progress` subcommand (use `epic waves <id> --summary`).
+- Legacy pre-`.trekoon` worktree-DB auto-migration; `init`/`open` now fail
+  fast with `ambiguous_legacy_state` guidance instead of auto-recovering.
+- Claude Agent Teams guidance from the skill and docs; standard harness
+  subagents are the delegation path.
+
 ## 0.5.4
 
 ### Changed
