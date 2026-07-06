@@ -111,10 +111,10 @@ trekoon task list --all --view compact
 
 ## One-shot planning
 
-If you already know the full epic tree, the safest path is a structured JSON
-plan file in the gitignored `.trekoon/plans/` directory — values are passed
-verbatim (pipes, regex characters, and newlines need no escaping), and a
-failed validation is fixed by editing one line and rerunning:
+If you already know the full epic tree, write a structured JSON plan file in
+the gitignored `.trekoon/plans/` directory — values are passed verbatim
+(pipes, regex characters, and newlines need no escaping), and a failed
+validation is fixed by editing one line and rerunning:
 
 ```bash
 mkdir -p .trekoon/plans
@@ -128,50 +128,18 @@ trekoon --toon epic waves <epic-id>                        # wave table + graph 
 See [Command reference: Structured plans](commands.md#structured-plans---from-file)
 for the JSON shape. `--from-file <path>` requires a regular file and enforces the plan-size cap; `--from-file -` reads stdin through a capped reader. Never write
 plan files anywhere else in the project. After creation, task owner is visible
-in `session`, `task ready`, `task next`, `task show`, `epic show`, and
-`epic waves` outputs when present.
+in `session`, `task ready`, `task show`, `epic show`, and `epic waves` outputs
+when present.
 
-Inline compact specs also work for smaller graphs:
-
-```bash
-trekoon --toon epic create \
-  --title "Batch command rollout" \
-  --description "Ship one-shot planning workflows" \
-  --task "task-a|First task|First description|todo" \
-  --task "task-b|Second task|Second description|todo" \
-  --subtask "@task-a|sub-a-first|First subtask|Subtask description|todo" \
-  --dep "@task-b|@task-a" \
-  --dep "@sub-a-first|@task-a"
-```
-
-All temp keys (task and subtask) must be unique across the whole command — they share one flat namespace. Declare temp keys bare in `--task` / `--subtask`, but reference same-command keys with `@` in parent and dependency fields. For example, `--task "task-a|First task|First description"` declares `task-a`, while `--subtask "@task-a|sub-a-first|First subtask|Subtask description"` references it. Prefix subtask keys with the parent task key to stay unique.
-
-Subtasks in `epic create` / `epic expand` require both title and description:
-`@parent|key|title|description`. Do not collapse the subtask into
-`@parent|key|long title`.
+Later records can reference earlier ones with `@temp-key`, and the whole plan
+is one atomic operation with mappings and counts in the response. (Inline
+pipe-delimited specs still exist for tiny graphs, but plan files are the
+recommended path.)
 
 Trekoon accepts common aliases (`--desc` for `--description`, plus
 `--deps`, `--dependency`, `--dependencies`, `--dependancy`, and
 `--dependancies` for `--dep`). Treat them as recovery paths for agent input.
 Use canonical `--description` and `--dep` in reusable prompts and scripts.
-
-Escape any literal `|` inside field values as `\|`. Three recurring footguns:
-
-- **Single mid-value `|`** on a spec without explicit `|<status>` pushes trailing text into the status slot (e.g. `Verify: bun test foo | tail` lets `tail` become the status) and fails fast when that shifted status is invalid. Specs that already pass `|<status>` fail loudly on the same input.
-- **`||`** (JS logical-OR `a || b`, shell OR `cmd || cmd`) adds two extra fields per occurrence; the field-count gate rejects with `Task specs must use ...` / `Subtask specs must use ...`. Rephrase `||` as "or" or escape as `\|\|`.
-- **Trailing `|`** is not a terminator. It creates an empty final field; on a 4-field subtask shape that empty field becomes the description and the parser rejects with "is missing a description". Drop trailing pipes.
-
-Pre-flight any batch before invoking `epic create`/`epic expand`/`task create-many`/`subtask create-many`:
-
-```bash
-grep -nE '(^|[^\\])\|\||\|$' specs.txt
-```
-
-See the planning skill for full rules.
-
-This is better than sequential creates because later records can reference
-earlier ones with `@temp-key`, and you get one atomic operation with mappings
-and counts in the response.
 
 ## Dependencies
 
