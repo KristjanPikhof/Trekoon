@@ -48,4 +48,4 @@ trekoon --toon task done <task-id>
 
 ## Planning Input
 
-Create graphs from plan files: `epic create --from-file .trekoon/plans/plan-<datetime>.json` (verbatim values, no escaping; gitignored dir, fix-in-place retries). Details: `planning.md`.
+Create graphs from plan files: first run `epic create --from-file .trekoon/plans/plan-<datetime>.json --quality strict --dry-run`, then create from that same file with `--quality strict` (verbatim values, no escaping; gitignored dir, fix-in-place retries). Details: `planning.md`.
