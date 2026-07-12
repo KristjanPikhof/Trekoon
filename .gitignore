@@ -1,6 +1,9 @@
 # Project related
 /plans/
 
+# Local skill evaluation artifacts may contain machine-specific paths and transcripts.
+/.agents/skills/trekoon-workspace/
+
 # Bun/TypeScript
 /node_modules/
 /dist/
