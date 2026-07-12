@@ -4,6 +4,29 @@ All notable changes to Trekoon are documented in this file.
 
 ## Unreleased
 
+## 0.6.1
+
+### Added
+
+- `epic create --from-file <path> --quality warn|strict` adds an opt-in plan
+  quality report with handoff readiness, summary and coverage counts, and
+  path-specific issues. `warn` reports and continues; `strict` rejects
+  error-level findings before writing rows or events. Omitting the option keeps
+  existing create behavior and output unchanged. Strict checks cover epic and
+  task contracts, behavior-task decomposition, closeable subtasks, runnable
+  verification, unresolved choices, and temporary sources; requested reports
+  remain attached when structural graph validation also fails.
+
+### Changed
+
+- The Trekoon planning skill now runs strict quality on both the dry-run and
+  real create from the same plan file before validating the live wave graph.
+
+### Fixed
+
+- Ignore the local `.agents/skills/trekoon-workspace/` evaluation workspace so
+  machine-specific paths, transcripts, and benchmark artifacts stay out of Git.
+
 ## 0.6.0
 
 ### Added
