@@ -44,6 +44,12 @@ import {
 } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
+import {
+  analyzePlanQuality,
+  PLAN_QUALITY_MODES,
+  type PlanQualityMode,
+  type PlanQualityReport,
+} from "../planning/quality";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { buildEpicExportBundle } from "../export/build-epic-export-bundle";
 import { resolveExportPath } from "../export/path";
@@ -65,7 +71,7 @@ const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_LIST_LIMIT = 10;
 const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
-const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep", "from-file", "dry-run"] as const;
+const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep", "from-file", "dry-run", "quality"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
@@ -432,6 +438,26 @@ function failBatchSpec(command: string, human: string, data: Record<string, unkn
       message: human,
     },
   });
+}
+
+function formatPlanQualityHuman(report: PlanQualityReport): string {
+  const { errors, warnings } = report.summary;
+  const readiness = report.handoffReady ? "handoff ready" : "handoff not ready";
+  return `Plan quality (${report.mode}): ${errors} error(s), ${warnings} warning(s); ${readiness}.`;
+}
+
+function withPlanQualityFailure(result: CliResult, report: PlanQualityReport): CliResult {
+  const failureData = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data)
+    ? result.data as Record<string, unknown>
+    : { failureData: result.data };
+  return {
+    ...result,
+    human: `${result.human}\n${formatPlanQualityHuman(report)}`,
+    data: {
+      ...failureData,
+      quality: report,
+    },
+  };
 }
 
 function failUnexpectedPositionals(command: string, unexpected: readonly string[]): CliResult {
@@ -848,7 +874,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           readMissingOptionValue(commandParsed.missingOptionValues, "status", "s") ??
           readMissingOptionValue(commandParsed.missingOptionValues, "description", "d") ??
           readMissingOptionValue(commandParsed.missingOptionValues, "task", "subtask", "dep") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "from-file");
+          readMissingOptionValue(commandParsed.missingOptionValues, "from-file", "quality");
         if (missingCreateOption !== undefined) {
           return failMissingOptionValue("epic.create", missingCreateOption);
         }
@@ -873,6 +899,22 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
         const dryRun: boolean = hasFlag(commandParsed.flags, "dry-run");
         const fromFile: string | undefined = readOption(commandParsed.options, "from-file");
+        const rawQualityMode: string | undefined = readOption(commandParsed.options, "quality");
+        const qualityMode: PlanQualityMode | undefined = readEnumOption(commandParsed.options, PLAN_QUALITY_MODES, "quality");
+        if (rawQualityMode !== undefined && qualityMode === undefined) {
+          return failBatchSpec(
+            "epic.create",
+            `Invalid --quality value '${rawQualityMode}'. Expected one of: ${PLAN_QUALITY_MODES.join(", ")}.`,
+            { value: rawQualityMode, allowedValues: PLAN_QUALITY_MODES },
+          );
+        }
+        if (qualityMode !== undefined && fromFile === undefined) {
+          return failBatchSpec(
+            "epic.create",
+            "--quality requires --from-file so quality issues can point to stable JSON paths.",
+            { quality: qualityMode },
+          );
+        }
 
         let title: string | undefined = readOption(commandParsed.options, "title", "t");
         let description: string | undefined = readOption(commandParsed.options, "description", "d");
@@ -885,6 +927,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         let planTasks: CompactTaskSpec[];
         let planSubtasks: CompactSubtaskSpec[];
         let planDeps: CompactDependencySpec[];
+        let qualityReport: PlanQualityReport | undefined;
 
         if (fromFile !== undefined) {
           const inlineOptionsProvided =
@@ -938,6 +981,33 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           planTasks = planResult.plan.taskSpecs;
           planSubtasks = planResult.plan.subtaskSpecs;
           planDeps = planResult.plan.dependencySpecs;
+
+          if (qualityMode !== undefined) {
+            qualityReport = analyzePlanQuality(
+              {
+                title: planResult.plan.title,
+                description: planResult.plan.description,
+                tasks: planResult.plan.taskSpecs,
+                subtasks: planResult.plan.subtaskSpecs,
+              },
+              qualityMode,
+            );
+            if (qualityMode === "strict" && !qualityReport.handoffReady) {
+              const errorIssues = qualityReport.issues.filter((issue) => issue.severity === "error");
+              return failResult({
+                command: "epic.create",
+                human: [
+                  `Plan quality validation failed with ${qualityReport.summary.errors} error(s) and ${qualityReport.summary.warnings} warning(s).`,
+                  ...errorIssues.map((issue) => `  ${issue.path}: ${issue.message} ${issue.remediation}`),
+                ].join("\n"),
+                data: { fromFile, quality: qualityReport },
+                error: {
+                  code: "invalid_input",
+                  message: "Plan quality validation failed",
+                },
+              });
+            }
+          }
         } else {
           const parsedTasks = parseExpandTaskSpecs(taskSpecs);
           if (parsedTasks.error !== undefined) {
@@ -967,14 +1037,22 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
 
         if (dryRun) {
-          const validated = mutations.validateEpicGraph({
-            title: title ?? "",
-            description: description ?? "",
-            status,
-            taskSpecs: planTasks,
-            subtaskSpecs: planSubtasks,
-            dependencySpecs: planDeps,
-          });
+          let validated: ReturnType<MutationService["validateEpicGraph"]>;
+          try {
+            validated = mutations.validateEpicGraph({
+              title: title ?? "",
+              description: description ?? "",
+              status,
+              taskSpecs: planTasks,
+              subtaskSpecs: planSubtasks,
+              dependencySpecs: planDeps,
+            });
+          } catch (error: unknown) {
+            if (qualityReport === undefined) {
+              throw error;
+            }
+            return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
+          }
           const humanLines: string[] = [
             `Dry run: would create epic "${validated.epic.title}" (${validated.epic.status}) with ${validated.tasks.length} task(s), ${validated.subtasks.length} subtask(s), and ${validated.dependencies.length} dependenc${validated.dependencies.length === 1 ? "y" : "ies"}.`,
           ];
@@ -985,6 +1063,9 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           for (const subtask of validated.subtasks) {
             const mapping = validated.result.mappings.find((candidate) => candidate.kind === "subtask" && candidate.id === subtask.id);
             humanLines.push(`  subtask ${mapping?.tempKey ?? subtask.id} (parent ${subtask.taskId}) | ${subtask.title} | ${subtask.status} | desc=${subtask.description.length} chars`);
+          }
+          if (qualityReport !== undefined) {
+            humanLines.push(formatPlanQualityHuman(qualityReport));
           }
           humanLines.push("No changes written.");
 
@@ -1019,42 +1100,69 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
               dependencies: validated.dependencies,
               result: validated.result,
               warnings: [],
+              ...(qualityReport !== undefined ? { quality: qualityReport } : {}),
             },
           });
         }
 
         if (planTasks.length === 0 && planSubtasks.length === 0 && planDeps.length === 0) {
-          const epic = mutations.createEpic({
-            title: title ?? "",
-            description: description ?? "",
-            status,
-          });
+          let epic: EpicRecord;
+          try {
+            epic = mutations.createEpic({
+              title: title ?? "",
+              description: description ?? "",
+              status,
+            });
+          } catch (error: unknown) {
+            if (qualityReport === undefined) {
+              throw error;
+            }
+            return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
+          }
 
           return okResult({
             command: "epic.create",
-            human: `Created epic ${formatEpic(epic)}`,
-            data: { epic },
+            human: [
+              `Created epic ${formatEpic(epic)}`,
+              ...(qualityReport !== undefined ? [formatPlanQualityHuman(qualityReport)] : []),
+            ].join("\n"),
+            data: {
+              epic,
+              ...(qualityReport !== undefined ? { quality: qualityReport } : {}),
+            },
           });
         }
 
-        const created = mutations.createEpicGraph({
-          title: title ?? "",
-          description: description ?? "",
-          status,
-          taskSpecs: planTasks,
-          subtaskSpecs: planSubtasks,
-          dependencySpecs: planDeps,
-        });
+        let created: ReturnType<MutationService["createEpicGraph"]>;
+        try {
+          created = mutations.createEpicGraph({
+            title: title ?? "",
+            description: description ?? "",
+            status,
+            taskSpecs: planTasks,
+            subtaskSpecs: planSubtasks,
+            dependencySpecs: planDeps,
+          });
+        } catch (error: unknown) {
+          if (qualityReport === undefined) {
+            throw error;
+          }
+          return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
+        }
 
         return okResult({
           command: "epic.create",
-          human: `Created epic ${formatEpic(created.epic)} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
+          human: [
+            `Created epic ${formatEpic(created.epic)} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
+            ...(qualityReport !== undefined ? [formatPlanQualityHuman(qualityReport)] : []),
+          ].join("\n"),
           data: {
             epic: created.epic,
             tasks: created.tasks,
             subtasks: created.subtasks,
             dependencies: created.dependencies,
             result: created.result,
+            ...(qualityReport !== undefined ? { quality: qualityReport } : {}),
           },
         });
       }

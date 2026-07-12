@@ -665,7 +665,8 @@ error:
 
 All machine-visible error codes emitted by Trekoon. Every `error.code` value in
 any `ok: false` response will be one of the following strings. The registry
-also covers graph-warning codes surfaced in `epic waves` `warnings[].code`.
+also covers graph-warning codes surfaced in `epic waves` `warnings[].code` and
+plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 
 | Code | Description |
 |---|---|
@@ -703,6 +704,13 @@ also covers graph-warning codes surfaced in `epic waves` `warnings[].code`.
 | `orphaned_external_node` | Dependency graph contains a node that belongs to a different epic. |
 | `outside_repo_target` | Skill install target path is outside the repository root. |
 | `permission_denied` | File-system permission denied for the requested path. |
+| `plan_decision_unresolved` | Plan quality: an implementation task leaves a choice unresolved instead of resolving it or creating a blocking decision task. |
+| `plan_epic_contract_missing` | Plan quality: the epic description is missing a required execution contract section. |
+| `plan_source_not_durable` | Plan quality: a description depends on a temporary or machine-local source path. |
+| `plan_subtask_not_closeable` | Plan quality: a subtask lacks an explicit artifact or observable completion condition. |
+| `plan_task_contract_missing` | Plan quality: a task lacks an owner or a required execution contract section. |
+| `plan_task_not_decomposed` | Plan quality: a behavior-changing task has no closeable subtask decomposition. |
+| `plan_verification_not_runnable` | Plan quality: verification is neither runnable nor an explicit manual or parent-linked proof. |
 | `precondition_failed` | `If-Match` precondition header did not match the entity's current version. Error details include `currentVersion` and `providedVersion`. |
 | `precondition_required` | `If-Match` header is required on a PATCH route but was omitted. |
 | `row_not_found` | Sync resolve target row no longer exists in the database. |
