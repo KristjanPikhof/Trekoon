@@ -486,7 +486,7 @@ export function createBoardActions(options) {
       if (typeof model.invalidateBoardStateMemo === "function") {
         model.invalidateBoardStateMemo();
       }
-      rerender();
+      // Delegation paints the live lane. Replacing the dragged node cancels a native browser drag.
     },
     dropTaskStatus(taskId, nextStatus) {
       const task = getTaskById(taskId);
