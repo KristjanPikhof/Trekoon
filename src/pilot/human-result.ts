@@ -1,3 +1,5 @@
+import type { BoardInbox } from "../domain/conversation";
+import { formatBoardInbox } from "../io/board-inbox";
 import { formatPilotBrief } from "./presentation";
 import type { readPilotBrief } from "./workflow";
 
@@ -22,9 +24,10 @@ function proofLines(submission: Record<string, unknown>): string[] {
 
 export function formatPilotAction(action: string, data: unknown): string {
   const d = item(data);
+  const board = formatBoardInbox(d.boardInbox as BoardInbox | undefined);
   const inbox = rows(d.inbox).map((m) => "From " + m.sender + "  " + (m.answer ?? m.text) + " [" + m.id + "]");
   if (d.taskId && Array.isArray(d.criteria)) {
-    return [formatPilotBrief(d as unknown as Brief), ...proofLines(item(d.submission)), ...inbox].join("\n");
+    return [formatPilotBrief(d as unknown as Brief), ...proofLines(item(d.submission)), ...inbox].join("\n") + board;
   }
   if (action === "resume") {
     return [
@@ -37,7 +40,7 @@ export function formatPilotAction(action: string, data: unknown): string {
       ...rows(d.questions).map((q) => "Decision needed  " + q.text + "  [" + q.ref + "]"),
       ...rows(d.pendingQuestions).map((q) => "Question  " + q.text + "  [" + q.id + "]"),
       ...inbox,
-    ].join("\n");
+    ].join("\n") + board;
   }
   if (action === "history") {
     return [
