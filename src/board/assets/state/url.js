@@ -62,7 +62,7 @@ export function stateToHash(state) {
   if (state.search && state.search.trim().length > 0) {
     params.set("search", state.search);
   }
-  if (state.view && state.view !== DEFAULT_VIEW) {
+  if ((!state.pane || state.pane === "tools") && state.view && state.view !== DEFAULT_VIEW) {
     params.set("view", state.view);
   }
 
@@ -105,7 +105,7 @@ export function hashToState(hash) {
   // selecting a row in the workspace.
   return {
     selectedEpicId: epicId,
-    pane: params.get("pane") || "conversation",
+    pane: params.get("pane") || (screen === "tasks" && params.has("view") ? "tools" : "conversation"),
     focusTaskId: params.get("focus") || null,
     selectedTaskId: taskId,
     selectedSubtaskId: subtaskId,
