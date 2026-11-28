@@ -32,6 +32,7 @@ const QUICKSTART_TEXT = [
   "Copy the JSON example from .agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
   "Include its top-level pilot object. Check the dry-run criteria and holds before importing the same file.",
   ...PLAN,
+  "For an older epic, use epic show or epic export. To continue its work, plan a new reviewed epic.",
   "",
   ROLE_SETUP,
   "The commands below take a new epic through review. When resuming, use the saved role and skip grants already issued.",
@@ -99,14 +100,7 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "trekoon --toon migrate backup",
       ],
       machineExamples: [...BOOTSTRAP, ...PLAN, ...EXECUTION],
-      acceptedAliases: [
-        "--desc -> --description",
-        "--deps -> --dep",
-        "--dependency -> --dep",
-        "--dependencies -> --dep",
-        "--dependancy -> --dep",
-        "--dependancies -> --dep",
-      ],
+      acceptedAliases: [],
       wipeWarning: {
         command: "trekoon wipe --yes",
         scope: "repo-wide shared storage",

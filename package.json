@@ -1,7 +1,7 @@
 {
   "name": "trekoon",
   "version": "0.7.5",
-  "description": "AI-first task tracking that lives in your repo. You describe what to build, your agent plans it as a dependency graph, then executes it task by task",
+  "description": "Repo-local task tracking for AI agents. Plan a feature, assign work, and review the evidence before accepting it.",
   "keywords": [
     "ai",
     "agent",
@@ -31,7 +31,7 @@
   },
   "files": [
     "bin",
-    "docs",
+    "docs/*.md",
     "src",
     "src/board/assets",
     ".agents/skills/trekoon",

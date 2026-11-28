@@ -1,4 +1,4 @@
-"""Run the frozen export acceptance cases against a feature checkout."""
+"""Run the historical export trial against a pinned feature checkout (docs/pilot-trial.md)."""
 
 from html.parser import HTMLParser
 import json

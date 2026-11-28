@@ -32,7 +32,7 @@ In agent chat, replace `<epic-id>` with the ID from planning.
 
 The lead assigns ready work. Each worker claims its task, verifies the result, and submits the revision with evidence. The lead reviews it and can return a specific criterion for correction. A dependent task can start once its prerequisite has been accepted and delivered. The lead closes the epic with evidence for the feature as a whole.
 
-In a later chat, use `/trekoon <epic-id>` to check progress or `/trekoon <epic-id> execute` to continue. An older epic that lacks a lead-reviewed plan can still be inspected. The agent asks before creating a replacement.
+In a later chat, use `/trekoon <epic-id>` to check progress or `/trekoon <epic-id> execute` to continue. For an older epic, use `trekoon epic show <id> --all` to inspect the plan or `trekoon epic export <id>` to save a Markdown copy. If you want to continue the work, tell the agent which parts to include in a new reviewed plan. The original ID still opens the earlier epic.
 
 ## Follow along on the board
 

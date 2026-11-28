@@ -114,7 +114,7 @@ const TASK_CONTRACT_RULES: readonly SectionRule[] = [
     label: "Evidence",
     pattern: /(?:^|\n)[ \t]*Evidence:[ \t]*\S/iu,
     severity: "error",
-    remediation: "Add `Evidence:` describing the command output, test count, log, or artifact to append.",
+    remediation: "Add `Evidence:` describing the command output, test count, log, or artifact to submit.",
   },
   {
     label: "Parallelism",
@@ -258,7 +258,7 @@ export function analyzePlanQuality(input: PlanQualityInput, mode: PlanQualityMod
       path: "$.tasks",
       message: "Execution-ready plans require at least one task.",
       evidence: "The tasks array is empty.",
-      remediation: "Add one or more owned task contracts, or create a simple epic without quality mode.",
+      remediation: "Define a task and its expected result, or omit --quality to save a reviewed draft.",
     });
   }
 
