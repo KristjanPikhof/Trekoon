@@ -23,9 +23,11 @@ export function readRole(path: string | undefined): PilotRole | null {
       const stat = fstatSync(fd);
       if (!stat.isFile() || (stat.mode & 0o077) !== 0 || stat.size > 4096) throw Error();
       const role = JSON.parse(readFileSync(fd, "utf8")) as PilotRole;
-      if (!["lead", "worker", "reviewer"].includes(role.kind) || typeof role.name !== "string"
-        || typeof role.epicId !== "string" || !/^[a-f0-9]{64}$/.test(role.secret)
-        || !(role.taskId === null || typeof role.taskId === "string")) throw Error();
+      if (
+        !["lead", "worker", "reviewer"].includes(role.kind) || typeof role.name !== "string" ||
+        typeof role.epicId !== "string" || !/^[a-f0-9]{64}$/.test(role.secret) ||
+        !(role.taskId === null || typeof role.taskId === "string")
+      ) throw Error();
       return role;
     } finally {
       closeSync(fd);
@@ -38,7 +40,7 @@ export function readRole(path: string | undefined): PilotRole | null {
 /** Create the file exclusively before activation so a filesystem error cannot strand a live assignment. */
 export function issueRole<T>(path: string, role: Omit<PilotRole, "secret">, activate: (hash: string) => T): T {
   const folder = realpathSync(dirname(resolve(path)));
-  const git = spawnSync("git", ["-C", folder, "rev-parse", "--is-inside-work-tree"], {encoding:"utf8"});
+  const git = spawnSync("git", ["-C", folder, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" });
   if (git.stdout?.trim() === "true") throw new Error("Choose a private role path outside Git worktrees.");
   const grant = { ...role, secret: randomBytes(32).toString("hex") };
   const fd = openSync(path, "wx", 0o600);
