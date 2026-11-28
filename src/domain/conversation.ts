@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 
 import { loadPilot } from "../pilot/workflow";
 import { writeTransaction } from "../storage/database";
-import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
+import { appendEventWithGitContext, nextEventTimestamp, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
 import { DomainError, type ErrorCode } from "./types";
 
@@ -137,7 +137,7 @@ function record(db: Database, cwd: string, fields: Omit<ConversationMessage, "id
   const latest = db.query<{ at: number | null }, [string]>(
     "SELECT MAX(created_at) AS at FROM conversation_messages WHERE epic_id=?",
   ).get(fields.epicId);
-  const createdAt = Math.max(Date.now(), (latest?.at ?? 0) + 1);
+  const createdAt = Math.max(nextEventTimestamp(db), (latest?.at ?? 0) + 1);
   const message = { ...fields, id, sourceId: id, createdAt };
   db.query(`INSERT INTO conversation_messages
     (id,epic_id,task_id,kind,text,author,created_at,reply_to,recipient,recipient_kind,request_id)

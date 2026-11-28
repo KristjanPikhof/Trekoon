@@ -240,7 +240,7 @@ function perform(
     };
   }
   if (action === "answer" || action === "ack") {
-    return reply(p, who, required(args.ref, "--ref"), args.text ?? "", action === "ack");
+    return reply(db, p, who, required(args.ref, "--ref"), args.text ?? "", action === "ack");
   }
   if (action === "resolve") {
     requireLead(who);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "bun:sqlite";
+import { nextEventTimestamp } from "../sync/event-writes";
 import { changePilot, note } from "./record";
 import type { PilotRole } from "./role";
 import type { Message } from "./state";
@@ -79,7 +80,7 @@ export function inbox(p: Pilot, role: PilotRole) {
     (!m.readBy.includes(to) || (m.kind === "question" && !m.answer))
   );
 }
-export function reply(p: Pilot, role: PilotRole, id: string, text: string, ack: boolean) {
+export function reply(db: Database, p: Pilot, role: PilotRole, id: string, text: string, ack: boolean) {
   const me = address(role);
   const m = p.state.messages.find((m) => m.id === id);
   if (!m || !(m.to === me || (ack && m.from === me && m.answer))) {
@@ -96,7 +97,7 @@ export function reply(p: Pilot, role: PilotRole, id: string, text: string, ack: 
     if (!m.answer) {
       m.answer = text;
       m.answeredBy = role.name;
-      m.answeredAt = Date.now();
+      m.answeredAt = nextEventTimestamp(db);
       m.readBy = m.readBy.filter((v) => v !== m.from);
       note(p, role.name, "answered", role.taskId, text);
     }
@@ -122,7 +123,8 @@ export function steerPilot(
     if (p.row.status === "done" || work.state === "accepted") {
       throw Error("Reopen the accepted work before pausing it.");
     }
-    addMessage(p, "board user", from, "lead", "instruction", instruction, requestId);
+    const message = addMessage(p, "board user", from, "lead", "instruction", instruction, requestId);
+    message.at = nextEventTimestamp(db);
     work.pause = instruction;
     work.revision++;
     note(p, "board user", "paused", spec.id, instruction);
