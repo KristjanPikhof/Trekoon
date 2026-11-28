@@ -36,6 +36,12 @@ export function restoreEntryFocus(target) {
   target.focus({ preventScroll: true });
 }
 
+export function composerSubmitLabel(draft, person) {
+  if (draft.sending) return "Sending…";
+  if (draft.attempt) return "Retry";
+  return draft.mode === "question" ? `Ask ${person}` : "Post comment";
+}
+
 export function createConversationThread({ api, model }) {
   let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
   let scope = null;
@@ -62,13 +68,13 @@ export function createConversationThread({ api, model }) {
     for (const button of form.querySelectorAll("[data-conversation-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.conversationMode === draft.mode));
     }
-    editor.placeholder = question ? `Ask ${person} a question…` : "Add a comment…";
+    editor.placeholder = question ? `Ask ${person} a question…` : "Add a comment (optional)…";
     route.textContent = question ? `To ${person} at their next check-in. ${scope.task ? "On " + scopeTitle + "." : "Epic question."}`
       : scope.task ? `On ${scopeTitle}` : "To the epic conversation";
     if (question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner) {
       route.textContent += " This task has no owner.";
     }
-    send.textContent = draft.sending ? "Sending…" : draft.attempt ? "Retry" : "Send";
+    send.textContent = composerSubmitLabel(draft, person);
     send.disabled = draft.sending || !draft.text.trim();
     feedback.textContent = draft.feedback;
     form.hidden = scope.epic.progress?.phase === "completed";
@@ -221,7 +227,7 @@ export function createConversationThread({ api, model }) {
             <button type="button" data-conversation-mode="question">Ask a question</button></div>
           <textarea data-conversation-draft aria-label="Message" aria-describedby="thread-route" rows="2"></textarea>
           <div class="thread-foot"><p class="thread-route" id="thread-route"></p>
-            <button type="submit" class="thread-send" data-conversation-send>Send</button></div>
+            <button type="submit" class="thread-send" data-conversation-send>Post comment</button></div>
           <p class="thread-feedback" role="status" aria-live="polite"></p></form>`;
       feed = host.querySelector(".thread-feed");
       form = host.querySelector("form");

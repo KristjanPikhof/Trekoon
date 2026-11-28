@@ -4,7 +4,10 @@ import { expect, test } from "bun:test";
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { restoreEntryFocus } from "../../src/board/assets/components/ConversationThread.js";
+import { composerSubmitLabel, restoreEntryFocus } from "../../src/board/assets/components/ConversationThread.js";
+
+// @ts-expect-error Browser modules are plain JavaScript.
+import { renderPlan, renderTaskReadingSummary } from "../../src/board/assets/components/ReadingWorkspace.js";
 
 const scope = { epic: { id: "e", title: "Door trial", progress: { tasks: {} } }, snapshot: { tasks: [] } };
 const original = {
@@ -14,6 +17,31 @@ const original = {
 const reply = {
   ...original, id: "hold/answer", kind: "reply", replyTo: "hold", author: "Mira", text: "Trial finished", createdAt: 200,
 };
+
+test("a waiting task names its own owner separately from the prerequisite in both reading views", () => {
+  const mobile = { id: "mobile", title: "Restore on mobile", description: "Restore the saved position.", subtasks: [] };
+  const matching = { ...mobile, id: "matching", title: "Match paragraphs" };
+  const active = { state: "in_progress", owner: "Mira", unfinishedPrerequisiteIds: [], holds: [] };
+  const waiting = { ...active, state: "blocked", owner: "Leo", unfinishedPrerequisiteIds: [matching.id] };
+  const epic = { taskIds: [mobile.id, matching.id], progress: { tasks: { mobile: waiting, matching: active } } };
+  const nodes = new Map([[mobile.id, mobile], [matching.id, matching]]);
+
+  const plan = renderPlan(epic, mobile, nodes);
+  const mobileRow = plan.match(/data-scope-task="mobile"[^]*?<\/button>/)?.[0];
+  expect(mobileRow).toContain("<small>Owned by Leo</small><small>Waiting on Match paragraphs</small>");
+  expect(mobileRow).not.toContain("Mira");
+  const summary = renderTaskReadingSummary(epic, mobile, nodes);
+  expect(summary).toContain("Waiting · Owned by Leo");
+  expect(summary).toContain('<p class="reader-reason">Waiting on Match paragraphs</p>');
+});
+
+test("the composer names the action and recipient and preserves delivery and retry feedback", () => {
+  expect(composerSubmitLabel({ mode: "comment" }, null)).toBe("Post comment");
+  expect(composerSubmitLabel({ mode: "question" }, "Leo")).toBe("Ask Leo");
+  expect(composerSubmitLabel({ mode: "question" }, "the epic lead")).toBe("Ask the epic lead");
+  expect(composerSubmitLabel({ mode: "question", attempt: {}, sending: true }, "Leo")).toBe("Sending…");
+  expect(composerSubmitLabel({ mode: "question", attempt: {} }, "Leo")).toBe("Retry");
+});
 
 test("a projected instruction and answer share a source and render together once", () => {
   const html = renderConversationFeed(scope, { messages: [original, original, reply], activity: [

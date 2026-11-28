@@ -24,17 +24,21 @@ function hero(epic) {
 
 function waitingOn(progress, nodes) {
   const edges = progress.unfinishedPrerequisiteIds.map(id => nodes.get(id)?.title ?? id);
-  return edges.length ? `Needs ${edges.join(", ")}` : progress.holds.join(" · ");
+  return edges.length ? `Waiting on ${edges.join(", ")}` : progress.holds.join(" · ");
+}
+
+function ownerLabel(owner) {
+  return owner ? `Owned by ${escapeHtml(owner)}` : "Unassigned";
 }
 
 function row(task, progress, symbol, focused, nodes) {
   const reason = waitingOn(progress, nodes);
   return `<button class="reader-row" data-scope-task="${escapeHtml(task.id)}" aria-current="${focused}">
     <span aria-hidden="true">${symbol}</span><span>${escapeHtml(task.title)}
-    <small>${escapeHtml(progress.owner || "Unassigned")}${reason ? " · " + escapeHtml(reason) : ""}</small></span></button>`;
+    <small>${ownerLabel(progress.owner)}</small>${reason ? `<small>${escapeHtml(reason)}</small>` : ""}</span></button>`;
 }
 
-function plan(epic, focus, nodes) {
+export function renderPlan(epic, focus, nodes) {
   const groups = new Map();
   for (const id of epic.taskIds) {
     const task = nodes.get(id);
@@ -51,7 +55,7 @@ function plan(epic, focus, nodes) {
   }).join("") + '<button class="reader-tools-link" data-pane="tools">Board tools</button>';
 }
 
-function taskDetail(epic, task, nodes) {
+export function renderTaskReadingSummary(epic, task, nodes) {
   if (!task) return "";
   const progress = epic.progress?.tasks[task.id];
   const label = STATES.find(([state]) => state === progress?.state)?.[1] || task.status;
@@ -60,7 +64,7 @@ function taskDetail(epic, task, nodes) {
   return `<button class="reader-phone reader-link" data-pane="plan">‹ Back to plan</button>
     <button class="reader-desktop reader-link" data-scope-task="">‹ Epic conversation</button>
     <section class="reader-detail"><h2 tabindex="-1" id="reader-task-heading">${escapeHtml(task.title)}</h2>
-    <small>${escapeHtml(label)} · ${escapeHtml(progress?.owner || "Unassigned")}</small>
+    <small>${escapeHtml(label)} · ${ownerLabel(progress?.owner)}</small>
     ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
     ${reason ? `<p class="reader-reason">${escapeHtml(reason)}</p>` : ""}
     <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button></section>`;
@@ -92,8 +96,8 @@ export function createReadingWorkspace(container) {
     update(epic, task, snapshot, pane) {
       const nodes = new Map([...snapshot.tasks, ...snapshot.subtasks].map(node => [node.id, node]));
       replaceMarkup(header, hero(epic));
-      replaceMarkup(scope, taskDetail(epic, task, nodes));
-      replaceMarkup(rows, plan(epic, task, nodes));
+      replaceMarkup(scope, renderTaskReadingSummary(epic, task, nodes));
+      replaceMarkup(rows, renderPlan(epic, task, nodes));
       layout.dataset.pane = pane;
       layout.dataset.task = String(Boolean(task));
     },

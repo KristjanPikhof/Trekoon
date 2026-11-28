@@ -86,6 +86,10 @@ task’s owner and any unfinished prerequisite. Select a task to read its brief
 and messages. On a phone, open Plan to choose a task, then use Back to plan
 to return to its row. Board tools provide the list, Kanban and editing views.
 
+You can read without posting. **Post comment** adds a note. Select **Ask a
+question** to see who will receive it. The recipient sees the question at
+their next check-in and can reply in the same conversation.
+
 Board API endpoints (all require token authentication):
 
 | Method | Endpoint | Purpose |

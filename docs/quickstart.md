@@ -107,8 +107,9 @@ Read the conversation alongside the plan. On a phone, tap **Plan** to see the
 tasks. Select a task to see its owner, brief, and what it’s waiting on.
 **Task details** also shows prerequisites, subtasks, and editing controls.
 
-To ask someone a question, select **Ask a question**. The composer shows who will
-receive it before you send. Epic questions go to the lead. Task questions
+You can follow the work without posting. **Post comment** adds a note to the
+conversation. If you want an answer, select **Ask a question**, then use the
+button that names the recipient. Epic questions go to the lead. Task questions
 go to the owner when available, or to the lead. They see your question at
 their next check-in. Their reply appears directly below it.
 
