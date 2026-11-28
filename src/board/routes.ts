@@ -4,7 +4,7 @@ import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
-import { PilotConflict, steerPilot } from "../pilot/workflow";
+import { PilotConflict, steerPilot } from "../pilot/messages";
 import { type BoardEventBus } from "./event-bus";
 import { buildBoardSnapshot, buildBoardSnapshotDelta } from "./snapshot";
 

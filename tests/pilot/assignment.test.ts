@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readRole } from "../../src/pilot/role";
-import { readPilotOverview, steerPilot } from "../../src/pilot/workflow";
+import { steerPilot } from "../../src/pilot/messages";
+import { readPilotOverview } from "../../src/pilot/workflow";
 import { openFixture } from "./fixture";
 
 test("independent assignments run together, grants rotate and addressed questions survive reassignment",()=>{
