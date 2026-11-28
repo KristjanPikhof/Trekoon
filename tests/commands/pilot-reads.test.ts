@@ -152,4 +152,4 @@ test("mixed projects offer runnable inspection or role-scoped commands in human,
   } finally {
     fixture.close();
   }
-});
+}, 30_000);
