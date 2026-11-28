@@ -330,9 +330,9 @@ export async function bootLegacyBoard(options = {}) {
     }
 
     function closeTopmostDisclosure() {
-      const openDetails = Array.from(document.querySelectorAll("details[open]"))
-        .filter((element) => !element.closest("[data-overlay-root]"));
-      const topmost = openDetails.at(-1);
+      const topmost = activeOverlay
+        ? activeOverlay.querySelector("details[open]:focus-within")
+        : [...slots.shell.querySelectorAll("details[open]")].filter(el => el.getClientRects().length).at(-1);
       if (!(topmost instanceof HTMLDetailsElement)) {
         return false;
       }

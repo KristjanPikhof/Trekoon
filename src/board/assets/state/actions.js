@@ -588,14 +588,14 @@ export function createBoardActions(options) {
           return;
         }
 
-        if (dismissSearch?.(boardState, activeElement)) {
-          event.preventDefault();
-          return;
-        }
-
         if (hasOpenOverlay?.()) {
           event.preventDefault();
           closeActiveOverlay?.();
+          return;
+        }
+
+        if (dismissSearch?.(boardState, activeElement)) {
+          event.preventDefault();
           return;
         }
 
