@@ -1,6 +1,7 @@
 import { type Database } from "bun:sqlite";
 
 import type { PilotPlan, PilotPlanInput } from "../planning/pilot-plan";
+import { withPilotWrite } from "../storage/pilot-guards";
 import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
@@ -275,8 +276,12 @@ export class MutationService {
     });
   }
 
+  #writeEpicGraph(input: EpicGraphInput, write: () => CreatedEpicGraph): CreatedEpicGraph {
+    return this.#writeTransaction(() => input.pilot ? withPilotWrite(this.#db, write) : write());
+  }
+
   createEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
-    return this.#writeTransaction((): CreatedEpicGraph => {
+    return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
       const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
       const { epic, tasks, subtasks, dependencies } = createdGraph;
 
@@ -310,7 +315,7 @@ export class MutationService {
   }
 
   validateEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
-    return this.#writeTransaction((): CreatedEpicGraph => {
+    return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
       const result = this.#createEpicGraphInCurrentTransaction(input);
       throw new DryRunRollback(result);
     });
