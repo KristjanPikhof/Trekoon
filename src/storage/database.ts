@@ -4,6 +4,7 @@ import { Database } from "bun:sqlite";
 
 import { DomainError } from "../domain/types";
 import { migrateDatabase } from "./migrations";
+import { translatePilotWriteError } from "./pilot-guards";
 import { resolveStoragePaths, type StoragePaths } from "./path";
 import { inspectWorktreeDatabaseStateCached, type WorktreeRecoveryDiagnostics } from "./worktree-recovery";
 
@@ -111,6 +112,15 @@ const WRITE_LOCK_BUSY_TIMEOUT_MS = 3000;
  * timeout.  The connection-level timeout is restored before returning.
  */
 export function writeTransaction<T>(db: Database, fn: (db: Database) => T): T {
+  if (db.inTransaction) {
+    // Compound actions share the outer write lock. A caught inner error
+    // still rolls its own changes back to the savepoint.
+    try {
+      return db.transaction(() => fn(db))();
+    } catch (error) {
+      throw translatePilotWriteError(error);
+    }
+  }
   db.exec(`PRAGMA busy_timeout = ${WRITE_LOCK_BUSY_TIMEOUT_MS};`);
   try {
     db.exec("BEGIN IMMEDIATE;");
@@ -129,7 +139,7 @@ export function writeTransaction<T>(db: Database, fn: (db: Database) => T): T {
     } catch {
       /* best-effort rollback — propagate the original error */
     }
-    throw error;
+    throw translatePilotWriteError(error);
   }
 }
 

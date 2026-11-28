@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { Database } from "bun:sqlite";
 
 import { DomainError } from "../domain/types";
+import { PILOT_GUARD_DOWN_STATEMENTS, PILOT_GUARD_STATEMENTS } from "./pilot-guards";
 import { BASE_SCHEMA_REVISION, BASE_SCHEMA_STATEMENTS } from "./schema";
 
 const BACKUP_HINT = "Run 'trekoon migrate backup' to snapshot .trekoon/trekoon.db before any manual recovery.";
@@ -599,6 +600,29 @@ const MIGRATIONS: readonly Migration[] = [
       for (const statement of TASK_ORDERED_SCAN_INDEX_DOWN_STATEMENTS) {
         db.exec(statement);
       }
+    },
+  },
+  {
+    version: 14,
+    name: "0014_pilot_epics",
+    up(db: Database): void {
+      db.exec(`CREATE TABLE IF NOT EXISTS pilot_epics (
+        epic_id TEXT PRIMARY KEY REFERENCES epics(id) ON DELETE CASCADE,
+        plan TEXT NOT NULL,
+        workflow TEXT,
+        lead_name TEXT,
+        lead_hash TEXT
+      );`);
+      if (!tableExists(db, "pilot_write_scope")) {
+        for (const statement of PILOT_GUARD_STATEMENTS) db.exec(statement);
+      }
+    },
+    down(db: Database): void {
+      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
+        throw migrationDownUnsupported("0014_pilot_epics", 14);
+      }
+      for (const statement of PILOT_GUARD_DOWN_STATEMENTS) db.exec(statement);
+      db.exec("DROP TABLE pilot_epics;");
     },
   },
 ];

@@ -1,4 +1,5 @@
 import { TrackerDomain } from "../domain/tracker-domain";
+import { nextAction, type PilotOverview } from "../pilot/workflow";
 import { type TaskRecord } from "../domain/types";
 
 export const DEFAULT_OPEN_TASK_STATUSES = ["in_progress", "todo"] as const;
@@ -13,9 +14,10 @@ export interface DependencyBlocker {
 
 export interface TaskReadyCandidate {
   readonly task: TaskRecord;
+  readonly pilot?: { readonly state: string; readonly holds: readonly string[]; readonly next: string };
   readonly readiness: {
     readonly isReady: boolean;
-    readonly reason: typeof READY_REASON_READY | typeof READY_REASON_BLOCKED;
+    readonly reason: ReadyReason;
   };
   readonly blockerSummary: {
     readonly totalDependencies: number;
@@ -31,7 +33,7 @@ export interface TaskReadyCandidate {
   };
 }
 
-export type ReadyReason = typeof READY_REASON_READY | typeof READY_REASON_BLOCKED;
+export type ReadyReason = typeof READY_REASON_READY | typeof READY_REASON_BLOCKED | "ready_to_assign" | "pilot_held" | "already_assigned" | "awaiting_review";
 
 export interface TaskReadinessSummary {
   readonly totalOpenTasks: number;
@@ -45,6 +47,7 @@ export interface TaskReadinessSummary {
 export interface TaskReadinessResult {
   readonly candidates: readonly TaskReadyCandidate[];
   readonly blocked: readonly TaskReadyCandidate[];
+  readonly inFlight?: readonly TaskReadyCandidate[];
   readonly summary: TaskReadinessSummary;
 }
 
@@ -62,24 +65,47 @@ export function taskStatusPriority(status: string): number {
 
 export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undefined): TaskReadinessResult {
   const openStatuses = new Set<string>(DEFAULT_OPEN_TASK_STATUSES);
-  const openTasks = domain.listTasks(epicId).filter((task) => openStatuses.has(task.status));
+  const pilotTasks = new Map<string, PilotOverview["tasks"][number]>();
+  const pilotEpics = epicId === undefined ? domain.listPilotEpicIds() : [epicId];
+  let includesPilot = false;
+  for (const id of pilotEpics) {
+    const overview = domain.readPilotOverview(id);
+    if (!overview) continue;
+    includesPilot = true;
+    for (const task of overview.tasks) pilotTasks.set(task.id, task);
+  }
+  const openTasks = domain.listTasks(epicId).filter(task => {
+    const pilot = pilotTasks.get(task.id);
+    return pilot ? pilot.state !== "accepted" : openStatuses.has(task.status);
+  });
   const taskIds = openTasks.map((task) => task.id);
   const depMap = domain.batchResolveDependencyStatuses(taskIds);
 
   const assessed = openTasks
     .map((task) => {
       const resolved = depMap.get(task.id) ?? { totalDependencies: 0, blockers: [] };
-      const blockers: DependencyBlocker[] = resolved.blockers;
+      const pilot = pilotTasks.get(task.id);
+      const blockers: DependencyBlocker[] = pilot
+        ? pilot.dependencies.filter(dependency => dependency.held)
+            .map(dependency => ({ id: dependency.id, kind: "task", status: pilotTasks.get(dependency.id)?.state ?? "blocked" }))
+        : resolved.blockers;
       const blockerCount = blockers.length;
-      const readinessReason: ReadyReason = blockerCount === 0 ? READY_REASON_READY : READY_REASON_BLOCKED;
+      let reason: ReadyReason = blockerCount === 0 ? READY_REASON_READY : READY_REASON_BLOCKED;
+      if (pilot) {
+        if (pilot.state === "ready") reason = "ready_to_assign";
+        else if (pilot.state === "review") reason = "awaiting_review";
+        else if (pilot.state === "blocked" || pilot.state === "paused") reason = "pilot_held";
+        else reason = "already_assigned";
+      }
       return {
         task,
+        ...(pilot ? { pilot: { state: pilot.state, holds: pilot.blockers, next: nextAction(pilot.state) } } : {}),
         readiness: {
-          isReady: blockerCount === 0,
-          reason: readinessReason,
+          isReady: pilot ? pilot.state === "ready" : blockerCount === 0,
+          reason,
         },
         blockerSummary: {
-          totalDependencies: resolved.totalDependencies,
+          totalDependencies: pilot?.dependencies.length ?? resolved.totalDependencies,
           blockedByCount: blockerCount,
           blockedBy: blockers,
         },
@@ -119,10 +145,12 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
     }));
 
   const candidates = assessed.filter((item) => item.readiness.isReady);
-  const blocked = assessed.filter((item) => !item.readiness.isReady);
+  const blocked = assessed.filter(item => item.readiness.reason === READY_REASON_BLOCKED || item.readiness.reason === "pilot_held");
+  const inFlight = assessed.filter(item => item.readiness.reason === "already_assigned" || item.readiness.reason === "awaiting_review");
   return {
     candidates,
     blocked,
+    ...(includesPilot ? { inFlight } : {}),
     summary: {
       totalOpenTasks: assessed.length,
       readyCount: candidates.length,

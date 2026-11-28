@@ -277,13 +277,9 @@ describe("renderMarkdown", () => {
     const bundle = buildEpicExportBundle(domain, epicA.id);
     const md = renderMarkdown(bundle);
 
-    // External nodes table should escape the pipe in the title
-    const extLines = md.split("\n").filter((l) => l.includes("pipe"));
-    for (const line of extLines) {
-      if (line.startsWith("|")) {
-        expect(line).toContain("Has \\| pipe");
-      }
-    }
+    const externalRows = md.split("\n").filter((line) => line.startsWith("|") && line.includes("pipe"));
+    expect(externalRows).toHaveLength(1);
+    expect(externalRows[0]).toContain("Has \\| pipe");
   });
 
   test("omits empty sections for empty epic", () => {

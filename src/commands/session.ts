@@ -3,6 +3,8 @@ import { unexpectedFailureResult } from "./error-utils";
 import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "./sync-helpers";
 import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } from "./task-readiness";
 
+import { formatPilotBrief, formatPilotOverview } from "../pilot/presentation";
+import { readPilotBrief } from "../pilot/workflow";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
@@ -92,7 +94,7 @@ interface SessionSuggestion {
 function findFirstInProgressTask(readiness: TaskReadinessResult): { id: string; title: string } | null {
   for (const list of [readiness.candidates, readiness.blocked]) {
     for (const candidate of list) {
-      if (candidate.task.status === "in_progress") {
+      if (!candidate.pilot && candidate.task.status === "in_progress") {
         return { id: candidate.task.id, title: candidate.task.title };
       }
     }
@@ -112,6 +114,7 @@ function buildSessionSuggestions(
   readiness: TaskReadinessResult,
   epicCount: number,
   activeEpic: EpicRecord | null,
+  activePilot: boolean,
 ): readonly SessionSuggestion[] {
   const suggestions: SessionSuggestion[] = [];
 
@@ -144,16 +147,23 @@ function buildSessionSuggestions(
     });
   }
 
-  const topReady = readiness.candidates.find((candidate) => candidate.task.status !== "in_progress");
+  const topReady = readiness.candidates.find(candidate => candidate.pilot || candidate.task.status !== "in_progress");
   if (suggestions.length < MAX_SUGGESTIONS && topReady) {
     suggestions.push({
-      command: `trekoon --toon task claim ${topReady.task.id} --owner ${formatClaimOwner(topReady.task.owner)}`,
+      command: topReady.pilot ? `trekoon --toon pilot resume ${topReady.task.epicId}`
+        : `trekoon --toon task claim ${topReady.task.id} --owner ${formatClaimOwner(topReady.task.owner)}`,
       reason: `Highest priority ready task: ${topReady.task.title}`,
     });
   }
 
+  const pending = readiness.inFlight?.[0] ?? readiness.blocked.find(item => item.pilot);
+  if (pending && pending.task.epicId !== (topReady?.pilot ? topReady.task.epicId : null) && suggestions.length < MAX_SUGGESTIONS) {
+    suggestions.push({ command: `trekoon --toon pilot resume ${pending.task.epicId}`,
+      reason: `${pending.task.title} is ${pending.pilot?.state}.` });
+  }
   if (
     suggestions.length < MAX_SUGGESTIONS
+    && !pending
     && readiness.summary.totalOpenTasks > 0
     && readiness.summary.readyCount === 0
     && inProgressTask === null
@@ -168,6 +178,7 @@ function buildSessionSuggestions(
   if (
     suggestions.length < MAX_SUGGESTIONS
     && activeEpic !== null
+    && !activePilot
     && readiness.summary.totalOpenTasks === 0
     && activeEpic.status !== "done"
   ) {
@@ -185,6 +196,10 @@ function buildSessionSuggestions(
         reason: `All tasks complete — advance epic "${activeEpic.title}" to in_progress first (then mark done)`,
       });
     }
+  }
+
+  if (activePilot && activeEpic && !pending && !topReady && suggestions.length < MAX_SUGGESTIONS) {
+    suggestions.push({ command: `trekoon --toon pilot resume ${activeEpic.id}`, reason: `Review epic "${activeEpic.title}".` });
   }
 
   if (suggestions.length < MAX_SUGGESTIONS && epicCount === 0) {
@@ -423,6 +438,15 @@ export async function runSession(context: CliContext): Promise<CliResult> {
         });
       }
 
+      const overview = domain.readPilotOverview(resolved.parentEpicId);
+      if (overview) {
+        const taskId = resolved.kind === "task" ? itemId : resolved.kind === "subtask" ? domain.getSubtask(itemId)?.taskId : undefined;
+        const brief = taskId ? readPilotBrief(database.db, resolved.parentEpicId, taskId) : null;
+        const next = `trekoon pilot resume ${resolved.parentEpicId}`;
+        return okResult({ command: "session", human: (brief ? formatPilotBrief(brief) : formatPilotOverview(overview)) + "\n" + next,
+          data: { item: { id: itemId, kind: resolved.kind, parentEpicId: resolved.parentEpicId, entity: brief ?? overview, suggestedNext: next } } });
+      }
+
       const scopedReadiness = resolved.parentEpicId.length > 0
         ? buildTaskReadiness(domain, resolved.parentEpicId)
         : buildTaskReadiness(domain, undefined);
@@ -462,6 +486,12 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       });
     }
 
+    const scopedPilot = epicId === undefined ? null : domain.readPilotOverview(epicId);
+    if (scopedPilot) {
+      const next = `trekoon pilot resume ${epicId}`;
+      return okResult({ command: "session", human: formatPilotOverview(scopedPilot) + "\n" + next,
+        data: { epicId, goal: scopedPilot.goal, tasks: scopedPilot.tasks.map(({ id, title, state, blockers }) => ({ id, title, state, blockers })), next } });
+    }
     const readiness = buildTaskReadiness(domain, epicId);
     const topCandidate = readiness.candidates[0] ?? null;
 
@@ -473,6 +503,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       readiness,
       epicCount,
       activeEpic,
+      activeEpic !== null && domain.readPilotOverview(activeEpic.id) !== null,
     );
 
     let nextTask: NextCandidate | null = null;

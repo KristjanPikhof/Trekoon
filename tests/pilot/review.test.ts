@@ -1,0 +1,134 @@
+import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readRole } from "../../src/pilot/role";
+import { readPilotOverview } from "../../src/pilot/workflow";
+import fixture from "../fixtures/pilot/session-renewal.json";
+import { openFixture } from "./fixture";
+
+test("review the exact revision, return one criterion, release a usable dependency and close with proof", () => {
+  const f = openFixture();
+  const payload = (evidence: Record<string, string>, criteriaRevision = 1) => ({
+    criteriaRevision,
+    artifact: "fixture v2",
+    summary: "Verified change",
+    evidence,
+  });
+  try {
+    const api = f.worker("api");
+    f.call(api, "claim");
+    const apiSub = String(f.call(api, "submit", { input: payload({ contract: "fixture-suite.log" }) }).submission);
+    f.call(f.lead, "resolve", { ref: "0", text: "Use /sign-in." });
+    const accept = (task: string, ref: string) =>
+      f.call(f.lead, "accept", { task, ref, text: "Inspected the pinned artifact." });
+    expect(() => f.call(api, "accept", { task: "api", ref: apiSub, text: "pass" })).toThrow("lead");
+    accept("api", apiSub);
+    expect(() => f.worker("ui")).toThrow("held");
+    expect(() => f.call(f.lead, "deliver", { task: "api", ref: apiSub, target: "fixture-v2.json" })).toThrow(
+      "unavailable",
+    );
+    writeFileSync(join(f.cwd, "fixture-v2.json"), "verified renewal and denial");
+    f.call(f.lead, "deliver", { task: "api", ref: apiSub, target: "fixture-v2.json" });
+    const ui = f.worker("ui");
+    writeFileSync(join(f.cwd, "fixture-v2.json"), "changed");
+    expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === ui.taskId)?.state).toBe("blocked");
+    expect(() => f.call(ui, "claim")).toThrow("missing or changed");
+    writeFileSync(join(f.cwd, "fixture-v2.json"), "verified renewal and denial");
+    expect(f.call(ui, "claim").decisions).toEqual([{
+      question: "Which sign-in route handles a denial?",
+      answer: "Use /sign-in.",
+    }]);
+    expect(f.call(api, "resume").decisions).toEqual([]);
+    const first = String(f.call(ui, "submit", { input: payload({ resume: "success.mov" }) }).submission);
+    expect(() => accept("ui", first)).toThrow("denial");
+    f.call(f.lead, "return", { task: "ui", ref: first, criterion: "denial", text: "Show sign-in on denial." });
+    const second = String(
+      f.call(ui, "submit", { input: payload({ resume: "success.mov", denial: "failure.mov" }) }).submission,
+    );
+    expect(() => accept("ui", first)).toThrow("stale");
+    f.db.exec(
+      "CREATE TRIGGER fail_review BEFORE UPDATE ON pilot_epics BEGIN SELECT RAISE(ABORT,'test rollback'); END;",
+    );
+    expect(() => accept("ui", second)).toThrow("test rollback");
+    expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === ui.taskId)?.state).toBe("review");
+    f.db.exec("DROP TRIGGER fail_review");
+    accept("ui", second);
+    accept("ui", second);
+    expect(f.call(f.lead, "history", { task: "ui" }).verdicts).toHaveLength(2);
+    expect(() => f.call(f.lead, "close", { input: { journey: "full run" } })).toThrow("every promised");
+    f.call(f.lead, "self", { task: "docs" });
+    f.call(f.lead, "claim", { task: "docs" });
+    const docs = String(
+      f.call(f.lead, "submit", { task: "docs", input: payload({ guide: "guide@2" }) }).submission,
+    );
+    accept("docs", docs);
+    expect(f.call(f.lead, "close", { input: { journey: "renewal and denial.mov" } }).state).toBe("accepted");
+    f.call(f.lead, "reopen", { task: "api", text: "Changed response format." });
+    expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === ui.taskId)?.state).toBe("paused");
+  } finally {
+    f.close();
+  }
+});
+
+test("revised criteria require fresh evidence and a separate reviewer when planned", () => {
+  const data = structuredClone(fixture);
+  Object.assign(data.pilot.tasks.api, { independentReview: true });
+  const f = openFixture(data);
+  try {
+    const api = f.worker("api");
+    f.call(api, "claim");
+    const input = {
+      criteriaRevision: 1,
+      artifact: "contract v1",
+      summary: "Renewal contract",
+      evidence: { contract: "fixture" },
+    };
+    const first = String(f.call(api, "submit", { input }).submission);
+    const args = { task: "api", ref: first, text: "Verified" };
+    expect(() => f.call(f.lead, "accept", args)).toThrow("independent");
+    f.call(f.lead, "criteria", { task: "api", input: data.pilot.tasks.api.criteria, text: "Approved correction" });
+    expect(() => f.call(f.lead, "accept", args)).toThrow("stale");
+    args.ref = String(f.call(api, "submit", { input: { ...input, criteriaRevision: 2 } }).submission);
+    const path = join(f.cwd, "reviewer");
+    f.call(f.lead, "reviewer", { task: "api", name: "checker", roleOut: path });
+    f.call(readRole(path), "review", args);
+    expect(f.call(f.lead, "accept", args).state).toBe("accepted");
+  } finally {
+    f.close();
+  }
+});
+
+test("a lead cannot accept a local proof file replaced after submission", () => {
+  const f = openFixture();
+  try {
+    const api = f.worker("api");
+    f.call(api, "claim");
+    writeFileSync(join(f.cwd, "responses.json"), "renewal v1");
+    const result = f.call(api, "submit", {
+      input: {
+        criteriaRevision: 1,
+        summary: "Verified contract",
+        artifact: "responses.json",
+        evidence: { contract: "responses.json" },
+      },
+    });
+    writeFileSync(join(f.cwd, "responses.json"), "unreviewed replacement");
+    expect(() => f.call(f.lead, "accept", { task: "api", ref: String(result.submission), text: "Reviewed v1" }))
+      .toThrow("evidence changed");
+    expect(f.call(api, "resume").state).toBe("review");
+    expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === api.taskId)?.submission).not.toHaveProperty(
+      "files",
+    );
+    writeFileSync(join(f.cwd, "responses.json"), "renewal v1");
+    f.call(f.lead, "accept", { task: "api", ref: String(result.submission), text: "Reviewed v1" });
+    writeFileSync(join(f.cwd, "other.json"), "unrelated file");
+    expect(() => f.call(f.lead, "deliver", { task: "api", ref: String(result.submission), target: "other.json" }))
+      .toThrow("exact copy");
+    writeFileSync(join(f.cwd, "responses.json"), "unreviewed replacement");
+    expect(() =>
+      f.call(f.lead, "deliver", { task: "api", ref: String(result.submission), target: "responses.json" })
+    ).toThrow("evidence changed");
+  } finally {
+    f.close();
+  }
+});

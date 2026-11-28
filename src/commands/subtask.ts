@@ -28,7 +28,7 @@ import { type CompactBatchResultContract, type CompactSubtaskSpec, type SearchEn
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
-import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
+import { openTrekoonDatabase, writeTransaction, type TrekoonDatabase } from "../storage/database";
 
 function formatSubtask(subtask: SubtaskRecord): string {
   return `${subtask.id} | task=${subtask.taskId} | ${subtask.title} | ${subtask.status}`;
@@ -1033,12 +1033,14 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
             });
           }
 
-          const targets = updateAll ? [...domain.listSubtasks()] : ids.map((id) => domain.getSubtaskOrThrow(id));
-          const subtasks = targets.map((target) =>
-            append !== undefined
-              ? mutations.appendToSubtaskDescription({ subtaskId: target.id, append, status })
-              : mutations.updateSubtask(target.id, { status }),
-          );
+          const subtasks = writeTransaction(database.db, () => {
+            const targets = updateAll ? [...domain.listSubtasks()] : ids.map((id) => domain.getSubtaskOrThrow(id));
+            return targets.map((target) =>
+              append !== undefined
+                ? mutations.appendToSubtaskDescription({ subtaskId: target.id, append, status })
+                : mutations.updateSubtask(target.id, { status }),
+            );
+          });
 
           return okResult({
             command: "subtask.update",

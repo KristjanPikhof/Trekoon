@@ -236,6 +236,21 @@ Verification commands use explicit syntax rather than an executable allowlist:
 wrap the command in backticks, prefix it with `$`, or introduce it with `run`,
 then state the expected result.
 
+A top-level `pilot` object opts the epic into lead review. It records the goal,
+decisions, open questions, task criteria and the result each dependency supplies.
+Use task keys in the pilot object and `@key` in the graph's dependency list.
+An unanswered question with an empty or omitted `tasks` list holds the whole
+plan. A question naming task keys holds just those tasks. The import saves
+incomplete plans and reports which outcomes or proof expectations need work.
+See the [session renewal plan](../tests/fixtures/pilot/session-renewal.json)
+for a three-task example.
+
+The plan and task IDs live together in the repository's SQLite database.
+Reopening Trekoon or switching to a linked worktree reads the same plan.
+Pruning events preserves it. A `migrate backup` snapshot includes it. To
+recover it in a separate checkout, restore the complete backup as described
+under [migrate backup](#migrate-backup).
+
 If validation fails, fix the offending line in the file and rerun the
 dry-run — no need to rewrite the plan. The directory is gitignored and safe
 to clean once the epic exists. `--from-file <path>` requires a regular file and enforces the plan-size cap before parsing; `--from-file -` reads the plan from stdin through the same capped reader:

@@ -1883,3 +1883,57 @@ describe("epic command", (): void => {
     expect(outsideTree.tasks[0]?.subtasks[0]?.description).toBe(`Outside subtask ${literalSearch} desc`);
   });
 });
+
+describe("pilot plan file import", () => {
+  const fixture = join(import.meta.dir, "../fixtures/pilot/session-renewal.json");
+
+  test("persists the plan with real task IDs and preserves the legacy graph", async () => {
+    const cwd = createWorkspace();
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", fixture] });
+    expect(result.ok).toBe(true);
+    const { epic, pilot, tasks, dependencies } = result.data as {
+      epic: { id: string }; pilot: import("../../src/planning/pilot-plan").PilotPlan;
+      tasks: {id: string; title: string}[]; dependencies: {sourceId: string; dependsOnId: string}[];
+    };
+    expect(pilot.tasks.api?.id).toBe(tasks.find(task => task.title === "Publish the renewal contract")?.id);
+    expect(pilot.tasks.ui?.revision).toBe(1);
+    expect(pilot.tasks.ui?.criteria.map(c => c.id)).toEqual(["resume", "denial"]);
+    expect(dependencies[0]).toMatchObject({sourceId: pilot.tasks.ui!.id, dependsOnId: pilot.tasks.api!.id});
+    const read = await runEpic({ cwd, mode: "toon", args: ["show", epic.id] });
+    expect(read.data).toMatchObject({pilot});
+  });
+
+  test("dry-run and an enrollment failure leave no graph or events", async () => {
+    const cwd = createWorkspace();
+    const dry = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", fixture, "--dry-run"] });
+    expect(dry.ok).toBe(true);
+    const store = openTrekoonDatabase(cwd);
+    try {
+      expect(store.db.query("SELECT * FROM pilot_epics").all()).toHaveLength(0);
+      store.db.exec("CREATE TRIGGER fail_pilot BEFORE INSERT ON pilot_epics BEGIN SELECT RAISE(ABORT,'injected enrollment failure'); END;");
+      const failed = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", fixture] });
+      expect(failed.ok).toBe(false);
+      for (const table of ["epics", "tasks", "dependencies", "events", "pilot_epics"]) {
+        expect(store.db.query("SELECT * FROM " + table).all()).toHaveLength(0);
+      }
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test("disabling enrollment keeps existing pilots readable and ordinary imports available", async () => {
+  const cwd = createWorkspace();
+  const fixture = join(import.meta.dir, "../fixtures/pilot/session-renewal.json");
+  const first = await runEpic({ cwd, mode:"json", args:["create", "--from-file", fixture] });
+  expect(first.ok).toBe(true);
+  const epicId = (first.data as {epic:{id:string}}).epic.id;
+  const env = { ...process.env, TREKOON_PILOT_ENROLL:"off" };
+  const cli = (args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "../../src/index.ts"), "--json", ...args],
+    { cwd, env, stdout:"pipe", stderr:"pipe" });
+  const denied = cli(["epic","create","--from-file",fixture]);
+  expect(denied.exitCode).toBe(1);
+  expect(JSON.parse(denied.stderr.toString()).error.code).toBe("permission_denied");
+  expect(cli(["epic","show",epicId]).exitCode).toBe(0);
+  expect(cli(["epic","create","--title","Ordinary","--description","Legacy plan"]).exitCode).toBe(0);
+});

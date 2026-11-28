@@ -1,3 +1,4 @@
+import { parsePilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
 import { isValidCompactTempKey, parseCompactEntityRef } from "./arg-parser";
 
 import {
@@ -19,6 +20,7 @@ export interface EpicFilePlan {
   readonly title: string;
   readonly description: string;
   readonly status?: string;
+  readonly pilot?: PilotPlanInput;
   readonly taskSpecs: CompactTaskSpec[];
   readonly subtaskSpecs: CompactSubtaskSpec[];
   readonly dependencySpecs: CompactDependencySpec[];
@@ -33,7 +35,7 @@ export type EpicFilePlanResult =
   | { readonly ok: true; readonly plan: EpicFilePlan }
   | { readonly ok: false; readonly issues: EpicFilePlanIssue[] };
 
-const TOP_LEVEL_KEYS = new Set(["title", "description", "status", "tasks", "subtasks", "deps"]);
+const TOP_LEVEL_KEYS = new Set(["title", "description", "status", "tasks", "subtasks", "deps", "pilot"]);
 const TASK_KEYS = new Set(["key", "title", "description", "status", "owner"]);
 const SUBTASK_KEYS = new Set(["parent", "key", "title", "description", "status"]);
 const DEP_KEYS = new Set(["source", "dependsOn"]);
@@ -200,6 +202,10 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
     }
   }
 
+  const pilot = parsed.pilot === undefined ? undefined : parsePilotPlan(parsed.pilot, {
+    description, status, taskSpecs, subtaskSpecs, dependencySpecs,
+  }, issues);
+
   if (issues.length > 0) {
     return { ok: false, issues };
   }
@@ -209,6 +215,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
     plan: {
       title,
       description,
+      ...(pilot ? { pilot } : {}),
       ...(status !== undefined ? { status } : {}),
       taskSpecs,
       subtaskSpecs,

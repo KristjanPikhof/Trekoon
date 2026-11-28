@@ -1255,3 +1255,19 @@ describe("migration 0012: dependency kind indexes", (): void => {
     }
   });
 });
+
+test("pilot enrollment is opt-in when upgrading a database with legacy epics", () => {
+  const db = new Database(":memory:");
+  try {
+    migrateDatabase(db);
+    rollbackDatabase(db, 13);
+    db.run("INSERT INTO epics (id,title,description,status,created_at,updated_at) VALUES ('old','Notes','Free-form prose','done',1,1)");
+    migrateDatabase(db);
+    expect(db.query("SELECT * FROM pilot_epics").all()).toEqual([]);
+    expect(db.query("SELECT description,status FROM epics WHERE id='old'").get()).toEqual({
+      description: "Free-form prose", status: "done",
+    });
+  } finally {
+    db.close();
+  }
+});

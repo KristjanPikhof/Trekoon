@@ -1,0 +1,124 @@
+import { randomUUID } from "node:crypto";
+import { DomainError } from "../domain/types";
+import { fingerprint, type PilotRole } from "./role";
+import type { Criterion, Submission, Verdict } from "./submission";
+
+export interface Assignment {
+  id: string;
+  name: string;
+  hash: string;
+}
+
+export interface Work {
+  state: "ready" | "assigned" | "active" | "review" | "returned" | "accepted";
+  revision: number;
+  criteriaRevision: number;
+  criteria?: Criterion[];
+  worker: Assignment | null;
+  reviewer: Assignment | null;
+  review: { submissionId: string; actor: string; proof: string } | null;
+  submissions: Submission[];
+  verdicts: Verdict[];
+  pause: string | null;
+  /** Changed prerequisite IDs remain pending even after the producer resubmits. */
+  rechecks?: Record<string, string>;
+  disposition: Record<string, string>;
+  availableAt: string | null;
+  delivery?: import("./delivery").Delivery;
+}
+
+export interface Message {
+  id: string;
+  sender: string;
+  from: string;
+  to: string;
+  kind: "question" | "instruction" | "handoff";
+  text: string;
+  answer: string | null;
+  answeredBy: string | null;
+  readBy: string[];
+  requestId: string;
+  at: number;
+}
+
+export interface Workflow {
+  planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
+  tasks: Record<string, Work>;
+  messages: Message[];
+  history: { actor: string; action: string; task: string | null; detail: string; at: number }[];
+  answers: Record<string, string>;
+  featureProof: Record<string, string> | null;
+}
+
+export function newWorkflow(): Workflow {
+  return { tasks: {}, messages: [], history: [], answers: {}, featureProof: null };
+}
+
+export function emptyWork(): Work {
+  return {
+    state: "ready",
+    revision: 1,
+    criteriaRevision: 1,
+    worker: null,
+    reviewer: null,
+    review: null,
+    submissions: [],
+    verdicts: [],
+    pause: null,
+    disposition: {},
+    availableAt: null,
+  };
+}
+
+export function stateAfterChange(work: Work): Work["state"] {
+  if (!work.worker) return "ready";
+  return work.state === "assigned" ? "assigned" : "returned";
+}
+
+export function currentSubmission(work: Work): Submission | null {
+  const last = work.submissions.at(-1);
+  return last && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision
+    ? last
+    : null;
+}
+
+export function assign(name: string, hash: string): Assignment {
+  return { id: randomUUID(), name, hash };
+}
+
+export function requireActor(
+  epic: string,
+  role: PilotRole | null,
+  leadHash: string | null,
+  leadName: string | null,
+  state: Workflow,
+) {
+  if (role?.epicId === epic) {
+    const hash = fingerprint(role.secret);
+    if (role.kind === "lead" && leadHash === hash && leadName === role.name && role.taskId === null) return role;
+    if (role.taskId && role.kind !== "lead") {
+      const grant = state.tasks[role.taskId]?.[role.kind];
+      if (grant && grant.hash === hash && grant.name === role.name) return role;
+    }
+  }
+  throw new DomainError({
+    code: "permission_denied",
+    message:
+      "This role is missing, revoked or belongs to a different assignment. Resume with the current role file.",
+  });
+}
+
+export function requireLead(role: PilotRole): void {
+  if (role.kind !== "lead") {
+    throw new DomainError({ code: "permission_denied", message: "This action needs the current epic lead." });
+  }
+}
+
+export function requireAssignee(role: PilotRole, task: string, work: Work, leadName: string | null): void {
+  if (role.kind === "worker" && role.taskId === task) return;
+  if (role.kind === "lead" && work.worker?.name === leadName && work.worker.hash === "") return;
+  throw new DomainError({
+    code: "permission_denied",
+    message: "Use the role issued to the current assignee of this task.",
+  });
+}
