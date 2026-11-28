@@ -24,6 +24,8 @@ import {
   resolvePreviewApplyMode,
   suggestOptions,
 } from "./arg-parser";
+import type { PilotPlanInput } from "../planning/pilot-plan";
+import { readPilotPlan } from "../storage/pilot-plan";
 import { parseEpicFilePlan } from "./epic-from-file";
 import { unexpectedFailureResult } from "./error-utils";
 import { buildTaskReadiness } from "./task-readiness";
@@ -924,6 +926,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         const subtaskSpecs = readOptions(commandParsed.optionEntries, "subtask");
         const dependencySpecs = readOptions(commandParsed.optionEntries, "dep");
 
+        let pilot: PilotPlanInput | undefined;
         let planTasks: CompactTaskSpec[];
         let planSubtasks: CompactSubtaskSpec[];
         let planDeps: CompactDependencySpec[];
@@ -975,6 +978,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             });
           }
 
+          pilot = planResult.plan.pilot;
           title = planResult.plan.title;
           description = planResult.plan.description;
           status = planResult.plan.status;
@@ -1040,6 +1044,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           let validated: ReturnType<MutationService["validateEpicGraph"]>;
           try {
             validated = mutations.validateEpicGraph({
+              pilot,
               title: title ?? "",
               description: description ?? "",
               status,
@@ -1074,6 +1079,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             human: humanLines.join("\n"),
             data: {
               dryRun: true,
+              ...(validated.pilot ? { pilot: validated.pilot } : {}),
               source: fromFile !== undefined ? "file" : "flags",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
@@ -1105,7 +1111,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
-        if (planTasks.length === 0 && planSubtasks.length === 0 && planDeps.length === 0) {
+        if (!pilot && planTasks.length === 0 && planSubtasks.length === 0 && planDeps.length === 0) {
           let epic: EpicRecord;
           try {
             epic = mutations.createEpic({
@@ -1136,6 +1142,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         let created: ReturnType<MutationService["createEpicGraph"]>;
         try {
           created = mutations.createEpicGraph({
+            pilot,
             title: title ?? "",
             description: description ?? "",
             status,
@@ -1158,6 +1165,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           ].join("\n"),
           data: {
             epic: created.epic,
+            ...(created.pilot ? { pilot: created.pilot } : {}),
             tasks: created.tasks,
             subtasks: created.subtasks,
             dependencies: created.dependencies,
@@ -1396,6 +1404,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
+        const pilot = readPilotPlan(database.db, epicId);
+        const pilotData = pilot ? { pilot } : {};
         const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
 
         if (effectiveView === "compact") {
@@ -1404,7 +1414,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.show",
             human: formatEpic(epic),
-            data: { epic },
+            data: { epic, ...pilotData },
           });
         }
 
@@ -1414,7 +1424,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.show",
             human: formatEpicShowCompact(tree),
-            data: { tree },
+            data: { tree, ...pilotData },
           });
         }
 
@@ -1423,7 +1433,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         return okResult({
           command: "epic.show",
           human: effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree),
-          data: { tree },
+          data: { tree, ...pilotData },
         });
       }
       case "search": {

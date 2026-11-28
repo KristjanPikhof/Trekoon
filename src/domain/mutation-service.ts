@@ -1,5 +1,7 @@
 import { type Database } from "bun:sqlite";
 
+import type { PilotPlan, PilotPlanInput } from "../planning/pilot-plan";
+import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
@@ -33,6 +35,20 @@ import {
   type TaskRecord,
   DomainError,
 } from "./types";
+
+interface EpicGraphInput {
+  pilot?: PilotPlanInput | undefined;
+  title: string;
+  description: string;
+  status?: string | undefined;
+  taskSpecs: readonly CompactTaskSpec[];
+  subtaskSpecs: readonly CompactSubtaskSpec[];
+  dependencySpecs: readonly CompactDependencySpec[];
+}
+
+interface CreatedEpicGraph extends CompactEpicCreateResult {
+  readonly pilot?: PilotPlan;
+}
 
 /**
  * Local mirror of `assertNonEmpty` from tracker-domain (which is
@@ -259,15 +275,8 @@ export class MutationService {
     });
   }
 
-  createEpicGraph(input: {
-    title: string;
-    description: string;
-    status?: string | undefined;
-    taskSpecs: readonly CompactTaskSpec[];
-    subtaskSpecs: readonly CompactSubtaskSpec[];
-    dependencySpecs: readonly CompactDependencySpec[];
-  }): CompactEpicCreateResult {
-    return this.#writeTransaction((): CompactEpicCreateResult => {
+  createEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
+    return this.#writeTransaction((): CreatedEpicGraph => {
       const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
       const { epic, tasks, subtasks, dependencies } = createdGraph;
 
@@ -300,28 +309,14 @@ export class MutationService {
     });
   }
 
-  validateEpicGraph(input: {
-    title: string;
-    description: string;
-    status?: string | undefined;
-    taskSpecs: readonly CompactTaskSpec[];
-    subtaskSpecs: readonly CompactSubtaskSpec[];
-    dependencySpecs: readonly CompactDependencySpec[];
-  }): CompactEpicCreateResult {
-    return this.#writeTransaction((): CompactEpicCreateResult => {
+  validateEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
+    return this.#writeTransaction((): CreatedEpicGraph => {
       const result = this.#createEpicGraphInCurrentTransaction(input);
       throw new DryRunRollback(result);
     });
   }
 
-  #createEpicGraphInCurrentTransaction(input: {
-    title: string;
-    description: string;
-    status?: string | undefined;
-    taskSpecs: readonly CompactTaskSpec[];
-    subtaskSpecs: readonly CompactSubtaskSpec[];
-    dependencySpecs: readonly CompactDependencySpec[];
-  }): CompactEpicCreateResult {
+  #createEpicGraphInCurrentTransaction(input: EpicGraphInput): CreatedEpicGraph {
     const epic = this.#domain.createEpic(input);
     try {
       const created = this.#domain.expandEpic({
@@ -332,6 +327,7 @@ export class MutationService {
       });
 
       return {
+        ...(input.pilot ? { pilot: enrollPilotPlan(this.#db, epic.id, input.pilot, created.result.mappings) } : {}),
         epic,
         tasks: created.tasks,
         subtasks: created.subtasks,

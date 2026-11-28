@@ -1,0 +1,168 @@
+import type { CompactDependencySpec, CompactSubtaskSpec, CompactTaskSpec } from "../domain/types";
+
+export interface PilotCriterion {
+  readonly id: string;
+  readonly outcome: string;
+  readonly proof: string;
+}
+
+export interface PilotTaskPlan {
+  readonly id: string;
+  readonly outcome: string;
+  readonly criteria: readonly PilotCriterion[];
+  readonly revision: number;
+  readonly independentReview: boolean;
+}
+
+export interface PilotPlan {
+  readonly presentBehavior: string;
+  readonly outcome: string;
+  readonly constraints: readonly string[];
+  readonly decisions: readonly string[];
+  readonly criteria: readonly PilotCriterion[];
+  readonly questions: readonly { readonly text: string; readonly tasks: readonly string[] }[];
+  readonly tasks: Readonly<Record<string, PilotTaskPlan>>;
+  readonly deliverables: readonly { readonly source: string; readonly dependsOn: string; readonly result: string }[];
+}
+
+export interface PilotPlanInput extends Omit<PilotPlan, "tasks"> {
+  readonly tasks: Readonly<Record<string, Omit<PilotTaskPlan, "id">>>;
+}
+
+interface Issue {
+  path: string;
+  message: string;
+}
+
+interface PilotGraph {
+  description: string;
+  status: string | undefined;
+  taskSpecs: readonly CompactTaskSpec[];
+  subtaskSpecs: readonly CompactSubtaskSpec[];
+  dependencySpecs: readonly CompactDependencySpec[];
+}
+
+export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[]): PilotPlanInput {
+  function issue(path: string, message: string): void {
+    issues.push({ path, message });
+  }
+
+  function object(value: unknown, path: string, keys?: readonly string[]): Record<string, unknown> {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      issue(path, "Expected an object.");
+      return {};
+    }
+    if (keys) {
+      for (const key of Object.keys(value)) {
+        if (!keys.includes(key)) issue(path + "." + key, "Unknown field.");
+      }
+    }
+    return value as Record<string, unknown>;
+  }
+
+  function array(value: unknown, path: string): unknown[] {
+    if (value === undefined) return [];
+    if (Array.isArray(value)) return value;
+    issue(path, "Expected an array.");
+    return [];
+  }
+
+  function text(value: unknown, path: string, fallback = ""): string {
+    if (value === undefined) return fallback;
+    if (typeof value === "string") return value;
+    issue(path, "Expected a string.");
+    return "";
+  }
+
+  function strings(value: unknown, path: string): string[] {
+    return array(value, path).map((item, index) => text(item, path + "[" + index + "]"));
+  }
+
+  function criteria(value: unknown, path: string): PilotCriterion[] {
+    const ids = new Set<string>();
+    return array(value, path).map((entry, index) => {
+      const entryPath = path + "[" + index + "]";
+      const criterion = object(entry, entryPath, ["id", "outcome", "proof"]);
+      const id = text(criterion.id, entryPath + ".id");
+      if (!/^[a-zA-Z0-9._-]+$/.test(id) || ids.has(id)) {
+        issue(entryPath + ".id", "Provide a unique criterion ID using letters, numbers, dot, dash or underscore.");
+      }
+      ids.add(id);
+      return { id, outcome: text(criterion.outcome, entryPath + ".outcome"), proof: text(criterion.proof, entryPath + ".proof") };
+    });
+  }
+
+  const plan = object(value, "$.pilot", ["presentBehavior", "outcome", "constraints", "decisions", "criteria", "questions", "tasks", "deliverables"]);
+  const taskKeys = new Set(graph.taskSpecs.map(task => task.tempKey));
+  const taskPlans = object(plan.tasks === undefined ? {} : plan.tasks, "$.pilot.tasks", [...taskKeys]);
+  const tasks = Object.fromEntries(graph.taskSpecs.map(task => {
+    const path = "$.pilot.tasks." + task.tempKey;
+    const spec = object(Object.hasOwn(taskPlans, task.tempKey) ? taskPlans[task.tempKey] : {}, path, ["outcome", "criteria", "independentReview"]);
+    if (spec.independentReview !== undefined && typeof spec.independentReview !== "boolean") {
+      issue(path + ".independentReview", "Expected a boolean.");
+    }
+    return [task.tempKey, {
+      outcome: text(spec.outcome, path + ".outcome", task.description),
+      revision: 1,
+      criteria: criteria(spec.criteria, path + ".criteria"),
+      independentReview: spec.independentReview === true,
+    }];
+  }));
+
+  if (graph.status !== undefined && graph.status !== "todo") issue("$.status", "Pilot epics must start as todo.");
+  for (const [i, task] of graph.taskSpecs.entries()) {
+    if (task.status !== undefined && task.status !== "todo") issue("$.tasks[" + i + "].status", "Pilot tasks must start as todo.");
+  }
+  for (const [i, subtask] of graph.subtaskSpecs.entries()) {
+    if (subtask.status !== undefined && subtask.status !== "todo") issue("$.subtasks[" + i + "].status", "Pilot subtasks must start as todo.");
+    if (subtask.parent.kind !== "temp_key" || !taskKeys.has(subtask.parent.tempKey)) {
+      issue("$.subtasks[" + i + "].parent", "Reference an imported task with @key.");
+    }
+  }
+
+  const questions = array(plan.questions, "$.pilot.questions").map((entry, index) => {
+    const path = "$.pilot.questions[" + index + "]";
+    const question = object(entry, path, ["text", "tasks"]);
+    const affected = strings(question.tasks, path + ".tasks");
+    affected.forEach((key, i) => {
+      if (!taskKeys.has(key)) issue(path + ".tasks[" + i + "]", "Unknown task key '" + key + "'.");
+    });
+    return { text: text(question.text, path + ".text"), tasks: affected };
+  });
+
+  const edges = new Map<string, {source: string; dependsOn: string; result: string}>();
+  for (const [i, dependency] of graph.dependencySpecs.entries()) {
+    const { source, dependsOn } = dependency;
+    if (source.kind !== "temp_key" || dependsOn.kind !== "temp_key" || !taskKeys.has(source.tempKey) || !taskKeys.has(dependsOn.tempKey)) {
+      issue("$.deps[" + i + "]", "Both ends of a pilot dependency must reference imported tasks with @key.");
+      continue;
+    }
+    const key = source.tempKey + "/" + dependsOn.tempKey;
+    if (edges.has(key)) issue("$.deps[" + i + "]", "Duplicate dependency.");
+    edges.set(key, { source: source.tempKey, dependsOn: dependsOn.tempKey, result: "" });
+  }
+  const seen = new Set<string>();
+  for (const [index, entry] of array(plan.deliverables, "$.pilot.deliverables").entries()) {
+    const path = "$.pilot.deliverables[" + index + "]";
+    const promise = object(entry, path, ["source", "dependsOn", "result"]);
+    const source = text(promise.source, path + ".source");
+    const dependsOn = text(promise.dependsOn, path + ".dependsOn");
+    const key = source + "/" + dependsOn;
+    const edge = edges.get(key);
+    if (!edge || !taskKeys.has(source) || !taskKeys.has(dependsOn) || seen.has(key)) {
+      issue(path, "Reference a declared dependency exactly once.");
+      continue;
+    }
+    seen.add(key);
+    edge.result = text(promise.result, path + ".result");
+  }
+
+  return {
+    presentBehavior: text(plan.presentBehavior, "$.pilot.presentBehavior", graph.description),
+    outcome: text(plan.outcome, "$.pilot.outcome"),
+    constraints: strings(plan.constraints, "$.pilot.constraints"),
+    decisions: strings(plan.decisions, "$.pilot.decisions"),
+    criteria: criteria(plan.criteria, "$.pilot.criteria"),
+    questions, tasks, deliverables: [...edges.values()],
+  };
+}
