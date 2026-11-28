@@ -389,6 +389,7 @@ function render(props) {
 export function createWorkspace() {
   let container = null;
   let lastHtml = null;
+  let lastEpicId = null;
 
   return {
     mount(el) {
@@ -399,16 +400,18 @@ export function createWorkspace() {
       if (!container) return;
       const html = render(props);
       if (html !== lastHtml) {
-        preserveDetailsState(container, () => {
-          container.innerHTML = html;
-        });
+        const write = () => { container.innerHTML = html; };
+        if (props.selectedEpic.id === lastEpicId) preserveDetailsState(container, write);
+        else write();
         lastHtml = html;
+        lastEpicId = props.selectedEpic.id;
       }
     },
     unmount() {
       if (container) container.innerHTML = "";
       container = null;
       lastHtml = null;
+      lastEpicId = null;
     },
   };
 }
