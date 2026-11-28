@@ -58,6 +58,7 @@ export function currentState(work:Work,holds:readonly string[]):string {
 }
 export interface PilotOverview {
   epicId:string; title:string; presentBehavior:string; goal:string; constraints:readonly string[];
+  readiness:ReturnType<typeof pilotReadiness>; questions:PilotPlan["questions"];
   decisions:readonly string[]; criteria:readonly Criterion[]; version:number;
   tasks: {id:string; title:string; outcome:string; state:string; revision:number; criteria:readonly Criterion[]; blockers:string[];
     dependencies:{id:string;title:string;result:string;availableAt:string|null;accepted:boolean}[]; submission:Submission|null;feedback:string[]}[];
@@ -68,7 +69,8 @@ export function readPilotOverview(db:Database,epicId:string):PilotOverview|null 
     if (!p) return null;
     const planning=pilotReadiness(effectivePlan(p));
     return {epicId,title:p.row.title,presentBehavior:p.plan.presentBehavior,goal:p.plan.outcome,constraints:p.plan.constraints,
-      decisions:p.plan.decisions,criteria:p.plan.criteria,version:p.row.version,
+      readiness:planning,questions:effectivePlan(p).questions,
+      decisions:[...p.plan.decisions,...Object.values(p.state.answers)],criteria:p.plan.criteria,version:p.row.version,
       tasks:Object.entries(p.plan.tasks).map(([key,spec])=>{
         const work=p.state.tasks[spec.id]!;
         const blockers=taskHolds(p,key,work,planning);
