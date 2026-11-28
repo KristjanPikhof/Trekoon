@@ -91,6 +91,8 @@ Board API endpoints (all require token authentication):
 | --- | --- | --- |
 | `GET` | `/api/snapshot` | Full board state (epics, tasks, subtasks, deps, counts) |
 | `GET` | `/api/snapshot/stream` | Server-sent events stream of `snapshot` and `snapshotDelta` events for live updates |
+| `GET` | `/api/epics/{id}/conversation` | Read board-visible messages and recorded status changes |
+| `POST` | `/api/epics/{id}/conversation` | Add a comment or ask a question about the epic or one of its tasks |
 | `PATCH` | `/api/epics/{id}` | Update epic title, description, or status |
 | `PATCH` | `/api/epics/{id}/cascade` | Atomically cascade an epic status update through descendants |
 | `PATCH` | `/api/tasks/{id}` | Update task title, description, status, or owner |
@@ -99,6 +101,12 @@ Board API endpoints (all require token authentication):
 | `DELETE` | `/api/subtasks/{id}` | Delete subtask |
 | `POST` | `/api/dependencies` | Add dependency edge (sourceId, dependsOnId) |
 | `DELETE` | `/api/dependencies?sourceId=...&dependsOnId=...` | Remove dependency |
+
+To post, send `kind` (either `comment` or `question`), `text`, and an
+optional `taskId`. Use the same `x-trekoon-idempotency-key` when retrying
+a post. For a question, send the displayed `expectedRecipient`, for
+example `{"kind":"owner","name":"Mira"}`. If the owner changes before the
+post arrives, the server returns `409` so the sender can check the new recipient.
 
 Board mutations from any source — board UI, CLI in another shell, or another
 worktree — propagate to every connected client through the SSE stream. The CLI
