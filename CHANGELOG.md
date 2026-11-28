@@ -2,12 +2,12 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## Unreleased
+## 0.8.0
 
 ### Changed
 
 - `epic create` requires `--from-file` and a top-level `pilot` object. Use `pilot amend` for scope and dependency changes. Direct task and subtask creation, updates, replacements, deletion, claims and completion have been retired. Workers submit evidence and the lead accepts a specific revision.
-- Earlier epics keep their IDs and history. Their records, dependency graphs, Markdown exports and board conversations remain available. To continue unfinished work, create a separate reviewed plan.
+- `task ready` and `session` now suggest work from reviewed plans. Earlier epics keep their IDs, history, dependency graphs, Markdown exports and board conversations. To continue unfinished work, create a separate reviewed plan.
 - The CLI rejects the former global `--compact` option. Omit it for the default machine envelope or use `--view compact` for supported human views.
 
 ## 0.7.5
