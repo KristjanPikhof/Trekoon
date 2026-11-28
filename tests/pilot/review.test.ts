@@ -34,7 +34,11 @@ test("review the exact revision, return one criterion, release a usable dependen
     expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === ui.taskId)?.state).toBe("blocked");
     expect(() => f.call(ui, "claim")).toThrow("missing or changed");
     writeFileSync(join(f.cwd, "fixture-v2.json"), "verified renewal and denial");
-    f.call(ui, "claim");
+    expect(f.call(ui, "claim").decisions).toEqual([{
+      question: "Which sign-in route handles a denial?",
+      answer: "Use /sign-in.",
+    }]);
+    expect(f.call(api, "resume").decisions).toEqual([]);
     const first = String(f.call(ui, "submit", { input: payload({ resume: "success.mov" }) }).submission);
     expect(() => accept("ui", first)).toThrow("denial");
     f.call(f.lead, "return", { task: "ui", ref: first, criterion: "denial", text: "Show sign-in on denial." });

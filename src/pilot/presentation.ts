@@ -32,6 +32,7 @@ export function formatPilotBrief(brief: PilotBrief): string {
     brief.title,
     `Feature goal: ${brief.intent}`,
     `Task outcome: ${brief.outcome}`,
+    ...brief.decisions.map((d) => d.question + " " + d.answer),
     ...brief.constraints.map((c) => `Constraint: ${c}`),
     ...brief.criteria.map((c) => `${c.id} — ${c.outcome} Proof: ${c.proof}`),
     ...brief.dependencies.filter((d) => !d.held).map((d) =>
@@ -41,6 +42,7 @@ export function formatPilotBrief(brief: PilotBrief): string {
     ...(brief.feedback ? [`Latest feedback: ${brief.feedback.reason}`] : []),
     `Next: ${brief.next}. Resume your assignment with trekoon pilot resume ${brief.epicId}.`,
     `Submission and review history: trekoon ${brief.references.history}`,
+    `Feature decisions and scope: trekoon ${brief.references.plan}`,
     `Subtasks: trekoon ${brief.references.subtasks}`,
   ].join("\n");
 }

@@ -183,6 +183,12 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     outcome: spec.outcome,
     constraints: p.plan.constraints,
     criteria: work.criteria ?? spec.criteria,
+    decisions: p.plan.questions.flatMap((question, index) => {
+      const answer = p.state.answers[index];
+      return answer && (!question.tasks.length || question.tasks.includes(key))
+        ? [{ question: question.text, answer }]
+        : [];
+    }),
     criteriaRevision: work.criteriaRevision,
     revision: work.revision,
     dependencies: dependencies(p, key),
@@ -197,6 +203,7 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     ).slice(-2),
     next: nextAction(state),
     references: {
+      plan: "epic show " + p.row.epic_id,
       history: "pilot history " + p.row.epic_id + " --task " + spec.id,
       subtasks: "task show " + spec.id + " --all",
     },
