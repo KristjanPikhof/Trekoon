@@ -14,25 +14,14 @@
     <title>Trekoon Board</title>
     <link rel="stylesheet" href="./styles/fonts.css" />
     <link rel="stylesheet" href="./styles/board.css" />
+    <link rel="stylesheet" href="./styles/reading.css" />
   </head>
   <body>
     <a href="#board-runtime-root" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[var(--board-accent)] focus:px-4 focus:py-2 focus:text-white">
       Skip to content
     </a>
 
-    <main id="app">
-      <div class="board-shell-v2">
-        <section class="board-shell-v2__frame">
-          <div class="board-shell-v2__runtime-shell">
-            <div
-              id="board-runtime-root"
-              class="board-shell-v2__runtime"
-              data-board-runtime-root
-            ></div>
-          </div>
-        </section>
-      </div>
-    </main>
+    <main id="app"><div id="board-runtime-root" data-board-runtime-root></div></main>
 
     <script type="module" src="./main.js"></script>
   </body>

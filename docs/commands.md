@@ -50,8 +50,11 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 `trekoon board open` starts a loopback-only server on `127.0.0.1` with a
 random port, opens the browser, and returns the board URL plus a manual
-fallback URL. When tracker data exists, the startup URL opens the epic with
-the latest epic, task, or subtask activity.
+fallback URL. An epic, task, or subtask link opens the linked item. On a
+fresh visit the board opens the only current epic. If several are current,
+it reopens your last active selection or asks you to choose. With no current
+work it shows planned epics and recent completions. Search Archive to find
+older work.
 
 Board code (HTML, JS, CSS, fonts) comes from the running Trekoon install —
 a global install serves the global package assets; a project-local install
@@ -78,12 +81,10 @@ and correction console for active agent work, not the execution surface agents
 should drive. Agents should continue to use Trekoon CLI commands and workflow
 prompts for planning, claiming, status changes, and completion.
 
-The board presents active work first: epics and per-epic tasks are grouped as
-Todo, In Progress, and Blocked, then Recently Done appears below with four
-items by default and Load more. Search includes active and completed matches.
-UUID copy remains one-click but quiet, task details open as read-first work
-briefs, and status correction is per item. Bulk workflow changes remain
-CLI-first.
+An epic opens with its goal, progress and conversation. The plan shows each
+task’s owner and any unfinished prerequisite. Select a task to read its brief
+and messages. On a phone, open Plan to choose a task, then use Back to plan
+to return to its row. Board tools provide the list, Kanban and editing views.
 
 Board API endpoints (all require token authentication):
 

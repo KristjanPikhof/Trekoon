@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, extname, resolve } from "node:path";
-
+import { basename, dirname, extname, resolve } from "node:path";
 
 import { resolveBoardAssetRoot, type BoardAssetRoot } from "./asset-root";
 import { createBoardEventBus, type BoardEventBus } from "./event-bus";
@@ -149,12 +148,13 @@ function serializeInlineJson(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-function buildBoardBootstrapPayload(_database: TrekoonDatabase, token: string): string {
-  // Only the auth token is inlined; the snapshot is fetched client-side via
+function buildBoardBootstrapPayload(database: TrekoonDatabase, token: string): string {
+  // The workspace name and auth token are inlined; the snapshot is fetched via
   // /api/snapshot to keep index.html small and avoid disclosing data even
   // briefly through the HTML response cache.
   return serializeInlineJson({
     token,
+    workspaceName: basename(database.paths.worktreeRoot),
   });
 }
 

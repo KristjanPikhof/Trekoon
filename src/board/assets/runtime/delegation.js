@@ -161,6 +161,16 @@ export function createDelegation(rootElement, actions) {
 
     // -- Navigation -----------------------------------------------------------
 
+    const pane = target.closest("button[data-pane]");
+    if (pane) {
+      actions.setPane(pane.dataset.pane);
+      return;
+    }
+    const scope = target.closest("[data-scope-task]");
+    if (scope) {
+      actions.scopeTask(scope.dataset.scopeTask);
+      return;
+    }
     const navEl = target.closest("[data-nav]");
     if (navEl) {
       closeWorkspaceActionMenus();
