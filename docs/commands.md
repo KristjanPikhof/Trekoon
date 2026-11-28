@@ -9,8 +9,8 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
-- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export>`
-- `trekoon session [--epic <epic-id>] [--item <id>]`
+- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply>`
+- `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
 - `trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>`
 - `trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim>`
 - `trekoon dep <add|add-many|remove|list|reverse>`
@@ -478,7 +478,23 @@ output.
 trekoon session --epic <epic-id>
 ```
 
-Scopes session readiness to a specific epic instead of the full tracker.
+Scopes readiness and opens the lead inbox for an ordinary epic. Add
+`--owner <name>` to read that owner’s questions. `task brief <task-id> --owner <name>`
+shows questions for just that assignment. In a pilot, use `pilot resume` or
+`pilot brief` with your current role file.
+
+## Reply to a board question
+
+```sh
+trekoon epic reply "$epic" --ref "$question" --text "The guide is ready." --request-id guide-ready --owner Ada
+```
+
+An ordinary epic trusts the local caller to supply their owner name or choose
+`--lead`. Pilot replies use the current `TREKOON_ROLE_FILE` and take neither
+option. Use the question ID from your inbox and reuse the same request ID
+when retrying. The board shows the reply under the question. If ownership
+changed, the lead inbox identifies the original addressee. Reading or
+answering a board question leaves the task’s execution status alone.
 
 ## Session item resolve
 

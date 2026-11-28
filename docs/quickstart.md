@@ -109,6 +109,8 @@ visible below, supports contextual search across active and done matches, and
 supports per-item status correction. Agents should continue to plan, execute,
 claim, close work, and run bulk workflow changes through Trekoon CLI commands.
 
+For board questions, check `trekoon session --epic <id>` as the ordinary lead or add `--owner <name>` as a task owner. Pilot workers and leads use `trekoon pilot resume <id>`. A pending question includes the reply command.
+
 ## Create work
 
 ```bash

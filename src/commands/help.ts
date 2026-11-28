@@ -128,6 +128,7 @@ const PILOT_HELP = [
   "criteria | resolve           Revise task criteria or answer a plan question.",
   "reopen | continue | subtask  Update work within an assigned scope.",
   "send | answer | ack | history   Address, retrieve and acknowledge items.",
+  "Board questions appear in resume and brief. Answer with epic reply using the same role.",
   "",
   "Options: --task, --name, --role-out, --text, --target, --ref, --criterion,",
   "         --file, --request-id. Each takes one value.",
@@ -140,7 +141,7 @@ const PILOT_HELP = [
 ].join("\n");
 
 const EPIC_HELP = [
-  "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export> [options]",
+  "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply> [options]",
   "",
   "Create:",
   "  trekoon --toon epic create --title \"...\" --description \"...\" [--status <status>]",
@@ -229,6 +230,11 @@ const EPIC_HELP = [
   "  subtask-to-subtask deps are not surfaced (ready flags still account for them).",
   "  --summary  Counts-only progress view: returns { epicId, title, waveCount,",
   "             summary } with no per-task arrays (replaces epic progress).",
+  "",
+  "Board questions:",
+  "  trekoon epic reply <epic-id> --ref <question-id> --text <reply> --request-id <key> [--owner <name>|--lead]",
+  "    Use the question ID from your board inbox. Ordinary replies need --owner or --lead.",
+  "    In a pilot, use the role file from pilot resume and omit both identity options.",
   "",
   "Export:",
   "  trekoon epic export <epic-id> [--path <path>] [--overwrite]",
@@ -489,7 +495,7 @@ const SYNC_HELP = [
 ].join("\n");
 
 const SESSION_HELP = [
-  "Usage: trekoon session [--epic <epic-id>] [--item <id>] [--json|--toon]",
+  "Usage: trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>] [--json|--toon]",
   "",
   "One-call agent orientation. Opens the DB once and returns:",
   "  - diagnostics: storageMode, recoveryRequired, recoveryStatus",
@@ -504,7 +510,8 @@ const SESSION_HELP = [
   "    removed suggest command; honors --epic scoping)",
   "",
   "Options:",
-  "  --epic <epic-id>  Scope readiness to a specific epic.",
+  "  --epic <epic-id>  Scope readiness and open the lead inbox for an ordinary epic.",
+  "  --owner <name>    With --epic, read board questions addressed to this ordinary owner.",
   "  --item <id>       Resolve any epic/task/subtask id in one call. Returns",
   "                    item: { kind, parentEpicId, entity, readiness, suggestedNext }.",
   "                    Replaces legacy show fallback cascades.",

@@ -79,6 +79,7 @@ You rarely type these yourself, but this is what happens under the hood:
 
 | Step | Command |
 | --- | --- |
+| Reply to a board question as the ordinary lead | `trekoon --toon epic reply <epic-id> --ref <question-id> --text <reply> --request-id <key> --lead` |
 | Get oriented | `trekoon --toon session --epic <id>` |
 | See the task order | `trekoon --toon epic waves <id>` |
 | Take a task | `trekoon --toon task claim <id> --owner <name>` |
