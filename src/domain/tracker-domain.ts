@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { Database } from "bun:sqlite";
 
+import { readPilotOverview, type PilotOverview } from "../pilot/workflow";
+
 import {
   type CompactEpicExpandResult,
   type CompactDependencyBatchAddResult,
@@ -259,6 +261,16 @@ export class TrackerDomain {
 
   constructor(db: Database) {
     this.#db = db;
+  }
+
+  readPilotOverview(epicId: string): PilotOverview | null {
+    return readPilotOverview(this.#db, epicId);
+  }
+
+  listPilotEpicIds(): string[] {
+    if (!this.#db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pilot_epics'").get()) return [];
+    return this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM pilot_epics ORDER BY epic_id").all()
+      .map(row => row.epic_id);
   }
 
   #assertInTransaction(opName: string): void {
@@ -1598,6 +1610,10 @@ export class TrackerDomain {
     if (unresolvedDependencies.length === 0) {
       return;
     }
+    // Reopening rolls back a pilot verdict, even if its producer was reopened first.
+    if (kind === "task" && existingStatus === "done" && nextStatus === "in_progress" &&
+        this.#db.query(`SELECT 1 FROM tasks t JOIN pilot_epics p ON p.epic_id=t.epic_id
+          JOIN pilot_write_scope s ON s.id=1 WHERE t.id=?`).get(id)) return;
 
     throw new DomainError({
       code: "dependency_blocked",
