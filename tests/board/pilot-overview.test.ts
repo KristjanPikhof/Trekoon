@@ -22,3 +22,9 @@ test("pilot updates preserve legacy snapshots and show the goal before review an
     expect(html).toContain(text);
   }
 });
+
+test("a delayed steering response cannot replace newer worker progress on the same epic", () => {
+  const epic = { id: "e", pilot: { version: 5 } };
+  const updated = applySnapshotDelta({ epics: [epic] }, { epics: [{ ...epic, pilot: { version: 4 } }] });
+  expect(updated.epics[0].pilot.version).toBe(5);
+});
