@@ -75,7 +75,11 @@ export function renderConversationFeed(scope, data) {
   function activity(change) {
     const task = tasks.get(change.taskId);
     const subject = task && !scope.task ? taskLink(task) : escapeHtml(task?.title || scope.epic.title);
-    return `<p class="thread-event" data-event-id="${escapeHtml(change.id)}">${time(change.createdAt)} · ${subject} moved to ${escapeHtml(statusNames[change.status] || change.status)}.</p>`;
+    const actions = { submit: "submitted work for review", return: "requested changes", accept: "accepted the submission" };
+    const description = change.actor && actions[change.status]
+      ? `${subject} · ${escapeHtml(change.actor)} ${actions[change.status]}`
+      : `${subject} moved to ${escapeHtml(statusNames[change.status] || change.status)}`;
+    return `<p class="thread-event" data-event-id="${escapeHtml(change.id)}">${time(change.createdAt)} · ${description}.</p>`;
   }
   // Keep the latest status change in context. Older transitions are available on demand.
   if (changes.length) timeline.push(changes.at(-1));
