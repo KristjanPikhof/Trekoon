@@ -1416,7 +1416,7 @@ export class TrackerDomain {
    */
   batchResolveDependencyStatuses(
     taskIds: readonly string[],
-  ): Map<string, { totalDependencies: number; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }> {
+  ): Map<string, { totalDependencies: number; completedIds: string[]; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }> {
     type DepStatusRow = {
       source_id: string;
       depends_on_id: string;
@@ -1424,7 +1424,7 @@ export class TrackerDomain {
       dep_status: string | null;
     };
 
-    const result = new Map<string, { totalDependencies: number; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }>();
+    const result = new Map<string, { totalDependencies: number; completedIds: string[]; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }>();
 
     if (taskIds.length === 0) {
       return result;
@@ -1432,7 +1432,7 @@ export class TrackerDomain {
 
     // Pre-populate so every requested ID has an entry, even with no deps.
     for (const taskId of taskIds) {
-      result.set(taskId, { totalDependencies: 0, blockers: [] });
+      result.set(taskId, { totalDependencies: 0, completedIds: [], blockers: [] });
     }
 
     // Batch-fetch all dependency rows with their target statuses using chunked
@@ -1466,7 +1466,9 @@ export class TrackerDomain {
           continue;
         }
 
-        if (row.dep_status !== "done") {
+        if (row.dep_status === "done") {
+          entry.completedIds.push(row.depends_on_id);
+        } else {
           entry.blockers.push({
             id: row.depends_on_id,
             kind: row.depends_on_kind,

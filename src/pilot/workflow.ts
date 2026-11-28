@@ -74,19 +74,26 @@ function dependencies(p: Pilot, key: string) {
     };
   });
 }
+function nonDependencyHolds(key: string, work: Work, planning: ReturnType<typeof pilotReadiness>): string[] {
+  return [
+    ...planning.holds,
+    ...planning.tasks[key] ?? [],
+    ...(work.pause ? [work.pause] : []),
+    ...Object.values(work.rechecks ?? {}),
+  ];
+}
+
+function dependencyHolds(edges: ReturnType<typeof dependencies>): string[] {
+  return edges.filter(edge => edge.held).map(edge => edge.accessIssue ?? edge.title + " must supply " + edge.result);
+}
+
 export function taskHolds(
   p: Pilot,
   key: string,
   work: Work,
   planning = pilotReadiness(effectivePlan(p)),
 ): string[] {
-  const holds = [...planning.holds, ...planning.tasks[key] ?? []];
-  if (work.pause) holds.push(work.pause);
-  holds.push(...Object.values(work.rechecks ?? {}));
-  for (const d of dependencies(p, key)) {
-    if (d.held) holds.push(d.accessIssue ?? d.title + " must supply " + d.result);
-  }
-  return holds;
+  return [...nonDependencyHolds(key, work, planning), ...dependencyHolds(dependencies(p, key))];
 }
 export function currentState(work: Work, holds: readonly string[]): string {
   if (paused(work)) return "paused";
@@ -112,6 +119,8 @@ export interface PilotOverview {
     revision: number;
     criteria: readonly Criterion[];
     blockers: string[];
+    holds: string[];
+    worker: string | null;
     dependencies: {
       id: string;
       title: string;
@@ -142,7 +151,9 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
       version: p.row.version,
       tasks: Object.entries(p.plan.tasks).map(([key, spec]) => {
         const work = p.state.tasks[spec.id]!;
-        const blockers = taskHolds(p, key, work, planning);
+        const edges = dependencies(p, key);
+        const holds = nonDependencyHolds(key, work, planning);
+        const blockers = [...holds, ...dependencyHolds(edges)];
         return {
           id: spec.id,
           title: p.titles.get(spec.id)!,
@@ -151,7 +162,9 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
           revision: work.revision,
           criteria: work.criteria ?? spec.criteria,
           blockers,
-          dependencies: dependencies(p, key),
+          holds,
+          worker: work.worker?.name ?? null,
+          dependencies: edges,
           submission: publicSubmission(currentSubmission(work)),
           feedback: work.verdicts.filter((v) => v.decision === "return").map((v) => v.criterion + ": " + v.reason),
         };

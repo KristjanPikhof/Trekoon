@@ -118,6 +118,7 @@ function derivedRecordFingerprint(value: unknown): string {
       taskIds: record.taskIds,
       pilotVersion: (record.pilot as { version?: number } | undefined)?.version,
       counts: record.counts,
+      progress: record.progress,
       searchText: record.searchText,
     });
   }
