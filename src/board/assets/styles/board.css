@@ -1727,12 +1727,26 @@ body.board-scroll-locked {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .board-task-modal,
-  .board-modal.board-modal--sheet {
+  .board-task-modal {
     width: min(100vw - 16px, 920px) !important;
     max-height: calc(100dvh - 16px);
     padding: 0;
     border-radius: 28px;
+  }
+
+  .board-modal.board-modal--sheet {
+    width: 100% !important;
+    max-height: calc(100dvh - 2rem);
+    padding: 0;
+    border-radius: 28px;
+  }
+
+  .board-modal--sheet .board-modal__header {
+    padding: 1.25rem 1.25rem .875rem;
+  }
+
+  .board-modal--sheet .board-modal__body {
+    padding: .875rem 1.25rem 1.25rem;
   }
 
   .board-task-modal .board-detail-surface,
@@ -2101,7 +2115,7 @@ body.board-scroll-locked {
   }
 
   .board-task-modal,
-  .board-modal--sheet,
+  .board-modal.board-modal--sheet,
   .board-task-modal .board-detail-surface,
   .board-modal--sheet .board-detail-surface {
     min-height: 100dvh;
