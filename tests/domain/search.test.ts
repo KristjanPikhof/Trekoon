@@ -3,10 +3,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   buildMatchSnippet,
-  buildReplacementSnippet,
   collectSearchMatches,
   countMatches,
-  replaceMatches,
   summarizeMatches,
 } from "../../src/domain/search";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
@@ -138,50 +136,6 @@ describe("summarizeMatches", (): void => {
       matchedFields: 3,
       totalMatches: 6,
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// replaceMatches
-// ---------------------------------------------------------------------------
-
-describe("replaceMatches", (): void => {
-  test("returns original when searchText is empty", (): void => {
-    expect(replaceMatches("hello", "", "X")).toBe("hello");
-  });
-
-  test("replaces all occurrences", (): void => {
-    expect(replaceMatches("ababab", "ab", "Z")).toBe("ZZZ");
-  });
-
-  test("returns original when no match", (): void => {
-    expect(replaceMatches("hello", "xyz", "Z")).toBe("hello");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// buildReplacementSnippet
-// ---------------------------------------------------------------------------
-
-describe("buildReplacementSnippet", (): void => {
-  test("returns a snippet around the replacement position", (): void => {
-    const value = "hello REPLACEMENT world";
-    const replacementIndex = 6;
-    const replacementLength = 11;
-    const snippet = buildReplacementSnippet(value, replacementIndex, replacementLength, 5);
-    expect(snippet).toContain("REPLACEMENT");
-  });
-
-  test("adds leading ellipsis when truncated at start", (): void => {
-    const value = "a".repeat(30) + "REPLACEMENT" + "b".repeat(10);
-    const snippet = buildReplacementSnippet(value, 30, 11, 5);
-    expect(snippet.startsWith("…")).toBe(true);
-  });
-
-  test("adds trailing ellipsis when truncated at end", (): void => {
-    const value = "REPLACEMENT" + "b".repeat(30);
-    const snippet = buildReplacementSnippet(value, 0, 11, 5);
-    expect(snippet.endsWith("…")).toBe(true);
   });
 });
 

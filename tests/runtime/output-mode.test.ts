@@ -2,7 +2,7 @@ import { decode } from "@toon-format/toon";
 import { describe, expect, test } from "bun:test";
 
 import { okResult, renderResult, toToonEnvelope } from "../../src/io/output";
-import { parseInvocation } from "../../src/runtime/cli-shell";
+import { executeShell, parseInvocation } from "../../src/runtime/cli-shell";
 
 describe("output mode parsing", (): void => {
   test("TTY default => human", (): void => {
@@ -47,12 +47,14 @@ describe("output mode parsing", (): void => {
     expect(parsed.args).toEqual(["list"]);
   });
 
-  test("--compact is accepted as a harmless no-op", (): void => {
-    const parsed = parseInvocation(["task", "list", "--compact", "--json"], { stdoutIsTTY: false });
-
-    expect(parsed.verbose).toBeFalse();
-    expect(parsed.command).toBe("task");
-    expect(parsed.args).toEqual(["list"]);
+  test("rejects the removed global flag before or after a command", async () => {
+    for (const args of [["--compact", "quickstart"], ["quickstart", "--compact"], ["--compact", "--help"]]) {
+      const result = await executeShell(parseInvocation(args));
+      expect(result.ok).toBe(false);
+      expect(result.error?.code).toBe("unknown_option");
+      expect(result.human).toContain("--view compact");
+    }
+    expect(parseInvocation(["epic", "list", "--view", "compact"]).args).toEqual(["list", "--view", "compact"]);
   });
 });
 

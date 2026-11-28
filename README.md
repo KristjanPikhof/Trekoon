@@ -43,6 +43,10 @@ Select a task to see its brief, owner, and blockers. Ask a question in the epic 
 
 The board runs locally. The tracker uses one gitignored SQLite database per repository, shared across its Git worktrees.
 
+## Earlier epics
+
+Use `trekoon epic show <id> --all` to inspect the saved plan or `trekoon epic export <id>` to save a Markdown copy. If you want to continue an epic created before lead review, agree on the remaining work and create a new reviewed plan. The original epic keeps its ID and history.
+
 ## Guides
 
 - [Quickstart](docs/quickstart.md) for your first epic

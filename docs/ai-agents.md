@@ -26,7 +26,7 @@ If the plan requires an independent review, say so during planning. The reviewer
 
 ## Hand off work and resume it
 
-Agents pass `--toon` on CLI calls. Inspect the saved plan with `epic show <epic-id>`. Its `data.pilot` identifies a lead-reviewed epic and `data.readiness` reports planning holds. For an older epic without this field, report its state and ask before creating a replacement plan.
+Agents pass `--toon` on CLI calls. Inspect the saved plan with `epic show <epic-id>`. Its `data.pilot` identifies a lead-reviewed epic and `data.readiness` reports planning holds. If `data.pilot` is absent, read the saved tree with `epic show <epic-id> --all` and report the remaining work. You can export it with `epic export <epic-id>`. Ask which work to carry forward before creating a new reviewed epic with its own ID.
 
 | Participant | At the start of work | After implementation |
 | --- | --- | --- |

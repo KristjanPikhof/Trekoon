@@ -45,20 +45,6 @@ describe("TrackerDomain transaction guards", (): void => {
     db.close(false);
   });
 
-  test("deleteEpic throws outside transaction", (): void => {
-    const db = createDb();
-    const domain = new TrackerDomain(db);
-
-    let epicId!: string;
-    writeTransaction(db, (): void => {
-      const epic = domain.createEpic({ title: "Epic B", description: "desc" });
-      epicId = epic.id;
-    });
-
-    assertTransactionGuard(() => domain.deleteEpic(epicId));
-    db.close(false);
-  });
-
   test("updateTask throws outside transaction", (): void => {
     const db = createDb();
     const domain = new TrackerDomain(db);
@@ -289,7 +275,6 @@ describe("TrackerDomain transaction guards", (): void => {
       });
 
       domain.deleteTask(task.id);
-      domain.deleteEpic(epic.id);
     });
 
     db.close(false);

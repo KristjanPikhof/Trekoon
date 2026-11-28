@@ -581,8 +581,7 @@ describe("cascaded epic.deleted: peer with edited tasks sees ONE conflict, not N
     }
 
     // Main-side delete cascade. The epic.deleted event id is referenced by
-    // every task.deleted via source_event_id, mirroring what
-    // MutationService.deleteEpic emits.
+    // every task.deleted via source_event_id in archived event logs.
     const epicDeleteEventId = randomUUID();
     db.query(
       `INSERT INTO events (id, entity_kind, entity_id, operation, payload, git_branch, git_head, created_at, updated_at, version)

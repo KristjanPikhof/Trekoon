@@ -5,10 +5,9 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
 import { runSession } from "../../src/commands/session";
-import { runSubtask } from "../../src/commands/subtask";
-import { runTask } from "../../src/commands/task";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
 const tempDirs: string[] = [];
@@ -52,23 +51,25 @@ afterEach((): void => {
   }
 });
 
+async function seedReviewedTask(cwd: string, title: string, description: string, options: { owner?: string; subtask?: string } = {}) {
+  const path = join(cwd, "plan.json");
+  const criteria = [{ id: "verify", outcome: "Show the task in the session.", proof: "Read its preview." }];
+  writeFileSync(path, JSON.stringify({
+    title: "Roadmap", description: "Choose the next task.",
+    tasks: [{ key: "first", title, description, owner: options.owner }],
+    subtasks: options.subtask ? [{ key: "check", parent: "@first", title: "Long subtask", description: options.subtask }] : [],
+    pilot: { outcome: "The task is visible.", criteria, tasks: { first: { criteria } } },
+  }));
+  const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", path] });
+  expect(result.ok).toBeTrue();
+}
+
 describe("session command", (): void => {
   test("returns ok with diagnostics, sync, next and deps when tasks exist in git repo", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "First task", "--description", "do it", "--status", "todo"],
-    });
+    await seedReviewedTask(cwd, "First task", "do it");
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -125,18 +126,7 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Owned next", "--description", "do it", "--owner", "agent-lane"],
-    });
+    await seedReviewedTask(cwd, "Owned next", "do it", { owner: "agent-lane" });
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -150,25 +140,8 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
     const longDescription = `${"x".repeat(300)}\nSecond line with more detail\nThird line`;
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Long task", "--description", longDescription],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
-    await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Long subtask", "--description", longDescription],
-    });
+    await seedReviewedTask(cwd, "Long task", longDescription, { subtask: longDescription });
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -195,18 +168,7 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Short task", "--description", "do it"],
-    });
+    await seedReviewedTask(cwd, "Short task", "do it");
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -222,19 +184,8 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
     const exactLimitDescription = "x".repeat(200);
-
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Boundary task", "--description", exactLimitDescription],
-    });
+    await seedReviewedTask(cwd, "Boundary task", exactLimitDescription);
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -250,19 +201,8 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
     const overLimitDescription = "x".repeat(201);
-
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Over boundary task", "--description", overLimitDescription],
-    });
+    await seedReviewedTask(cwd, "Over boundary task", overLimitDescription);
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -279,18 +219,7 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Multiline task", "--description", "first line\nsecond line"],
-    });
+    await seedReviewedTask(cwd, "Multiline task", "first line\nsecond line");
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -396,18 +325,9 @@ describe("session command", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Epic", "--description", "e"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Epic", description: "e" })).id;
 
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "T", "--description", "d"],
-    });
+    withLegacyMutations(cwd, m => m.createTask({ epicId, title: "T", description: "d" }));
 
     const result = await runSession({ cwd, mode: "toon", args: ["--item", epicId] });
 
@@ -430,7 +350,6 @@ describe("session command", (): void => {
     expect(data.item.entity.title).toBe("Epic");
     expect(data.item.readiness.readyCount).toBeGreaterThanOrEqual(1);
     expect(data.item.suggestedNext).toContain("epic waves");
-    expect(data.item.suggestedNext).toContain("--summary");
     expect(result.human).toContain("=== Item ===");
     expect(result.human).toContain("=== Suggested Next ===");
   });
@@ -440,25 +359,11 @@ describe("session command", (): void => {
     initializeRepository(cwd);
 
     const longDescription = "x".repeat(250);
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Epic", "--description", "e"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Epic", description: "e" })).id;
 
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Long task", "--description", longDescription],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    const taskId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "Long task", description: longDescription })).id;
 
-    await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Long subtask", "--description", "first line\nsecond line"],
-    });
+    withLegacyMutations(cwd, m => m.createSubtask({ taskId, title: "Long subtask", description: "first line\nsecond line" }));
 
     const result = await runSession({ cwd, mode: "toon", args: ["--item", epicId] });
 
@@ -484,23 +389,13 @@ describe("session command", (): void => {
     expect(subtask?.description).toBe("first line");
   });
 
-  test("--item resolves a task id and returns parent epic + claim suggestion", async (): Promise<void> => {
+  test("--item resolves a task id and returns parent epic and inspection command", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Epic", "--description", "e"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Epic", description: "e" })).id;
 
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "T", "--description", "d", "--owner", "workflow-lane"],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    const taskId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "T", description: "d", owner: "workflow-lane" })).id;
 
     const result = await runSession({ cwd, mode: "toon", args: ["--item", taskId] });
 
@@ -518,58 +413,33 @@ describe("session command", (): void => {
     expect(data.item.parentEpicId).toBe(epicId);
     expect(data.item.entity.id).toBe(taskId);
     expect(data.item.entity.epicId).toBe(epicId);
-    expect(data.item.suggestedNext).toBe(`trekoon --toon task claim ${taskId} --owner workflow-lane`);
+    expect(data.item.suggestedNext).toBe(`trekoon --toon epic show ${epicId}`);
   });
 
-  test("--item uses an owner placeholder in task claim suggestions for unowned work", async (): Promise<void> => {
+  test("--item offers the same inspection command for unowned work", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Epic", "--description", "e"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Epic", description: "e" })).id;
 
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "T", "--description", "d"],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    const taskId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "T", description: "d" })).id;
 
     const result = await runSession({ cwd, mode: "toon", args: ["--item", taskId] });
 
     expect(result.ok).toBeTrue();
     const data = result.data as { item: { suggestedNext: string } };
-    expect(data.item.suggestedNext).toBe(`trekoon --toon task claim ${taskId} --owner <owner>`);
+    expect(data.item.suggestedNext).toBe(`trekoon --toon epic show ${epicId}`);
   });
 
   test("--item resolves a subtask id and returns parent epic via task", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Epic", "--description", "e"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Epic", description: "e" })).id;
 
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "T", "--description", "d"],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
+    const taskId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "T", description: "d" })).id;
 
-    const subtaskCreated = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "S", "--description", "ds"],
-    });
-    const subtaskId = (subtaskCreated.data as { subtask: { id: string } }).subtask.id;
+    const subtaskId = withLegacyMutations(cwd, m => m.createSubtask({ taskId, title: "S", description: "ds" })).id;
 
     const result = await runSession({ cwd, mode: "toon", args: ["--item", subtaskId] });
 

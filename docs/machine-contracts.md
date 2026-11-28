@@ -37,13 +37,12 @@ metadata:
   requestId: req-<stable-id>
 ```
 
-`--compact` (the former metadata-stripping opt-in) is a deprecated no-op alias
-kept for one release; slim output is now the default.
+Omit `--verbose` for the default envelope. The CLI rejects the retired global `--compact` option.
 
 ## Lead-reviewed pilot epics
 
 `epic create --from-file` and `epic show` include `data.pilot` and
-`data.readiness` for an enrolled epic. The former preserves the imported
+`data.readiness` for a reviewed epic. The former preserves the imported
 plan with actual task IDs, revision numbers and stable criterion IDs.
 The latter describes planning holds. Read `pilot resume` with the
 participant's role for current decisions, assignments and next actions.
@@ -57,7 +56,7 @@ submission ID when recording a review, return or acceptance. See the
 
 `epic.create` returns the saved ID in `data.epic.id`. A successful `pilot.submit` returns `data.submission`. Pass that value as `--ref` when reviewing the revision. To close the epic, pass a JSON object keyed by the feature criterion IDs to `pilot close --file`.
 
-The raw status and ownership commands below also serve older tracker records. For lead-reviewed assignments, read the role-scoped `pilot.brief` and `pilot.resume` responses and act on the submitted revision.
+An epic without `data.pilot` is an earlier tracker record. Its saved tree and dependencies remain available through `epic show <id> --all` and `epic waves`. See [earlier epics and scripts](commands.md#earlier-epics-and-scripts) when updating an integration.
 
 ## Ready queue
 
@@ -83,6 +82,8 @@ data:
     blockedCount
     unresolvedDependencyCount
 ```
+
+The unscoped queue considers reviewed tasks. Reviewed epics also return `inFlight` for assigned work and pending review. When inspecting an earlier epic by ID, `nextCommand` points to its saved record.
 
 ## Reverse dependency walk
 
@@ -122,157 +123,9 @@ meta:
   pagination: { hasMore, nextCursor }
 ```
 
-## Descendant cascade update
+## Reviewed plan import
 
-```bash
-trekoon --toon epic update <epic-id> --all --status done
-trekoon --toon task update <task-id> --all --status todo
-```
-
-Success:
-
-```text
-ok: true
-command: epic.update | task.update
-data:
-  epic | task: { ...updated root row... }
-  cascade:
-    mode: descendants
-    root: { kind: epic|task, id: <root-id> }
-    targetStatus: done|todo
-    atomic: true
-    changedIds[]
-    unchangedIds[]
-    counts:
-      scope
-      changed
-      unchanged
-      blockers
-      changedEpics
-      changedTasks
-      changedSubtasks
-```
-
-Failure (blocked descendants):
-
-```text
-ok: false
-error:
-  code: dependency_blocked
-data:
-  entity: epic|task
-  id: <root-id>
-  status: done|todo
-  atomic: true
-  changedIds[]
-  unchangedIds[]
-  blockerCount
-  blockedNodeIds[]
-  unresolvedDependencyIds[]
-  blockers[]:
-    sourceId
-    sourceKind
-    dependsOnId
-    dependsOnKind
-    dependsOnStatus
-    inScope
-    willCascade
-```
-
-Notes:
-
-- `subtask update <subtask-id> --all --status done|todo` is accepted but
-  returns the normal single-subtask payload (no descendants to traverse)
-- Cascade is status-only; use separate commands for append/title/description
-
-## Batch create and expand
-
-Lead-reviewed plans use `epic create --from-file` with the [plan schema](commands.md#structured-plans---from-file). The inline examples below show the batch payload shape for ordinary records.
-
-### `epic create` and `epic expand`
-
-```bash
-trekoon --toon epic create --title "..." --description "..." \
-  --task "task-a|Task title|Task description" \
-  --subtask "@task-a|task-a-sub-1|Subtask title|Subtask description"
-trekoon --toon epic expand <epic-id> \
-  --task "task-b|Task title|Task description" \
-  --subtask "@task-b|task-b-sub-1|Subtask title|Subtask description"
-```
-
-```text
-ok: true
-command: epic.create | epic.expand
-data:
-  epic: { ... }                    # epic.create only
-  epicId: <epic-id>                # epic.expand only
-  tasks[]
-  subtasks[]
-  dependencies[]
-  result:
-    mappings[]: { kind, tempKey, id }
-    counts: { tasks, subtasks, dependencies }
-```
-
-### `task create-many`
-
-```bash
-trekoon --toon task create-many --epic <epic-id> \
-  --task "task-a|Task title|Task description"
-```
-
-```text
-ok: true
-command: task.create-many
-data:
-  epicId: <epic-id>
-  tasks[]
-  result:
-    mappings[]: { kind: task, tempKey, id }
-```
-
-### `subtask create-many`
-
-```bash
-trekoon --toon subtask create-many --task <task-id> \
-  --subtask "sub-a|Subtask title|Subtask description"
-```
-
-```text
-ok: true
-command: subtask.create-many
-data:
-  taskId: <task-id>
-  subtasks[]
-  result:
-    mappings[]: { kind: subtask, tempKey, id }
-```
-
-## Status transition errors
-
-Invalid transitions return:
-
-```text
-ok: false
-error:
-  code: status_transition_invalid
-  message: "cannot transition <kind> <id> from '<from>' to '<to>'"
-data:
-  entity: epic|task|subtask
-  id: <entity-id>
-  fromStatus: <current-status>
-  toStatus: <attempted-status>
-  allowedTransitions[]: <valid targets from current status>
-```
-
-Transition details are in `data`, not `error.details`. `error` only has `code`
-and `message`.
-
-**Allowed bypass:** `task done` performs an atomic single-transaction direct
-write to `done` from any non-`done` status (`todo`, `blocked`, `in_progress`),
-emitting one `task.updated` event — there is no intermediate `in_progress`
-event when starting from `todo`/`blocked`. This is the only sanctioned
-bypass of the status-machine checker.
+`epic.create` requires `--from-file` and a top-level `pilot` object. The import returns `epic`, `tasks`, `subtasks`, `dependencies`, `result.mappings`, `result.counts`, `pilot` and `readiness` in `data`. A dry-run returns `data.dryRun: true` and a preview without writing the plan. With `--quality warn|strict`, both operations include the quality report. See the [plan file options](commands.md#structured-plans---from-file).
 
 ## Epic waves summary
 
@@ -304,39 +157,10 @@ wave entry carries `blockedBy` ids, `owner`, `status`, and a `ready` flag
 warnings (`dependency_cycle`, `cross_granularity_dependencies`,
 `external_dependencies`).
 
-## Task done
-
-```bash
-trekoon --toon task done <task-id>
-```
-
-```text
-ok: true
-command: task.done
-data:
-  completed: { id, epicId, title, status, owner }
-  openSubtaskIds[]
-  warning: "Warning: N subtask(s) still open." | null
-  unblocked[]:
-    id
-    kind: task
-    title
-    status
-    wasBlockedBy[]
-  nextCandidate: { id, title } | null
-  readiness:
-    readyCount
-    blockedCount
-```
-
-`nextCandidate` is an id/title pointer, not a full task tree. Read the next
-task's brief with `task show <id> --all` (or `task brief <id>`) before
-dispatching it.
-
 ## Session
 
 ```bash
-trekoon --toon session [--epic <epic-id>]
+trekoon --toon session
 ```
 
 ```text
@@ -355,7 +179,9 @@ data:
   suggestions[]: { command, reason }
 ```
 
-`suggestions` holds up to 3 priority-ranked next actions based on recovery
+With `--epic <id>`, a reviewed epic returns `epicId`, `goal`, `tasks` and `next`. For an earlier epic, `archivedEpic` identifies its saved status and blocked tasks. Use `--item <id>` to resolve a task or subtask to its parent epic.
+
+In an unscoped session, `suggestions` holds up to 3 priority-ranked next actions based on recovery
 state, sync status, and task readiness (replaces the removed `suggest`
 command; honors `--epic` scoping). `sync.git` carries `branchName` and
 `headSha` only. `next` descriptions are truncated to a one-line preview with
@@ -402,8 +228,9 @@ with a hint.
 trekoon --toon task brief <task-id> [--owner <lane>]
 ```
 
-Generates a subagent handoff brief for one task. Human mode prints a
-paste-ready prompt.
+For a reviewed task, `data` contains the task criteria, revision, dependencies, state, holds and a `nextCommand` to resume with a matching role or inspect the public graph.
+
+For an earlier task, the brief returns the recorded task and its blockers.
 
 ```text
 ok: true
@@ -411,94 +238,12 @@ command: task.brief
 data:
   task: { id, title, description, status, owner }
   epic: { id, title }
-  blockedBy[]: { id, title, status }
-  commands:
-    claim: trekoon --toon task claim <task-id> --owner <lane>
-    append: trekoon --toon task update <task-id> --append "<note>"
-    done: trekoon --toon task done <task-id>
-  standards: <verbatim .trekoon/standards.md contents> | null
+  blockedBy[]: { id, kind, title, status }
+  nextCommand: trekoon --toon epic show <epic-id>
+  standards: <contents of .trekoon/standards.md> | null
 ```
 
-When `--owner` is omitted, the literal placeholder `<owner>` is substituted
-into the command strings. `standards` is `null` when `.trekoon/standards.md`
-does not exist.
-
-## Task claim
-
-```bash
-trekoon --toon task claim <task-id> --owner <owner>
-trekoon --toon subtask claim <subtask-id> --owner <owner>
-```
-
-Atomically claims a task or subtask using SQL compare-and-swap. The single
-UPDATE predicate ensures exactly one concurrent caller gets `claimed: true`.
-
-Success (claimed):
-
-```text
-ok: true
-command: task.claim | subtask.claim
-data:
-  claimed: true
-  currentOwner: <owner>
-  currentStatus: in_progress
-  task | subtask: { ...full record... }
-```
-
-Not claimed (another owner holds it, or status is done/in_progress by others):
-
-```text
-ok: true
-command: task.claim | subtask.claim
-data:
-  claimed: false
-  currentOwner: <string> | null
-  currentStatus: in_progress | done | todo | blocked
-```
-
-Note: `claimed: false` is a successful response (`ok: true`). The command
-reports the current state, not an error condition. Check `data.claimed` to
-distinguish the two cases.
-
-Dependency gating on claim (cr-expert hardening): when the task or subtask is
-in `blocked` or `todo` and has unresolved dependencies, the claim atomically
-fails with `code: dependency_blocked` rather than flipping the row into
-`in_progress`. This mirrors `task done` semantics so neither
-forward-progress transition (`todo|blocked → in_progress` via claim,
-`* → done` via `task done`) can bypass dependency resolution.
-
-```text
-ok: false
-command: task.claim | subtask.claim
-error:
-  code: dependency_blocked
-  message: "task cannot transition to in_progress while dependencies are unresolved"
-data:
-  unresolvedDependencyCount: <number>
-  unresolvedDependencyIds: [<id>, ...]
-  unresolvedDependencies: [{ id, kind, status }, ...]
-```
-
-The only intentional direct-status-write exception in the codebase remains
-`MutationService.markTaskDoneAtomically`, which bypasses
-`validateStatusTransition` for the `* → done` flip but still goes through
-`assertNoUnresolvedDependenciesForStatusTransition` before issuing the UPDATE.
-No other call site is permitted to write `status` directly without going
-through the public transition checker.
-
-## Owner field in updates
-
-Task and subtask update payloads include `owner`:
-
-```text
-data:
-  task | subtask:
-    ...existing fields...
-    owner: <string> | null
-```
-
-The board API accepts `owner` on `PATCH /api/tasks/{id}` and
-`PATCH /api/subtasks/{id}`.
+Use `--owner` to include the named owner’s board questions for this task.
 
 ## Sync resolve dry-run
 

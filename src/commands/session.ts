@@ -1,16 +1,18 @@
 import { parseArgs, readOption } from "./arg-parser";
+import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { unexpectedFailureResult } from "./error-utils";
 import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "./sync-helpers";
 import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } from "./task-readiness";
 
 import { formatPilotBrief, formatPilotOverview } from "../pilot/presentation";
+import type { PilotRole } from "../pilot/role";
 import { readPilotBrief } from "../pilot/workflow";
 import { boardInbox } from "../domain/conversation";
 import { formatBoardInbox } from "../io/board-inbox";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
-import { DomainError, VALID_TRANSITIONS, type EpicRecord, type EpicTreeDetailed, type ValidStatus } from "../domain/types";
+import { DomainError, type EpicRecord, type EpicTreeDetailed } from "../domain/types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import type { SyncStatusSummary } from "../sync/types";
 
@@ -39,7 +41,7 @@ interface NextCandidate {
 
 /**
  * `session` is an orientation read; the full description of the next
- * candidate is fetched on claim via `task show`. Truncating here keeps the
+ * candidate is available via `task show`. Truncating here keeps the
  * orientation payload small even when the next task belongs to another epic.
  */
 const NEXT_DESCRIPTION_PREVIEW_LIMIT = 200;
@@ -82,10 +84,6 @@ function capEpicTreeDescriptions(tree: EpicTreeDetailed): unknown {
   };
 }
 
-function formatClaimOwner(owner: string | null): string {
-  return owner ?? "<owner>";
-}
-
 const MAX_SUGGESTIONS = 3;
 
 interface SessionSuggestion {
@@ -93,30 +91,13 @@ interface SessionSuggestion {
   readonly reason: string;
 }
 
-function findFirstInProgressTask(readiness: TaskReadinessResult): { id: string; title: string } | null {
-  for (const list of [readiness.candidates, readiness.blocked]) {
-    for (const candidate of list) {
-      if (!candidate.pilot && candidate.task.status === "in_progress") {
-        return { id: candidate.task.id, title: candidate.task.title };
-      }
-    }
-  }
-
-  return null;
-}
-
-/**
- * Priority-ranked next-action suggestions (formerly the standalone `suggest`
- * command): recovery > sync conflicts > sync behind > in-progress work >
- * ready work > all-blocked review > epic close-out > empty tracker.
- */
 function buildSessionSuggestions(
   recoveryRequired: boolean,
   syncSummary: SyncStatusSummary,
   readiness: TaskReadinessResult,
   epicCount: number,
   activeEpic: EpicRecord | null,
-  activePilot: boolean,
+  role: PilotRole | null,
 ): readonly SessionSuggestion[] {
   const suggestions: SessionSuggestion[] = [];
 
@@ -141,67 +122,23 @@ function buildSessionSuggestions(
     });
   }
 
-  const inProgressTask = findFirstInProgressTask(readiness);
-  if (suggestions.length < MAX_SUGGESTIONS && inProgressTask !== null) {
+  const reviewed = [...readiness.candidates, ...(readiness.inFlight ?? []), ...readiness.blocked]
+    .find(item => item.pilot);
+  if (role) {
     suggestions.push({
-      command: `trekoon --toon task show ${inProgressTask.id} --all`,
-      reason: `In-progress task: ${inProgressTask.title}`,
+      command: reviewedNextCommand(role, role.epicId),
+      reason: "Check the current assignment and inbox for your role.",
     });
-  }
-
-  const topReady = readiness.candidates.find(candidate => candidate.pilot || candidate.task.status !== "in_progress");
-  if (suggestions.length < MAX_SUGGESTIONS && topReady) {
+  } else if (reviewed?.pilot) {
     suggestions.push({
-      command: topReady.pilot ? `trekoon --toon pilot resume ${topReady.task.epicId}`
-        : `trekoon --toon task claim ${topReady.task.id} --owner ${formatClaimOwner(topReady.task.owner)}`,
-      reason: `Highest priority ready task: ${topReady.task.title}`,
+      command: reviewedNextCommand(null, reviewed.task.epicId),
+      reason: `${reviewed.task.title} is ${reviewed.pilot.state}.`,
     });
-  }
-
-  const pending = readiness.inFlight?.[0] ?? readiness.blocked.find(item => item.pilot);
-  if (pending && pending.task.epicId !== (topReady?.pilot ? topReady.task.epicId : null) && suggestions.length < MAX_SUGGESTIONS) {
-    suggestions.push({ command: `trekoon --toon pilot resume ${pending.task.epicId}`,
-      reason: `${pending.task.title} is ${pending.pilot?.state}.` });
-  }
-  if (
-    suggestions.length < MAX_SUGGESTIONS
-    && !pending
-    && readiness.summary.totalOpenTasks > 0
-    && readiness.summary.readyCount === 0
-    && inProgressTask === null
-  ) {
-    const blockerCount = readiness.summary.unresolvedDependencyCount;
+  } else if (activeEpic) {
     suggestions.push({
-      command: "trekoon --toon task ready",
-      reason: `All ${readiness.summary.blockedCount} open task${readiness.summary.blockedCount === 1 ? " is" : "s are"} blocked by ${blockerCount} unresolved dependenc${blockerCount === 1 ? "y" : "ies"}`,
+      command: `trekoon --toon epic show ${activeEpic.id}`,
+      reason: `Inspect "${activeEpic.title}" (${activeEpic.status}).`,
     });
-  }
-
-  if (
-    suggestions.length < MAX_SUGGESTIONS
-    && activeEpic !== null
-    && !activePilot
-    && readiness.summary.totalOpenTasks === 0
-    && activeEpic.status !== "done"
-  ) {
-    const epicStatus = activeEpic.status as ValidStatus;
-    const validTargets = VALID_TRANSITIONS.get(epicStatus);
-
-    if (validTargets?.has("done") === true) {
-      suggestions.push({
-        command: `trekoon --toon epic update ${activeEpic.id} --status done`,
-        reason: `All tasks complete — mark epic "${activeEpic.title}" as done`,
-      });
-    } else if (validTargets?.has("in_progress") === true) {
-      suggestions.push({
-        command: `trekoon --toon epic update ${activeEpic.id} --status in_progress`,
-        reason: `All tasks complete — advance epic "${activeEpic.title}" to in_progress first (then mark done)`,
-      });
-    }
-  }
-
-  if (activePilot && activeEpic && !pending && !topReady && suggestions.length < MAX_SUGGESTIONS) {
-    suggestions.push({ command: `trekoon --toon pilot resume ${activeEpic.id}`, reason: `Review epic "${activeEpic.title}".` });
   }
 
   if (suggestions.length < MAX_SUGGESTIONS && epicCount === 0) {
@@ -231,6 +168,11 @@ interface SessionResult {
       readonly headSha: string | null;
     };
   };
+  readonly archivedEpic?: {
+    readonly id: string;
+    readonly status: string;
+    readonly blocked: ReadonlyArray<{ readonly id: string; readonly blockers: readonly DependencyBlocker[] }>;
+  };
   readonly next: NextCandidate | null;
   readonly nextDeps: ReadonlyArray<DependencyBlocker>;
   readonly readiness: SessionReadiness;
@@ -246,6 +188,8 @@ interface ItemEnvelope {
   readonly entity: unknown;
   readonly readiness: SessionReadiness;
   readonly suggestedNext: string;
+  readonly status: string;
+  readonly blockers: readonly DependencyBlocker[];
 }
 
 interface ItemSessionResult {
@@ -277,6 +221,13 @@ function formatSessionHuman(result: SessionResult): string {
   lines.push(`Blocked: ${result.readiness.blockedCount}`);
 
   lines.push("");
+  if (result.archivedEpic) {
+    lines.push(`Archived epic: ${result.archivedEpic.id} | ${result.archivedEpic.status}`);
+    for (const task of result.archivedEpic.blocked) {
+      lines.push(`${task.id} depends on ${task.blockers.map(b => b.id + " (" + b.status + ")").join(", ")}`);
+    }
+    lines.push("");
+  }
   lines.push("=== Next Task ===");
   if (result.next === null) {
     lines.push("No ready tasks.");
@@ -336,7 +287,8 @@ function formatItemHuman(result: ItemSessionResult): string {
 
   lines.push("");
   lines.push("=== Item ===");
-  lines.push(`${result.item.id} | kind=${result.item.kind} | epic=${result.item.parentEpicId}`);
+  lines.push(`${result.item.id} | kind=${result.item.kind} | epic=${result.item.parentEpicId} | ${result.item.status}`);
+  for (const dep of result.item.blockers) lines.push(`Depends on ${dep.id} (${dep.status})`);
 
   lines.push("");
   lines.push("=== Readiness (epic-scoped) ===");
@@ -353,14 +305,14 @@ function formatItemHuman(result: ItemSessionResult): string {
 function resolveItem(
   domain: TrackerDomain,
   id: string,
-): { kind: ItemKind; parentEpicId: string; entity: unknown; taskOwner: string | null } | null {
+): { kind: ItemKind; parentEpicId: string; entity: unknown; taskId?: string; status: string } | null {
   const epic = domain.getEpic(id);
   if (epic !== null) {
     return {
       kind: "epic",
       parentEpicId: epic.id,
       entity: capEpicTreeDescriptions(domain.buildEpicTreeDetailed(epic.id)),
-      taskOwner: null,
+      status: epic.status,
     };
   }
 
@@ -370,7 +322,8 @@ function resolveItem(
       kind: "task",
       parentEpicId: task.epicId,
       entity: domain.buildTaskTreeDetailed(task.id),
-      taskOwner: task.owner,
+      taskId: task.id,
+      status: task.status,
     };
   }
 
@@ -382,22 +335,12 @@ function resolveItem(
       kind: "subtask",
       parentEpicId,
       entity: subtask,
-      taskOwner: null,
+      taskId: subtask.taskId,
+      status: subtask.status,
     };
   }
 
   return null;
-}
-
-function suggestNextCommand(kind: ItemKind, id: string, parentEpicId: string, taskOwner: string | null): string {
-  switch (kind) {
-    case "epic":
-      return `trekoon --toon epic waves ${id} --summary`;
-    case "task":
-      return `trekoon --toon task claim ${id} --owner ${formatClaimOwner(taskOwner)}`;
-    case "subtask":
-      return `trekoon --toon session --epic ${parentEpicId}`;
-  }
 }
 
 export async function runSession(context: CliContext): Promise<CliResult> {
@@ -431,6 +374,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const syncSummary = resolveSyncStatus(database, context.cwd, DEFAULT_SOURCE_BRANCH);
     const domain = new TrackerDomain(database.db);
 
+    const role = readOrientationRole(database.db, context.cwd);
     if (itemId !== undefined) {
       const resolved = resolveItem(domain, itemId);
       if (resolved === null) {
@@ -447,11 +391,11 @@ export async function runSession(context: CliContext): Promise<CliResult> {
 
       const overview = domain.readPilotOverview(resolved.parentEpicId);
       if (overview) {
-        const taskId = resolved.kind === "task" ? itemId : resolved.kind === "subtask" ? domain.getSubtask(itemId)?.taskId : undefined;
+        const taskId = resolved.taskId;
         const brief = taskId ? readPilotBrief(database.db, resolved.parentEpicId, taskId) : null;
-        const next = `trekoon pilot resume ${resolved.parentEpicId}`;
-        return okResult({ command: "session", human: (brief ? formatPilotBrief(brief) : formatPilotOverview(overview)) + "\n" + next,
-          data: { item: { id: itemId, kind: resolved.kind, parentEpicId: resolved.parentEpicId, entity: brief ?? overview, suggestedNext: next } } });
+        const next = reviewedNextCommand(role, resolved.parentEpicId, taskId);
+        return okResult({ command: "session", human: brief ? formatPilotBrief(brief, next) : formatPilotOverview(overview) + "\n" + next,
+          data: { item: { id: itemId, kind: resolved.kind, parentEpicId: resolved.parentEpicId, entity: brief ? { ...brief, next } : overview, suggestedNext: next } } });
       }
 
       const scopedReadiness = resolved.parentEpicId.length > 0
@@ -482,7 +426,11 @@ export async function runSession(context: CliContext): Promise<CliResult> {
             readyCount: scopedReadiness.summary.readyCount,
             blockedCount: scopedReadiness.summary.blockedCount,
           },
-          suggestedNext: suggestNextCommand(resolved.kind, itemId, resolved.parentEpicId, resolved.taskOwner),
+          status: resolved.status,
+          blockers: resolved.kind === "epic"
+            ? scopedReadiness.blocked.flatMap(item => item.blockerSummary.blockedBy)
+            : domain.batchResolveDependencyStatuses([itemId]).get(itemId)?.blockers ?? [],
+          suggestedNext: `trekoon --toon epic ${resolved.kind === "epic" ? "waves" : "show"} ${resolved.parentEpicId}`,
         },
       };
 
@@ -493,17 +441,19 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       });
     }
 
-    const scopedPilot = epicId === undefined ? null : domain.readPilotOverview(epicId);
+    const scopedPilot = epicId ? domain.readPilotOverview(epicId) : null;
     if (scopedPilot) {
-      const next = `trekoon pilot resume ${epicId}`;
+      const next = reviewedNextCommand(role, scopedPilot.epicId);
       return okResult({ command: "session", human: formatPilotOverview(scopedPilot) + "\n" + next,
-        data: { epicId, goal: scopedPilot.goal, tasks: scopedPilot.tasks.map(({ id, title, state, blockers }) => ({ id, title, state, blockers })), next } });
+        data: { epicId: scopedPilot.epicId, goal: scopedPilot.goal, tasks: scopedPilot.tasks.map(({ id, title, state, blockers }) => ({ id, title, state, blockers })), next } });
     }
     const inbox = epicId && !process.env.TREKOON_ROLE_FILE
       ? boardInbox(database.db, epicId, owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" })
       : undefined;
     const readiness = buildTaskReadiness(domain, epicId);
-    const topCandidate = readiness.candidates[0] ?? null;
+    const topCandidate = readiness.candidates.find(({ task, pilot }) =>
+      pilot && (!role || (role.epicId === task.epicId && (role.kind === "lead" || role.taskId === task.id)))
+    ) ?? null;
 
     const epicCount = domain.countEpics();
     const activeEpic = epicId !== undefined ? domain.getEpic(epicId) : domain.findActiveEpic();
@@ -513,7 +463,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       readiness,
       epicCount,
       activeEpic,
-      activeEpic !== null && domain.readPilotOverview(activeEpic.id) !== null,
+      epicId ? null : role,
     );
 
     let nextTask: NextCandidate | null = null;
@@ -550,6 +500,13 @@ export async function runSession(context: CliContext): Promise<CliResult> {
           headSha: syncSummary.git.headSha,
         },
       },
+      ...(epicId && activeEpic ? {
+        archivedEpic: {
+          id: activeEpic.id,
+          status: activeEpic.status,
+          blocked: readiness.blocked.map(({ task, blockerSummary }) => ({ id: task.id, blockers: blockerSummary.blockedBy })),
+        },
+      } : {}),
       next: nextTask,
       nextDeps: topCandidate?.blockerSummary.blockedBy ?? [],
       readiness: {

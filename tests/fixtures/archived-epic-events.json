@@ -1,0 +1,18 @@
+[
+  {"id":"event-1","kind":"epic","entity":"epic","operation":"epic.created","fields":{"title":"Archive","description":"Archive","status":"todo"}},
+  {"id":"event-2","kind":"task","entity":"task-a","operation":"task.created","fields":{"epic_id":"epic","title":"A","description":"A","status":"todo"}},
+  {"id":"event-3","kind":"task","entity":"task-b","operation":"task.created","fields":{"epic_id":"epic","title":"B","description":"B","status":"todo"}},
+  {"id":"event-4","kind":"subtask","entity":"subtask-a","operation":"subtask.created","fields":{"task_id":"task-a","title":"X","description":"","status":"todo"}},
+  {"id":"event-5","kind":"subtask","entity":"subtask-b","operation":"subtask.created","fields":{"task_id":"task-b","title":"Y","description":"","status":"todo"}},
+  {"id":"event-6","kind":"dependency","entity":"task:task-a->task:task-b","operation":"dependency.added","fields":{"source_id":"task-a","depends_on_id":"task-b","dependency_id":"task-dep","source_kind":"task","depends_on_kind":"task"}},
+  {"id":"event-7","kind":"dependency","entity":"subtask:subtask-a->subtask:subtask-b","operation":"dependency.added","fields":{"source_id":"subtask-a","depends_on_id":"subtask-b","dependency_id":"subtask-dep","source_kind":"subtask","depends_on_kind":"subtask"}},
+  {"id":"event-8","kind":"dependency","entity":"task:task-a->subtask:subtask-b","operation":"dependency.added","fields":{"source_id":"task-a","depends_on_id":"subtask-b","dependency_id":"mixed-dep","source_kind":"task","depends_on_kind":"subtask"}},
+  {"id":"event-9","kind":"epic","entity":"epic","operation":"epic.deleted","fields":{}},
+  {"id":"event-10","kind":"task","entity":"task-a","operation":"task.deleted","fields":{"source_event_id":"event-9"}},
+  {"id":"event-11","kind":"subtask","entity":"subtask-a","operation":"subtask.deleted","fields":{"task_id":"task-a","source_event_id":"event-10"}},
+  {"id":"event-12","kind":"task","entity":"task-b","operation":"task.deleted","fields":{"source_event_id":"event-9"}},
+  {"id":"event-13","kind":"subtask","entity":"subtask-b","operation":"subtask.deleted","fields":{"task_id":"task-b","source_event_id":"event-12"}},
+  {"id":"event-14","kind":"dependency","entity":"task:task-a->task:task-b","operation":"dependency.removed","fields":{"source_id":"task-a","depends_on_id":"task-b","dependency_id":"task-dep","source_kind":"task","depends_on_kind":"task","source_event_id":"event-9"}},
+  {"id":"event-15","kind":"dependency","entity":"subtask:subtask-a->subtask:subtask-b","operation":"dependency.removed","fields":{"source_id":"subtask-a","depends_on_id":"subtask-b","dependency_id":"subtask-dep","source_kind":"subtask","depends_on_kind":"subtask","source_event_id":"event-9"}},
+  {"id":"event-16","kind":"dependency","entity":"task:task-a->subtask:subtask-b","operation":"dependency.removed","fields":{"source_id":"task-a","depends_on_id":"subtask-b","dependency_id":"mixed-dep","source_kind":"task","depends_on_kind":"subtask","source_event_id":"event-9"}}
+]

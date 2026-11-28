@@ -9,12 +9,12 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
-- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply>`
+- `trekoon epic <create|list|show|search|waves|export|reply>`
 - `trekoon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
 - `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
-- `trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>`
-- `trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim>`
-- `trekoon dep <add|add-many|remove|list|reverse>`
+- `trekoon task <list|show|brief|ready|search>`
+- `trekoon subtask <list|show|search>`
+- `trekoon dep <list|reverse>`
 - `trekoon events prune [--dry-run] [--archive] [--retention-days <n>]`
 - `trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]`
 - `trekoon sync status [--from <branch>]`
@@ -32,7 +32,6 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `--json` — structured JSON output; also the default for non-TTY stdout when no explicit machine mode is passed
 - `--toon` — TOON-encoded output (explicit opt-in, preferred for agent loops)
 - `--verbose` — include envelope metadata (`contractVersion`, `requestId`) in machine output; omitted by default
-- `--compact` — deprecated no-op alias (slim output is now the default), kept for one release
 - `--help` — root and command help
 - `--version` — CLI version
 
@@ -45,7 +44,7 @@ trekoon quickstart --toon
 
 Trekoon uses long-form flags for commands and subcommands. Root help and version
 also accept `-h` and `-v`. Use canonical long option names such as
-`--description` and `--dep` in prompts, scripts, docs, and reusable examples.
+`--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
 
 ## Pilot
 
@@ -239,53 +238,18 @@ These apply to `epic list`, `task list`, and `subtask list`:
 - All rows and statuses: `--all`
 - `--all` is mutually exclusive with `--status`, `--limit`, and `--cursor`
 
-## Update modes
+## Earlier epics and scripts
 
-These direct mutations apply to ordinary tracker records. For a lead-reviewed epic, use [pilot actions](#pilot) for assignment, review, delivery, and closure.
+Read an earlier epic with `epic show <id> --all`, inspect its dependencies with `epic waves <id>`, or save a Markdown copy with `epic export <id>`. If the epic has no `data.pilot`, its original ID, records and evidence remain available. To carry unfinished work forward, agree on the remaining scope and create a separate reviewed plan. The import returns a new epic ID.
 
-`epic update`, `task update`, and `subtask update` support two modes depending
-on whether you pass a positional ID.
+| Retired CLI operations | Current workflow |
+| --- | --- |
+| Inline `epic create`, imports without `pilot`, and task or subtask `create` / `create-many` | Put the tasks and subtasks in a reviewed plan file and import it with `epic create --from-file`. |
+| `epic expand`, entity `update` / `replace` / `delete`, and dependency `add` / `add-many` / `remove` | Revise the reviewed plan with `pilot amend`. Explain the scope change and use the current epic version. |
+| Task and subtask `claim`, direct status changes and `task done` | The lead uses `pilot assign`. The worker uses `pilot claim`, `pilot subtask` and `pilot submit`. The lead accepts the verified submission with `pilot accept` and closes the epic with `pilot close`. |
+| Global `--compact` | Omit it for the default machine envelope. For compact human output, use `--view compact` on a supported list or show command. |
 
-### Bulk mode (no positional ID)
-
-Target multiple rows directly with `--all` or `--ids`:
-
-```bash
-trekoon task update --all --status in_progress
-trekoon task update --ids <task-1>,<task-2> --append "\nFollow-up note"
-trekoon subtask update --all --status done
-trekoon epic update --ids <epic-1>,<epic-2> --status done
-```
-
-Rules:
-
-- `--all` and `--ids` are mutually exclusive
-- Epics and subtasks support `--append`, `--status`, or both
-- Tasks additionally support `--owner` (any combination of the three; at least one required)
-- `--append` and `--description` are mutually exclusive
-- Not one atomic transaction
-
-### Cascade mode (with positional ID)
-
-Close or reopen a whole tree from one root:
-
-```bash
-trekoon epic update <epic-id> --all --status done
-trekoon epic update <epic-id> --all --status todo
-trekoon task update <task-id> --all --status done
-trekoon task update <task-id> --all --status todo
-```
-
-Rules:
-
-- Updates the entity and all descendants atomically
-- Only `--status done|todo` is supported
-- Don't combine with `--ids`, `--append`, `--description`, or `--title`
-- Unresolved external dependencies abort the whole update (`dependency_blocked`)
-- Subtask cascade is accepted for consistency but just updates one subtask
-- Success response includes `data.cascade` with changed/unchanged IDs and counts
-
-## Epic create and expand
+## Epic create
 
 ### Structured plans (`--from-file`)
 
@@ -332,37 +296,9 @@ under [migrate backup](#migrate-backup).
 
 If validation fails, edit the reported field and repeat the dry-run. `--from-file <path>` accepts a regular file and enforces the plan-size cap. To read the same JSON through capped stdin, use `trekoon --toon epic create --from-file - < .trekoon/plans/plan.json`.
 
-References: `@key` resolves a temp key declared in the same plan; any other
-string is treated as an existing UUID. Temp keys share one flat namespace per
-plan — prefix subtask keys with the parent task key to keep them unique (e.g.
-`task-a-sub-1` under `task-a`). Unknown keys, missing fields, and invalid
-statuses are rejected with per-path issues. `--from-file` is mutually exclusive
-with the inline `--title/--description/--status/--task/--subtask/--dep`
-options. Task owner is included in `session`, `task ready`, `task show`,
-`epic show`, and `epic waves` outputs when present.
+Use `@key` for a reference declared in the same plan and a UUID for an existing item. Task and subtask keys share one namespace per plan. Unknown keys, missing fields and invalid statuses produce an issue at the affected path.
 
-Machine-mode create/expand responses preserve stable
-`EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus
-mappings and counts. File-plan create responses also include `data.quality`
-when `--quality warn|strict` is requested.
-
-### Inline specs
-
-Inline pipe-delimited `--task`/`--subtask`/`--dep` specs still exist for tiny
-graphs (`trekoon --toon epic create --title "..." --description "..." --task
-"key|Title|Description"`), but they are not recommended — use `--from-file`,
-which needs no escaping.
-
-### Dry run (`--dry-run`)
-
-Add `--dry-run` to either create form to validate without writing:
-
-```bash
-trekoon --toon epic create --from-file .trekoon/plans/plan.json --dry-run
-```
-
-On failure, fix the reported line in the plan file and rerun — issues are
-reported per path (`$.tasks[3].status: ...`), so retries are one-line edits.
+Machine output includes the saved epic, tasks, subtasks, dependencies, ID mappings and counts. With `--quality warn|strict`, it also includes `data.quality`.
 
 Dry-run validates the same graph as real create, including required fields,
 existing refs, unknown `@temp-key` refs, duplicate edges, and cycles. With
@@ -377,7 +313,7 @@ trekoon epic waves <epic-id>
 trekoon epic waves <epic-id> --summary
 ```
 
-One-call graph validation after create/expand. Groups the epic's tasks into
+Groups the epic's tasks into
 topological waves (wave 1 has no in-epic prerequisites; wave N+1 depends only
 on earlier waves) and returns, per task: `blockedBy` ids, `owner`,
 `status`, and a `ready` flag. Also returns summary counts (`taskCount`,
@@ -415,86 +351,15 @@ target status, and allowed transitions.
 **Upgrading from 0.3.0:** Entities with legacy statuses like `in-progress` can
 transition to any valid status without error.
 
-## Owner field
-
-Tasks and subtasks have an optional `owner` field. For tasks it can be set at
-creation time, per task, or in bulk for ordinary records. On a lead-reviewed epic, issue the assignment with `pilot assign`.
-
-```bash
-trekoon task create --epic <epic-id> --title "..." --description "..." --owner "<lane>"
-trekoon epic create ... --task "task-a|Title|Description||<lane>"
-trekoon task update <task-id> --owner "<owner>"
-trekoon task update --ids <task-1>,<task-2> --owner "<lane>"
-trekoon subtask update <subtask-id> --owner "agent-2"
-```
-
-Owner values are trimmed; whitespace-only owner writes clear the owner to `null`. `task update <id> --all --status done|todo --owner <lane>` and `subtask update <id> --all --status done|todo --owner <lane>` are rejected because positional cascade syntax supports status only. Owner is also accepted on `PATCH /api/tasks/{id}` and `PATCH /api/subtasks/{id}`.
-
-## Task claim
-
-For a lead-reviewed epic, use `pilot claim`. The command below describes the ordinary tracker operation.
-
-```bash
-trekoon task claim <task-id> --owner <owner>
-trekoon subtask claim <subtask-id> --owner <owner>
-```
-
-Atomically claim a task (or subtask) using a SQL compare-and-swap. Sets
-`status=in_progress` and `owner=<owner>` only when:
-
-- The task is in `todo` or `blocked` status, **and**
-- The `owner` column is `NULL` or already equal to `<owner>` (re-entrant claim)
-
-Two concurrent `task claim` calls racing on the same task return exactly one
-`claimed: true`. The loser gets `claimed: false` with `currentOwner` and
-`currentStatus` reflecting the winner's write.
-
-`--owner` is required.
-
-Response envelope:
-
-```text
-ok: true
-command: task.claim | subtask.claim
-data:
-  claimed: true | false
-  currentOwner: <owner> | null
-  currentStatus: in_progress | todo | blocked | done
-  task | subtask: { ...full record... }   # present only when claimed=true
-```
-
-When `claimed` is false, `task`/`subtask` is absent. `currentOwner` tells you
-who holds the lock. `currentStatus` tells you why the claim failed (already
-`done`, or `in_progress` by another owner).
-
-## Task done
-
-For a lead-reviewed epic, use `pilot accept`. The command below describes the ordinary tracker operation.
-
-`trekoon task done <task-id>` marks a task complete and returns the next ready
-candidate.
-
-- Auto-transitions through `in_progress` when current status is `todo` or
-  `blocked`, emitting two sync events for the intermediate step
-- Reports newly unblocked downstream tasks (`data.unblocked`)
-- Warns about incomplete subtasks (`data.warning`, `data.openSubtaskIds`)
-- Returns `data.nextCandidate` as `{ id, title }` (or `null`); read the next
-  task's full brief with `task show <id> --all` or `task brief <id>`
-
 ## Task brief
 
-For a lead-reviewed epic, use `pilot brief`. The command below describes the ordinary tracker operation.
-
-```bash
-trekoon task brief <task-id> [--owner <lane>]
+```sh
+trekoon task brief <task-id> [--owner <name>]
 ```
 
-Generates a paste-ready subagent handoff brief for one task: full title and
-description, epic context, direct blockers with statuses, and the exact
-claim/append/done command sequence. `--owner` substitutes the lane name into
-the commands; when omitted, the literal placeholder `<owner>` is used. When
-`.trekoon/standards.md` exists, its verbatim contents are included (machine
-`data.standards`; `null` when the file is absent).
+For reviewed work, the brief includes the criteria, dependencies, holds and a command to inspect the epic or resume with your role. Use `pilot brief` with your role for the assignment inbox.
+
+For an earlier task, the brief shows the saved task, epic, blockers and the contents of `.trekoon/standards.md` if present. Supply the owner's name to read board questions for that task.
 
 ## Subtask show
 
@@ -552,17 +417,9 @@ answering a board question leaves the task’s execution status alone.
 trekoon --toon session --item <id>
 ```
 
-Resolves any epic/task/subtask id in one call. Returns
-`item: { id, kind, parentEpicId, entity, readiness, suggestedNext }` where
-`kind` is one of `epic|task|subtask`. Epic and task entities match the full
-`epic show --all` / `task show --all` payloads (for a single subtask,
-`subtask show <id>` is the narrower read). `readiness` is scoped to
-`parentEpicId`. Replaces legacy show fallback cascades.
+Resolves an epic, task or subtask ID to its parent epic. For reviewed work, the response includes the epic overview or task brief. Its suggested command opens the graph or resumes the participant’s role. For earlier work, the response includes the saved entity, status, readiness, blockers and an inspection command.
 
-`session` also returns `data.suggestions` — up to 3 priority-ranked next
-actions, each `{ command, reason }`, based on recovery state, sync status, and
-task readiness. It replaces the removed `suggest` command and honors `--epic`
-scoping.
+An unscoped `session` suggests up to three next actions based on recovery needs, sync status and the current work.
 
 ## Sync commands
 

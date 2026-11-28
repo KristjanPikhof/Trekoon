@@ -9,52 +9,17 @@ import {
 export interface ParsedArgs {
   readonly positional: readonly string[];
   readonly options: ReadonlyMap<string, string>;
-  readonly optionEntries: readonly ParsedOptionEntry[];
   readonly flags: ReadonlySet<string>;
   readonly missingOptionValues: ReadonlySet<string>;
   readonly providedOptions: readonly string[];
 }
 
-export interface ParsedOptionEntry {
-  readonly key: string;
-  readonly value: string;
-}
-
-export interface OptionAliasDefinition {
-  readonly canonical: string;
-  readonly aliases: readonly string[];
-  readonly multiple?: boolean;
-}
-
-export interface OptionAliasConflict {
-  readonly canonical: string;
-  readonly keys: readonly string[];
-}
-
-export interface NormalizedParsedArgsResult {
-  readonly parsed: ParsedArgs;
-  readonly conflict?: OptionAliasConflict;
-}
-
-export const SEARCH_REPLACE_FIELDS = ["title", "description"] as const;
-
-export type SearchReplaceField = (typeof SEARCH_REPLACE_FIELDS)[number];
+export const SEARCH_FIELDS = ["title", "description"] as const;
 
 export interface ParsedCsvEnumOption<T extends string> {
   readonly values: readonly T[];
   readonly invalidValues: readonly string[];
   readonly empty: boolean;
-}
-
-export interface PreviewApplyModeSelection {
-  readonly mode: "preview" | "apply";
-  readonly conflict: boolean;
-}
-
-export interface ParsedCompactFields {
-  readonly fields: readonly string[];
-  readonly invalidEscape: string | null;
-  readonly hasDanglingEscape: boolean;
 }
 
 const LONG_PREFIX = "--";
@@ -63,7 +28,6 @@ const SHORT_FLAG_PATTERN = /^-([A-Za-z])$/u;
 export function parseArgs(args: readonly string[]): ParsedArgs {
   const positional: string[] = [];
   const options = new Map<string, string>();
-  const optionEntries: ParsedOptionEntry[] = [];
   const flags = new Set<string>();
   const missingOptionValues = new Set<string>();
   const providedOptions: string[] = [];
@@ -98,14 +62,12 @@ export function parseArgs(args: readonly string[]): ParsedArgs {
     }
 
     options.set(key, value);
-    optionEntries.push({ key, value });
     index += 1;
   }
 
   return {
     positional,
     options,
-    optionEntries,
     flags,
     missingOptionValues,
     providedOptions,
@@ -125,65 +87,6 @@ export function readOption(options: ReadonlyMap<string, string>, ...keys: string
 
 export function hasFlag(flags: ReadonlySet<string>, ...keys: string[]): boolean {
   return keys.some((key) => flags.has(key));
-}
-
-export function readOptions(optionEntries: readonly ParsedOptionEntry[], ...keys: string[]): string[] {
-  const allowedKeys = new Set<string>(keys);
-  return optionEntries.filter((entry) => allowedKeys.has(entry.key)).map((entry) => entry.value);
-}
-
-export function normalizeOptionAliases(
-  parsed: ParsedArgs,
-  definitions: readonly OptionAliasDefinition[],
-): NormalizedParsedArgsResult {
-  const aliases = new Map<string, OptionAliasDefinition>();
-  for (const definition of definitions) {
-    aliases.set(definition.canonical, definition);
-    for (const alias of definition.aliases) {
-      aliases.set(alias, definition);
-    }
-  }
-
-  const rewriteKey = (key: string): string => aliases.get(key)?.canonical ?? key;
-  for (const definition of definitions) {
-    if (definition.multiple === true) {
-      continue;
-    }
-
-    const keys = parsed.optionEntries
-      .filter((entry) => rewriteKey(entry.key) === definition.canonical)
-      .map((entry) => entry.key);
-    const usesAlias = keys.some((key) => key !== definition.canonical);
-    if (keys.length > 1 && usesAlias) {
-      return {
-        parsed,
-        conflict: {
-          canonical: definition.canonical,
-          keys,
-        },
-      };
-    }
-  }
-
-  const optionEntries = parsed.optionEntries.map((entry) => ({
-    key: rewriteKey(entry.key),
-    value: entry.value,
-  }));
-  const options = new Map<string, string>();
-  for (const entry of optionEntries) {
-    options.set(entry.key, entry.value);
-  }
-
-  return {
-    parsed: {
-      positional: parsed.positional,
-      options,
-      optionEntries,
-      flags: new Set([...parsed.flags].map(rewriteKey)),
-      missingOptionValues: new Set([...parsed.missingOptionValues].map(rewriteKey)),
-      providedOptions: parsed.providedOptions.map(rewriteKey),
-    },
-  };
 }
 
 export function readMissingOptionValue(
@@ -273,138 +176,8 @@ export function parseCsvEnumOption<const T extends readonly string[]>(
   };
 }
 
-export function resolvePreviewApplyMode(
-  flags: ReadonlySet<string>,
-  previewKey = "preview",
-  applyKey = "apply",
-): PreviewApplyModeSelection {
-  const preview = flags.has(previewKey);
-  const apply = flags.has(applyKey);
-  return {
-    mode: apply ? "apply" : "preview",
-    conflict: preview && apply,
-  };
-}
-
 export function isValidCompactTempKey(value: string): value is CompactTempKey {
   return /^[A-Za-z][A-Za-z0-9._-]{0,63}$/u.test(value);
-}
-
-export function parseCompactFields(rawValue: string): ParsedCompactFields {
-  const fields: string[] = [];
-  let current = "";
-  let escaping = false;
-
-  for (const character of rawValue) {
-    if (escaping) {
-      switch (character) {
-        case "|":
-          current += "|";
-          break;
-        case "\\":
-          current += "\\";
-          break;
-        case "n":
-          current += "\n";
-          break;
-        case "r":
-          current += "\r";
-          break;
-        case "t":
-          current += "\t";
-          break;
-        default:
-          return {
-            fields,
-            invalidEscape: `\\${character}`,
-            hasDanglingEscape: false,
-          };
-      }
-
-      escaping = false;
-      continue;
-    }
-
-    if (character === "\\") {
-      escaping = true;
-      continue;
-    }
-
-    if (character === "|") {
-      fields.push(current);
-      current = "";
-      continue;
-    }
-
-    current += character;
-  }
-
-  if (escaping) {
-    return {
-      fields,
-      invalidEscape: null,
-      hasDanglingEscape: true,
-    };
-  }
-
-  fields.push(current);
-  return {
-    fields,
-    invalidEscape: null,
-    hasDanglingEscape: false,
-  };
-}
-
-export function endsWithBareCompactPipe(rawSpec: string): boolean {
-  if (!rawSpec.endsWith("|")) {
-    return false;
-  }
-  let backslashes = 0;
-  for (let i = rawSpec.length - 2; i >= 0 && rawSpec[i] === "\\"; i--) {
-    backslashes++;
-  }
-  return backslashes % 2 === 0;
-}
-
-export function containsBareDoubleCompactPipe(rawSpec: string): boolean {
-  let escaping = false;
-  let prevBarePipe = false;
-  for (const character of rawSpec) {
-    if (escaping) {
-      escaping = false;
-      prevBarePipe = false;
-      continue;
-    }
-    if (character === "\\") {
-      escaping = true;
-      prevBarePipe = false;
-      continue;
-    }
-    if (character === "|") {
-      if (prevBarePipe) {
-        return true;
-      }
-      prevBarePipe = true;
-      continue;
-    }
-    prevBarePipe = false;
-  }
-  return false;
-}
-
-export function describeCompactPipeIssue(rawSpec: string): string {
-  const doublePipe = containsBareDoubleCompactPipe(rawSpec);
-  const trailingPipe = endsWithBareCompactPipe(rawSpec);
-  if (doublePipe && trailingPipe) {
-    return "Spec has bare `||` and ends with a trailing `|`. `||` (logical-OR or back-to-back pipes) adds two extra fields per occurrence; a trailing `|` creates an empty final field. Escape literal pipes as `\\|` or rephrase (e.g. `||` -> `or`), and drop the trailing `|`.";
-  }
-  if (doublePipe) {
-    return "Spec has bare `||` (two pipes back-to-back) — common with JS logical-OR (`a || b`) or shell OR (`cmd a || cmd b`). Every unescaped `|` adds a field, so `||` adds two extra fields. Escape literal pipes as `\\|` or rephrase the operator (e.g. `||` -> `or`).";
-  }
-  if (trailingPipe) {
-    return "Spec ends with a bare `|`. The trailing `|` is not a terminator — it creates an empty final field. Drop the trailing `|`.";
-  }
-  return "Bare `|` inside a field value is a field separator. Escape literal pipes as `\\|` or rephrase the value to avoid `|`.";
 }
 
 export function parseCompactEntityRef(rawValue: string): CompactEntityRef {

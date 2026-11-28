@@ -43,7 +43,7 @@ test("ordinary progress matches CLI readiness, preserves siblings in deltas and 
     mutations.addDependency(downstream.id, upstream.id);
     mutations.addDependency(plan.id, upstream.id);
     const active = mutations.createTask({ epicId: epic.id, title: "Inspect the queue", description: "Finish the queue repair." });
-    mutations.claimTask({ taskId: active.id, owner: "Dana" });
+    mutations.updateTask(active.id, { status: "in_progress", owner: "Dana" });
     mutations.updateEpic(archive.id, { description: "A newly corrected archive." });
 
     const first = buildBoardSnapshot(domain);

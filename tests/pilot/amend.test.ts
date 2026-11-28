@@ -22,3 +22,32 @@ test("a lead can finish a placeholder draft without replacing the epic or losing
     f.close();
   }
 });
+
+test("amendment keeps imported subtask IDs and worker verification", () => {
+  const step = { key: "exercise", parent: "@api", title: "Exercise renewal", description: "Verify the published response." };
+  const f = openFixture({ ...fixture, subtasks: [step] });
+  try {
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    const child = f.graph.subtasks[0]!;
+    const proof = "Both renewal responses matched the published fixture.";
+    f.call(worker, "subtask", { ref: child.id, text: proof });
+    const args = {
+      ref: String(readPilotOverview(f.db, f.id)!.version),
+      text: "The lead agreed to clarify the session expiry description.",
+    };
+    const revised = { ...fixture, description: "Resume the interrupted action after session expiry." };
+    expect(() => f.call(f.lead, "amend", {
+      ...args, input: { ...revised, subtasks: [{ ...step, key: "another" }] },
+    })).toThrow("Omit subtasks from the amendment");
+    f.call(f.lead, "amend", { ...args, input: revised });
+    expect(f.db.query("SELECT id, task_id, status FROM subtasks").all()).toEqual([
+      { id: child.id, task_id: worker.taskId, status: "done" },
+    ]);
+    expect(f.call(worker, "history").history).toContainEqual(expect.objectContaining({
+      action: "verified subtask", task: worker.taskId, detail: child.id + " " + proof,
+    }));
+  } finally {
+    f.close();
+  }
+});

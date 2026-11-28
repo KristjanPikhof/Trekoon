@@ -7,29 +7,14 @@ import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
 import { ENTITY_OPERATIONS } from "./mutation-operations";
-import {
-  buildMatchSnippet,
-  buildReplacementSnippet,
-  countMatches,
-  replaceMatches,
-  summarizeMatches,
-} from "./search";
 import { TrackerDomain, validateStatusTransition } from "./tracker-domain";
 import {
   type CompactEpicCreateResult,
-  type CompactEpicExpandResult,
-  type CompactDependencyBatchAddResult,
   type CompactDependencySpec,
-  type CompactSubtaskBatchCreateResult,
   type CompactSubtaskSpec,
-  type CompactTaskBatchCreateResult,
   type CompactTaskSpec,
   type DependencyRecord,
   type EpicRecord,
-  type SearchEntityMatch,
-  type SearchField,
-  type SearchNode,
-  type SearchSummary,
   type StatusCascadeBlocker,
   type StatusCascadePlan,
   type SubtaskRecord,
@@ -191,11 +176,6 @@ function idempotencyPruneKeyForDatabase(db: Database): string {
   return next;
 }
 
-interface ScopeReplacementResult {
-  readonly matches: readonly SearchEntityMatch[];
-  readonly summary: SearchSummary;
-}
-
 export class MutationService {
   readonly #db: Database;
   readonly #cwd: string;
@@ -277,13 +257,13 @@ export class MutationService {
   }
 
   #writeEpicGraph(input: EpicGraphInput, write: () => CreatedEpicGraph): CreatedEpicGraph {
+    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
+      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
+    }
     return this.#writeTransaction(() => input.pilot ? withPilotWrite(this.#db, write) : write());
   }
 
   createEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
-    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
-      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
-    }
     return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
       const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
       const { epic, tasks, subtasks, dependencies } = createdGraph;
@@ -445,18 +425,7 @@ export class MutationService {
     });
   }
 
-  updateEpicStatusCascade(id: string, status: string): StatusCascadePlan {
-    return this.#writeTransaction((): StatusCascadePlan => {
-      const plan = this.#domain.planStatusCascade("epic", id, status);
-      this.#assertCascadeNotBlocked(plan);
-      this.#applyStatusCascadePlan(plan);
-      return plan;
-    });
-  }
-
   /**
-   * Atomic If-Match CAS variant of {@link updateEpicStatusCascade}.
-   *
    * Cascades touch many rows so a row-level SQL CAS isn't a natural fit;
    * instead the precondition is enforced inside the same writeTransaction
    * as the cascade plan. The BEGIN IMMEDIATE write lock guarantees no
@@ -486,128 +455,11 @@ export class MutationService {
     });
   }
 
-  deleteEpic(id: string): void {
-    this.#writeTransaction((): void => {
-      const tasks = this.#domain.listTasks(id);
-      const taskIds = tasks.map((task) => task.id);
-      const subtasksByTaskId = taskIds.length > 0
-        ? this.#domain.listSubtasksByTaskIds(taskIds)
-        : new Map<string, readonly SubtaskRecord[]>();
-
-      // Collect every dependency touching the cascaded tasks/subtasks BEFORE
-      // the epic delete fires. The dependencies table has no FK to
-      // tasks/subtasks so SQLite ON DELETE CASCADE leaves these rows
-      // orphaned — we must clean them up here AND emit canonical
-      // `dependency.removed` events so the WAL watcher's event-cursor path
-      // can surface deletedDependencyIds to peer boards without falling
-      // back to a full-snapshot rebuild.
-      const cascadeNodeIds: string[] = [];
-      for (const task of tasks) {
-        cascadeNodeIds.push(task.id);
-        const subtasks = subtasksByTaskId.get(task.id) ?? [];
-        for (const subtask of subtasks) {
-          cascadeNodeIds.push(subtask.id);
-        }
-      }
-      const cascadedDependencies = cascadeNodeIds.length > 0
-        ? this.#domain.listDependenciesTouchingNodes(cascadeNodeIds)
-        : [];
-
-      this.#domain.deleteEpic(id);
-      // Explicitly delete the dependency rows that touched the cascaded
-      // nodes. domain.deleteEpic relies on SQLite CASCADE for tasks/subtasks
-      // but does not (and cannot) reach the dependencies table.
-      if (cascadedDependencies.length > 0) {
-        this.#domain.removeDependenciesByIds(cascadedDependencies.map((dependency) => dependency.id));
-      }
-
-      const epicDeleteEventId = this.#emitEpicDeleted(id);
-
-      for (const task of tasks) {
-        // Stamp cascaded task.deleted events with the parent epic-delete event
-        // id so peer worktrees can suppress the per-task __delete__ conflict
-        // when an epic-level conflict is already pending. Without this, a peer
-        // with edits on the epic's tasks gets N+1 conflicts (epic + one per
-        // task) instead of the single epic-level conflict.
-        const taskDeleteEventId = this.#emitTaskDeleted(task.id, { sourceEventId: epicDeleteEventId });
-        const subtasks = subtasksByTaskId.get(task.id) ?? [];
-        for (const subtask of subtasks) {
-          this.#emitSubtaskDeleted(subtask.id, { taskId: task.id, sourceEventId: taskDeleteEventId });
-        }
-      }
-
-      // Emit dependency.removed for each cascaded dep. Stamp them with the
-      // epic-delete event id so peer worktrees can suppress the per-dep
-      // conflict the same way cascaded task.deleted events are suppressed
-      // behind a pending epic-level conflict.
-      for (const dependency of cascadedDependencies) {
-        this.#appendEntityEvent(
-          "dependency",
-          this.#dependencyEventEntityId(dependency),
-          ENTITY_OPERATIONS.dependency.removed,
-          this.#dependencyEventFields({
-            dependencyId: dependency.id,
-            sourceId: dependency.sourceId,
-            sourceKind: dependency.sourceKind,
-            dependsOnId: dependency.dependsOnId,
-            dependsOnKind: dependency.dependsOnKind,
-            sourceEventId: epicDeleteEventId,
-          }),
-        );
-      }
-    });
-  }
-
   createTask(input: { epicId: string; title: string; description: string; status?: string | undefined; owner?: string | undefined }): TaskRecord {
     return this.#writeTransaction((): TaskRecord => {
       const task = this.#domain.createTask(input);
       this.#emitTaskCreated(task);
       return task;
-    });
-  }
-
-  createTaskBatch(input: { epicId: string; specs: readonly CompactTaskSpec[] }): CompactTaskBatchCreateResult {
-    return this.#writeTransaction((): CompactTaskBatchCreateResult => {
-      const created = this.#domain.createTaskBatch(input);
-      for (const task of created.tasks) {
-        this.#emitTaskCreated(task);
-      }
-      return created;
-    });
-  }
-
-  expandEpic(input: {
-    epicId: string;
-    taskSpecs: readonly CompactTaskSpec[];
-    subtaskSpecs: readonly CompactSubtaskSpec[];
-    dependencySpecs: readonly CompactDependencySpec[];
-  }): CompactEpicExpandResult {
-    return this.#writeTransaction((): CompactEpicExpandResult => {
-      const created = this.#domain.expandEpic(input);
-      for (const task of created.tasks) {
-        this.#emitTaskCreated(task);
-      }
-
-      for (const subtask of created.subtasks) {
-        this.#emitSubtaskCreated(subtask);
-      }
-
-      for (const dependency of created.dependencies) {
-        this.#appendEntityEvent(
-          "dependency",
-          this.#dependencyEventEntityId(dependency),
-          ENTITY_OPERATIONS.dependency.added,
-          this.#dependencyEventFields({
-            dependencyId: dependency.id,
-            sourceId: dependency.sourceId,
-            sourceKind: dependency.sourceKind,
-            dependsOnId: dependency.dependsOnId,
-            dependsOnKind: dependency.dependsOnKind,
-          }),
-        );
-      }
-
-      return created;
     });
   }
 
@@ -689,384 +541,12 @@ export class MutationService {
     });
   }
 
-  /**
-   * Atomically append text to a task's description using a single SQL
-   * `description = description || ?` expression inside a write transaction.
-   *
-   * This eliminates the read-modify-write TOCTOU race that existed when
-   * callers read the description, computed the new value in application code,
-   * then issued a separate update write.  Two concurrent appends targeting
-   * the same task will each hold their own BEGIN IMMEDIATE lock in turn and
-   * see the other's text already committed, so neither write is lost.
-   *
-   * The separator matches the `appendLine` helper used across the CLI:
-   * an empty description gets the text directly, a non-empty description
-   * gets a `\n` prefix on the appended text.
-   *
-   * Optional `status` is validated through the normal status-machine checker
-   * and applied atomically in the same statement so combined
-   * `--append --status` flows remain a single write.
-   */
-  appendToTaskDescription(input: {
-    taskId: string;
-    append: string;
-    status?: string | undefined;
-    owner?: string | null | undefined;
-  }): TaskRecord {
-    return this.#writeTransaction((): TaskRecord => {
-      const existing = this.#domain.getTaskOrThrow(input.taskId);
-      if (input.status !== undefined) {
-        validateStatusTransition(existing.status, input.status, "task", input.taskId);
-        // Enforce dependency gating BEFORE the direct UPDATE bypass below.
-        // The combined append+status path issues its own SQL UPDATE rather
-        // than going through `domain.updateTask`, so without this call a
-        // blocked task with unresolved upstream deps could be flipped into
-        // a gated status (in_progress/done) — defeating the
-        // dependency_blocked contract. Symmetric with claimTask /
-        // markTaskDoneAtomically gating sites.
-        this.#domain.assertNoUnresolvedDependenciesForStatusTransition(
-          input.taskId,
-          "task",
-          existing.status,
-          input.status,
-        );
-      }
-      const separator = existing.description.length > 0 ? "\n" : "";
-      const now = Date.now();
-      const nextStatus = input.status ?? existing.status;
-      const normalizedOwner = normalizeOwnerInput(input.owner);
-      const nextOwner = normalizedOwner === undefined ? existing.owner : normalizedOwner;
-      this.#db
-        .query(
-          "UPDATE tasks SET description = description || ?, status = ?, owner = ?, updated_at = ?, version = version + 1 WHERE id = ?;",
-        )
-        .run(separator + input.append, nextStatus, nextOwner, now, input.taskId);
-      const task = this.#domain.getTaskOrThrow(input.taskId);
-      this.#emitTaskUpdated(task);
-      return task;
-    });
-  }
-
-  /**
-   * Atomically append text to a subtask's description.
-   * Same semantics as `appendToTaskDescription`.
-   */
-  appendToSubtaskDescription(input: {
-    subtaskId: string;
-    append: string;
-    status?: string | undefined;
-    owner?: string | null | undefined;
-  }): SubtaskRecord {
-    return this.#writeTransaction((): SubtaskRecord => {
-      const existing = this.#domain.getSubtaskOrThrow(input.subtaskId);
-      if (input.status !== undefined) {
-        validateStatusTransition(existing.status, input.status, "subtask", input.subtaskId);
-        // Mirror of appendToTaskDescription: gate the combined
-        // append+status path through assertNoUnresolvedDependenciesForStatusTransition
-        // so subtasks cannot bypass dependency resolution via the bypass UPDATE.
-        this.#domain.assertNoUnresolvedDependenciesForStatusTransition(
-          input.subtaskId,
-          "subtask",
-          existing.status,
-          input.status,
-        );
-      }
-      const separator = existing.description.length > 0 ? "\n" : "";
-      const now = Date.now();
-      const nextStatus = input.status ?? existing.status;
-      const normalizedOwner = normalizeOwnerInput(input.owner);
-      const nextOwner = normalizedOwner === undefined ? existing.owner : normalizedOwner;
-      this.#db
-        .query(
-          "UPDATE subtasks SET description = description || ?, status = ?, owner = ?, updated_at = ?, version = version + 1 WHERE id = ?;",
-        )
-        .run(separator + input.append, nextStatus, nextOwner, now, input.subtaskId);
-      const subtask = this.#domain.getSubtaskOrThrow(input.subtaskId);
-      this.#emitSubtaskUpdated(subtask);
-      return subtask;
-    });
-  }
-
-  /**
-   * Atomically append text to an epic's description.
-   * Same semantics as `appendToTaskDescription`.
-   */
-  appendToEpicDescription(input: {
-    epicId: string;
-    append: string;
-    status?: string | undefined;
-  }): EpicRecord {
-    return this.#writeTransaction((): EpicRecord => {
-      const existing = this.#domain.getEpicOrThrow(input.epicId);
-      if (input.status !== undefined) {
-        validateStatusTransition(existing.status, input.status, "epic", input.epicId);
-      }
-      const separator = existing.description.length > 0 ? "\n" : "";
-      const now = Date.now();
-      const nextStatus = input.status ?? existing.status;
-      this.#db
-        .query(
-          "UPDATE epics SET description = description || ?, status = ?, updated_at = ?, version = version + 1 WHERE id = ?;",
-        )
-        .run(separator + input.append, nextStatus, now, input.epicId);
-      const epic = this.#domain.getEpicOrThrow(input.epicId);
-      this.#emitEpicUpdated(epic);
-      return epic;
-    });
-  }
-
-  /**
-   * Mark a task `done` atomically in a single write transaction.
-   *
-   * Background (Trekoon task 4a0111c4-6400-4a77-b4f3-d9ad863e47db / system
-   * hardening): the legacy `task done` handler issued two separate
-   * `updateTask` mutations whenever the task was in `todo` or `blocked`
-   * (auto-stepping through `in_progress` to satisfy the public status-machine
-   * checker). Each `updateTask` ran in its own `BEGIN IMMEDIATE` transaction,
-   * so a crash, kill, or thrown exception between the two writes could leave
-   * the task wedged in `in_progress` forever — even though the user had
-   * asked to mark it done.
-   *
-   * This method consolidates the operation into one transaction and bypasses
-   * `validateStatusTransition`. THIS IS THE ONE INTENTIONAL DIRECT-STATUS-WRITE
-   * EXCEPTION in the codebase: every other status mutation MUST go through the
-   * public transition checker. The bypass is safe here because the resulting
-   * status (`done`) is a documented terminal target reachable from every
-   * non-`done` status (`todo`, `blocked`, `in_progress`) in the status
-   * machine. See docs/machine-contracts.md for the canonical exceptions list.
-   *
-   * Contract:
-   *  - On success: task row is `done`; exactly one `task.updated` event is
-   *    emitted (no intermediate `in_progress` event); pre-blocked reverse
-   *    deps are captured inside the same transaction so the unblocked-array
-   *    computed by the caller is consistent with the post-COMMIT snapshot.
-   *  - On failure (throw): `ROLLBACK` restores the original status — task is
-   *    NEVER observable in `in_progress` due to a partial done.
-   *
-   * The caller supplies `computeSnapshot` which runs inside the transaction
-   * AFTER the row has been flipped to `done`. This is where the command
-   * layer computes readiness / unblocked / next without leaking
-   * `buildTaskReadiness` into the domain layer.
-   */
-  markTaskDoneAtomically<T>(input: {
-    taskId: string;
-    computeSnapshot: (params: {
-      domain: TrackerDomain;
-      completed: TaskRecord;
-      preBlockedReverseDepIds: readonly string[];
-    }) => T;
-  }): T {
-    return this.#writeTransaction((): T => {
-      const existing = this.#domain.getTaskOrThrow(input.taskId);
-
-      // Positive allowlist of acceptable source statuses for the atomic done
-      // bypass. Any future terminal status (e.g. `cancelled`, `archived`) MUST
-      // be explicitly added here before it can be auto-flipped to `done`;
-      // otherwise it falls through to this guard and surfaces as
-      // `already_done`. This is safer than the legacy
-      // `existing.status === "done"` negative check, which silently accepted
-      // any new terminal status as "still allowed to transition to done".
-      if (existing.status !== "todo" && existing.status !== "blocked" && existing.status !== "in_progress") {
-        throw new DomainError({
-          code: "already_done",
-          message: "Task is already done",
-          details: { id: input.taskId },
-        });
-      }
-
-      // Enforce dependency gating BEFORE the direct UPDATE bypass. The atomic
-      // done flow skips `validateStatusTransition`, so without this call a
-      // blocked task with unresolved upstream deps would be silently flipped
-      // to `done` — defeating the dependency_blocked contract.
-      this.#domain.assertNoUnresolvedDependenciesForStatusTransition(
-        input.taskId,
-        "task",
-        existing.status,
-        "done",
-      );
-
-      // Snapshot direct task-level reverse-dep blockers BEFORE the status
-      // flip so the post-write snapshot can diff "newly-unblocked" tasks.
-      const reverseDeps = this.#domain.listReverseDependencies(input.taskId);
-      const directRevDepTaskIds = reverseDeps
-        .filter((rd) => rd.isDirect && rd.kind === "task")
-        .map((rd) => rd.id);
-      const preDepStatuses = this.#domain.batchResolveDependencyStatuses(directRevDepTaskIds);
-      const preBlockedReverseDepIds = directRevDepTaskIds.filter((id) => {
-        const resolved = preDepStatuses.get(id);
-        return resolved !== undefined && resolved.blockers.length > 0;
-      });
-
-      // Direct UPDATE bypassing validateStatusTransition. See method-doc
-      // comment above for the rationale: this is the ONLY allowed direct
-      // status write in the codebase; do not copy this pattern elsewhere.
-      const now: number = Date.now();
-      this.#db
-        .query("UPDATE tasks SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?;")
-        .run("done", now, input.taskId);
-
-      const completed = this.#domain.getTaskOrThrow(input.taskId);
-
-      // Emit exactly one task.updated event. Payload shape matches the
-      // canonical #emitTaskUpdated contract — sync consumers see a single
-      // logical "task became done" transition, never a phantom intermediate
-      // in_progress step.
-      this.#emitTaskUpdated(completed);
-
-      return input.computeSnapshot({
-        domain: this.#domain,
-        completed,
-        preBlockedReverseDepIds,
-      });
-    });
-  }
-
-  /**
-   * Atomically claim a task for an owner using a SQL compare-and-swap.
-   *
-   * The UPDATE predicate ensures:
-   *   - Only `todo` or `blocked` tasks can be claimed (not `done` or
-   *     already-in_progress tasks owned by someone else).
-   *   - An owner can re-claim their own in-progress task (idempotent).
-   *   - Exactly one caller gets `claimed: true` when two concurrent calls race.
-   *
-   * Returns `{ claimed, currentOwner, currentStatus }`.
-   * When `claimed` is true the returned `task` is the post-update record.
-   */
-  claimTask(input: { taskId: string; owner: string }): {
-    claimed: boolean;
-    currentOwner: string | null;
-    currentStatus: string;
-    task?: TaskRecord;
-  } {
-    return this.#writeTransaction(() => {
-      // Enforce dependency gating BEFORE the CAS so a blocked-by-unresolved-dep
-      // task cannot be silently flipped into `in_progress`. Symmetric with
-      // markTaskDoneAtomically: both "forward-progress" terminal/active
-      // transitions go through the same gating call. A pre-existing in_progress
-      // or done row is short-circuited because its existing status equals the
-      // next status (or is non-gated terminal) and the gating helper returns
-      // early.
-      const existing = this.#domain.getTask(input.taskId);
-      if (existing && (existing.status === "todo" || existing.status === "blocked")) {
-        this.#domain.assertNoUnresolvedDependenciesForStatusTransition(
-          input.taskId,
-          "task",
-          existing.status,
-          "in_progress",
-        );
-      }
-
-      const now = Date.now();
-      const result = this.#db
-        .query(
-          `UPDATE tasks
-              SET status = 'in_progress', owner = ?, updated_at = ?, version = version + 1
-            WHERE id = ?
-              AND status IN ('todo', 'blocked')
-              AND (owner IS NULL OR owner = ?)
-           RETURNING id`,
-        )
-        .get(input.owner, now, input.taskId, input.owner) as { id: string } | null;
-
-      if (result !== null) {
-        const task = this.#domain.getTaskOrThrow(input.taskId);
-        this.#emitTaskUpdated(task);
-        return {
-          claimed: true,
-          currentOwner: input.owner,
-          currentStatus: "in_progress",
-          task,
-        };
-      }
-
-      // CAS failed — fetch current state for the caller
-      const current = this.#domain.getTaskOrThrow(input.taskId);
-      return {
-        claimed: false,
-        currentOwner: current.owner,
-        currentStatus: current.status,
-      };
-    });
-  }
-
-  /**
-   * Atomically claim a subtask for an owner using a SQL compare-and-swap.
-   * Same semantics as `claimTask`.
-   */
-  claimSubtask(input: { subtaskId: string; owner: string }): {
-    claimed: boolean;
-    currentOwner: string | null;
-    currentStatus: string;
-    subtask?: SubtaskRecord;
-  } {
-    return this.#writeTransaction(() => {
-      // Mirror of claimTask: gate the todo/blocked → in_progress transition
-      // through assertNoUnresolvedDependenciesForStatusTransition so subtask
-      // claims cannot bypass dependency resolution.
-      const existing = this.#domain.getSubtask(input.subtaskId);
-      if (existing && (existing.status === "todo" || existing.status === "blocked")) {
-        this.#domain.assertNoUnresolvedDependenciesForStatusTransition(
-          input.subtaskId,
-          "subtask",
-          existing.status,
-          "in_progress",
-        );
-      }
-
-      const now = Date.now();
-      const result = this.#db
-        .query(
-          `UPDATE subtasks
-              SET status = 'in_progress', owner = ?, updated_at = ?, version = version + 1
-            WHERE id = ?
-              AND status IN ('todo', 'blocked')
-              AND (owner IS NULL OR owner = ?)
-           RETURNING id`,
-        )
-        .get(input.owner, now, input.subtaskId, input.owner) as { id: string } | null;
-
-      if (result !== null) {
-        const subtask = this.#domain.getSubtaskOrThrow(input.subtaskId);
-        this.#emitSubtaskUpdated(subtask);
-        return {
-          claimed: true,
-          currentOwner: input.owner,
-          currentStatus: "in_progress",
-          subtask,
-        };
-      }
-
-      const current = this.#domain.getSubtaskOrThrow(input.subtaskId);
-      return {
-        claimed: false,
-        currentOwner: current.owner,
-        currentStatus: current.status,
-      };
-    });
-  }
-
-  updateTaskStatusCascade(id: string, status: string): StatusCascadePlan {
-    return this.#writeTransaction((): StatusCascadePlan => {
-      const plan = this.#domain.planStatusCascade("task", id, status);
-      this.#assertCascadeNotBlocked(plan);
-      this.#applyStatusCascadePlan(plan);
-      return plan;
-    });
-  }
-
   deleteTask(id: string): { deletedSubtaskIds: string[]; deletedDependencyIds: string[] } {
     return this.#writeTransaction((): { deletedSubtaskIds: string[]; deletedDependencyIds: string[] } => {
       const plan = this.#domain.planTaskDeletion(id);
-      // Capture the parent epic id BEFORE delete so the canonical task.deleted
-      // event can fan-in to the parent epic in the WAL watcher event-cursor
-      // path. Without this the watcher cannot reconstruct the parent epic
-      // change (taskIds / counts / searchText) from the event stream alone
-      // for non-cascade deletes.
-      const existing = this.#domain.getTaskOrThrow(id);
-      const parentEpicId = existing.epicId;
+      const { epicId } = this.#domain.getTaskOrThrow(id);
       this.#domain.deleteTask(id);
-      const taskDeleteEventId = this.#emitTaskDeleted(id, { epicId: parentEpicId });
+      const taskDeleteEventId = this.#appendEntityEvent("task", id, ENTITY_OPERATIONS.task.deleted, { epic_id: epicId });
 
       for (const subtaskId of plan.subtaskIds) {
         this.#emitSubtaskDeleted(subtaskId, { taskId: id, sourceEventId: taskDeleteEventId });
@@ -1124,16 +604,6 @@ export class MutationService {
         status: 201,
         responseData: input.buildResponseData({ subtask, domain: this.#domain }),
       };
-    });
-  }
-
-  createSubtaskBatch(input: { taskId: string; specs: readonly CompactSubtaskSpec[] }): CompactSubtaskBatchCreateResult {
-    return this.#writeTransaction((): CompactSubtaskBatchCreateResult => {
-      const created = this.#domain.createSubtaskBatch(input);
-      for (const subtask of created.subtasks) {
-        this.#emitSubtaskCreated(subtask);
-      }
-      return created;
     });
   }
 
@@ -1343,27 +813,6 @@ export class MutationService {
     });
   }
 
-  addDependencyBatch(input: { specs: readonly CompactDependencySpec[] }): CompactDependencyBatchAddResult {
-    return this.#writeTransaction((): CompactDependencyBatchAddResult => {
-      const created = this.#domain.addDependencyBatch(input);
-      for (const dependency of created.dependencies) {
-        this.#appendEntityEvent(
-          "dependency",
-          this.#dependencyEventEntityId(dependency),
-          ENTITY_OPERATIONS.dependency.added,
-          this.#dependencyEventFields({
-            dependencyId: dependency.id,
-            sourceId: dependency.sourceId,
-            sourceKind: dependency.sourceKind,
-            dependsOnId: dependency.dependsOnId,
-            dependsOnKind: dependency.dependsOnKind,
-          }),
-        );
-      }
-      return created;
-    });
-  }
-
   removeDependency(sourceId: string, dependsOnId: string): number {
     return this.#writeTransaction((): number => {
       const existingDependency = this.#domain.listDependencies(sourceId)
@@ -1488,60 +937,6 @@ export class MutationService {
     return undefined;
   }
 
-  previewEpicReplacement(
-    epicId: string,
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#previewScopeReplacement(this.#domain.collectEpicSearchScope(epicId), searchText, replacementText, fields);
-  }
-
-  applyEpicReplacement(
-    epicId: string,
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#applyScopeReplacement(this.#domain.collectEpicSearchScope(epicId), searchText, replacementText, fields);
-  }
-
-  previewTaskReplacement(
-    taskId: string,
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#previewScopeReplacement(this.#domain.collectTaskSearchScope(taskId), searchText, replacementText, fields);
-  }
-
-  applyTaskReplacement(
-    taskId: string,
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#applyScopeReplacement(this.#domain.collectTaskSearchScope(taskId), searchText, replacementText, fields);
-  }
-
-  previewSubtaskReplacement(
-    subtaskId: string,
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#previewScopeReplacement(this.#domain.collectSubtaskSearchScope(subtaskId), searchText, replacementText, fields);
-  }
-
-  applySubtaskReplacement(
-    subtaskId: string,
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#applyScopeReplacement(this.#domain.collectSubtaskSearchScope(subtaskId), searchText, replacementText, fields);
-  }
-
   #appendEntityEvent(
     entityKind: "epic" | "task" | "subtask" | "dependency",
     entityId: string,
@@ -1577,10 +972,6 @@ export class MutationService {
     });
   }
 
-  #emitEpicDeleted(epicId: string): string {
-    return this.#appendEntityEvent("epic", epicId, ENTITY_OPERATIONS.epic.deleted, {});
-  }
-
   #emitTaskCreated(task: TaskRecord): string {
     return this.#appendEntityEvent("task", task.id, ENTITY_OPERATIONS.task.created, {
       epic_id: task.epicId,
@@ -1598,20 +989,6 @@ export class MutationService {
       status: task.status,
       owner: task.owner,
     });
-  }
-
-  #emitTaskDeleted(
-    taskId: string,
-    options?: { epicId?: string | undefined; sourceEventId?: string | undefined } | undefined,
-  ): string {
-    const fields: Record<string, unknown> = {};
-    if (options?.epicId) {
-      fields.epic_id = options.epicId;
-    }
-    if (options?.sourceEventId) {
-      fields.source_event_id = options.sourceEventId;
-    }
-    return this.#appendEntityEvent("task", taskId, ENTITY_OPERATIONS.task.deleted, fields);
   }
 
   #emitSubtaskCreated(subtask: SubtaskRecord): string {
@@ -1749,15 +1126,6 @@ export class MutationService {
     idempotencyPruneByDatabase.set(pruneKey, now);
   }
 
-  #previewScopeReplacement(
-    nodes: readonly SearchNode[],
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    return this.#buildScopeReplacementResult(nodes, searchText, replacementText, fields);
-  }
-
   #assertCascadeNotBlocked(plan: StatusCascadePlan): void {
     if (plan.blockers.length === 0) {
       return;
@@ -1798,93 +1166,5 @@ export class MutationService {
       const subtask = this.#domain.updateSubtask(change.id, { status: change.nextStatus });
       this.#emitSubtaskUpdated(subtask);
     }
-  }
-
-  #applyScopeReplacement(
-    nodes: readonly SearchNode[],
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-  ): ScopeReplacementResult {
-    const result = this.#buildScopeReplacementResult(nodes, searchText, replacementText, fields, "apply");
-
-    this.#writeTransaction((): void => {
-      for (const node of nodes) {
-        const nextTitle = fields.includes("title") ? replaceMatches(node.title, searchText, replacementText) : node.title;
-        const nextDescription = fields.includes("description")
-          ? replaceMatches(node.description, searchText, replacementText)
-          : node.description;
-
-        if (nextTitle === node.title && nextDescription === node.description) {
-          continue;
-        }
-
-        if (node.kind === "epic") {
-          const epic = this.#domain.updateEpic(node.id, { title: nextTitle, description: nextDescription });
-          this.#emitEpicUpdated(epic);
-          continue;
-        }
-
-        if (node.kind === "task") {
-          const task = this.#domain.updateTask(node.id, { title: nextTitle, description: nextDescription });
-          this.#emitTaskUpdated(task);
-          continue;
-        }
-
-        const subtask = this.#domain.updateSubtask(node.id, { title: nextTitle, description: nextDescription });
-        this.#emitSubtaskUpdated(subtask);
-      }
-    });
-
-    return result;
-  }
-
-  #buildScopeReplacementResult(
-    nodes: readonly SearchNode[],
-    searchText: string,
-    replacementText: string,
-    fields: readonly SearchField[],
-    mode: "preview" | "apply" = "preview",
-  ): ScopeReplacementResult {
-    const matches: SearchEntityMatch[] = [];
-
-    for (const node of nodes) {
-      const fieldMatches = fields
-        .map((field) => {
-          const value = field === "title" ? node.title : node.description;
-          const matchIndex = value.indexOf(searchText);
-          const nextValue = replaceMatches(value, searchText, replacementText);
-          const count = nextValue === value ? 0 : countMatches(value, searchText);
-
-          if (count === 0) {
-            return null;
-          }
-
-          return {
-            field,
-            count,
-            snippet:
-              mode === "apply"
-                ? buildReplacementSnippet(nextValue, matchIndex, replacementText.length)
-                : buildMatchSnippet(value, searchText),
-          };
-        })
-        .filter((fieldMatch) => fieldMatch !== null);
-
-      if (fieldMatches.length === 0) {
-        continue;
-      }
-
-      matches.push({
-        kind: node.kind,
-        id: node.id,
-        fields: fieldMatches,
-      });
-    }
-
-    return {
-      matches,
-      summary: summarizeMatches(matches),
-    };
   }
 }

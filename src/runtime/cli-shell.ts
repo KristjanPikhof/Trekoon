@@ -92,12 +92,6 @@ export function parseInvocation(argv: readonly string[], options: ParseInvocatio
       continue;
     }
 
-    // --compact is the former slim-output opt-in; slim is now the default.
-    // Accepted as a harmless no-op so existing scripts do not break.
-    if (token === "--compact") {
-      continue;
-    }
-
     if (token === "--help" || token === "-h") {
       wantsHelp = true;
       continue;
@@ -219,6 +213,10 @@ function withStorageRootDiagnostics(result: CliResult, cwd: string): CliResult {
 }
 
 export async function executeShell(parsed: ParsedInvocation, cwd: string = process.cwd()): Promise<CliResult> {
+  if (parsed.command === "--compact" || parsed.args.includes("--compact")) {
+    const message = "Unknown global option --compact. Use --view compact on supported list and show commands.";
+    return failResult({ command: "cli", human: message, error: { code: "unknown_option", message }, data: { option: "--compact" } });
+  }
   if (parsed.wantsVersion) {
     return okResult({
       command: "version",

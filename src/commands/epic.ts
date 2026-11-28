@@ -2,29 +2,21 @@ import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
-  SEARCH_REPLACE_FIELDS,
-  describeCompactPipeIssue,
-  endsWithBareCompactPipe,
+  SEARCH_FIELDS,
   findUnknownOption,
   hasFlag,
-  isValidCompactTempKey,
-  normalizeOptionAliases,
-  type OptionAliasConflict,
   parseArgs,
-  parseCompactEntityRef,
-  parseCompactFields,
   parseCsvEnumOption,
   parseStrictNonNegativeInt,
   parseStrictPositiveInt,
   readEnumOption,
   readMissingOptionValue,
   readOption,
-  readOptions,
   readUnexpectedPositionals,
-  resolvePreviewApplyMode,
   suggestOptions,
 } from "./arg-parser";
-import { pilotReadiness, type PilotPlanInput } from "../planning/pilot-plan";
+import { pilotReadiness } from "../planning/pilot-plan";
+import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
@@ -34,18 +26,7 @@ import { buildTaskReadiness } from "./task-readiness";
 
 import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
-import {
-  COMPACT_TEMP_KEY_PREFIX,
-  VALID_STATUSES,
-  type CompactBatchResultContract,
-  type CompactDependencySpec,
-  type CompactEntityRef,
-  type CompactSubtaskSpec,
-  type CompactTaskSpec,
-  type EpicRecord,
-  type SearchEntityMatch,
-  type StatusCascadePlan,
-} from "../domain/types";
+import { type EpicRecord, type SearchEntityMatch } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import {
@@ -59,15 +40,11 @@ import { buildEpicExportBundle } from "../export/build-epic-export-bundle";
 import { resolveExportPath } from "../export/path";
 import { renderMarkdown } from "../export/render-markdown";
 import { atomicWrite, ExportWriteError } from "../export/write";
-import { openTrekoonDatabase, writeTransaction, type TrekoonDatabase } from "../storage/database";
+import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import { resolveStoragePaths } from "../storage/path";
 
 function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
-}
-
-function isValidTaskSpecStatus(status: string): boolean {
-  return (VALID_STATUSES as readonly string[]).includes(status);
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
@@ -75,25 +52,12 @@ const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_LIST_LIMIT = 10;
 const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
-const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep", "from-file", "dry-run", "quality"] as const;
+const CREATE_OPTIONS = ["from-file", "dry-run", "quality"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
-const REPLACE_OPTIONS = ["search", "replace", "fields", "preview", "apply"] as const;
-const EXPAND_OPTIONS = ["task", "subtask", "dep"] as const;
-const UPDATE_OPTIONS = ["all", "ids", "append", "description", "d", "status", "s", "title", "t"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
-const STATUS_CASCADE_UPDATE_STATUSES = ["done", "todo"] as const;
-const DESCRIPTION_OPTION_ALIASES = [{ canonical: "description", aliases: ["desc"] }] as const;
-const DEPENDENCY_OPTION_ALIASES = [{
-  canonical: "dep",
-  aliases: ["deps", "dependency", "dependencies", "dependancy", "dependancies"],
-  multiple: true,
-}] as const;
-const CREATE_OPTION_ALIASES = [...DESCRIPTION_OPTION_ALIASES, ...DEPENDENCY_OPTION_ALIASES] as const;
-const EXPAND_OPTION_ALIASES = DEPENDENCY_OPTION_ALIASES;
-const UPDATE_OPTION_ALIASES = DESCRIPTION_OPTION_ALIASES;
 
 function parseStatusCsv(rawStatuses: string | undefined): string[] | undefined {
   if (rawStatuses === undefined) {
@@ -124,23 +88,6 @@ function unknownOption(command: string, option: string, allowedOptions: readonly
     error: {
       code: "unknown_option",
       message: `Unknown option --${option}`,
-    },
-  });
-}
-
-function optionAliasConflict(command: string, conflict: OptionAliasConflict): CliResult {
-  const options = conflict.keys.map((key) => `--${key}`);
-  return failResult({
-    command,
-    human: `Conflicting values for --${conflict.canonical}: ${options.join(" and ")}. Use only --${conflict.canonical}.`,
-    data: {
-      code: "invalid_input",
-      canonicalOption: `--${conflict.canonical}`,
-      conflictingOptions: options,
-    },
-    error: {
-      code: "invalid_input",
-      message: `Conflicting values for --${conflict.canonical}`,
     },
   });
 }
@@ -262,59 +209,6 @@ function failMissingOptionValue(command: string, option: string): CliResult {
     error: {
       code: "invalid_input",
       message: `Option --${option} requires a value`,
-    },
-  });
-}
-
-function parseIdsOption(rawIds: string | undefined): string[] {
-  if (rawIds === undefined) {
-    return [];
-  }
-
-  return rawIds
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-}
-
-function appendLine(existing: string, line: string): string {
-  return existing.length > 0 ? `${existing}\n${line}` : line;
-}
-
-function isStatusCascadeUpdateStatus(status: string | undefined): status is (typeof STATUS_CASCADE_UPDATE_STATUSES)[number] {
-  return status === "done" || status === "todo";
-}
-
-function buildStatusCascadeData(plan: StatusCascadePlan): Record<string, unknown> {
-  return {
-    mode: "descendants",
-    root: {
-      kind: plan.rootKind,
-      id: plan.rootId,
-    },
-    targetStatus: plan.targetStatus,
-    atomic: plan.atomic,
-    changedIds: plan.changedIds,
-    unchangedIds: plan.unchangedIds,
-    counts: plan.counts,
-  };
-}
-
-function formatStatusCascadeHuman(entityLabel: string, plan: StatusCascadePlan): string {
-  return `Cascade updated ${entityLabel} ${plan.rootId} to ${plan.targetStatus} (${plan.counts.changed} changed, ${plan.counts.unchanged} unchanged; epics=${plan.counts.changedEpics}, tasks=${plan.counts.changedTasks}, subtasks=${plan.counts.changedSubtasks})`;
-}
-
-function failCascadeStatusUpdate(command: string, entityLabel: string, data: Record<string, unknown>): CliResult {
-  return failResult({
-    command,
-    human: `${entityLabel} descendant cascade requires --status done or --status todo and does not support --append, --description, or --title.`,
-    data: {
-      code: "invalid_input",
-      ...data,
-    },
-    error: {
-      code: "invalid_input",
-      message: `${entityLabel} descendant cascade requires status-only done/todo mode`,
     },
   });
 }
@@ -525,338 +419,6 @@ async function readStdinPlan(): Promise<string> {
   return chunks.join("");
 }
 
-function failEmptyCompactField(command: string, option: string, index: number, rawSpec: string, field: string): CliResult {
-  const label = option === "task" ? "Task" : "Subtask";
-  let human = `${label} spec ${index + 1} is missing a ${field}.`;
-  if (field === "description" && endsWithBareCompactPipe(rawSpec)) {
-    human += " Spec ends with a bare `|` — the trailing `|` is not a terminator and creates an empty description field. Drop the trailing `|` and write an actual description.";
-  }
-  return failBatchSpec(command, human, {
-    option,
-    index,
-    rawSpec,
-    field,
-  });
-}
-
-function validateCompactEntityRef(
-  command: string,
-  option: string,
-  index: number,
-  rawSpec: string,
-  label: string,
-  reference: CompactEntityRef,
-): CliResult | undefined {
-  if (reference.kind === "temp_key" && !isValidCompactTempKey(reference.tempKey)) {
-    return failBatchSpec(command, `${label} in --${option} spec ${index + 1} must use ${COMPACT_TEMP_KEY_PREFIX}<temp-key> with letters, numbers, dot, dash, or underscore.`, {
-      option,
-      index,
-      rawSpec,
-      reference,
-    });
-  }
-
-  if (reference.kind === "id" && reference.id.trim().length === 0) {
-    return failBatchSpec(command, `${label} in --${option} spec ${index + 1} is required.`, {
-      option,
-      index,
-      rawSpec,
-      reference,
-    });
-  }
-
-  return undefined;
-}
-
-function parseExpandTaskSpecs(rawSpecs: readonly string[]): { specs: CompactTaskSpec[]; error?: CliResult } {
-  const specs: CompactTaskSpec[] = [];
-  const seenTempKeys = new Set<string>();
-
-  for (const [index, rawSpec] of rawSpecs.entries()) {
-    const parsed = parseCompactFields(rawSpec);
-    if (parsed.invalidEscape !== null) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Invalid escape sequence ${parsed.invalidEscape} in --task spec ${index + 1}.`, {
-          option: "task",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (parsed.hasDanglingEscape) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Trailing escape in --task spec ${index + 1}.`, {
-          option: "task",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (parsed.fields.length < 3 || parsed.fields.length > 5) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Task specs must use <temp-key>|<title>|<description>[|<status>[|<owner>]] in --task spec ${index + 1}. ${describeCompactPipeIssue(rawSpec)}`, {
-          option: "task",
-          index,
-          rawSpec,
-          fields: parsed.fields,
-        }),
-      };
-    }
-
-    const tempKey = parsed.fields[0] ?? "";
-    const title = parsed.fields[1] ?? "";
-    const description = parsed.fields[2] ?? "";
-    const status = parsed.fields[3] ?? "";
-    const owner = (parsed.fields[4] ?? "").trim();
-    if (status.length > 0 && !isValidTaskSpecStatus(status)) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Invalid status '${status}' in --task spec ${index + 1}. Use one of ${VALID_STATUSES.join(", ")} (or leave the field empty for todo). A raw | inside the description shifts later fields — escape it as \\|.`, {
-          option: "task",
-          index,
-          rawSpec,
-          status,
-          allowedStatuses: [...VALID_STATUSES],
-        }),
-      };
-    }
-    if (!tempKey || !isValidCompactTempKey(tempKey)) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Task spec ${index + 1} must start with a temp key like seed-1.`, {
-          option: "task",
-          index,
-          rawSpec,
-          tempKey,
-        }),
-      };
-    }
-
-    if (seenTempKeys.has(tempKey)) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Duplicate temp key '${tempKey}' across --task specs.`, {
-          option: "task",
-          index,
-          rawSpec,
-          tempKey,
-        }),
-      };
-    }
-
-    if (!title || title.trim().length === 0) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Task spec ${index + 1} is missing a title.`, {
-          option: "task",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (description.trim().length === 0) {
-      return {
-        specs: [],
-        error: failEmptyCompactField("epic.expand", "task", index, rawSpec, "description"),
-      };
-    }
-
-    seenTempKeys.add(tempKey);
-    const spec: CompactTaskSpec = {
-      tempKey,
-      title,
-      description,
-      ...(status.length > 0 ? { status } : {}),
-      ...(owner.length > 0 ? { owner } : {}),
-    };
-    specs.push(spec);
-  }
-
-  return { specs };
-}
-
-function parseExpandSubtaskSpecs(rawSpecs: readonly string[]): { specs: CompactSubtaskSpec[]; error?: CliResult } {
-  const specs: CompactSubtaskSpec[] = [];
-  const seenTempKeys = new Set<string>();
-
-  for (const [index, rawSpec] of rawSpecs.entries()) {
-    const parsed = parseCompactFields(rawSpec);
-    if (parsed.invalidEscape !== null) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Invalid escape sequence ${parsed.invalidEscape} in --subtask spec ${index + 1}.`, {
-          option: "subtask",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (parsed.hasDanglingEscape) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Trailing escape in --subtask spec ${index + 1}.`, {
-          option: "subtask",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (parsed.fields.length !== 4 && parsed.fields.length !== 5) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Subtask specs must use <parent-ref>|<temp-key>|<title>|<description> or <parent-ref>|<temp-key>|<title>|<description>|<status> in --subtask spec ${index + 1}. ${describeCompactPipeIssue(rawSpec)}`, {
-          option: "subtask",
-          index,
-          rawSpec,
-          fields: parsed.fields,
-        }),
-      };
-    }
-
-    const parent = parseCompactEntityRef(parsed.fields[0] ?? "");
-    const parentError = validateCompactEntityRef("epic.expand", "subtask", index, rawSpec, "Parent ref", parent);
-    if (parentError !== undefined) {
-      return { specs: [], error: parentError };
-    }
-
-    const tempKey = parsed.fields[1] ?? "";
-    const title = parsed.fields[2] ?? "";
-    const description = parsed.fields[3] ?? "";
-    const status = parsed.fields[4] ?? "";
-    if (!tempKey || !isValidCompactTempKey(tempKey)) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Subtask spec ${index + 1} must include a valid temp key.`, {
-          option: "subtask",
-          index,
-          rawSpec,
-          tempKey,
-        }),
-      };
-    }
-
-    if (seenTempKeys.has(tempKey)) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Duplicate temp key '${tempKey}' across --subtask specs.`, {
-          option: "subtask",
-          index,
-          rawSpec,
-          tempKey,
-        }),
-      };
-    }
-
-    if (!title || title.trim().length === 0) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Subtask spec ${index + 1} is missing a title.`, {
-          option: "subtask",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (description.trim().length === 0) {
-      return {
-        specs: [],
-        error: failEmptyCompactField("epic.expand", "subtask", index, rawSpec, "description"),
-      };
-    }
-
-    seenTempKeys.add(tempKey);
-    const spec: CompactSubtaskSpec = status.length > 0
-      ? { parent, tempKey, title, description, status }
-      : { parent, tempKey, title, description };
-    specs.push(spec);
-  }
-
-  return { specs };
-}
-
-function parseExpandDependencySpecs(rawSpecs: readonly string[]): { specs: CompactDependencySpec[]; error?: CliResult } {
-  const specs: CompactDependencySpec[] = [];
-
-  for (const [index, rawSpec] of rawSpecs.entries()) {
-    const parsed = parseCompactFields(rawSpec);
-    if (parsed.invalidEscape !== null) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Invalid escape sequence ${parsed.invalidEscape} in --dep spec ${index + 1}.`, {
-          option: "dep",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (parsed.hasDanglingEscape) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Trailing escape in --dep spec ${index + 1}.`, {
-          option: "dep",
-          index,
-          rawSpec,
-        }),
-      };
-    }
-
-    if (parsed.fields.length !== 2) {
-      return {
-        specs: [],
-        error: failBatchSpec("epic.expand", `Dependency specs must use <source-ref>|<depends-on-ref> in --dep spec ${index + 1}.`, {
-          option: "dep",
-          index,
-          rawSpec,
-          fields: parsed.fields,
-        }),
-      };
-    }
-
-    const source = parseCompactEntityRef(parsed.fields[0] ?? "");
-    const sourceError = validateCompactEntityRef("epic.expand", "dep", index, rawSpec, "Source ref", source);
-    if (sourceError !== undefined) {
-      return { specs: [], error: sourceError };
-    }
-
-    const dependsOn = parseCompactEntityRef(parsed.fields[1] ?? "");
-    const dependsOnError = validateCompactEntityRef("epic.expand", "dep", index, rawSpec, "Depends-on ref", dependsOn);
-    if (dependsOnError !== undefined) {
-      return { specs: [], error: dependsOnError };
-    }
-
-    specs.push({ source, dependsOn });
-  }
-
-  return { specs };
-}
-
-function findDuplicateExpandTempKey(tasks: readonly CompactTaskSpec[], subtasks: readonly CompactSubtaskSpec[]): string | null {
-  const seen = new Set<string>();
-  for (const task of tasks) {
-    seen.add(task.tempKey);
-  }
-
-  for (const subtask of subtasks) {
-    if (seen.has(subtask.tempKey)) {
-      return subtask.tempKey;
-    }
-
-    seen.add(subtask.tempKey);
-  }
-
-  return null;
-}
-
 export async function runEpic(context: CliContext): Promise<CliResult> {
   let database: TrekoonDatabase | undefined;
 
@@ -879,43 +441,36 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
       }
       case "create": {
-        const normalized = normalizeOptionAliases(parsed, CREATE_OPTION_ALIASES);
-        if (normalized.conflict !== undefined) {
-          return optionAliasConflict("epic.create", normalized.conflict);
-        }
-        const commandParsed = normalized.parsed;
-        const missingCreateOption =
-          readMissingOptionValue(commandParsed.missingOptionValues, "title", "t") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "status", "s") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "description", "d") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "task", "subtask", "dep") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "from-file", "quality");
+        const fromFile = readOption(parsed.options, "from-file");
+        const missingCreateOption = readMissingOptionValue(parsed.missingOptionValues, "from-file", "quality");
         if (missingCreateOption !== undefined) {
           return failMissingOptionValue("epic.create", missingCreateOption);
         }
 
-        const createUnknownOption = findUnknownOption(commandParsed, CREATE_OPTIONS);
+        if (fromFile === undefined) {
+          return failBatchSpec("epic.create", "Use trekoon epic create --from-file <plan.json> with a top-level pilot object.", {});
+        }
+        const createUnknownOption = findUnknownOption(parsed, CREATE_OPTIONS);
         if (createUnknownOption !== undefined) {
           return unknownOption("epic.create", createUnknownOption, CREATE_OPTIONS);
         }
 
-        const unexpectedPositionals = readUnexpectedPositionals(commandParsed, 1);
+        const unexpectedPositionals = readUnexpectedPositionals(parsed, 1);
         if (unexpectedPositionals.length > 0) {
           return failUnexpectedPositionals("epic.create", unexpectedPositionals);
         }
 
         // --dry-run is a flag; if the parser captured a following token as its
         // value, failing fast beats silently performing a real write.
-        const dryRunValue = readOption(commandParsed.options, "dry-run");
+        const dryRunValue = readOption(parsed.options, "dry-run");
         if (dryRunValue !== undefined) {
           return failBatchSpec("epic.create", `--dry-run takes no value (got '${dryRunValue}'). Pass it as a bare flag.`, {
             value: dryRunValue,
           });
         }
-        const dryRun: boolean = hasFlag(commandParsed.flags, "dry-run");
-        const fromFile: string | undefined = readOption(commandParsed.options, "from-file");
-        const rawQualityMode: string | undefined = readOption(commandParsed.options, "quality");
-        const qualityMode: PlanQualityMode | undefined = readEnumOption(commandParsed.options, PLAN_QUALITY_MODES, "quality");
+        const dryRun: boolean = hasFlag(parsed.flags, "dry-run");
+        const rawQualityMode: string | undefined = readOption(parsed.options, "quality");
+        const qualityMode: PlanQualityMode | undefined = readEnumOption(parsed.options, PLAN_QUALITY_MODES, "quality");
         if (rawQualityMode !== undefined && qualityMode === undefined) {
           return failBatchSpec(
             "epic.create",
@@ -923,148 +478,69 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             { value: rawQualityMode, allowedValues: PLAN_QUALITY_MODES },
           );
         }
-        if (qualityMode !== undefined && fromFile === undefined) {
-          return failBatchSpec(
-            "epic.create",
-            "--quality requires --from-file so quality issues can point to stable JSON paths.",
-            { quality: qualityMode },
-          );
-        }
-
-        let title: string | undefined = readOption(commandParsed.options, "title", "t");
-        let description: string | undefined = readOption(commandParsed.options, "description", "d");
-        let status: string | undefined = readOption(commandParsed.options, "status", "s");
-
-        const taskSpecs = readOptions(commandParsed.optionEntries, "task");
-        const subtaskSpecs = readOptions(commandParsed.optionEntries, "subtask");
-        const dependencySpecs = readOptions(commandParsed.optionEntries, "dep");
-
-        let pilot: PilotPlanInput | undefined;
-        let planTasks: CompactTaskSpec[];
-        let planSubtasks: CompactSubtaskSpec[];
-        let planDeps: CompactDependencySpec[];
         let qualityReport: PlanQualityReport | undefined;
-
-        if (fromFile !== undefined) {
-          const inlineOptionsProvided =
-            title !== undefined ||
-            description !== undefined ||
-            status !== undefined ||
-            taskSpecs.length > 0 ||
-            subtaskSpecs.length > 0 ||
-            dependencySpecs.length > 0;
-          if (inlineOptionsProvided) {
-            return failBatchSpec("epic.create", "--from-file is mutually exclusive with --title/--description/--status/--task/--subtask/--dep. Put the whole plan in the file.", {
+        let content: string;
+        try {
+          content = fromFile === "-" ? await readStdinPlan() : readPlanFile(resolve(context.cwd, fromFile), fromFile);
+        } catch (error: unknown) {
+          if (error instanceof EpicPlanInputError) {
+            return failBatchSpec("epic.create", error.message, {
               fromFile,
+              ...error.details,
             });
           }
-
-          let content: string;
-          try {
-            content = fromFile === "-" ? await readStdinPlan() : readPlanFile(resolve(context.cwd, fromFile), fromFile);
-          } catch (error: unknown) {
-            if (error instanceof EpicPlanInputError) {
-              return failBatchSpec("epic.create", error.message, {
-                fromFile,
-                ...error.details,
-              });
-            }
-            const message = error instanceof Error ? error.message : String(error);
-            return failBatchSpec("epic.create", `Cannot read --from-file ${fromFile}: ${message}`, {
-              fromFile,
-            });
-          }
-
-          const planResult = parseEpicFilePlan(content);
-          if (!planResult.ok) {
-            return failResult({
-              command: "epic.create",
-              human: `Invalid plan file:\n${planResult.issues.map((issue) => `  ${issue.path}: ${issue.message}`).join("\n")}`,
-              data: {
-                fromFile,
-                issues: planResult.issues,
-              },
-              error: {
-                code: "invalid_input",
-                message: "Invalid --from-file plan",
-              },
-            });
-          }
-
-          pilot = planResult.plan.pilot;
-          title = planResult.plan.title;
-          description = planResult.plan.description;
-          status = planResult.plan.status;
-          planTasks = planResult.plan.taskSpecs;
-          planSubtasks = planResult.plan.subtaskSpecs;
-          planDeps = planResult.plan.dependencySpecs;
-
-          if (qualityMode !== undefined) {
-            qualityReport = analyzePlanQuality(
-              {
-                title: planResult.plan.title,
-                description: planResult.plan.description,
-                tasks: planResult.plan.taskSpecs,
-                subtasks: planResult.plan.subtaskSpecs,
-              },
-              qualityMode,
-            );
-            if (qualityMode === "strict" && !qualityReport.handoffReady) {
-              const errorIssues = qualityReport.issues.filter((issue) => issue.severity === "error");
-              return failResult({
-                command: "epic.create",
-                human: [
-                  `Plan quality validation failed with ${qualityReport.summary.errors} error(s) and ${qualityReport.summary.warnings} warning(s).`,
-                  ...errorIssues.map((issue) => `  ${issue.path}: ${issue.message} ${issue.remediation}`),
-                ].join("\n"),
-                data: { fromFile, quality: qualityReport },
-                error: {
-                  code: "invalid_input",
-                  message: "Plan quality validation failed",
-                },
-              });
-            }
-          }
-        } else {
-          const parsedTasks = parseExpandTaskSpecs(taskSpecs);
-          if (parsedTasks.error !== undefined) {
-            return parsedTasks.error;
-          }
-
-          const parsedSubtasks = parseExpandSubtaskSpecs(subtaskSpecs);
-          if (parsedSubtasks.error !== undefined) {
-            return parsedSubtasks.error;
-          }
-
-          const parsedDeps = parseExpandDependencySpecs(dependencySpecs);
-          if (parsedDeps.error !== undefined) {
-            return parsedDeps.error;
-          }
-
-          planTasks = parsedTasks.specs;
-          planSubtasks = parsedSubtasks.specs;
-          planDeps = parsedDeps.specs;
-        }
-
-        const duplicateTempKey = findDuplicateExpandTempKey(planTasks, planSubtasks);
-        if (duplicateTempKey !== null) {
-          return failBatchSpec("epic.create", `Duplicate temp key '${duplicateTempKey}' across --task and --subtask specs. Temp keys share one flat namespace per epic create — prefix subtask temp keys with the parent task key (e.g. sub-<task-key>-tests) to disambiguate.`, {
-            tempKey: duplicateTempKey,
+          const message = error instanceof Error ? error.message : String(error);
+          return failBatchSpec("epic.create", `Cannot read --from-file ${fromFile}: ${message}`, {
+            fromFile,
           });
         }
 
+        const planResult = parseEpicFilePlan(content);
+        if (!planResult.ok) {
+          return failResult({
+            command: "epic.create",
+            human: `Invalid plan file:\n${planResult.issues.map((issue) => `  ${issue.path}: ${issue.message}`).join("\n")}`,
+            data: {
+              fromFile,
+              issues: planResult.issues,
+            },
+            error: {
+              code: "invalid_input",
+              message: "Invalid --from-file plan",
+            },
+          });
+        }
+
+        if (qualityMode !== undefined) {
+          qualityReport = analyzePlanQuality(
+            {
+              title: planResult.plan.title,
+              description: planResult.plan.description,
+              tasks: planResult.plan.taskSpecs,
+              subtasks: planResult.plan.subtaskSpecs,
+            },
+            qualityMode,
+          );
+          if (qualityMode === "strict" && !qualityReport.handoffReady) {
+            const errorIssues = qualityReport.issues.filter((issue) => issue.severity === "error");
+            return failResult({
+              command: "epic.create",
+              human: [
+                `Plan quality validation failed with ${qualityReport.summary.errors} error(s) and ${qualityReport.summary.warnings} warning(s).`,
+                ...errorIssues.map((issue) => `  ${issue.path}: ${issue.message} ${issue.remediation}`),
+              ].join("\n"),
+              data: { fromFile, quality: qualityReport },
+              error: {
+                code: "invalid_input",
+                message: "Plan quality validation failed",
+              },
+            });
+          }
+        }
         if (dryRun) {
           let validated: ReturnType<MutationService["validateEpicGraph"]>;
           try {
-            validated = mutations.validateEpicGraph({
-              pilot,
-              title: title ?? "",
-              description: description ?? "",
-              status,
-              taskSpecs: planTasks,
-              subtaskSpecs: planSubtasks,
-              dependencySpecs: planDeps,
-            });
+            validated = mutations.validateEpicGraph(planResult.plan);
           } catch (error: unknown) {
             if (qualityReport === undefined) {
               throw error;
@@ -1094,7 +570,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             data: {
               dryRun: true,
               ...(validated.pilot ? { pilot: validated.pilot, readiness: pilotReadiness(validated.pilot) } : {}),
-              source: fromFile !== undefined ? "file" : "flags",
+              source: "file",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
               tasks: validated.tasks.map((task) => {
@@ -1125,45 +601,9 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
-        if (!pilot && planTasks.length === 0 && planSubtasks.length === 0 && planDeps.length === 0) {
-          let epic: EpicRecord;
-          try {
-            epic = mutations.createEpic({
-              title: title ?? "",
-              description: description ?? "",
-              status,
-            });
-          } catch (error: unknown) {
-            if (qualityReport === undefined) {
-              throw error;
-            }
-            return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
-          }
-
-          return okResult({
-            command: "epic.create",
-            human: [
-              `Created epic ${formatEpic(epic)}`,
-              ...(qualityReport !== undefined ? [formatPlanQualityHuman(qualityReport)] : []),
-            ].join("\n"),
-            data: {
-              epic,
-              ...(qualityReport !== undefined ? { quality: qualityReport } : {}),
-            },
-          });
-        }
-
         let created: ReturnType<MutationService["createEpicGraph"]>;
         try {
-          created = mutations.createEpicGraph({
-            pilot,
-            title: title ?? "",
-            description: description ?? "",
-            status,
-            taskSpecs: planTasks,
-            subtaskSpecs: planSubtasks,
-            dependencySpecs: planDeps,
-          });
+          created = mutations.createEpicGraph(planResult.plan);
         } catch (error: unknown) {
           if (qualityReport === undefined) {
             throw error;
@@ -1189,81 +629,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           },
         });
       }
-      case "expand": {
-        const normalized = normalizeOptionAliases(parsed, EXPAND_OPTION_ALIASES);
-        const commandParsed = normalized.parsed;
-        const expandUnknownOption = findUnknownOption(commandParsed, EXPAND_OPTIONS);
-        if (expandUnknownOption !== undefined) {
-          return unknownOption("epic.expand", expandUnknownOption, EXPAND_OPTIONS);
-        }
-
-        const missingExpandOption = readMissingOptionValue(commandParsed.missingOptionValues, "task", "subtask", "dep");
-        if (missingExpandOption !== undefined) {
-          return failMissingOptionValue("epic.expand", missingExpandOption);
-        }
-
-        const unexpectedPositionals = readUnexpectedPositionals(commandParsed, 2);
-        if (unexpectedPositionals.length > 0) {
-          return failUnexpectedPositionals("epic.expand", unexpectedPositionals);
-        }
-
-        const epicId: string = commandParsed.positional[1] ?? "";
-        if (epicId.trim().length === 0) {
-          return failBatchSpec("epic.expand", "Provide an epic id for epic expand.", {
-            id: epicId,
-          });
-        }
-
-        const taskSpecs = readOptions(commandParsed.optionEntries, "task");
-        const subtaskSpecs = readOptions(commandParsed.optionEntries, "subtask");
-        const dependencySpecs = readOptions(commandParsed.optionEntries, "dep");
-        if (taskSpecs.length === 0 && subtaskSpecs.length === 0 && dependencySpecs.length === 0) {
-          return failBatchSpec("epic.expand", "Provide at least one --task, --subtask, or --dep spec.", {});
-        }
-
-        const parsedTasks = parseExpandTaskSpecs(taskSpecs);
-        if (parsedTasks.error !== undefined) {
-          return parsedTasks.error;
-        }
-
-        const parsedSubtasks = parseExpandSubtaskSpecs(subtaskSpecs);
-        if (parsedSubtasks.error !== undefined) {
-          return parsedSubtasks.error;
-        }
-
-        const parsedDeps = parseExpandDependencySpecs(dependencySpecs);
-        if (parsedDeps.error !== undefined) {
-          return parsedDeps.error;
-        }
-
-        const duplicateTempKey = findDuplicateExpandTempKey(parsedTasks.specs, parsedSubtasks.specs);
-        if (duplicateTempKey !== null) {
-          return failBatchSpec("epic.expand", `Duplicate temp key '${duplicateTempKey}' across --task and --subtask specs. Temp keys share one flat namespace per epic expand — prefix subtask temp keys with the parent task key (e.g. sub-<task-key>-tests) to disambiguate.`, {
-            tempKey: duplicateTempKey,
-          });
-        }
-
-        const created = mutations.expandEpic({
-          epicId,
-          taskSpecs: parsedTasks.specs,
-          subtaskSpecs: parsedSubtasks.specs,
-          dependencySpecs: parsedDeps.specs,
-        });
-        const result: CompactBatchResultContract & {
-          counts: { tasks: number; subtasks: number; dependencies: number };
-        } = created.result;
-        return okResult({
-          command: "epic.expand",
-          human: `Expanded epic ${epicId} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
-          data: {
-            epicId,
-            tasks: created.tasks,
-            subtasks: created.subtasks,
-            dependencies: created.dependencies,
-            result,
-          },
-        });
-      }
+      case "expand":
+        return failBatchSpec("epic.expand", "Use trekoon pilot amend to change a reviewed plan.", {});
       case "list": {
         const listUnknownOption = findUnknownOption(parsed, LIST_OPTIONS);
         if (listUnknownOption !== undefined) {
@@ -1423,13 +790,14 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         const overview = pilot ? domain.readPilotOverview(epicId) : null;
         const pilotData = overview ? { pilot, readiness: overview.readiness } : {};
         if (overview && view === undefined && !includeAll) {
+          const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
           return okResult({
             command: "epic.show",
-            human: formatPilotOverview(overview),
+            human: formatPilotOverview(overview) + "\n" + next,
             data: {
               ...pilotData,epicId,version:overview.version,
               tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
-              next: `trekoon pilot resume ${epicId}`,
+              next,
             },
           });
         }
@@ -1487,12 +855,12 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           );
         }
 
-        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_REPLACE_FIELDS);
+        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_FIELDS);
         if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
           return invalidSearchInput("epic.search", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
             fields: readOption(parsed.options, "fields"),
             invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_REPLACE_FIELDS],
+            allowedFields: [...SEARCH_FIELDS],
           });
         }
 
@@ -1514,248 +882,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             summary,
             matches,
           },
-        });
-      }
-      case "replace": {
-        const replaceUnknownOption = findUnknownOption(parsed, REPLACE_OPTIONS);
-        if (replaceUnknownOption !== undefined) {
-          return unknownOption("epic.replace", replaceUnknownOption, REPLACE_OPTIONS);
-        }
-
-        const missingReplaceOption =
-          readMissingOptionValue(parsed.missingOptionValues, "search") ??
-          readMissingOptionValue(parsed.missingOptionValues, "replace") ??
-          readMissingOptionValue(parsed.missingOptionValues, "fields");
-        if (missingReplaceOption !== undefined) {
-          return failMissingOptionValue("epic.replace", missingReplaceOption);
-        }
-
-        const epicId: string = parsed.positional[1] ?? "";
-        const searchText = readOption(parsed.options, "search") ?? "";
-        const replacementText = readOption(parsed.options, "replace") ?? "";
-        if (epicId.length === 0 || searchText.trim().length === 0) {
-          return invalidSearchInput(
-            "epic.replace",
-            "Usage: trekoon epic replace <epic-id> --search \"text\" --replace \"text\" [--fields <csv>] [--preview|--apply]",
-            "Missing replace target",
-            {
-              epicId,
-              search: searchText,
-            },
-          );
-        }
-
-        const rawFields = readOption(parsed.options, "fields");
-        const parsedFields = parseCsvEnumOption(rawFields, SEARCH_REPLACE_FIELDS);
-        if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
-          return invalidSearchInput("epic.replace", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
-            fields: rawFields,
-            invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_REPLACE_FIELDS],
-          });
-        }
-
-        const previewMode = resolvePreviewApplyMode(parsed.flags);
-        if (previewMode.conflict) {
-          return invalidSearchInput("epic.replace", "Use either --preview or --apply, not both.", "Conflicting mode flags", {
-            flags: ["preview", "apply"],
-          });
-        }
-
-        const replacementSummary = previewMode.mode === "apply"
-          ? mutations.applyEpicReplacement(epicId, searchText, replacementText, parsedFields.values)
-          : mutations.previewEpicReplacement(epicId, searchText, replacementText, parsedFields.values);
-        const { matches, summary: matchSummary } = replacementSummary;
-
-        const summary = {
-          ...matchSummary,
-          mode: previewMode.mode,
-        };
-
-        return okResult({
-          command: "epic.replace",
-          human: formatSearchHuman(matches, `No ${previewMode.mode === "apply" ? "replacements" : "matches"} found.`),
-          data: {
-            scope: {
-              kind: "epic",
-              id: epicId,
-            },
-            query: {
-              search: searchText,
-              replace: replacementText,
-              fields: parsedFields.values,
-              mode: previewMode.mode,
-            },
-            summary,
-            matches,
-          },
-        });
-      }
-      case "update": {
-        const normalized = normalizeOptionAliases(parsed, UPDATE_OPTION_ALIASES);
-        if (normalized.conflict !== undefined) {
-          return optionAliasConflict("epic.update", normalized.conflict);
-        }
-        const commandParsed = normalized.parsed;
-        const updateUnknownOption = findUnknownOption(commandParsed, UPDATE_OPTIONS);
-        if (updateUnknownOption !== undefined) {
-          return unknownOption("epic.update", updateUnknownOption, UPDATE_OPTIONS);
-        }
-
-        const unexpectedUpdatePositionals = readUnexpectedPositionals(commandParsed, 2);
-        if (unexpectedUpdatePositionals.length > 0) {
-          return failUnexpectedPositionals("epic.update", unexpectedUpdatePositionals);
-        }
-
-        const missingUpdateOption =
-          readMissingOptionValue(commandParsed.missingOptionValues, "ids") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "append") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "description", "d") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "status", "s");
-        if (missingUpdateOption !== undefined) {
-          return failMissingOptionValue("epic.update", missingUpdateOption);
-        }
-
-        const epicId: string = commandParsed.positional[1] ?? "";
-        const updateAll: boolean = hasFlag(commandParsed.flags, "all");
-        const rawIds: string | undefined = readOption(commandParsed.options, "ids");
-        const ids = parseIdsOption(rawIds);
-        const title: string | undefined = readOption(commandParsed.options, "title", "t");
-        const description: string | undefined = readOption(commandParsed.options, "description", "d");
-        const append: string | undefined = readOption(commandParsed.options, "append");
-        const status: string | undefined = readOption(commandParsed.options, "status", "s");
-
-        if (updateAll && ids.length > 0) {
-          return failResult({
-            command: "epic.update",
-            human: "Use either --all or --ids, not both.",
-            data: { code: "invalid_input", target: ["all", "ids"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --ids are mutually exclusive",
-            },
-          });
-        }
-
-        if (append !== undefined && description !== undefined) {
-          return failResult({
-            command: "epic.update",
-            human: "Use either --append or --description, not both.",
-            data: { code: "invalid_input", fields: ["append", "description"] },
-            error: {
-              code: "invalid_input",
-              message: "--append and --description are mutually exclusive",
-            },
-          });
-        }
-
-        const cascadeMode = updateAll && epicId.length > 0;
-        if (cascadeMode) {
-          if (title !== undefined || description !== undefined || append !== undefined || !isStatusCascadeUpdateStatus(status)) {
-            return failCascadeStatusUpdate("epic.update", "Epic", {
-              id: epicId,
-              status,
-              allowedStatuses: [...STATUS_CASCADE_UPDATE_STATUSES],
-              fields: {
-                title: title !== undefined,
-                description: description !== undefined,
-                append: append !== undefined,
-              },
-            });
-          }
-
-          const cascade = mutations.updateEpicStatusCascade(epicId, status);
-          const epic = domain.getEpicOrThrow(epicId);
-
-          return okResult({
-            command: "epic.update",
-            human: formatStatusCascadeHuman("epic", cascade),
-            data: {
-              epic,
-              cascade: buildStatusCascadeData(cascade),
-            },
-          });
-        }
-
-        const hasBulkTarget = (updateAll && epicId.length === 0) || ids.length > 0;
-        if (hasBulkTarget) {
-          if (epicId.length > 0) {
-            return failResult({
-              command: "epic.update",
-              human: "Do not pass an epic id when using --all or --ids.",
-              data: { code: "invalid_input", id: epicId },
-              error: {
-                code: "invalid_input",
-                message: "Positional id is not allowed with --all/--ids",
-              },
-            });
-          }
-
-          if (title !== undefined || description !== undefined) {
-            return failResult({
-              command: "epic.update",
-              human: "Bulk update supports only --append and/or --status.",
-              data: { code: "invalid_input" },
-              error: {
-                code: "invalid_input",
-                message: "Bulk update supports only --append and --status",
-              },
-            });
-          }
-
-          if (append === undefined && status === undefined) {
-            return failResult({
-              command: "epic.update",
-              human: "Bulk update requires --append and/or --status.",
-              data: { code: "invalid_input" },
-              error: {
-                code: "invalid_input",
-                message: "Missing bulk update fields",
-              },
-            });
-          }
-
-          const epics = writeTransaction(database.db, () => {
-            const targets = updateAll ? [...domain.listEpics()] : ids.map((id) => domain.getEpicOrThrow(id));
-            return targets.map((target) =>
-              append !== undefined
-                ? mutations.appendToEpicDescription({ epicId: target.id, append, status })
-                : mutations.updateEpic(target.id, { status }),
-            );
-          });
-
-          return okResult({
-            command: "epic.update",
-            human: `Updated ${epics.length} epic(s)`,
-            data: {
-              epics,
-              target: updateAll ? "all" : "ids",
-              ids: epics.map((epic) => epic.id),
-            },
-          });
-        }
-
-        if (epicId.length === 0) {
-          return failResult({
-            command: "epic.update",
-            human: "Provide an epic id, or use --all/--ids for bulk update.",
-            data: { code: "invalid_input" },
-            error: {
-              code: "invalid_input",
-              message: "Missing epic id",
-            },
-          });
-        }
-
-        const epic =
-          append !== undefined
-            ? mutations.appendToEpicDescription({ epicId, append, status })
-            : mutations.updateEpic(epicId, { title, description, status });
-
-        return okResult({
-          command: "epic.update",
-          human: `Updated epic ${formatEpic(epic)}`,
-          data: { epic },
         });
       }
       case "waves": {
@@ -1963,16 +1089,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           },
         });
       }
-      case "delete": {
-        const epicId: string = parsed.positional[1] ?? "";
-        mutations.deleteEpic(epicId);
-
-        return okResult({
-          command: "epic.delete",
-          human: `Deleted epic ${epicId}`,
-          data: { id: epicId },
-        });
-      }
       case "export": {
         const epicId: string = parsed.positional[1] ?? "";
         const exportUnknown = findUnknownOption(parsed, EXPORT_OPTIONS);
@@ -2053,7 +1169,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "epic",
-          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply>",
+          human: "Usage: trekoon epic <create|list|show|search|waves|export|reply>",
           data: {
             args: context.args,
           },

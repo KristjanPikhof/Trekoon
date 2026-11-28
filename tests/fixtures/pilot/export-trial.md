@@ -1,6 +1,6 @@
-# Markdown export comparison
+# Historical Markdown export comparison
 
-Run the baseline tracker at e93dbf587fb065b0d0e425c3578791c605a63a9b and the verified pilot tracker in separate disposable projects. Both feature trees start at a3b530f659032de0d61d20ad773c29f726ec8859. Use identical runtime, model, effort, tools and worker limits. Give the evaluator the following checks separately from the implementation brief.
+Run the baseline tracker at e93dbf587fb065b0d0e425c3578791c605a63a9b and the pilot tracker at f756a9ea3701a1242b2aaf11614e4c6316a79468 in separate disposable projects. Both feature trees start at a3b530f659032de0d61d20ad773c29f726ec8859. Use identical runtime, model, effort, tools and worker limits. Give the evaluator the following checks separately from the implementation brief.
 
 1. Export includes the feature, its tasks, subtasks, local dependencies and named external dependencies.
 2. Markdown renders the external title `Has | pipe` in one table cell. Fail if the row is absent.

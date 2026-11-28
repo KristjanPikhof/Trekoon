@@ -1,5 +1,5 @@
 import { TrackerDomain } from "../domain/tracker-domain";
-import { nextAction, type PilotOverview } from "../pilot/workflow";
+import { type PilotOverview } from "../pilot/workflow";
 import { type TaskRecord } from "../domain/types";
 
 export const DEFAULT_OPEN_TASK_STATUSES = ["in_progress", "todo"] as const;
@@ -82,7 +82,7 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
   }
   const openTasks = domain.listTasks(epicId).filter(task => {
     const pilot = pilotTasks.get(task.id);
-    return pilot ? pilot.state !== "accepted" : openStatuses.has(task.status);
+    return pilot ? pilot.state !== "accepted" : epicId !== undefined && openStatuses.has(task.status);
   });
   const taskIds = openTasks.map((task) => task.id);
   const depMap = domain.batchResolveDependencyStatuses(taskIds);
@@ -105,7 +105,7 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
       }
       return {
         task,
-        ...(pilot ? { pilot: { state: pilot.state, holds: pilot.blockers, next: nextAction(pilot.state) } } : {}),
+        ...(pilot ? { pilot: { state: pilot.state, holds: pilot.blockers, next: `trekoon --toon task brief ${task.id}` } } : {}),
         readiness: {
           isReady: isTaskReady(task.status, pilot?.state, blockerCount),
           reason,

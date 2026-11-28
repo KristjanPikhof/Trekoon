@@ -34,7 +34,7 @@ import {
   type ValidStatus,
 } from "./types";
 import { conversationVersions } from "./conversation";
-import { buildMatchSnippet, collectSearchMatches, countMatches, summarizeMatches } from "./search";
+import { collectSearchMatches, summarizeMatches } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
 import {
@@ -418,12 +418,6 @@ export class TrackerDomain {
     return this.getEpicOrThrow(id);
   }
 
-  deleteEpic(id: string): void {
-    this.#assertInTransaction("deleteEpic");
-    this.getEpicOrThrow(id);
-    this.#db.query("DELETE FROM epics WHERE id = ?;").run(id);
-  }
-
   createTask(input: { epicId: string; title: string; description: string; status?: string | undefined; owner?: string | undefined }): TaskRecord {
     this.#assertInTransaction("createTask");
     const now: number = Date.now();
@@ -778,16 +772,6 @@ export class TrackerDomain {
         "SELECT id, task_id, title, description, status, owner, created_at, updated_at, version FROM subtasks ORDER BY created_at ASC, id ASC;",
       )
       .all() as SubtaskRow[];
-    return rows.map(mapSubtask);
-  }
-
-  getOpenSubtasks(taskId: string): readonly SubtaskRecord[] {
-    this.getTaskOrThrow(taskId);
-    const rows = this.#db
-      .query(
-        "SELECT id, task_id, title, description, status, owner, created_at, updated_at, version FROM subtasks WHERE task_id = ? AND status != 'done' ORDER BY created_at ASC, id ASC;",
-      )
-      .all(taskId) as SubtaskRow[];
     return rows.map(mapSubtask);
   }
 
@@ -1298,33 +1282,6 @@ export class TrackerDomain {
       .run(normalizedSourceId, normalizedDependsOnId);
 
     return result.changes;
-  }
-
-  /**
-   * Bulk delete dependency rows by primary key, chunked to respect
-   * {@link SQLITE_MAX_VARIABLES}. Used by the epic-cascade deletion path:
-   * SQLite ON DELETE CASCADE covers tasks/subtasks but NOT the dependencies
-   * table (no FK exists) — without this, dep rows touching cascaded
-   * tasks/subtasks are left orphaned after `deleteEpic`.
-   *
-   * Returns the total number of rows actually deleted across all chunks.
-   * Empty input is a no-op and returns 0 without touching the database.
-   */
-  removeDependenciesByIds(ids: readonly string[]): number {
-    if (ids.length === 0) {
-      return 0;
-    }
-    this.#assertInTransaction("removeDependenciesByIds");
-    const normalized: string[] = ids.map((id) => assertNonEmpty("id", id));
-    let totalChanges = 0;
-    for (const chunk of chunkValues(normalized, SQLITE_MAX_VARIABLES)) {
-      const placeholders = chunk.map(() => "?").join(", ");
-      const result = this.#db
-        .query(`DELETE FROM dependencies WHERE id IN (${placeholders});`)
-        .run(...chunk);
-      totalChanges += result.changes;
-    }
-    return totalChanges;
   }
 
   getDependency(id: string): DependencyRecord | null {
