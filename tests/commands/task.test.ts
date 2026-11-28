@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { runDep } from "../../src/commands/dep";
+import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
 import { runSubtask } from "../../src/commands/subtask";
 import { runTask } from "../../src/commands/task";
@@ -1299,43 +1300,18 @@ describe("task command", (): void => {
 
   test("ready returns unblocked candidates with blocker summary", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Roadmap", description: "desc" })).id;
 
-    const blockedTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Blocked", "--description", "desc", "--status", "todo"],
-    });
-    const inProgressTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Active", "--description", "desc", "--status", "in_progress"],
-    });
-    const todoTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Todo", "--description", "desc", "--status", "todo"],
+    const { blockedTaskId, inProgressTaskId, todoTaskId, blockerId } = withLegacyMutations(cwd, m => {
+      const blocked = m.createTask({ epicId, title: "Blocked", description: "desc" });
+      const active = m.createTask({ epicId, title: "Active", description: "desc", status: "in_progress" });
+      const todo = m.createTask({ epicId, title: "Todo", description: "desc" });
+      const blocker = m.createSubtask({ taskId: todo.id, title: "Unfinished blocker", description: "desc" });
+      m.addDependency(blocked.id, blocker.id);
+      return { blockedTaskId: blocked.id, inProgressTaskId: active.id, todoTaskId: todo.id, blockerId: blocker.id };
     });
 
-    const blockedTaskId = (blockedTask.data as { task: { id: string } }).task.id;
-    const inProgressTaskId = (inProgressTask.data as { task: { id: string } }).task.id;
-    const todoTaskId = (todoTask.data as { task: { id: string } }).task.id;
-
-    const blocker = await runSubtask({
-      cwd,
-      mode: "human",
-      args: ["create", "--task", todoTaskId, "--title", "Unfinished blocker", "--description", "desc", "--status", "todo"],
-    });
-    const blockerId = (blocker.data as { subtask: { id: string } }).subtask.id;
-
-    await runDep({ cwd, mode: "human", args: ["add", blockedTaskId, blockerId] });
-
-    const ready = await runTask({ cwd, mode: "toon", args: ["ready"] });
+    const ready = await runTask({ cwd, mode: "toon", args: ["ready", "--epic", epicId] });
     expect(ready.ok).toBeTrue();
 
     const data = ready.data as {
@@ -1380,36 +1356,19 @@ describe("task command", (): void => {
 
   test("ready ordering uses id tie-break for equal ranks", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Roadmap", description: "desc" })).id;
     const originalNow = Date.now;
     Date.now = (): number => 1_700_000_000_000;
 
     try {
-      await runTask({
-        cwd,
-        mode: "human",
-        args: ["create", "--epic", epicId, "--title", "C", "--description", "desc", "--status", "todo"],
-      });
-      await runTask({
-        cwd,
-        mode: "human",
-        args: ["create", "--epic", epicId, "--title", "A", "--description", "desc", "--status", "todo"],
-      });
-      await runTask({
-        cwd,
-        mode: "human",
-        args: ["create", "--epic", epicId, "--title", "B", "--description", "desc", "--status", "todo"],
-      });
+      withLegacyMutations(cwd, m => m.createTask({ epicId, title: "C", description: "desc", status: "todo" }));
+      withLegacyMutations(cwd, m => m.createTask({ epicId, title: "A", description: "desc", status: "todo" }));
+      withLegacyMutations(cwd, m => m.createTask({ epicId, title: "B", description: "desc", status: "todo" }));
     } finally {
       Date.now = originalNow;
     }
 
-    const ready = await runTask({ cwd, mode: "toon", args: ["ready"] });
+    const ready = await runTask({ cwd, mode: "toon", args: ["ready", "--epic", epicId] });
     expect(ready.ok).toBeTrue();
 
     const ids = (ready.data as { candidates: Array<{ task: { id: string } }> }).candidates.map((item) => item.task.id);
@@ -1418,25 +1377,12 @@ describe("task command", (): void => {
 
   test("ready keeps total readyCount when --limit slices candidates", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Roadmap", description: "desc" })).id;
 
-    await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "A", "--description", "desc", "--status", "in_progress"],
-    });
-    await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "B", "--description", "desc", "--status", "todo"],
-    });
+    withLegacyMutations(cwd, m => m.createTask({ epicId, title: "A", description: "desc", status: "in_progress" }));
+    withLegacyMutations(cwd, m => m.createTask({ epicId, title: "B", description: "desc", status: "todo" }));
 
-    const ready = await runTask({ cwd, mode: "toon", args: ["ready", "--limit", "1"] });
+    const ready = await runTask({ cwd, mode: "toon", args: ["ready", "--epic", epicId, "--limit", "1"] });
     expect(ready.ok).toBeTrue();
 
     const summary = (ready.data as {
@@ -1691,31 +1637,15 @@ describe("task command", (): void => {
     expect(siblingTree.description).toBe(`Sibling ${literalSearch} desc`);
   });
 
-  test("brief returns machine handoff shape with --owner and populated blockedBy", async (): Promise<void> => {
+  test("brief returns archived state with --owner and populated blockedBy", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Handoff epic", "--description", "epic desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Handoff epic", description: "epic desc" })).id;
 
-    const blockerCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Blocker task", "--description", "blocker desc", "--status", "in_progress"],
-    });
-    const blockerId = (blockerCreated.data as { task: { id: string } }).task.id;
+    const blockerId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "Blocker task", description: "blocker desc", status: "in_progress" })).id;
 
-    const targetCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Target task", "--description", "full target description\nwith a second line"],
-    });
-    const targetId = (targetCreated.data as { task: { id: string } }).task.id;
+    const targetId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "Target task", description: "full target description\nwith a second line" })).id;
 
-    const dependency = await runDep({ cwd, mode: "toon", args: ["add", targetId, blockerId] });
-    expect(dependency.ok).toBeTrue();
+    withLegacyMutations(cwd, m => m.addDependency(targetId, blockerId));
 
     const brief = await runTask({ cwd, mode: "toon", args: ["brief", targetId, "--owner", "cli-lane"] });
     expect(brief.ok).toBeTrue();
@@ -1724,8 +1654,8 @@ describe("task command", (): void => {
     const data = brief.data as {
       task: { id: string; title: string; description: string; status: string; owner: string | null };
       epic: { id: string; title: string };
-      blockedBy: Array<{ id: string; title: string; status: string }>;
-      commands: { claim: string; append: string; done: string };
+      blockedBy: Array<{ id: string; kind: string; title: string; status: string }>;
+      nextCommand: string;
       standards: string | null;
     };
     expect(data.task).toEqual({
@@ -1736,63 +1666,35 @@ describe("task command", (): void => {
       owner: null,
     });
     expect(data.epic).toEqual({ id: epicId, title: "Handoff epic" });
-    expect(data.blockedBy).toEqual([{ id: blockerId, title: "Blocker task", status: "in_progress" }]);
-    expect(data.commands).toEqual({
-      claim: `trekoon --toon task claim ${targetId} --owner cli-lane`,
-      append: `trekoon --toon task update ${targetId} --append "<note>"`,
-      done: `trekoon --toon task done ${targetId}`,
-    });
+    expect(data.blockedBy).toEqual([{ id: blockerId, kind: "task", title: "Blocker task", status: "in_progress" }]);
+    expect(data.nextCommand).toBe(`trekoon --toon epic show ${epicId}`);
     expect(data.standards).toBeNull();
   });
 
-  test("brief uses <owner> placeholder when --owner is omitted and empty blockedBy", async (): Promise<void> => {
+  test("brief offers inspection when --owner is omitted and blockers are empty", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Handoff epic", "--description", "epic desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Handoff epic", description: "epic desc" })).id;
 
-    const created = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Solo task", "--description", "solo desc"],
-    });
-    const taskId = (created.data as { task: { id: string } }).task.id;
+    const taskId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "Solo task", description: "solo desc" })).id;
 
     const brief = await runTask({ cwd, mode: "toon", args: ["brief", taskId] });
     expect(brief.ok).toBeTrue();
 
     const data = brief.data as {
       blockedBy: unknown[];
-      commands: { claim: string; append: string; done: string };
+      nextCommand: string;
       standards: string | null;
     };
     expect(data.blockedBy).toEqual([]);
-    expect(data.commands).toEqual({
-      claim: `trekoon --toon task claim ${taskId} --owner <owner>`,
-      append: `trekoon --toon task update ${taskId} --append "<note>"`,
-      done: `trekoon --toon task done ${taskId}`,
-    });
+    expect(data.nextCommand).toBe(`trekoon --toon epic show ${epicId}`);
     expect(data.standards).toBeNull();
   });
 
   test("brief includes verbatim standards.md contents when the file exists", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Standards epic", "--description", "epic desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Standards epic", description: "epic desc" })).id;
 
-    const created = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Standards task", "--description", "task desc"],
-    });
-    const taskId = (created.data as { task: { id: string } }).task.id;
+    const taskId = withLegacyMutations(cwd, m => m.createTask({ epicId, title: "Standards task", description: "task desc" })).id;
 
     const standardsContents = "# Team standards\n\n- Run tsc before done.\n- Append verification evidence.\n";
     mkdirSync(join(cwd, ".trekoon"), { recursive: true });
@@ -1808,18 +1710,13 @@ describe("task command", (): void => {
     expect(humanBrief.human).toContain("# Team standards");
     expect(humanBrief.human).toContain("Standards task");
     expect(humanBrief.human).toContain("task desc");
-    expect(humanBrief.human).toContain(`Epic ${epicId} (Standards epic); owner docs-lane.`);
-    expect(humanBrief.human).toContain(`trekoon --toon task claim ${taskId} --owner docs-lane`);
-    expect(humanBrief.human).toContain(`trekoon --toon task done ${taskId}`);
+    expect(humanBrief.human).toContain(`Archived epic: Standards epic (${epicId})`);
+    expect(humanBrief.human).toContain(`trekoon --toon epic show ${epicId}`);
   });
 
   test("brief returns not_found for a missing task id", async (): Promise<void> => {
     const cwd = createWorkspace();
-    await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Any epic", "--description", "epic desc"],
-    });
+    withLegacyMutations(cwd, m => m.createEpic({ title: "Any epic", description: "epic desc" }));
 
     const brief = await runTask({ cwd, mode: "toon", args: ["brief", "no-such-task"] });
     expect(brief.ok).toBeFalse();
@@ -1829,12 +1726,7 @@ describe("task command", (): void => {
 
   test("brief returns wrong_entity_type when given an epic id", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Not a task", "--description", "epic desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Not a task", description: "epic desc" })).id;
 
     const brief = await runTask({ cwd, mode: "toon", args: ["brief", epicId] });
     expect(brief.ok).toBeFalse();

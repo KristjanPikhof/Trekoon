@@ -27,7 +27,7 @@ export function formatPilotOverview(pilot: PilotOverview): string {
   return [pilot.title, ...sections, `Epic ID: ${pilot.epicId}`].join("\n\n");
 }
 
-export function formatPilotBrief(brief: PilotBrief): string {
+export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): string {
   return [
     brief.title,
     `Feature goal: ${brief.intent}`,
@@ -40,8 +40,10 @@ export function formatPilotBrief(brief: PilotBrief): string {
     ),
     ...brief.holds.map((hold) => `Waiting: ${hold}`),
     ...(brief.feedback ? [`Latest feedback: ${brief.feedback.reason}`] : []),
-    `Next: ${brief.next}. Resume your assignment with trekoon pilot resume ${brief.epicId}.`,
-    `Submission and review history: trekoon ${brief.references.history}`,
+    ...(nextCommand ? [`Next: ${nextCommand}`] : [
+      `Next: ${brief.next}. Resume your assignment with trekoon pilot resume ${brief.epicId}.`,
+      `Submission and review history: trekoon ${brief.references.history}`,
+    ]),
     `Feature decisions and scope: trekoon ${brief.references.plan}`,
     `Subtasks: trekoon ${brief.references.subtasks}`,
   ].join("\n");

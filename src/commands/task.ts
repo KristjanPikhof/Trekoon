@@ -23,6 +23,7 @@ import {
   resolvePreviewApplyMode,
   suggestOptions,
 } from "./arg-parser";
+import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { unexpectedFailureResult } from "./error-utils";
 import {
   buildTaskReadiness,
@@ -61,7 +62,6 @@ const CREATE_MANY_OPTIONS = ["epic", "e", "task"] as const;
 const UPDATE_OPTIONS = ["all", "ids", "append", "description", "d", "status", "s", "title", "t", "owner"] as const;
 const CLAIM_OPTIONS = ["owner"] as const;
 const BRIEF_OPTIONS = ["owner"] as const;
-const BRIEF_OWNER_PLACEHOLDER = "<owner>";
 const STANDARDS_FILENAME = "standards.md";
 const STATUS_CASCADE_UPDATE_STATUSES = ["done", "todo"] as const;
 const DESCRIPTION_OPTION_ALIASES = [{ canonical: "description", aliases: ["desc"] }] as const;
@@ -347,30 +347,15 @@ interface TaskBriefBlocker {
   readonly status: string;
 }
 
-interface TaskBriefCommands {
-  readonly claim: string;
-  readonly append: string;
-  readonly done: string;
-}
-
-function buildTaskBriefCommands(taskId: string, owner: string): TaskBriefCommands {
-  return {
-    claim: `trekoon --toon task claim ${taskId} --owner ${owner}`,
-    append: `trekoon --toon task update ${taskId} --append "<note>"`,
-    done: `trekoon --toon task done ${taskId}`,
-  };
-}
-
 function formatTaskBriefHuman(brief: {
   task: { id: string; title: string; description: string; status: string; owner: string | null };
   epic: { id: string; title: string };
   blockedBy: readonly TaskBriefBlocker[];
-  commands: TaskBriefCommands;
+  nextCommand: string;
   standards: string | null;
-  owner: string;
 }): string {
   const lines: string[] = [
-    `Write-capable subagent for Trekoon lane. Epic ${brief.epic.id} (${brief.epic.title}); owner ${brief.owner}.`,
+    `Archived epic: ${brief.epic.title} (${brief.epic.id})`,
     "",
     `Task: ${brief.task.id} | ${brief.task.title} | ${brief.task.status}${brief.task.owner !== null ? ` | owner=${brief.task.owner}` : ""}`,
     "",
@@ -388,14 +373,7 @@ function formatTaskBriefHuman(brief: {
     }
   }
 
-  lines.push(
-    "",
-    "Command sequence:",
-    `  1. Claim:  ${brief.commands.claim}`,
-    `  2. Append progress/verification/blockers: ${brief.commands.append}`,
-    `  3. Finish: ${brief.commands.done}`,
-    "If blocked, append the reason + dependency/failing output and set status blocked.",
-  );
+  lines.push("", `Inspect the epic: ${brief.nextCommand}`);
 
   if (brief.standards !== null) {
     lines.push("", "Standards (.trekoon/standards.md):", brief.standards);
@@ -990,38 +968,26 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         const pilot = readPilotBrief(database.db, task.epicId, taskId);
         if (pilot) {
+          const nextCommand = reviewedNextCommand(readOrientationRole(database.db, context.cwd), task.epicId, taskId);
           return okResult({
             command: "task.brief",
-            human: formatPilotBrief(pilot),
-            data: { ...pilot, nextCommand: `trekoon pilot resume ${task.epicId}` },
+            human: formatPilotBrief(pilot, nextCommand),
+            data: { ...pilot, next: nextCommand, nextCommand },
           });
         }
 
-        const rawOwner = readOption(parsed.options, "owner");
-        const owner = rawOwner !== undefined && rawOwner.trim().length > 0 ? rawOwner.trim() : BRIEF_OWNER_PLACEHOLDER;
-
+        const owner = readOption(parsed.options, "owner")?.trim();
         const epic = domain.getEpicOrThrow(task.epicId);
-        const blockedBy: TaskBriefBlocker[] = [];
-        for (const dependency of domain.listDependencies(taskId)) {
-          if (dependency.dependsOnKind !== "task") {
-            continue;
-          }
-          const blockerTask = domain.getTask(dependency.dependsOnId);
-          // Skip orphaned dependency rows where the referenced task no longer exists.
-          if (!blockerTask) {
-            continue;
-          }
-          blockedBy.push({
-            id: blockerTask.id,
-            title: blockerTask.title,
-            status: blockerTask.status,
-          });
-        }
+        const dependencies = domain.batchResolveDependencyStatuses([taskId]).get(taskId);
+        const blockedBy = (dependencies?.blockers ?? []).map(({ id, kind, status }) => {
+          const target = kind === "task" ? domain.getTask(id) : domain.getSubtask(id);
+          return { id, kind, title: target?.title ?? id, status };
+        });
 
         const standardsFile = join(database.paths.storageDir, STANDARDS_FILENAME);
         const standards = existsSync(standardsFile) ? readFileSync(standardsFile, "utf8") : null;
 
-        const commands = buildTaskBriefCommands(taskId, owner);
+        const nextCommand = `trekoon --toon epic show ${epic.id}`;
         const briefTask = {
           id: task.id,
           title: task.title,
@@ -1030,28 +996,15 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           owner: task.owner,
         };
         const briefEpic = { id: epic.id, title: epic.title };
-        const inbox = rawOwner?.trim() && !process.env.TREKOON_ROLE_FILE
+        const inbox = owner && !process.env.TREKOON_ROLE_FILE
           ? boardInbox(database.db, epic.id, { kind: "owner", name: owner, taskId })
           : undefined;
 
+        const brief = { task: briefTask, epic: briefEpic, blockedBy, nextCommand, standards };
         return okResult({
           command: "task.brief",
-          human: formatTaskBriefHuman({
-            task: briefTask,
-            epic: briefEpic,
-            blockedBy,
-            commands,
-            standards,
-            owner,
-          }) + formatBoardInbox(inbox),
-          data: {
-            ...(inbox ? { boardInbox: inbox } : {}),
-            task: briefTask,
-            epic: briefEpic,
-            blockedBy,
-            commands,
-            standards,
-          },
+          human: formatTaskBriefHuman(brief) + formatBoardInbox(inbox),
+          data: { ...brief, ...(inbox ? { boardInbox: inbox } : {}) },
         });
       }
       case "ready": {
@@ -1078,6 +1031,9 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         const epicId = readOption(parsed.options, "epic", "e");
         const readiness = buildTaskReadiness(domain, epicId);
+        const archivedEpic = epicId && !readiness.inFlight ? domain.getEpic(epicId) : null;
+        const nextCommand = archivedEpic ? `trekoon --toon epic show ${archivedEpic.id}`
+          : !epicId && !readiness.inFlight && domain.countEpics() > 0 ? "trekoon --toon epic list" : null;
         const limit = parsedLimit ?? readiness.candidates.length;
         const candidates = readiness.candidates.slice(0, limit);
         const summary = {
@@ -1088,9 +1044,10 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         return okResult({
           command: "task.ready",
-          human: formatTaskReadyHumanOutput({ ...readiness, candidates, summary }),
+          human: formatTaskReadyHumanOutput({ ...readiness, candidates, summary }) + (nextCommand ? `\nInspect archived work: ${nextCommand}` : ""),
           data: {
             candidates,
+            ...(nextCommand ? { nextCommand } : {}),
             ...(readiness.inFlight ? { inFlight: readiness.inFlight.map(({ task, pilot }) => ({ id: task.id, title: task.title, ...pilot })) } : {}),
             blocked: readiness.blocked.map((item) => ({
               ...(item.pilot ? { pilot: item.pilot } : {}),

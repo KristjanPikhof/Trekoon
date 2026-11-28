@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { runDep } from "../../src/commands/dep";
+import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
 import { runSession } from "../../src/commands/session";
 import { runSubtask } from "../../src/commands/subtask";
@@ -47,50 +48,16 @@ function initializeRepository(workspace: string): void {
   runGit(workspace, ["commit", "-m", "init repository"]);
 }
 
-/** Create an epic and return its id. */
-async function seedEpic(
-  cwd: string,
-  title: string,
-  description: string,
-): Promise<string> {
-  const result = await runEpic({
-    cwd,
-    mode: "toon",
-    args: ["create", "--title", title, "--description", description],
-  });
-  expect(result.ok).toBeTrue();
-  return (result.data as { epic: { id: string } }).epic.id;
+function seedEpic(cwd: string, title: string, description: string): string {
+  return withLegacyMutations(cwd, m => m.createEpic({ title, description }).id);
 }
 
-/** Create a task and return its id. */
-async function seedTask(
-  cwd: string,
-  epicId: string,
-  title: string,
-  description: string,
-): Promise<string> {
-  const result = await runTask({
-    cwd,
-    mode: "toon",
-    args: ["create", "--epic", epicId, "--title", title, "--description", description],
-  });
-  expect(result.ok).toBeTrue();
-  return (result.data as { task: { id: string } }).task.id;
+function seedTask(cwd: string, epicId: string, title: string, description: string): string {
+  return withLegacyMutations(cwd, m => m.createTask({ epicId, title, description }).id);
 }
 
-/** Create a subtask and return its id. */
-async function seedSubtask(
-  cwd: string,
-  taskId: string,
-  title: string,
-): Promise<string> {
-  const result = await runSubtask({
-    cwd,
-    mode: "toon",
-    args: ["create", "--task", taskId, "--title", title],
-  });
-  expect(result.ok).toBeTrue();
-  return (result.data as { subtask: { id: string } }).subtask.id;
+function seedSubtask(cwd: string, taskId: string, title: string): string {
+  return withLegacyMutations(cwd, m => m.createSubtask({ taskId, title, description: "" }).id);
 }
 
 afterEach((): void => {
@@ -140,9 +107,6 @@ describe("session --epic scoping", (): void => {
     await seedTask(cwd, epicA, "Task A1", "desc");
     await seedTask(cwd, epicB, "Task B1", "desc");
 
-    // Without --epic, session auto-resolves an active epic (first in_progress or todo).
-    // The auto-resolved epic may scope readiness to one epic. Verify it returns
-    // a valid readiness result regardless.
     const globalResult = await runSession({
       cwd,
       mode: "toon",
@@ -152,8 +116,7 @@ describe("session --epic scoping", (): void => {
     const globalData = globalResult.data as {
       readiness: { readyCount: number; blockedCount: number };
     };
-    // At minimum, readiness should be reported
-    expect(globalData.readiness.readyCount).toBeGreaterThanOrEqual(0);
+    expect(globalData.readiness.readyCount).toBe(0);
     expect(globalData.readiness.blockedCount).toBeGreaterThanOrEqual(0);
   });
 });
@@ -690,170 +653,19 @@ describe("session suggestions", (): void => {
     expect(quickstartSuggestion?.reason).toContain("No epics found");
   });
 
-  test("all tasks done suggests marking epic done", async (): Promise<void> => {
+  test("an archived epic shows blocked tasks and points back to the requested epic", async () => {
     const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = await seedEpic(cwd, "Done Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Task", "desc");
-
-    // Move epic to in_progress so todo->done invalid transition is not suggested
-    await runEpic({ cwd, mode: "toon", args: ["update", epicId, "--status", "in_progress"] });
-
-    // Complete the task: todo -> in_progress -> done
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "done"] });
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
+    const epic = seedEpic(cwd, "Archived epic", "Earlier work.");
+    const blocker = seedTask(cwd, epic, "Blocker", "Earlier work.");
+    const blocked = seedTask(cwd, epic, "Blocked", "Earlier work.");
+    withLegacyMutations(cwd, m => m.addDependency(blocked, blocker));
+    seedEpic(cwd, "Another epic", "Other work.");
+    const result = await runSession({ cwd, mode: "toon", args: ["--epic", epic] });
+    expect(result.data).toMatchObject({
+      next: null, readiness: { readyCount: 1, blockedCount: 1 },
+      archivedEpic: { id: epic, blocked: [{ id: blocked, blockers: [{ id: blocker, status: "todo" }] }] },
+      suggestions: [{ command: `trekoon --toon epic show ${epic}` }],
     });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    const markDoneSuggestion = data.suggestions.find((s) => s.command === `trekoon --toon epic update ${epicId} --status done`);
-    expect(markDoneSuggestion).toBeDefined();
-    expect(markDoneSuggestion?.reason).toContain("mark epic");
-  });
-
-  test("todo epic with all tasks done suggests advancing to in_progress first", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = await seedEpic(cwd, "Todo Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Task", "desc");
-
-    // Complete the task without moving epic from todo
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "done"] });
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    // Should NOT suggest marking epic done directly (invalid todo->done transition)
-    const markDoneSuggestion = data.suggestions.find((s) => s.command.includes("--status done"));
-    expect(markDoneSuggestion).toBeUndefined();
-
-    // Should suggest advancing to in_progress first
-    const advanceSuggestion = data.suggestions.find((s) => s.command.includes("--status in_progress"));
-    expect(advanceSuggestion).toBeDefined();
-    expect(advanceSuggestion?.command).toBe(`trekoon --toon epic update ${epicId} --status in_progress`);
-    expect(advanceSuggestion?.reason).toContain("advance epic");
-  });
-
-  test("ready tasks path suggests claiming a task", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = await seedEpic(cwd, "Ready Epic", "desc");
-    await seedTask(cwd, epicId, "Ready task", "desc");
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    const claimSuggestion = data.suggestions.find((s) => s.command.includes("task claim"));
-    expect(claimSuggestion).toBeDefined();
-    expect(claimSuggestion?.reason).toContain("ready task");
-  });
-
-  test("in-progress task path suggests continuing", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = await seedEpic(cwd, "IP Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "IP task", "desc");
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    const continueSuggestion = data.suggestions.find((s) => s.command === `trekoon --toon task show ${taskId} --all`);
-    expect(continueSuggestion).toBeDefined();
-    expect(continueSuggestion?.reason).toContain("In-progress task");
-  });
-
-  test("--epic scopes suggestions to that specific epic", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicA = await seedEpic(cwd, "Scoped Epic A", "First epic");
-    const epicB = await seedEpic(cwd, "Scoped Epic B", "Second epic");
-
-    const taskA1 = await seedTask(cwd, epicA, "Task A1", "desc");
-    const taskA2 = await seedTask(cwd, epicA, "Task A2", "desc");
-    const taskB1 = await seedTask(cwd, epicB, "Task B1", "desc");
-
-    const scopedResult = await runSession({
-      cwd,
-      mode: "toon",
-      args: ["--epic", epicA],
-    });
-    expect(scopedResult.ok).toBeTrue();
-
-    const scopedData = scopedResult.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-      readiness: { readyCount: number };
-    };
-    // Ready tasks should reflect only Epic A's tasks (2), not Epic B's
-    expect(scopedData.readiness.readyCount).toBe(2);
-    // Claim suggestion must target one of Epic A's tasks
-    const claimSuggestion = scopedData.suggestions.find((s) => s.command.includes("task claim"));
-    expect(claimSuggestion).toBeDefined();
-    expect([taskA1, taskA2].some((id) => claimSuggestion?.command.includes(id) === true)).toBeTrue();
-    expect(claimSuggestion?.command.includes(taskB1)).toBeFalse();
-  });
-
-  test("all blocked path suggests reviewing blocked tasks", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = await seedEpic(cwd, "Blocked Epic", "desc");
-    const blockerTask = await seedTask(cwd, epicId, "Blocker (done path)", "desc");
-    const blockedTask = await seedTask(cwd, epicId, "Blocked task", "desc");
-
-    // Create dependency so blockedTask is blocked by blockerTask
-    await runDep({ cwd, mode: "toon", args: ["add", blockedTask, blockerTask] });
-
-    // Mark the blocker as blocked so it's not "ready" either
-    await runTask({ cwd, mode: "toon", args: ["update", blockerTask, "--status", "blocked"] });
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    const reviewSuggestion = data.suggestions.find((s) => s.command === "trekoon --toon task ready");
-    expect(reviewSuggestion).toBeDefined();
-    expect(reviewSuggestion?.reason).toContain("blocked by");
   });
 });
 

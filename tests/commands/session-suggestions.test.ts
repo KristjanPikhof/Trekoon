@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { runEpic } from "../../src/commands/epic";
+import { withLegacyMutations } from "../fixtures/legacy";
 import { runSession } from "../../src/commands/session";
-import { runTask } from "../../src/commands/task";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { writeTransaction } from "../../src/storage/database";
 import { migrateDatabase } from "../../src/storage/migrations";
@@ -67,18 +66,9 @@ describe("session suggestions shape", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(cwd, m => m.createEpic({ title: "Roadmap", description: "desc" })).id;
 
-    await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Some task", "--description", "do it"],
-    });
+    withLegacyMutations(cwd, m => m.createTask({ epicId, title: "Some task", description: "do it" }));
 
     const result = await runSession({ cwd, mode: "toon", args: [] });
 
@@ -96,88 +86,12 @@ describe("session suggestions shape", (): void => {
   });
 });
 
-describe("suggested claim owner guidance", (): void => {
-  test("uses the ready task owner when suggesting a claim command", async (): Promise<void> => {
+describe("archived epic suggestions", () => {
+  test.each(["todo", "in_progress", "done"] as const)("opens the archived epic when its status is %s", async status => {
     const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Owned task", "--description", "do it", "--owner", "workflow-lane"],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
-
-    const result = await runSession({ cwd, mode: "toon", args: ["--epic", epicId] });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as { suggestions: readonly SessionSuggestion[] };
-    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.command.includes("task claim"));
-    expect(claimSuggestion?.command).toBe(`trekoon --toon task claim ${taskId} --owner workflow-lane`);
-  });
-
-  test("uses an owner placeholder when suggesting a claim command for unowned work", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicCreated = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc"],
-    });
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
-
-    const taskCreated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Unowned task", "--description", "do it"],
-    });
-    const taskId = (taskCreated.data as { task: { id: string } }).task.id;
-
-    const result = await runSession({ cwd, mode: "toon", args: ["--epic", epicId] });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as { suggestions: readonly SessionSuggestion[] };
-    const claimSuggestion = data.suggestions.find((suggestion) => suggestion.command.includes("task claim"));
-    expect(claimSuggestion?.command).toBe(`trekoon --toon task claim ${taskId} --owner <owner>`);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Active-epic-driven suggestions (via session data.suggestions)
-// ---------------------------------------------------------------------------
-
-describe("active-epic-driven suggestions", (): void => {
-  test("suggests marking the active in_progress epic done when no open tasks remain", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const created = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Active Epic", "--description", "desc"],
-    });
-    const epicId = (created.data as { epic: { id: string } }).epic.id;
-
-    await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["update", epicId, "--status", "in_progress"],
-    });
-
+    const epic = withLegacyMutations(cwd, m => m.createEpic({ title: "Archive", description: "Earlier work.", status }));
     const result = await runSession({ cwd, mode: "toon", args: [] });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as { suggestions: readonly SessionSuggestion[] };
-    const markDone = data.suggestions.find((suggestion) => suggestion.command.includes("--status done"));
-    expect(markDone?.command).toBe(`trekoon --toon epic update ${epicId} --status done`);
+    expect(result.data).toMatchObject({ next: null, suggestions: [{ command: `trekoon --toon epic show ${epic.id}` }] });
   });
 
   test("suggests quickstart when no epics exist", async (): Promise<void> => {
