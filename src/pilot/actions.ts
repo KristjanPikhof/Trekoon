@@ -7,7 +7,7 @@ import { reviewAction } from "./review";
 import { issueRole, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { meaningful } from "./submission";
-import { address, inbox, reply, sendMessage } from "./messages";
+import { inbox, reply, sendMessage } from "./messages";
 import { briefFor, loadPilot, readPilotOverview, taskFor, taskHolds, type Pilot } from "./workflow";
 
 export interface PilotArgs {
@@ -117,6 +117,13 @@ function readSession(db:Database,epicId:string,action:string,args:PilotArgs) {
     if (action==="brief") throw Error("Choose a task for its brief.");
     const overview=readPilotOverview(db,epicId)!;
     return {epicId,goal:overview.goal,lead:p.row.lead_name,featureProof:p.state.featureProof,
+      version:overview.version,plan:"trekoon epic show "+epicId,
+      returns:overview.tasks.filter(t=>p.state.tasks[t.id]?.state==="returned").map(t=>{
+        const work=p.state.tasks[t.id]!;
+        const verdict=work.verdicts.findLast(v=>v.decision==="return");
+        return {task:t.id,assignee:work.worker?.name??null,verdict,artifact:work.submissions.find(s=>s.id===verdict?.submissionId)?.artifact??null};
+      }),
+      pendingQuestions:p.state.messages.filter(m=>m.kind==="question" && !m.answer).map(m=>({id:m.id,from:m.from,to:m.to,text:m.text})),
       reviews:overview.tasks.filter(t=>t.state==="review").map(t=>({id:t.id,title:t.title,submission:t.submission?.id})),
       tasks:overview.tasks.map(t=>({id:t.id,title:t.title,state:t.state,holds:t.blockers})),
       questions:p.plan.questions.flatMap((q,i)=>Object.hasOwn(p.state.answers,i)?[]:[{ref:String(i),...q}]),

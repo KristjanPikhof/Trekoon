@@ -1415,7 +1415,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             command: "epic.show",
             human: formatPilotOverview(overview),
             data: {
-              ...pilotData,
+              ...pilotData,epicId,version:overview.version,
               tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
               next: `trekoon pilot resume ${epicId}`,
             },

@@ -97,6 +97,8 @@ export function briefFor(p:Pilot,key:string,spec:PilotTaskPlan,work:Work) {
   return {epicId:p.row.epic_id,intent:p.plan.outcome,taskId:spec.id,title:p.titles.get(spec.id),outcome:spec.outcome,
     constraints:p.plan.constraints,criteria:work.criteria??spec.criteria,criteriaRevision:work.criteriaRevision,revision:work.revision,
     dependencies:dependencies(p,key),state,holds,worker:work.worker?.name??null,feedback:work.verdicts.at(-1)??null,
+    latestArtifact:work.submissions.at(-1)?.artifact??null,
+    changes:p.state.history.filter(h=>h.task===spec.id && ["criteria","plan changed","prerequisite reopened","continue","reopen"].includes(h.action)).slice(-2),
     next:nextAction(state),references:{history:"pilot history "+p.row.epic_id+" --task "+spec.id,subtasks:"task show "+spec.id+" --all"}};
 }
 export function readPilotBrief(db:Database,epicId:string,taskId:string) {
