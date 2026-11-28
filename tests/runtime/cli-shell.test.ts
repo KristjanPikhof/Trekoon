@@ -170,10 +170,10 @@ describe("cli shell dispatch", (): void => {
     expect(initData.text).toContain("Keep .trekoon gitignored");
 
     expect(quickstartData.topic).toBe("quickstart");
-    expect(quickstartData.text).toContain("Recommended startup flow:");
-    expect(quickstartData.text).toContain("trekoon --toon session");
-    expect(quickstartData.text).toContain("recoveryRequired");
-    expect(quickstartData.text).toContain("trekoon --toon task done <task-id>");
+    expect(quickstartData.text).toContain("/trekoon plan <goal>");
+    expect(quickstartData.text).toContain("/trekoon <epic-id> execute");
+    expect(quickstartData.text).toContain("trekoon --toon pilot resume <epic-id>");
+    expect(quickstartData.text).not.toContain("task done");
 
     expect(wipeData.topic).toBe("wipe");
     expect(wipeData.text).toContain("shared .trekoon directory");
