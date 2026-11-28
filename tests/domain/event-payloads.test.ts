@@ -130,7 +130,7 @@ describe("MutationService event payload shapes", (): void => {
     db.close(false);
   });
 
-  test("task.deleted (no cascading subtasks) payload is empty {}", (): void => {
+  test("direct task deletion identifies its parent epic", (): void => {
     const { db, service } = createService();
     const epic = service.createEpic({ title: "Epic F", description: "desc-F" });
     const task = service.createTask({ epicId: epic.id, title: "Task C", description: "desc-T-C" });
@@ -138,7 +138,7 @@ describe("MutationService event payload shapes", (): void => {
 
     const rows = listEvents(db, "task", task.id, "task.deleted");
     expect(rows.length).toBe(1);
-    expect(fields(rows[0]!)).toEqual({});
+    expect(fields(rows[0]!)).toEqual({ epic_id: epic.id });
     db.close(false);
   });
 
@@ -178,7 +178,7 @@ describe("MutationService event payload shapes", (): void => {
     db.close(false);
   });
 
-  test("subtask.deleted (direct) payload is empty {}", (): void => {
+  test("direct subtask deletion identifies its parent task", (): void => {
     const { db, service } = createService();
     const epic = service.createEpic({ title: "Epic I", description: "desc-I" });
     const task = service.createTask({ epicId: epic.id, title: "Task F", description: "desc-T-F" });
@@ -187,7 +187,7 @@ describe("MutationService event payload shapes", (): void => {
 
     const rows = listEvents(db, "subtask", subtask.id, "subtask.deleted");
     expect(rows.length).toBe(1);
-    expect(fields(rows[0]!)).toEqual({});
+    expect(fields(rows[0]!)).toEqual({ task_id: task.id });
     db.close(false);
   });
 
