@@ -9,6 +9,7 @@
   --accent: var(--board-accent);
   --picked: var(--board-accent-soft);
   --fill: var(--board-accent);
+  --control-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23747d8d' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .reader-shell [hidden] {display: none !important}
 .reader-shell :where(h1,h2,h3,p) {margin: 0}
@@ -110,8 +111,6 @@ button, input, textarea, select, summary {font-family: inherit}
 .board-task-modal .board-detail-surface__stack > * {min-width: 0; margin: 0}
 .board-task-modal .board-detail-surface__stack > .board-detail-card {border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0; background: transparent}
 .board-task-modal .board-detail-card > summary, .board-detail-add > summary {display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; cursor: pointer; font-size: .94rem; font-weight: 600; list-style: none}
-.board-task-modal .board-detail-card > summary::after {content: "›"; margin-inline-start: auto; color: var(--mute); font-size: 1.22rem}
-.board-task-modal .board-detail-card[open] > summary::after {transform: rotate(90deg)}
 .board-task-modal .board-detail-card[open] {padding-bottom: 12px}
 .task-detail-brief, .task-detail-wait {padding-bottom: 18px}
 .task-detail-brief h4, .task-detail-wait h4 {font-size: .9rem; font-weight: 650; margin: 0 0 5px}
@@ -171,6 +170,15 @@ button, input, textarea, select, summary {font-family: inherit}
   line-height: 1.4;
 }
 .board-field {width: 100%}
+.reader-shell select.board-field:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image: var(--control-chevron);
+  background-position: right .7rem center;
+  background-size: 14px 14px;
+  background-repeat: no-repeat;
+}
+.reader-shell select.board-field:dir(rtl) {background-position: left .7rem center}
 .reader-shell :is(input, textarea)::placeholder {color: var(--mute); opacity: 1}
 .reader-shell :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) {border-color: var(--board-danger)}
 .reader-shell summary {
@@ -182,6 +190,24 @@ button, input, textarea, select, summary {font-family: inherit}
   font-weight: 570;
   line-height: 1.4;
 }
+.reader-shell details:not(.board-clamped-text) > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: .375rem;
+  list-style: none;
+}
+.reader-shell summary::-webkit-details-marker {display: none}
+.reader-shell details:not(.board-clamped-text) > summary::before {
+  content: "";
+  flex: 0 0 14px;
+  height: 14px;
+  background-color: currentColor;
+  mask: var(--control-chevron) center / contain no-repeat;
+  transform: rotate(-90deg);
+}
+.reader-shell details > summary:dir(rtl)::before {transform: rotate(90deg)}
+.reader-shell details[open] > summary::before {transform: none}
 .reader-shell .reader-row, .reader-shell .reader-epic {min-height: 48px}
 .reader-shell :is(.thread-mode, .board-view-switch) {
   display: inline-flex;
@@ -224,7 +250,7 @@ button, input, textarea, select, summary {font-family: inherit}
   background-color: color-mix(in srgb, var(--accent), var(--ink) 24%);
 }
 .reader-shell :is(button, input, select, textarea):disabled {
-  background: var(--line);
+  background-color: var(--line);
   border-color: var(--line);
   color: var(--mute);
   cursor: default;
@@ -252,6 +278,8 @@ button, input, textarea, select, summary {font-family: inherit}
   .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {border-width: 2px}
 }
 @media (forced-colors: active) {
+  .reader-shell select.board-field:not([multiple], [size]) {appearance: auto; background-image: none}
+  .reader-shell details:not(.board-clamped-text) > summary::before {forced-color-adjust: none; background-color: ButtonText}
   .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {border: 2px solid Highlight}
   .reader-shell :focus-visible {outline-color: Highlight}
 }
