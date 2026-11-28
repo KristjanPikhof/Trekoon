@@ -48,10 +48,10 @@ function fixture() {
 test("rejects generic writes, cascades, replacement, reparenting and either dependency endpoint", () => {
   const { db, mutations, epic, task, child, edge, legacyEpic, legacy, legacySubtask } = fixture();
   for (const attempt of [
-    () => mutations.deleteEpic(epic.id),
-    () => mutations.updateEpicStatusCascade(epic.id, "done"),
+    () => db.query("DELETE FROM epics WHERE id = ?").run(epic.id),
+    () => mutations.updateEpicStatusCascadeWithIfMatch(epic.id, epic.version, "done"),
     () => mutations.createTask({ epicId: epic.id, title: "extra", description: "Fixture" }),
-    () => mutations.claimSubtask({ subtaskId: child.id, owner: "worker" }),
+    () => mutations.updateSubtask(child.id, { status: "in_progress", owner: "worker" }),
     () => mutations.deleteTask(task.id),
     () => mutations.removeDependency(legacy.id, child.id),
     () => mutations.addDependency(task.id, legacy.id),
@@ -71,7 +71,7 @@ test("a refused bulk update, task done and authenticated board patch preserve ro
   const before = eventCount();
   for (const args of [["update", "--ids", `${legacy.id},${task.id}`, "--owner", "lead"], ["done", task.id]]) {
     const result = await runTask({ args, cwd, mode: "human" });
-    expect(result.error?.code).toBe("permission_denied");
+    expect(result.error?.code).toBe("invalid_subcommand");
   }
   const route = createBoardApiHandler({ db, cwd, token: "board-token" });
   const response = await route(new Request(`http://board.test/api/tasks/${task.id}`, {

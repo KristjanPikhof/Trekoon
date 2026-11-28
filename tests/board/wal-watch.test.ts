@@ -7,6 +7,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { startBoardServer } from "../../src/board/server";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../../src/storage/database";
+import archivedEvents from "../fixtures/archived-epic-events.json";
+import { syncPull } from "../../src/sync/service";
 import { MutationService } from "../../src/domain/mutation-service";
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { buildBoardSnapshot } from "../../src/board/snapshot";
@@ -627,7 +629,7 @@ describe("board server WAL watcher integration", (): void => {
     }
   });
 
-  test("CLI-style epic append appears via SSE with an updated version", async (): Promise<void> => {
+  test("External epic update appears via SSE with an updated version", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     const { assetRoot } = prepareBoardAssets(workspace);
 
@@ -657,9 +659,8 @@ describe("board server WAL watcher integration", (): void => {
 
       const cliDb: TrekoonDatabase = openTrekoonDatabase(workspace);
       try {
-        new MutationService(cliDb.db, workspace).appendToEpicDescription({
-          epicId: epic.id,
-          append: "CLI appended note",
+        new MutationService(cliDb.db, workspace).updateEpic(epic.id, {
+          description: "Revised description",
         });
       } finally {
         cliDb.close();
@@ -672,7 +673,7 @@ describe("board server WAL watcher integration", (): void => {
         ? (delta.epics as Array<{ id?: string; description?: string; version?: number }>)
         : [];
       const patchedEpic = epics.find((entry) => entry.id === epic.id);
-      expect(patchedEpic?.description).toContain("CLI appended note");
+      expect(patchedEpic?.description).toContain("Revised description");
       expect(patchedEpic?.version).toBeGreaterThan(epic.version);
 
       await reader.cancel().catch(() => {});
@@ -965,142 +966,55 @@ describe("WAL watcher event-cursor reconciliation", (): void => {
     }
   });
 
-  test("external cascade epic delete with deps emits dependency.removed for each touching dep", async (): Promise<void> => {
-    // Regression: before the fix `deleteEpic` only emitted epic/task/subtask
-    // delete events. Dependency rows touching the cascaded tasks/subtasks
-    // were left orphaned (no FK constraint on the dependencies table) AND
-    // their absence from the canonical event stream meant the WAL watcher
-    // could not surface deletedDependencyIds to peers without falling back
-    // to a full-snapshot rebuild. Option A: domain explicitly deletes the
-    // dep rows and emits canonical dependency.removed events for each.
-    const workspace: string = createWorkspace();
-    const seedDb: TrekoonDatabase = openTrekoonDatabase(workspace);
-    const seedMutations = new MutationService(seedDb.db, workspace);
-    const epic = seedMutations.createEpic({ title: "Cascade deps epic", description: "Seed" });
-    const taskA = seedMutations.createTask({ epicId: epic.id, title: "Cascade deps task A", description: "Seed" });
-    const taskB = seedMutations.createTask({ epicId: epic.id, title: "Cascade deps task B", description: "Seed" });
-    const subtaskA = seedMutations.createSubtask({ taskId: taskA.id, title: "Cascade deps sub A", description: "" });
-    const subtaskB = seedMutations.createSubtask({ taskId: taskB.id, title: "Cascade deps sub B", description: "" });
-    // Mix of task-to-task, subtask-to-subtask, and task-to-subtask deps so
-    // the fixture exercises both endpoint kinds in the touching set.
-    const depTaskAB = seedMutations.addDependency(taskA.id, taskB.id);
-    const depSubAB = seedMutations.addDependency(subtaskA.id, subtaskB.id);
-    const depCross = seedMutations.addDependency(taskA.id, subtaskB.id);
-    seedDb.close();
-
-    const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
+  test("sync replay of an archived epic deletion publishes every removed ID via the WAL watcher", () => {
+    const workspace = createWorkspace();
+    const storage = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
     const deltas: unknown[] = [];
     eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
+      if (event.type === "snapshotDelta") deltas.push(event.snapshotDelta);
     });
-    const paths: Array<{ path: string; reason?: string | undefined }> = [];
-    const watcher = startWalWatcher({
-      db: watcherDb.db,
-      databaseFile: watcherDb.paths.databaseFile,
-      eventBus,
-      debounceMs: 10,
-      onReconcile: (info) => {
-        paths.push({ path: info.path, reason: info.reason });
-      },
-    });
-
-    try {
-      const cliDb: TrekoonDatabase = openTrekoonDatabase(workspace);
-      try {
-        new MutationService(cliDb.db, workspace).deleteEpic(epic.id);
-      } finally {
-        cliDb.close();
-      }
-
-      watcher.reconcile();
-
-      expect(paths[0]?.path).toBe("event-cursor");
-      expect(deltas.length).toBe(1);
-      const delta = deltas[0] as {
-        deletedEpicIds?: string[];
-        deletedTaskIds?: string[];
-        deletedSubtaskIds?: string[];
-        deletedDependencyIds?: string[];
-      };
-      expect(delta.deletedEpicIds).toContain(epic.id);
-      expect(delta.deletedTaskIds).toEqual(expect.arrayContaining([taskA.id, taskB.id]));
-      expect(delta.deletedSubtaskIds).toEqual(expect.arrayContaining([subtaskA.id, subtaskB.id]));
-      expect(delta.deletedDependencyIds).toEqual(
-        expect.arrayContaining([depTaskAB.id, depSubAB.id, depCross.id]),
+    const paths: string[] = [];
+    const replay = (deletions: boolean) => {
+      const insert = storage.db.query(
+        "INSERT INTO events(id,entity_kind,entity_id,operation,payload,git_branch,created_at,updated_at) VALUES (?,?,?,?,?,'archive',?,?)",
       );
-
-      const verifyDb: TrekoonDatabase = openTrekoonDatabase(workspace);
-      try {
-        const remaining = verifyDb.db
-          .query("SELECT COUNT(*) AS n FROM dependencies;")
-          .get() as { n: number };
-        expect(remaining.n).toBe(0);
-      } finally {
-        verifyDb.close();
+      for (const [i, event] of archivedEvents.entries()) {
+        if (deletions !== /\.(deleted|removed)$/.test(event.operation)) continue;
+        insert.run(event.id, event.kind, event.entity, event.operation, JSON.stringify({ fields: event.fields }), i + 1, i + 1);
       }
-    } finally {
-      watcher.close();
-      eventBus.close();
-      watcherDb.close();
-    }
-  });
-
-  test("external cascade epic delete emits delete IDs for every child via canonical events", async (): Promise<void> => {
-    const workspace: string = createWorkspace();
-    const seedDb: TrekoonDatabase = openTrekoonDatabase(workspace);
-    const seedMutations = new MutationService(seedDb.db, workspace);
-    const epic = seedMutations.createEpic({ title: "Cascade epic", description: "Seed" });
-    const task = seedMutations.createTask({ epicId: epic.id, title: "Cascade task", description: "Seed" });
-    const subtask = seedMutations.createSubtask({ taskId: task.id, title: "Cascade sub", description: "" });
-    seedDb.close();
-
-    const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
-    const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
-    const paths: Array<{ path: string; reason?: string | undefined }> = [];
-    const watcher = startWalWatcher({
-      db: watcherDb.db,
-      databaseFile: watcherDb.paths.databaseFile,
-      eventBus,
-      debounceMs: 10,
-      onReconcile: (info) => {
-        paths.push({ path: info.path, reason: info.reason });
-      },
-    });
-
+      expect(syncPull(workspace, "archive").createdConflicts).toBe(0);
+    };
     try {
-      const cliDb: TrekoonDatabase = openTrekoonDatabase(workspace);
+      replay(false);
+      expect(storage.db.query("SELECT count(*) AS n FROM dependencies").get()).toEqual({ n: 3 });
+      const watcher = startWalWatcher({
+        db: storage.db,
+        databaseFile: storage.paths.databaseFile,
+        eventBus,
+        debounceMs: 10,
+        onReconcile: (info) => paths.push(info.path),
+      });
       try {
-        new MutationService(cliDb.db, workspace).deleteEpic(epic.id);
+        replay(true);
+        watcher.reconcile();
+        expect(paths).toEqual(["event-cursor"]);
+        expect(deltas).toHaveLength(1);
+        expect(deltas[0]).toMatchObject({
+          deletedEpicIds: ["epic"],
+          deletedTaskIds: expect.arrayContaining(["task-a", "task-b"]),
+          deletedSubtaskIds: expect.arrayContaining(["subtask-a", "subtask-b"]),
+          deletedDependencyIds: expect.arrayContaining(["task-dep", "subtask-dep", "mixed-dep"]),
+        });
+        for (const table of ["epics", "tasks", "subtasks", "dependencies"]) {
+          expect(storage.db.query(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+        }
       } finally {
-        cliDb.close();
+        watcher.close();
       }
-
-      watcher.reconcile();
-
-      expect(paths[0]?.path).toBe("event-cursor");
-
-      expect(deltas.length).toBe(1);
-      const delta = deltas[0] as {
-        deletedEpicIds?: string[];
-        deletedTaskIds?: string[];
-        deletedSubtaskIds?: string[];
-      };
-      expect(delta.deletedEpicIds).toContain(epic.id);
-      expect(delta.deletedTaskIds).toContain(task.id);
-      expect(delta.deletedSubtaskIds).toContain(subtask.id);
     } finally {
-      watcher.close();
       eventBus.close();
-      watcherDb.close();
+      storage.close();
     }
   });
 

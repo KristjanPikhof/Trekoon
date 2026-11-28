@@ -4,12 +4,9 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { runDep } from "../../src/commands/dep";
 import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
 import { runSession } from "../../src/commands/session";
-import { runSubtask } from "../../src/commands/subtask";
-import { runTask } from "../../src/commands/task";
 import { buildTaskReadiness } from "../../src/commands/task-readiness";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { toToonEnvelope } from "../../src/io/output";
@@ -69,20 +66,17 @@ afterEach((): void => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 1. Session --epic scoping
-// ---------------------------------------------------------------------------
 describe("session --epic scoping", (): void => {
   test("with --epic returns readiness scoped to that epic", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicA = await seedEpic(cwd, "Epic A", "First");
-    const epicB = await seedEpic(cwd, "Epic B", "Second");
+    const epicA = seedEpic(cwd, "Epic A", "First");
+    const epicB = seedEpic(cwd, "Epic B", "Second");
 
-    await seedTask(cwd, epicA, "Task A1", "desc");
-    await seedTask(cwd, epicA, "Task A2", "desc");
-    await seedTask(cwd, epicB, "Task B1", "desc");
+    seedTask(cwd, epicA, "Task A1", "desc");
+    seedTask(cwd, epicA, "Task A2", "desc");
+    seedTask(cwd, epicB, "Task B1", "desc");
 
     const scopedResult = await runSession({
       cwd,
@@ -101,11 +95,11 @@ describe("session --epic scoping", (): void => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicA = await seedEpic(cwd, "Epic A", "First");
-    const epicB = await seedEpic(cwd, "Epic B", "Second");
+    const epicA = seedEpic(cwd, "Epic A", "First");
+    const epicB = seedEpic(cwd, "Epic B", "Second");
 
-    await seedTask(cwd, epicA, "Task A1", "desc");
-    await seedTask(cwd, epicB, "Task B1", "desc");
+    seedTask(cwd, epicA, "Task A1", "desc");
+    seedTask(cwd, epicB, "Task B1", "desc");
 
     const globalResult = await runSession({
       cwd,
@@ -121,24 +115,23 @@ describe("session --epic scoping", (): void => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. Epic waves --summary (replaces epic progress)
-// ---------------------------------------------------------------------------
 describe("epic waves --summary", (): void => {
   test("returns counts only with no per-task arrays", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const epicId = await seedEpic(cwd, "Progress Epic", "Track progress");
-    await seedTask(cwd, epicId, "Todo task", "desc");
-    const taskInProgress = await seedTask(cwd, epicId, "IP task", "desc");
-    const taskDone = await seedTask(cwd, epicId, "Done task", "desc");
-    const taskBlocked = await seedTask(cwd, epicId, "Blocked task", "desc");
+    const epicId = seedEpic(cwd, "Progress Epic", "Track progress");
+    seedTask(cwd, epicId, "Todo task", "desc");
+    const taskInProgress = seedTask(cwd, epicId, "IP task", "desc");
+    const taskDone = seedTask(cwd, epicId, "Done task", "desc");
+    const taskBlocked = seedTask(cwd, epicId, "Blocked task", "desc");
 
     // Transition tasks to desired statuses
-    await runTask({ cwd, mode: "toon", args: ["update", taskInProgress, "--status", "in_progress"] });
-    await runTask({ cwd, mode: "toon", args: ["update", taskDone, "--status", "in_progress"] });
-    await runTask({ cwd, mode: "toon", args: ["update", taskDone, "--status", "done"] });
-    await runTask({ cwd, mode: "toon", args: ["update", taskBlocked, "--status", "blocked"] });
+    withLegacyMutations(cwd, m => {
+      m.updateTask(taskInProgress, { status: "in_progress" });
+      m.updateTask(taskDone, { status: "in_progress" });
+      m.updateTask(taskDone, { status: "done" });
+      m.updateTask(taskBlocked, { status: "blocked" });
+    });
 
     const result = await runEpic({
       cwd,
@@ -179,7 +172,7 @@ describe("epic waves --summary", (): void => {
 
   test("progress subcommand was removed and falls through to invalid_subcommand", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Removed Progress Epic", "desc");
+    const epicId = seedEpic(cwd, "Removed Progress Epic", "desc");
 
     const result = await runEpic({ cwd, mode: "toon", args: ["progress", epicId] });
 
@@ -246,136 +239,7 @@ describe("batch creation boundaries", (): void => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. Status transition rejection
-// ---------------------------------------------------------------------------
-describe("status transition rejection", (): void => {
-  test("rejects todo to done transition", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Status Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Test task", "desc");
-
-    // task starts in todo; direct transition to done is invalid
-    const result = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "done"],
-    });
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("status_transition_invalid");
-  });
-
-  test("rejects in_progress to todo transition", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Status Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Test task", "desc");
-
-    // Move to in_progress first
-    const moved = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "in_progress"],
-    });
-    expect(moved.ok).toBeTrue();
-
-    // in_progress -> todo is invalid
-    const result = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "todo"],
-    });
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("status_transition_invalid");
-  });
-
-  test("valid transitions succeed", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Status Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Test task", "desc");
-
-    // todo -> in_progress
-    const toIp = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "in_progress"],
-    });
-    expect(toIp.ok).toBeTrue();
-
-    // in_progress -> done
-    const toDone = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "done"],
-    });
-    expect(toDone.ok).toBeTrue();
-
-    // done -> in_progress (re-open)
-    const reopen = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "in_progress"],
-    });
-    expect(reopen.ok).toBeTrue();
-
-    // in_progress -> blocked
-    const toBlocked = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "blocked"],
-    });
-    expect(toBlocked.ok).toBeTrue();
-
-    // blocked -> todo
-    const toTodo = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "todo"],
-    });
-    expect(toTodo.ok).toBeTrue();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. Owner field roundtrip
-// ---------------------------------------------------------------------------
 describe("owner field roundtrip", (): void => {
-  test("owner is null by default and can be set via update", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Owner Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Owned task", "desc");
-
-    // Verify owner is null by default via create result
-    const createResult = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Another owned", "--description", "d"],
-    });
-    expect(createResult.ok).toBeTrue();
-    const createdTask = (createResult.data as { task: { id: string; owner: string | null } }).task;
-    expect(createdTask.owner).toBeNull();
-
-    // Set owner via update
-    const updated = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--owner", "alice"],
-    });
-    expect(updated.ok).toBeTrue();
-    const updatedData = updated.data as { task: { owner: string | null } };
-    expect(updatedData.task.owner).toBe("alice");
-
-    // Read back via DB to confirm persistence
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const domain = new TrackerDomain(storage.db);
-      const task = domain.getTask(taskId);
-      expect(task).not.toBeNull();
-      expect(task!.owner).toBe("alice");
-    } finally {
-      storage.close();
-    }
-  });
-
   test("owner can be cleared back to null via domain update", (): void => {
     const cwd = createWorkspace();
     const storage = openTrekoonDatabase(cwd);
@@ -397,72 +261,10 @@ describe("owner field roundtrip", (): void => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. Subtask validation warning (task done with open subtasks)
-// ---------------------------------------------------------------------------
-describe("subtask validation warning", (): void => {
-  test("task done with open subtasks returns warning", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Subtask Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Parent task", "desc");
-    const subId = await seedSubtask(cwd, taskId, "Open subtask");
-
-    // Move task to in_progress so we can mark it done
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
-
-    const doneResult = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["done", taskId],
-    });
-    expect(doneResult.ok).toBeTrue();
-
-    const doneData = doneResult.data as {
-      openSubtaskIds: string[];
-      warning: string | null;
-    };
-    expect(doneData).not.toHaveProperty("openSubtaskCount");
-    expect(doneData.openSubtaskIds).toEqual([subId]);
-    expect(doneData.warning).toBeString();
-    expect(doneData.warning).toContain("open");
-  });
-
-  test("task done with all subtasks done returns no warning", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Subtask Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Parent task", "desc");
-    const subId = await seedSubtask(cwd, taskId, "Completed subtask");
-
-    // Complete the subtask first
-    await runSubtask({ cwd, mode: "toon", args: ["update", subId, "--status", "in_progress"] });
-    await runSubtask({ cwd, mode: "toon", args: ["update", subId, "--status", "done"] });
-
-    // Move task to in_progress, then mark done
-    await runTask({ cwd, mode: "toon", args: ["update", taskId, "--status", "in_progress"] });
-    const doneResult = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["done", taskId],
-    });
-    expect(doneResult.ok).toBeTrue();
-
-    const doneData = doneResult.data as {
-      openSubtaskIds: string[];
-      warning: string | null;
-    };
-    expect(doneData).not.toHaveProperty("openSubtaskCount");
-    expect(doneData.openSubtaskIds).toEqual([]);
-    expect(doneData.warning).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. Envelope metadata gating
-// ---------------------------------------------------------------------------
 describe("envelope metadata gating", (): void => {
   test("metadata is omitted by default and included with verbose", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Compact Epic", "desc");
+    const epicId = seedEpic(cwd, "Compact Epic", "desc");
 
     const result = await runEpic({
       cwd,
@@ -482,25 +284,17 @@ describe("envelope metadata gating", (): void => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 7. Batch dep resolution correctness
-// ---------------------------------------------------------------------------
 describe("batch dep resolution correctness", (): void => {
   test("buildTaskReadiness returns correct blocked/ready for tasks with deps", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Dep Epic", "desc");
+    const epicId = seedEpic(cwd, "Dep Epic", "desc");
 
-    const blockerTask = await seedTask(cwd, epicId, "Blocker", "desc");
-    const dependentTask = await seedTask(cwd, epicId, "Dependent", "desc");
-    const freeTask = await seedTask(cwd, epicId, "Free", "desc");
+    const blockerTask = seedTask(cwd, epicId, "Blocker", "desc");
+    const dependentTask = seedTask(cwd, epicId, "Dependent", "desc");
+    const freeTask = seedTask(cwd, epicId, "Free", "desc");
 
     // dependentTask depends on blockerTask
-    const depResult = await runDep({
-      cwd,
-      mode: "toon",
-      args: ["add", dependentTask, blockerTask],
-    });
-    expect(depResult.ok).toBeTrue();
+    withLegacyMutations(cwd, m => m.addDependency(dependentTask, blockerTask));
 
     const storage = openTrekoonDatabase(cwd);
     try {
@@ -526,16 +320,18 @@ describe("batch dep resolution correctness", (): void => {
 
   test("completing blocker moves dependent to ready", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Dep Epic", "desc");
+    const epicId = seedEpic(cwd, "Dep Epic", "desc");
 
-    const blockerTask = await seedTask(cwd, epicId, "Blocker", "desc");
-    const dependentTask = await seedTask(cwd, epicId, "Dependent", "desc");
+    const blockerTask = seedTask(cwd, epicId, "Blocker", "desc");
+    const dependentTask = seedTask(cwd, epicId, "Dependent", "desc");
 
-    await runDep({ cwd, mode: "toon", args: ["add", dependentTask, blockerTask] });
+    withLegacyMutations(cwd, m => m.addDependency(dependentTask, blockerTask));
 
     // Complete the blocker
-    await runTask({ cwd, mode: "toon", args: ["update", blockerTask, "--status", "in_progress"] });
-    await runTask({ cwd, mode: "toon", args: ["update", blockerTask, "--status", "done"] });
+    withLegacyMutations(cwd, m => {
+      m.updateTask(blockerTask, { status: "in_progress" });
+      m.updateTask(blockerTask, { status: "done" });
+    });
 
     const storage = openTrekoonDatabase(cwd);
     try {
@@ -552,70 +348,13 @@ describe("batch dep resolution correctness", (): void => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 8. Task done unblocked diff
-// ---------------------------------------------------------------------------
-describe("task done unblocked diff", (): void => {
-  test("completing a task returns unblocked downstream tasks", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Unblock Epic", "desc");
-
-    const blockerTask = await seedTask(cwd, epicId, "Blocker", "desc");
-    const downstreamTask = await seedTask(cwd, epicId, "Downstream", "desc");
-
-    // downstream depends on blocker
-    await runDep({ cwd, mode: "toon", args: ["add", downstreamTask, blockerTask] });
-
-    // Move blocker to in_progress
-    await runTask({ cwd, mode: "toon", args: ["update", blockerTask, "--status", "in_progress"] });
-
-    // Mark blocker done — should unblock downstream
-    const doneResult = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["done", blockerTask],
-    });
-    expect(doneResult.ok).toBeTrue();
-
-    const doneData = doneResult.data as {
-      unblocked: Array<{ id: string; kind: string; title: string }>;
-    };
-    expect(doneData.unblocked.length).toBe(1);
-    expect(doneData.unblocked[0]?.id).toBe(downstreamTask);
-  });
-
-  test("completing a task with no downstream returns empty unblocked", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Unblock Epic", "desc");
-
-    const loneTask = await seedTask(cwd, epicId, "Lone task", "desc");
-
-    await runTask({ cwd, mode: "toon", args: ["update", loneTask, "--status", "in_progress"] });
-
-    const doneResult = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["done", loneTask],
-    });
-    expect(doneResult.ok).toBeTrue();
-
-    const doneData = doneResult.data as {
-      unblocked: Array<{ id: string }>;
-    };
-    expect(doneData.unblocked).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 9. Session suggestions (formerly the standalone suggest command)
-// ---------------------------------------------------------------------------
 describe("session suggestions", (): void => {
   test("returns structured suggestions array of {command, reason} entries", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);
 
-    const epicId = await seedEpic(cwd, "Suggest Epic", "desc");
-    await seedTask(cwd, epicId, "Some task", "desc");
+    const epicId = seedEpic(cwd, "Suggest Epic", "desc");
+    seedTask(cwd, epicId, "Some task", "desc");
 
     const result = await runSession({
       cwd,
@@ -669,15 +408,12 @@ describe("session suggestions", (): void => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 10. Subtask owner field
-// ---------------------------------------------------------------------------
 describe("subtask owner field", (): void => {
   test("owner is null by default", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Subtask Owner Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Parent task", "desc");
-    const subtaskId = await seedSubtask(cwd, taskId, "Owned subtask");
+    const epicId = seedEpic(cwd, "Subtask Owner Epic", "desc");
+    const taskId = seedTask(cwd, epicId, "Parent task", "desc");
+    const subtaskId = seedSubtask(cwd, taskId, "Owned subtask");
 
     // Verify owner is null by default via DB
     const storage = openTrekoonDatabase(cwd);
@@ -686,34 +422,6 @@ describe("subtask owner field", (): void => {
       const subtask = domain.getSubtask(subtaskId);
       expect(subtask).not.toBeNull();
       expect(subtask!.owner).toBeNull();
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("update --owner sets owner field correctly", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = await seedEpic(cwd, "Subtask Owner Epic", "desc");
-    const taskId = await seedTask(cwd, epicId, "Parent task", "desc");
-    const subtaskId = await seedSubtask(cwd, taskId, "Owned subtask");
-
-    // Set owner via update
-    const updated = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["update", subtaskId, "--owner", "bob"],
-    });
-    expect(updated.ok).toBeTrue();
-    const updatedData = updated.data as { subtask: { owner: string | null } };
-    expect(updatedData.subtask.owner).toBe("bob");
-
-    // Verify persistence via DB roundtrip
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const domain = new TrackerDomain(storage.db);
-      const subtask = domain.getSubtask(subtaskId);
-      expect(subtask).not.toBeNull();
-      expect(subtask!.owner).toBe("bob");
     } finally {
       storage.close();
     }

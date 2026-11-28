@@ -5,10 +5,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { runDep } from "../../src/commands/dep";
 import { EPIC_PLAN_MAX_BYTES, runEpic } from "../../src/commands/epic";
-import { runSubtask } from "../../src/commands/subtask";
-import { runTask } from "../../src/commands/task";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
 import { withLegacyMutations } from "../fixtures/legacy";
@@ -724,17 +721,9 @@ describe("epic command", (): void => {
     const cwd = createWorkspace();
     const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work", status: "backlog" })).id;
 
-    const createdTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Task desc"],
-    });
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    await runSubtask({
-      cwd,
-      mode: "human",
-      args: ["create", "--task", taskId, "--title", "Write tests"],
+    withLegacyMutations(cwd, m => {
+      const taskId = m.createTask({ epicId, title: "Implement", description: "Task desc" }).id;
+      m.createSubtask({ taskId, title: "Write tests", description: "" });
     });
 
     const show = await runEpic({ cwd, mode: "toon", args: ["show", epicId, "--all"] });
@@ -790,17 +779,9 @@ describe("epic command", (): void => {
     const cwd = createWorkspace();
     const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
-    const createdTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Task desc"],
-    });
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    await runSubtask({
-      cwd,
-      mode: "human",
-      args: ["create", "--task", taskId, "--title", "Write tests"],
+    withLegacyMutations(cwd, m => {
+      const taskId = m.createTask({ epicId, title: "Implement", description: "Task desc" }).id;
+      m.createSubtask({ taskId, title: "Write tests", description: "" });
     });
 
     const compact = await runEpic({ cwd, mode: "human", args: ["show", epicId, "--view", "compact"] });
@@ -813,209 +794,6 @@ describe("epic command", (): void => {
     expect(tree.human).toContain("Roadmap");
     expect(tree.human).toContain("task ");
     expect(tree.human).not.toBe(compact.human);
-  });
-
-  test("bulk update supports --all with --append and --status", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
-    await createEpic(cwd, { title: "Release", description: "Ship candidate" });
-
-    const updated = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["update", "--all", "--append", "follow policy", "--status", "in_progress"],
-    });
-
-    expect(updated.ok).toBeTrue();
-    const epics = (updated.data as { epics: Array<{ description: string; status: string }> }).epics;
-    expect(epics.length).toBe(2);
-    expect(epics[0]?.description).toContain("follow policy");
-    expect(epics[1]?.description).toContain("follow policy");
-    expect(epics[0]?.status).toBe("in_progress");
-    expect(epics[1]?.status).toBe("in_progress");
-  });
-
-  test("bulk update rejects title field", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
-
-    const result = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["update", "--all", "--title", "Renamed", "--append", "follow policy"],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-  });
-
-  test("update <id> --all --status done cascades descendants with machine metadata", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
-
-    const todoTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Build it", "--status", "todo"],
-    });
-    const todoTaskId = (todoTask.data as { task: { id: string } }).task.id;
-    const todoSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", todoTaskId, "--title", "Write tests", "--status", "todo"],
-    });
-    const todoSubtaskId = (todoSubtask.data as { subtask: { id: string } }).subtask.id;
-
-    const doneTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Ship", "--description", "Release it", "--status", "done"],
-    });
-    const doneTaskId = (doneTask.data as { task: { id: string } }).task.id;
-    const doneSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", doneTaskId, "--title", "Announce", "--status", "done"],
-    });
-    const doneSubtaskId = (doneSubtask.data as { subtask: { id: string } }).subtask.id;
-
-    const updated = await runEpic({ cwd, mode: "toon", args: ["update", epicId, "--all", "--status", "done"] });
-    expect(updated.ok).toBeTrue();
-
-    const data = updated.data as {
-      epic: { status: string };
-      cascade: {
-        mode: string;
-        root: { kind: string; id: string };
-        targetStatus: string;
-        atomic: boolean;
-        changedIds: string[];
-        unchangedIds: string[];
-        counts: {
-          scope: number;
-          changed: number;
-          unchanged: number;
-          changedEpics: number;
-          changedTasks: number;
-          changedSubtasks: number;
-        };
-      };
-    };
-    expect(data.epic.status).toBe("done");
-    expect(data.cascade).toMatchObject({
-      mode: "descendants",
-      root: { kind: "epic", id: epicId },
-      targetStatus: "done",
-      atomic: true,
-      counts: {
-        scope: 5,
-        changed: 3,
-        unchanged: 2,
-        changedEpics: 1,
-        changedTasks: 1,
-        changedSubtasks: 1,
-      },
-    });
-    expect(data.cascade.changedIds).toEqual(expect.arrayContaining([epicId, todoTaskId, todoSubtaskId]));
-    expect(data.cascade.unchangedIds).toEqual(expect.arrayContaining([doneTaskId, doneSubtaskId]));
-
-    const shown = await runEpic({ cwd, mode: "toon", args: ["show", epicId, "--all"] });
-    expect(shown.ok).toBeTrue();
-    expect((shown.data as { tree: { status: string } }).tree.status).toBe("done");
-    expect((shown.data as { tree: { tasks: Array<{ status: string; subtasks: Array<{ status: string }> }> } }).tree.tasks).toMatchObject([
-      { status: "done", subtasks: [{ status: "done" }] },
-      { status: "done", subtasks: [{ status: "done" }] },
-    ]);
-  });
-
-  test("update <id> --all --status done honors subtask dependency on its parent task", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Build it", "--status", "todo"],
-    });
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Release", "--status", "todo"],
-    });
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
-    const dependency = await runDep({ cwd, mode: "toon", args: ["add", subtaskId, taskId] });
-    expect(dependency.ok).toBeTrue();
-
-    const updated = await runEpic({ cwd, mode: "toon", args: ["update", epicId, "--all", "--status", "done"] });
-    expect(updated.ok).toBeTrue();
-    const changedIds = (updated.data as { cascade: { changedIds: string[] } }).cascade.changedIds;
-    expect(changedIds).toEqual(expect.arrayContaining([epicId, taskId, subtaskId]));
-    expect(changedIds.indexOf(taskId)).toBeLessThan(changedIds.indexOf(subtaskId));
-
-    const shown = await runEpic({ cwd, mode: "toon", args: ["show", epicId, "--all"] });
-    expect(shown.ok).toBeTrue();
-    expect((shown.data as { tree: { status: string; tasks: Array<{ id: string; status: string; subtasks: Array<{ id: string; status: string }> }> } }).tree)
-      .toMatchObject({
-        status: "done",
-        tasks: [{ id: taskId, status: "done", subtasks: [{ id: subtaskId, status: "done" }] }],
-      });
-  });
-
-  test("update <id> --all rejects non-status cascade fields", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
-
-    const missingStatus = await runEpic({ cwd, mode: "toon", args: ["update", epicId, "--all"] });
-    expect(missingStatus.ok).toBeFalse();
-    expect(missingStatus.error?.code).toBe("invalid_input");
-
-    const withAppend = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["update", epicId, "--all", "--status", "done", "--append", "note"],
-    });
-    expect(withAppend.ok).toBeFalse();
-    expect(withAppend.error?.code).toBe("invalid_input");
-  });
-
-  test("update <id> --all fails atomically when descendant has external blocker", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const targetEpicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
-    const externalEpicId = (await createEpic(cwd, { title: "External", description: "External work" })).id;
-
-    const targetTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", targetEpicId, "--title", "Blocked task", "--description", "desc", "--status", "todo"],
-    });
-    const targetTaskId = (targetTask.data as { task: { id: string } }).task.id;
-    await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", targetTaskId, "--title", "Child work", "--status", "todo"],
-    });
-
-    const blockerTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", externalEpicId, "--title", "External blocker", "--description", "desc", "--status", "todo"],
-    });
-    const blockerTaskId = (blockerTask.data as { task: { id: string } }).task.id;
-    await runDep({ cwd, mode: "toon", args: ["add", targetTaskId, blockerTaskId] });
-
-    const updated = await runEpic({ cwd, mode: "toon", args: ["update", targetEpicId, "--all", "--status", "done"] });
-    expect(updated.ok).toBeFalse();
-    expect(updated.error?.code).toBe("dependency_blocked");
-    expect((updated.data as { atomic: boolean }).atomic).toBeTrue();
-    expect((updated.data as { blockedNodeIds: string[] }).blockedNodeIds).toEqual([targetTaskId]);
-
-    const shown = await runEpic({ cwd, mode: "toon", args: ["show", targetEpicId, "--all"] });
-    expect(shown.ok).toBeTrue();
-    expect((shown.data as { tree: { status: string; tasks: Array<{ status: string; subtasks: Array<{ status: string }> }> } }).tree).toMatchObject({
-      status: "todo",
-      tasks: [{ status: "todo", subtasks: [{ status: "todo" }] }],
-    });
   });
 
   test("default list includes only open statuses and max 10", async (): Promise<void> => {
@@ -1230,45 +1008,24 @@ describe("epic command", (): void => {
     expect(missingView.ok).toBeFalse();
     expect(missingView.error?.code).toBe("invalid_input");
     expect((missingView.data as { option: string }).option).toBe("view");
-
-    const missingAppend = await runEpic({ cwd, mode: "human", args: ["update", epicId, "--append"] });
-    expect(missingAppend.ok).toBeFalse();
-    expect(missingAppend.error?.code).toBe("invalid_input");
-    expect((missingAppend.data as { option: string }).option).toBe("append");
   });
 
-  test("search and replace keep literal scope boundaries stable", async (): Promise<void> => {
+  test("search keeps literal scope boundaries stable", async (): Promise<void> => {
     const cwd = createWorkspace();
     const literalSearch = "[alpha].*";
     const epicId = (await createEpic(cwd, { title: `Roadmap ${literalSearch}`, description: `Epic ${literalSearch} desc` })).id;
 
-    const createdTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", epicId, "--title", `Task ${literalSearch}`, "--description", `Task ${literalSearch} desc`],
+    const { taskId, subtaskId } = withLegacyMutations(cwd, m => {
+      const taskId = m.createTask({ epicId, title: `Task ${literalSearch}`, description: `Task ${literalSearch} desc` }).id;
+      const subtaskId = m.createSubtask({ taskId, title: `Subtask ${literalSearch}`, description: `Subtask ${literalSearch} desc` }).id;
+      return { taskId, subtaskId };
     });
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "human",
-      args: ["create", "--task", taskId, "--title", `Subtask ${literalSearch}`, "--description", `Subtask ${literalSearch} desc`],
-    });
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
 
     const outsideEpicId = (await createEpic(cwd, { title: `Outside ${literalSearch}`, description: `Outside ${literalSearch} desc` })).id;
 
-    const outsideTask = await runTask({
-      cwd,
-      mode: "human",
-      args: ["create", "--epic", outsideEpicId, "--title", `Sibling ${literalSearch}`, "--description", `Sibling ${literalSearch} desc`],
-    });
-    const outsideTaskId = (outsideTask.data as { task: { id: string } }).task.id;
-
-    await runSubtask({
-      cwd,
-      mode: "human",
-      args: ["create", "--task", outsideTaskId, "--title", `Outside subtask ${literalSearch}`, "--description", `Outside subtask ${literalSearch} desc`],
+    withLegacyMutations(cwd, m => {
+      const outsideTaskId = m.createTask({ epicId: outsideEpicId, title: `Sibling ${literalSearch}`, description: `Sibling ${literalSearch} desc` }).id;
+      m.createSubtask({ taskId: outsideTaskId, title: `Outside subtask ${literalSearch}`, description: `Outside subtask ${literalSearch} desc` });
     });
 
     const search = await runEpic({ cwd, mode: "toon", args: ["search", epicId, literalSearch] });
@@ -1286,79 +1043,6 @@ describe("epic command", (): void => {
       taskId,
       subtaskId,
     ]);
-
-    const preview = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["replace", epicId, "--search", literalSearch, "--replace", "beta"],
-    });
-    expect(preview.ok).toBeTrue();
-    expect((preview.data as { query: { search: string; replace: string; fields: string[]; mode: string } }).query).toEqual({
-      search: literalSearch,
-      replace: "beta",
-      fields: ["title", "description"],
-      mode: "preview",
-    });
-    expect((preview.data as { summary: { matchedEntities: number; matchedFields: number; totalMatches: number; mode: string } }).summary).toEqual({
-      matchedEntities: 3,
-      matchedFields: 6,
-      totalMatches: 6,
-      mode: "preview",
-    });
-
-    const unchanged = await runEpic({ cwd, mode: "toon", args: ["show", epicId, "--all"] });
-    expect((unchanged.data as { tree: { title: string } }).tree.title).toBe(`Roadmap ${literalSearch}`);
-
-    const noMatch = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["replace", epicId, "--search", "missing literal", "--replace", "beta", "--preview"],
-    });
-    expect(noMatch.ok).toBeTrue();
-    expect((noMatch.data as { query: { mode: string } }).query.mode).toBe("preview");
-    expect((noMatch.data as { summary: { matchedEntities: number; matchedFields: number; totalMatches: number; mode: string } }).summary).toEqual({
-      matchedEntities: 0,
-      matchedFields: 0,
-      totalMatches: 0,
-      mode: "preview",
-    });
-    expect((noMatch.data as { matches: unknown[] }).matches).toEqual([]);
-
-    const applied = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["replace", epicId, "--search", literalSearch, "--replace", "beta", "--apply"],
-    });
-    expect(applied.ok).toBeTrue();
-    expect((applied.data as { query: { mode: string } }).query.mode).toBe("apply");
-    expect((applied.data as { summary: { mode: string; matchedEntities: number } }).summary).toMatchObject({ mode: "apply", matchedEntities: 3 });
-    expect(applied.human).toContain('title(1) "Roadmap beta"');
-    expect(applied.human).toContain('description(1) "Epic beta desc"');
-    expect((applied.data as { matches: Array<{ fields: Array<{ field: string; count: number; snippet: string }> }> }).matches[0]?.fields).toEqual([
-      { field: "title", count: 1, snippet: "Roadmap beta" },
-      { field: "description", count: 1, snippet: "Epic beta desc" },
-    ]);
-
-    const updated = await runEpic({ cwd, mode: "toon", args: ["show", epicId, "--all"] });
-    const outsideUnchanged = await runEpic({ cwd, mode: "toon", args: ["show", outsideEpicId, "--all"] });
-    const tree = (updated.data as {
-      tree: { title: string; description: string; tasks: Array<{ title: string; description: string; subtasks: Array<{ title: string; description: string }> }> };
-    }).tree;
-    const outsideTree = (outsideUnchanged.data as {
-      tree: { title: string; description: string; tasks: Array<{ title: string; description: string; subtasks: Array<{ title: string; description: string }> }> };
-    }).tree;
-    expect(tree.title).toBe("Roadmap beta");
-    expect(tree.description).toBe("Epic beta desc");
-    expect(tree.tasks[0]?.title).toBe("Task beta");
-    expect(tree.tasks[0]?.description).toBe("Task beta desc");
-    expect(tree.tasks[0]?.subtasks[0]?.title).toBe("Subtask beta");
-    expect(tree.tasks[0]?.subtasks[0]?.description).toBe("Subtask beta desc");
-    expect(outsideTree.title).toBe(`Outside ${literalSearch}`);
-    expect(outsideTree.description).toBe(`Outside ${literalSearch} desc`);
-    expect(outsideTree.tasks[0]?.title).toBe(`Sibling ${literalSearch}`);
-    expect(outsideTree.tasks[0]?.description).toBe(`Sibling ${literalSearch} desc`);
-    expect(outsideTree.tasks[0]?.subtasks[0]?.title).toBe(`Outside subtask ${literalSearch}`);
-    expect(outsideTree.tasks[0]?.subtasks[0]?.description).toBe(`Outside subtask ${literalSearch} desc`);
   });
 });
 

@@ -7,12 +7,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { runEpic } from "../../src/commands/epic";
 import { runInit } from "../../src/commands/init";
 import { runSync } from "../../src/commands/sync";
-import { runTask } from "../../src/commands/task";
 import { runWipe } from "../../src/commands/wipe";
 import { createMigrationBackup } from "../../src/storage/backup";
 import { pruneEvents } from "../../src/storage/events-retention";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { resolveStoragePaths } from "../../src/storage/path";
+import { withLegacyMutations } from "../fixtures/legacy";
 
 const tempDirs: string[] = [];
 
@@ -77,13 +77,7 @@ describe("integration worktree shared state", (): void => {
     });
     expect(initMain.ok).toBe(true);
 
-    const epicCreated = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: ["create", "--title", "Shared epic", "--description", "main seed"],
-    });
-    expect(epicCreated.ok).toBe(true);
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(workspace, m => m.createEpic({ title: "Shared epic", description: "main seed" })).id;
 
     const sidepanelWorktree: string = createBranchWorktree(workspace, "feature/sidepanel");
     const mainPaths = resolveStoragePaths(workspace);
@@ -103,15 +97,8 @@ describe("integration worktree shared state", (): void => {
     expect(initSidepanel.ok).toBe(true);
     expect((initSidepanel.data as { databaseFile: string }).databaseFile).toBe(mainPaths.databaseFile);
 
-    const sidepanelTask = await runTask({
-      cwd: sidepanelWorktree,
-      mode: "toon",
-      args: ["create-many", "--epic", epicId, "--task", "sidepanel-task|Sidepanel task|branch state|todo"],
-    });
-    expect(sidepanelTask.ok).toBe(true);
-    const sidepanelTaskId = (sidepanelTask.data as { tasks: Array<{ id: string }> }).tasks[0]?.id;
-    expect(typeof sidepanelTaskId).toBe("string");
-    const resolvedSidepanelTaskId = sidepanelTaskId ?? "";
+    const resolvedSidepanelTaskId = withLegacyMutations(sidepanelWorktree, m =>
+      m.createTask({ epicId, title: "Sidepanel task", description: "branch state" }).id);
 
     const popupWorktree: string = createBranchWorktree(workspace, "feature/popup-fresh");
     const popupPaths = resolveStoragePaths(popupWorktree);
@@ -221,7 +208,6 @@ describe("integration worktree shared state", (): void => {
     }
   });
 });
-
 
 test("a linked worktree and a restored backup recover the same pilot plan after event pruning", async () => {
   const cwd = createWorkspace();

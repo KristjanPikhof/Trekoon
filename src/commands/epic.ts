@@ -2,11 +2,9 @@ import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
-  SEARCH_REPLACE_FIELDS,
+  SEARCH_FIELDS,
   findUnknownOption,
   hasFlag,
-  normalizeOptionAliases,
-  type OptionAliasConflict,
   parseArgs,
   parseCsvEnumOption,
   parseStrictNonNegativeInt,
@@ -15,7 +13,6 @@ import {
   readMissingOptionValue,
   readOption,
   readUnexpectedPositionals,
-  resolvePreviewApplyMode,
   suggestOptions,
 } from "./arg-parser";
 import { pilotReadiness } from "../planning/pilot-plan";
@@ -29,11 +26,7 @@ import { buildTaskReadiness } from "./task-readiness";
 
 import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
-import {
-  type EpicRecord,
-  type SearchEntityMatch,
-  type StatusCascadePlan,
-} from "../domain/types";
+import { type EpicRecord, type SearchEntityMatch } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import {
@@ -47,7 +40,7 @@ import { buildEpicExportBundle } from "../export/build-epic-export-bundle";
 import { resolveExportPath } from "../export/path";
 import { renderMarkdown } from "../export/render-markdown";
 import { atomicWrite, ExportWriteError } from "../export/write";
-import { openTrekoonDatabase, writeTransaction, type TrekoonDatabase } from "../storage/database";
+import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import { resolveStoragePaths } from "../storage/path";
 
 function formatEpic(epic: EpicRecord): string {
@@ -64,12 +57,7 @@ const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as c
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
-const REPLACE_OPTIONS = ["search", "replace", "fields", "preview", "apply"] as const;
-const UPDATE_OPTIONS = ["all", "ids", "append", "description", "d", "status", "s", "title", "t"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
-const STATUS_CASCADE_UPDATE_STATUSES = ["done", "todo"] as const;
-const DESCRIPTION_OPTION_ALIASES = [{ canonical: "description", aliases: ["desc"] }] as const;
-const UPDATE_OPTION_ALIASES = DESCRIPTION_OPTION_ALIASES;
 
 function parseStatusCsv(rawStatuses: string | undefined): string[] | undefined {
   if (rawStatuses === undefined) {
@@ -100,23 +88,6 @@ function unknownOption(command: string, option: string, allowedOptions: readonly
     error: {
       code: "unknown_option",
       message: `Unknown option --${option}`,
-    },
-  });
-}
-
-function optionAliasConflict(command: string, conflict: OptionAliasConflict): CliResult {
-  const options = conflict.keys.map((key) => `--${key}`);
-  return failResult({
-    command,
-    human: `Conflicting values for --${conflict.canonical}: ${options.join(" and ")}. Use only --${conflict.canonical}.`,
-    data: {
-      code: "invalid_input",
-      canonicalOption: `--${conflict.canonical}`,
-      conflictingOptions: options,
-    },
-    error: {
-      code: "invalid_input",
-      message: `Conflicting values for --${conflict.canonical}`,
     },
   });
 }
@@ -238,59 +209,6 @@ function failMissingOptionValue(command: string, option: string): CliResult {
     error: {
       code: "invalid_input",
       message: `Option --${option} requires a value`,
-    },
-  });
-}
-
-function parseIdsOption(rawIds: string | undefined): string[] {
-  if (rawIds === undefined) {
-    return [];
-  }
-
-  return rawIds
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-}
-
-function appendLine(existing: string, line: string): string {
-  return existing.length > 0 ? `${existing}\n${line}` : line;
-}
-
-function isStatusCascadeUpdateStatus(status: string | undefined): status is (typeof STATUS_CASCADE_UPDATE_STATUSES)[number] {
-  return status === "done" || status === "todo";
-}
-
-function buildStatusCascadeData(plan: StatusCascadePlan): Record<string, unknown> {
-  return {
-    mode: "descendants",
-    root: {
-      kind: plan.rootKind,
-      id: plan.rootId,
-    },
-    targetStatus: plan.targetStatus,
-    atomic: plan.atomic,
-    changedIds: plan.changedIds,
-    unchangedIds: plan.unchangedIds,
-    counts: plan.counts,
-  };
-}
-
-function formatStatusCascadeHuman(entityLabel: string, plan: StatusCascadePlan): string {
-  return `Cascade updated ${entityLabel} ${plan.rootId} to ${plan.targetStatus} (${plan.counts.changed} changed, ${plan.counts.unchanged} unchanged; epics=${plan.counts.changedEpics}, tasks=${plan.counts.changedTasks}, subtasks=${plan.counts.changedSubtasks})`;
-}
-
-function failCascadeStatusUpdate(command: string, entityLabel: string, data: Record<string, unknown>): CliResult {
-  return failResult({
-    command,
-    human: `${entityLabel} descendant cascade requires --status done or --status todo and does not support --append, --description, or --title.`,
-    data: {
-      code: "invalid_input",
-      ...data,
-    },
-    error: {
-      code: "invalid_input",
-      message: `${entityLabel} descendant cascade requires status-only done/todo mode`,
     },
   });
 }
@@ -937,12 +855,12 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           );
         }
 
-        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_REPLACE_FIELDS);
+        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_FIELDS);
         if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
           return invalidSearchInput("epic.search", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
             fields: readOption(parsed.options, "fields"),
             invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_REPLACE_FIELDS],
+            allowedFields: [...SEARCH_FIELDS],
           });
         }
 
@@ -964,248 +882,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             summary,
             matches,
           },
-        });
-      }
-      case "replace": {
-        const replaceUnknownOption = findUnknownOption(parsed, REPLACE_OPTIONS);
-        if (replaceUnknownOption !== undefined) {
-          return unknownOption("epic.replace", replaceUnknownOption, REPLACE_OPTIONS);
-        }
-
-        const missingReplaceOption =
-          readMissingOptionValue(parsed.missingOptionValues, "search") ??
-          readMissingOptionValue(parsed.missingOptionValues, "replace") ??
-          readMissingOptionValue(parsed.missingOptionValues, "fields");
-        if (missingReplaceOption !== undefined) {
-          return failMissingOptionValue("epic.replace", missingReplaceOption);
-        }
-
-        const epicId: string = parsed.positional[1] ?? "";
-        const searchText = readOption(parsed.options, "search") ?? "";
-        const replacementText = readOption(parsed.options, "replace") ?? "";
-        if (epicId.length === 0 || searchText.trim().length === 0) {
-          return invalidSearchInput(
-            "epic.replace",
-            "Usage: trekoon epic replace <epic-id> --search \"text\" --replace \"text\" [--fields <csv>] [--preview|--apply]",
-            "Missing replace target",
-            {
-              epicId,
-              search: searchText,
-            },
-          );
-        }
-
-        const rawFields = readOption(parsed.options, "fields");
-        const parsedFields = parseCsvEnumOption(rawFields, SEARCH_REPLACE_FIELDS);
-        if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
-          return invalidSearchInput("epic.replace", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
-            fields: rawFields,
-            invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_REPLACE_FIELDS],
-          });
-        }
-
-        const previewMode = resolvePreviewApplyMode(parsed.flags);
-        if (previewMode.conflict) {
-          return invalidSearchInput("epic.replace", "Use either --preview or --apply, not both.", "Conflicting mode flags", {
-            flags: ["preview", "apply"],
-          });
-        }
-
-        const replacementSummary = previewMode.mode === "apply"
-          ? mutations.applyEpicReplacement(epicId, searchText, replacementText, parsedFields.values)
-          : mutations.previewEpicReplacement(epicId, searchText, replacementText, parsedFields.values);
-        const { matches, summary: matchSummary } = replacementSummary;
-
-        const summary = {
-          ...matchSummary,
-          mode: previewMode.mode,
-        };
-
-        return okResult({
-          command: "epic.replace",
-          human: formatSearchHuman(matches, `No ${previewMode.mode === "apply" ? "replacements" : "matches"} found.`),
-          data: {
-            scope: {
-              kind: "epic",
-              id: epicId,
-            },
-            query: {
-              search: searchText,
-              replace: replacementText,
-              fields: parsedFields.values,
-              mode: previewMode.mode,
-            },
-            summary,
-            matches,
-          },
-        });
-      }
-      case "update": {
-        const normalized = normalizeOptionAliases(parsed, UPDATE_OPTION_ALIASES);
-        if (normalized.conflict !== undefined) {
-          return optionAliasConflict("epic.update", normalized.conflict);
-        }
-        const commandParsed = normalized.parsed;
-        const updateUnknownOption = findUnknownOption(commandParsed, UPDATE_OPTIONS);
-        if (updateUnknownOption !== undefined) {
-          return unknownOption("epic.update", updateUnknownOption, UPDATE_OPTIONS);
-        }
-
-        const unexpectedUpdatePositionals = readUnexpectedPositionals(commandParsed, 2);
-        if (unexpectedUpdatePositionals.length > 0) {
-          return failUnexpectedPositionals("epic.update", unexpectedUpdatePositionals);
-        }
-
-        const missingUpdateOption =
-          readMissingOptionValue(commandParsed.missingOptionValues, "ids") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "append") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "description", "d") ??
-          readMissingOptionValue(commandParsed.missingOptionValues, "status", "s");
-        if (missingUpdateOption !== undefined) {
-          return failMissingOptionValue("epic.update", missingUpdateOption);
-        }
-
-        const epicId: string = commandParsed.positional[1] ?? "";
-        const updateAll: boolean = hasFlag(commandParsed.flags, "all");
-        const rawIds: string | undefined = readOption(commandParsed.options, "ids");
-        const ids = parseIdsOption(rawIds);
-        const title: string | undefined = readOption(commandParsed.options, "title", "t");
-        const description: string | undefined = readOption(commandParsed.options, "description", "d");
-        const append: string | undefined = readOption(commandParsed.options, "append");
-        const status: string | undefined = readOption(commandParsed.options, "status", "s");
-
-        if (updateAll && ids.length > 0) {
-          return failResult({
-            command: "epic.update",
-            human: "Use either --all or --ids, not both.",
-            data: { code: "invalid_input", target: ["all", "ids"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --ids are mutually exclusive",
-            },
-          });
-        }
-
-        if (append !== undefined && description !== undefined) {
-          return failResult({
-            command: "epic.update",
-            human: "Use either --append or --description, not both.",
-            data: { code: "invalid_input", fields: ["append", "description"] },
-            error: {
-              code: "invalid_input",
-              message: "--append and --description are mutually exclusive",
-            },
-          });
-        }
-
-        const cascadeMode = updateAll && epicId.length > 0;
-        if (cascadeMode) {
-          if (title !== undefined || description !== undefined || append !== undefined || !isStatusCascadeUpdateStatus(status)) {
-            return failCascadeStatusUpdate("epic.update", "Epic", {
-              id: epicId,
-              status,
-              allowedStatuses: [...STATUS_CASCADE_UPDATE_STATUSES],
-              fields: {
-                title: title !== undefined,
-                description: description !== undefined,
-                append: append !== undefined,
-              },
-            });
-          }
-
-          const cascade = mutations.updateEpicStatusCascade(epicId, status);
-          const epic = domain.getEpicOrThrow(epicId);
-
-          return okResult({
-            command: "epic.update",
-            human: formatStatusCascadeHuman("epic", cascade),
-            data: {
-              epic,
-              cascade: buildStatusCascadeData(cascade),
-            },
-          });
-        }
-
-        const hasBulkTarget = (updateAll && epicId.length === 0) || ids.length > 0;
-        if (hasBulkTarget) {
-          if (epicId.length > 0) {
-            return failResult({
-              command: "epic.update",
-              human: "Do not pass an epic id when using --all or --ids.",
-              data: { code: "invalid_input", id: epicId },
-              error: {
-                code: "invalid_input",
-                message: "Positional id is not allowed with --all/--ids",
-              },
-            });
-          }
-
-          if (title !== undefined || description !== undefined) {
-            return failResult({
-              command: "epic.update",
-              human: "Bulk update supports only --append and/or --status.",
-              data: { code: "invalid_input" },
-              error: {
-                code: "invalid_input",
-                message: "Bulk update supports only --append and --status",
-              },
-            });
-          }
-
-          if (append === undefined && status === undefined) {
-            return failResult({
-              command: "epic.update",
-              human: "Bulk update requires --append and/or --status.",
-              data: { code: "invalid_input" },
-              error: {
-                code: "invalid_input",
-                message: "Missing bulk update fields",
-              },
-            });
-          }
-
-          const epics = writeTransaction(database.db, () => {
-            const targets = updateAll ? [...domain.listEpics()] : ids.map((id) => domain.getEpicOrThrow(id));
-            return targets.map((target) =>
-              append !== undefined
-                ? mutations.appendToEpicDescription({ epicId: target.id, append, status })
-                : mutations.updateEpic(target.id, { status }),
-            );
-          });
-
-          return okResult({
-            command: "epic.update",
-            human: `Updated ${epics.length} epic(s)`,
-            data: {
-              epics,
-              target: updateAll ? "all" : "ids",
-              ids: epics.map((epic) => epic.id),
-            },
-          });
-        }
-
-        if (epicId.length === 0) {
-          return failResult({
-            command: "epic.update",
-            human: "Provide an epic id, or use --all/--ids for bulk update.",
-            data: { code: "invalid_input" },
-            error: {
-              code: "invalid_input",
-              message: "Missing epic id",
-            },
-          });
-        }
-
-        const epic =
-          append !== undefined
-            ? mutations.appendToEpicDescription({ epicId, append, status })
-            : mutations.updateEpic(epicId, { title, description, status });
-
-        return okResult({
-          command: "epic.update",
-          human: `Updated epic ${formatEpic(epic)}`,
-          data: { epic },
         });
       }
       case "waves": {
@@ -1413,16 +1089,6 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           },
         });
       }
-      case "delete": {
-        const epicId: string = parsed.positional[1] ?? "";
-        mutations.deleteEpic(epicId);
-
-        return okResult({
-          command: "epic.delete",
-          human: `Deleted epic ${epicId}`,
-          data: { id: epicId },
-        });
-      }
       case "export": {
         const epicId: string = parsed.positional[1] ?? "";
         const exportUnknown = findUnknownOption(parsed, EXPORT_OPTIONS);
@@ -1503,7 +1169,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "epic",
-          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply>",
+          human: "Usage: trekoon epic <create|list|show|search|waves|export|reply>",
           data: {
             args: context.args,
           },

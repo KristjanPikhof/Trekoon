@@ -2,7 +2,7 @@
  * WAL watcher.
  *
  * Watches the SQLite WAL sidecar (`<dbfile>-wal`) for mtime changes so
- * mutations issued by another process (e.g. `trekoon task update` running in
+ * mutations issued by another process (e.g. `trekoon pilot claim` running in
  * a different shell) are picked up and pushed to SSE subscribers.
  *
  * The watcher is intentionally _decoupled_ from the in-process MutationService

@@ -1,18 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { createBoardApiHandler } from "../../src/board/routes";
-import { runDep } from "../../src/commands/dep";
 import { runEpic } from "../../src/commands/epic";
-import { runSubtask } from "../../src/commands/subtask";
-import { runTask } from "../../src/commands/task";
+import { createBoardApiHandler } from "../../src/board/routes";
 import { ENTITY_OPERATIONS } from "../../src/domain/mutation-operations";
 import { MutationService } from "../../src/domain/mutation-service";
 import { openTrekoonDatabase } from "../../src/storage/database";
+import { withLegacyMutations } from "../fixtures/legacy";
 
 const tempDirs: string[] = [];
 
@@ -67,83 +65,22 @@ describe("mutation conformance", (): void => {
   test("epic task and subtask mutations append canonical events", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
+    const { epicId, taskId, subtaskId } = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Scope" }).id;
+      m.updateEpic(epicId, { status: "in_progress" });
+      const taskId = m.createTask({ epicId, title: "Implement", description: "Code" }).id;
+      m.updateTask(taskId, { status: "in_progress" });
+      const subtaskId = m.createSubtask({ taskId, title: "Write tests", description: "" }).id;
+      m.updateSubtask(subtaskId, { status: "in_progress" });
+      m.updateSubtask(subtaskId, { status: "done" });
+      m.deleteSubtask(subtaskId);
+      m.deleteTask(taskId);
+      return { epicId, taskId, subtaskId };
     });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const updatedEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["update", epicId, "--status", "in_progress"],
-    });
-    expect(updatedEpic.ok).toBeTrue();
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Code"],
-    });
-    expect(createdTask.ok).toBeTrue();
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    const updatedTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["update", taskId, "--status", "in_progress"],
-    });
-    expect(updatedTask.ok).toBeTrue();
-
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Write tests"],
-    });
-    expect(createdSubtask.ok).toBeTrue();
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
-
-    const updatedSubtaskInProgress = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["update", subtaskId, "--status", "in_progress"],
-    });
-    expect(updatedSubtaskInProgress.ok).toBeTrue();
-
-    const updatedSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["update", subtaskId, "--status", "done"],
-    });
-    expect(updatedSubtask.ok).toBeTrue();
-
-    const deletedSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["delete", subtaskId],
-    });
-    expect(deletedSubtask.ok).toBeTrue();
-
-    const deletedTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["delete", taskId],
-    });
-    expect(deletedTask.ok).toBeTrue();
-
-    const deletedEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["delete", epicId],
-    });
-    expect(deletedEpic.ok).toBeTrue();
 
     expect(eventOperationsForEntity(cwd, "epic", epicId)).toEqual([
       ENTITY_OPERATIONS.epic.created,
       ENTITY_OPERATIONS.epic.updated,
-      ENTITY_OPERATIONS.epic.deleted,
     ]);
     expect(eventOperationsForEntity(cwd, "task", taskId)).toEqual([
       ENTITY_OPERATIONS.task.created,
@@ -161,32 +98,14 @@ describe("mutation conformance", (): void => {
   test("dependency add/remove append canonical events", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const epic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
+    const { taskAId, taskBId } = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Scope" }).id;
+      const taskAId = m.createTask({ epicId, title: "Task A", description: "A" }).id;
+      const taskBId = m.createTask({ epicId, title: "Task B", description: "B" }).id;
+      m.addDependency(taskAId, taskBId);
+      m.removeDependency(taskAId, taskBId);
+      return { taskAId, taskBId };
     });
-    const epicId = (epic.data as { epic: { id: string } }).epic.id;
-
-    const taskA = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Task A", "--description", "A"],
-    });
-    const taskAId = (taskA.data as { task: { id: string } }).task.id;
-
-    const taskB = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Task B", "--description", "B"],
-    });
-    const taskBId = (taskB.data as { task: { id: string } }).task.id;
-
-    const added = await runDep({ cwd, mode: "toon", args: ["add", taskAId, taskBId] });
-    expect(added.ok).toBeTrue();
-
-    const removed = await runDep({ cwd, mode: "toon", args: ["remove", taskAId, taskBId] });
-    expect(removed.ok).toBeTrue();
 
     const dependencyEventId = `task:${taskAId}->task:${taskBId}`;
     expect(eventOperationsForEntity(cwd, "dependency", dependencyEventId)).toEqual([
@@ -205,68 +124,29 @@ describe("mutation conformance", (): void => {
     }
   });
 
-  // Coverage for the chunked multi-row VALUES INSERT in
-  // TrackerDomain.addDependencyBatch. The SQL collapses N per-row INSERTs into
-  // ceil(N / 142) statements (DEP_COLS_PER_ROW = 7, SQLITE_MAX_VARIABLES = 999),
-  // but mutation-service must still emit one canonical `dependency.added`
-  // event per edge — never a synthetic batch event. These three sizes exercise:
-  //   - N=1   : single-row INSERT path
-  //   - N=10  : single multi-row statement
-  //   - N=200 : crosses the per-statement chunk boundary (2 statements)
-  for (const batchSize of [1, 10, 200] as const) {
-    test(`addDependencyBatch emits one dependency.added event per edge (N=${batchSize})`, async (): Promise<void> => {
-      const cwd = createWorkspace();
-      const storage = openTrekoonDatabase(cwd);
-
-      try {
-        const mutations = new MutationService(storage.db, cwd);
-        const epic = mutations.createEpic({ title: "Roadmap", description: "Scope" });
-        const blocker = mutations.createTask({ epicId: epic.id, title: "Blocker", description: "Upstream" });
-
-        // Create N source tasks; each will depend on the shared blocker.
-        const sourceTasks = Array.from({ length: batchSize }, (_, index) =>
-          mutations.createTask({
-            epicId: epic.id,
-            title: `Source ${index + 1}`,
-            description: "Downstream",
-          }),
-        );
-
-        const result = mutations.addDependencyBatch({
-          specs: sourceTasks.map((source) => ({
-            source: { kind: "id" as const, id: source.id },
-            dependsOn: { kind: "id" as const, id: blocker.id },
-          })),
-        });
-
-        expect(result.dependencies).toHaveLength(batchSize);
-
-        // Per-edge canonical events: one `dependency.added` per inserted row.
-        const dependencyAddedCount = storage.db
-          .query("SELECT COUNT(*) AS count FROM events WHERE entity_kind = 'dependency' AND operation = ?;")
-          .get(ENTITY_OPERATIONS.dependency.added) as { count: number };
-        expect(dependencyAddedCount.count).toBe(batchSize);
-
-        // Verify every edge has its own canonical event row keyed by the
-        // synthetic `task:source->task:depends_on` entity_id.
-        for (const source of sourceTasks) {
-          const dependencyEventId = `task:${source.id}->task:${blocker.id}`;
-          expect(eventOperationsForEntity(cwd, "dependency", dependencyEventId)).toEqual([
-            ENTITY_OPERATIONS.dependency.added,
-          ]);
-        }
-
-        // SQL rows reflect the same edge count — chunked INSERT preserves
-        // every input row.
-        const insertedRowCount = storage.db
-          .query("SELECT COUNT(*) AS count FROM dependencies WHERE depends_on_id = ?;")
-          .get(blocker.id) as { count: number };
-        expect(insertedRowCount.count).toBe(batchSize);
-      } finally {
-        storage.close();
-      }
-    });
-  }
+  test.each([1, 10, 200])("reviewed import emits a canonical event for each of %i dependency edges", async count => {
+    const cwd = createWorkspace();
+    const tasks = Array.from({ length: count + 1 }, (_, i) => ({
+      key: "t" + i, title: "Task " + i, description: "Imported task",
+    }));
+    const deps = tasks.slice(1).map(task => ({ source: "@" + task.key, dependsOn: "@t0" }));
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify({ title: "Import", description: "Batch edges", tasks, deps, pilot: {} }));
+    const created = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
+    expect(created.ok).toBe(true);
+    const { dependencies } = created.data as { dependencies: Array<{sourceId: string; dependsOnId: string}> };
+    expect(dependencies).toHaveLength(count);
+    const storage = openTrekoonDatabase(cwd);
+    try {
+      const rows = storage.db.query<{ id: string }, [string]>(
+        "SELECT entity_id AS id FROM events WHERE entity_kind = 'dependency' AND operation = ?",
+      ).all(ENTITY_OPERATIONS.dependency.added);
+      expect(rows.map(row => row.id).sort()).toEqual(
+        dependencies.map(edge => `task:${edge.sourceId}->task:${edge.dependsOnId}`).sort(),
+      );
+    } finally {
+      storage.close();
+    }
+  });
 
   test("subtask update events preserve explicit empty descriptions", async (): Promise<void> => {
     const cwd = createWorkspace();
@@ -497,527 +377,14 @@ describe("mutation conformance", (): void => {
     }
   });
 
-  test("batch create and dependency add-many append canonical events atomically", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const epic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
-    });
-    const epicId = (epic.data as { epic: { id: string } }).epic.id;
-
-    const createdTasks = await runTask({
-      cwd,
-      mode: "toon",
-      args: [
-        "create-many",
-        "--epic",
-        epicId,
-        "--task",
-        "task-1|Task A|A|todo",
-        "--task",
-        "task-2|Task B|B|todo",
-      ],
-    });
-    expect(createdTasks.ok).toBeTrue();
-    const [taskAId, taskBId] = (createdTasks.data as { tasks: Array<{ id: string }> }).tasks.map((task) => task.id);
-
-    const createdSubtasks = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: [
-        "create-many",
-        "--task",
-        taskAId ?? "",
-        "--subtask",
-        "sub-1|Subtask A|desc|todo",
-        "--subtask",
-        "sub-2|Subtask B|desc|done",
-      ],
-    });
-    expect(createdSubtasks.ok).toBeTrue();
-    const [subtaskAId, subtaskBId] = (createdSubtasks.data as { subtasks: Array<{ id: string }> }).subtasks.map((subtask) => subtask.id);
-
-    const addedDeps = await runDep({
-      cwd,
-      mode: "toon",
-      args: ["add-many", "--dep", `${taskBId}|${taskAId}`, "--dep", `${subtaskBId}|${subtaskAId}`],
-    });
-    expect(addedDeps.ok).toBeTrue();
-
-    expect(eventRowsForEntity(cwd, "task", taskAId ?? "")).toEqual([
-      {
-        operation: ENTITY_OPERATIONS.task.created,
-        payload: {
-          fields: {
-            epic_id: epicId,
-            title: "Task A",
-            description: "A",
-            status: "todo",
-          },
-        },
-      },
-    ]);
-    expect(eventRowsForEntity(cwd, "task", taskBId ?? "")).toEqual([
-      {
-        operation: ENTITY_OPERATIONS.task.created,
-        payload: {
-          fields: {
-            epic_id: epicId,
-            title: "Task B",
-            description: "B",
-            status: "todo",
-          },
-        },
-      },
-    ]);
-    expect(eventRowsForEntity(cwd, "subtask", subtaskAId ?? "")).toEqual([
-      {
-        operation: ENTITY_OPERATIONS.subtask.created,
-        payload: {
-          fields: {
-            task_id: taskAId,
-            title: "Subtask A",
-            description: "desc",
-            status: "todo",
-          },
-        },
-      },
-    ]);
-    expect(eventRowsForEntity(cwd, "subtask", subtaskBId ?? "")).toEqual([
-      {
-        operation: ENTITY_OPERATIONS.subtask.created,
-        payload: {
-          fields: {
-            task_id: taskAId,
-            title: "Subtask B",
-            description: "desc",
-            status: "done",
-          },
-        },
-      },
-    ]);
-
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const dependencyIds = (addedDeps.data as { dependencies: Array<{ id: string }> }).dependencies.map((dependency) => dependency.id);
-      const addedRows = storage.db
-        .query("SELECT entity_id, payload FROM events WHERE entity_kind = 'dependency' AND operation = ? ORDER BY created_at ASC, id ASC;")
-        .all(ENTITY_OPERATIONS.dependency.added) as Array<{ entity_id: string; payload: string }>;
-      expect(addedRows.map((row) => ({ entityId: row.entity_id, payload: JSON.parse(row.payload) }))).toEqual([
-        {
-          entityId: `task:${taskBId}->task:${taskAId}`,
-          payload: {
-            fields: {
-              dependency_id: dependencyIds[0] ?? "",
-              source_id: taskBId,
-              source_kind: "task",
-              depends_on_id: taskAId,
-              depends_on_kind: "task",
-            },
-          },
-        },
-        {
-          entityId: `subtask:${subtaskBId}->subtask:${subtaskAId}`,
-          payload: {
-            fields: {
-              dependency_id: dependencyIds[1] ?? "",
-              source_id: subtaskBId,
-              source_kind: "subtask",
-              depends_on_id: subtaskAId,
-              depends_on_kind: "subtask",
-            },
-          },
-        },
-      ]);
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("epic expand rolls back task and subtask creates when dependency refs are unresolved", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const epic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
-    });
-    const epicId = (epic.data as { epic: { id: string } }).epic.id;
-
-    const expanded = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "expand",
-        epicId,
-        "--task",
-        "task-1|Task A|A|todo",
-        "--subtask",
-        "@task-1|sub-1|Subtask A|desc|todo",
-        "--dep",
-        "@task-1|@missing-subtask",
-      ],
-    });
-
-    expect(expanded.ok).toBeFalse();
-    expect(expanded.error?.code).toBe("invalid_input");
-    expect(expanded.human).toContain("Unknown temp key @missing-subtask");
-
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const tasks = storage.db.query("SELECT COUNT(*) AS count FROM tasks WHERE epic_id = ?;").get(epicId) as { count: number };
-      const subtasks = storage.db.query("SELECT COUNT(*) AS count FROM subtasks;").get() as { count: number };
-      const deps = storage.db.query("SELECT COUNT(*) AS count FROM dependencies;").get() as { count: number };
-      const nonEpicEvents = storage.db
-        .query("SELECT entity_kind FROM events WHERE entity_kind IN ('task', 'subtask', 'dependency');")
-        .all() as Array<{ entity_kind: string }>;
-
-      expect(tasks.count).toBe(0);
-      expect(subtasks.count).toBe(0);
-      expect(deps.count).toBe(0);
-      expect(nonEpicEvents).toEqual([]);
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("epic expand appends task, subtask, then dependency events", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const epic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
-    });
-    const epicId = (epic.data as { epic: { id: string } }).epic.id;
-
-    const expanded = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "expand",
-        epicId,
-        "--task",
-        "task-1|Task A|A|todo",
-        "--subtask",
-        "@task-1|sub-1|Subtask A|desc|todo",
-        "--dep",
-        "@task-1|@sub-1",
-      ],
-    });
-    expect(expanded.ok).toBeTrue();
-
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const rows = storage.db
-        .query("SELECT entity_kind, operation FROM events WHERE entity_kind IN ('task', 'subtask', 'dependency') ORDER BY created_at ASC;")
-        .all() as Array<{ entity_kind: string; operation: string }>;
-
-      expect(rows).toEqual([
-        { entity_kind: "task", operation: ENTITY_OPERATIONS.task.created },
-        { entity_kind: "subtask", operation: ENTITY_OPERATIONS.subtask.created },
-        { entity_kind: "dependency", operation: ENTITY_OPERATIONS.dependency.added },
-      ]);
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("one-shot epic create appends epic, task, subtask, then dependency events", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const created = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Scope",
-        "--task",
-        "task-1|Task A|A|todo",
-        "--subtask",
-        "@task-1|sub-1|Subtask A|desc|todo",
-        "--dep",
-        "@task-1|@sub-1",
-      ],
-    });
-    expect(created.ok).toBeTrue();
-
-    const data = created.data as {
-      epic: { id: string };
-      tasks: Array<{ id: string }>;
-      subtasks: Array<{ id: string }>;
-      dependencies: Array<{ id: string }>;
-    };
-    expect(eventRowsForEntity(cwd, "epic", data.epic.id)).toEqual([
-      {
-        operation: ENTITY_OPERATIONS.epic.created,
-        payload: {
-          fields: {
-            title: "Roadmap",
-            description: "Scope",
-            status: "todo",
-          },
-        },
-      },
-    ]);
-
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const rows = storage.db
-        .query("SELECT entity_kind, operation FROM events ORDER BY created_at ASC, id ASC;")
-        .all() as Array<{ entity_kind: string; operation: string }>;
-
-      expect(rows).toEqual([
-        { entity_kind: "epic", operation: ENTITY_OPERATIONS.epic.created },
-        { entity_kind: "task", operation: ENTITY_OPERATIONS.task.created },
-        { entity_kind: "subtask", operation: ENTITY_OPERATIONS.subtask.created },
-        { entity_kind: "dependency", operation: ENTITY_OPERATIONS.dependency.added },
-      ]);
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("one-shot epic create rolls back epic and events on unresolved refs", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const created = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Scope",
-        "--task",
-        "task-1|Task A|A|todo",
-        "--dep",
-        "@task-1|@missing-subtask",
-      ],
-    });
-    expect(created.ok).toBeFalse();
-    expect(created.error?.code).toBe("invalid_input");
-
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      const counts = {
-        epics: (storage.db.query("SELECT COUNT(*) AS count FROM epics;").get() as { count: number }).count,
-        tasks: (storage.db.query("SELECT COUNT(*) AS count FROM tasks;").get() as { count: number }).count,
-        subtasks: (storage.db.query("SELECT COUNT(*) AS count FROM subtasks;").get() as { count: number }).count,
-        dependencies: (storage.db.query("SELECT COUNT(*) AS count FROM dependencies;").get() as { count: number }).count,
-        events: (storage.db.query("SELECT COUNT(*) AS count FROM events;").get() as { count: number }).count,
-      };
-
-      expect(counts).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-    } finally {
-      storage.close();
-    }
-  });
-
-  test("scoped replace appends canonical update events", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap alpha", "--description", "Epic alpha desc"],
-    });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Task alpha", "--description", "Task alpha desc"],
-    });
-    expect(createdTask.ok).toBeTrue();
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Subtask alpha", "--description", "Subtask alpha desc"],
-    });
-    expect(createdSubtask.ok).toBeTrue();
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
-
-    const replaced = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["replace", epicId, "--search", "alpha", "--replace", "beta", "--apply"],
-    });
-
-    expect(replaced.ok).toBeTrue();
-
-    const epicEvents = eventRowsForEntity(cwd, "epic", epicId);
-    const taskEvents = eventRowsForEntity(cwd, "task", taskId);
-    const subtaskEvents = eventRowsForEntity(cwd, "subtask", subtaskId);
-
-    expect(epicEvents.at(-1)).toEqual({
-      operation: ENTITY_OPERATIONS.epic.updated,
-      payload: {
-        fields: {
-          title: "Roadmap beta",
-          description: "Epic beta desc",
-          status: "todo",
-        },
-      },
-    });
-    expect(taskEvents.at(-1)).toEqual({
-      operation: ENTITY_OPERATIONS.task.updated,
-      payload: {
-        fields: {
-          epic_id: epicId,
-          title: "Task beta",
-          description: "Task beta desc",
-          status: "todo",
-          owner: null,
-        },
-      },
-    });
-    expect(subtaskEvents.at(-1)).toEqual({
-      operation: ENTITY_OPERATIONS.subtask.updated,
-      payload: {
-        fields: {
-          task_id: taskId,
-          title: "Subtask beta",
-          description: "Subtask beta desc",
-          status: "todo",
-          owner: null,
-        },
-      },
-    });
-  });
-
-  test("scoped replace rolls back without partial update events", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap alpha", "--description", "Epic alpha desc"],
-    });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Task alpha", "--description", "Task alpha desc"],
-    });
-    expect(createdTask.ok).toBeTrue();
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Subtask alpha", "--description", "Subtask alpha desc"],
-    });
-    expect(createdSubtask.ok).toBeTrue();
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
-
-    const storage = openTrekoonDatabase(cwd);
-    try {
-      storage.db.exec(`
-        CREATE TRIGGER fail_task_replace
-        BEFORE UPDATE ON tasks
-        WHEN NEW.title = 'Task beta'
-        BEGIN
-          SELECT RAISE(ABORT, 'blocked task replace');
-        END;
-      `);
-    } finally {
-      storage.close();
-    }
-
-    const replaced = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["replace", epicId, "--search", "alpha", "--replace", "beta", "--apply"],
-    });
-
-    expect(replaced.ok).toBeFalse();
-    expect(replaced.error?.code).toBe("internal_error");
-
-    const shown = await runEpic({ cwd, mode: "toon", args: ["show", epicId, "--all"] });
-    expect(shown.ok).toBeTrue();
-    expect((shown.data as {
-      tree: {
-        id: string;
-        title: string;
-        description: string;
-        status: string;
-        tasks: Array<{
-          id: string;
-          epicId: string;
-          title: string;
-          description: string;
-          status: string;
-          owner: string | null;
-          subtasks: Array<{
-            id: string;
-            taskId: string;
-            title: string;
-            description: string;
-            status: string;
-          }>;
-        }>;
-      };
-    }).tree).toEqual({
-      id: epicId,
-      title: "Roadmap alpha",
-      description: "Epic alpha desc",
-      status: "todo",
-      tasks: [
-        {
-          id: taskId,
-          epicId,
-          title: "Task alpha",
-          description: "Task alpha desc",
-          status: "todo",
-          owner: null,
-          subtasks: [
-            {
-              id: subtaskId,
-              taskId,
-              title: "Subtask alpha",
-              description: "Subtask alpha desc",
-              status: "todo",
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(eventOperationsForEntity(cwd, "epic", epicId)).toEqual([ENTITY_OPERATIONS.epic.created]);
-    expect(eventOperationsForEntity(cwd, "task", taskId)).toEqual([ENTITY_OPERATIONS.task.created]);
-    expect(eventOperationsForEntity(cwd, "subtask", subtaskId)).toEqual([ENTITY_OPERATIONS.subtask.created]);
-  });
-
   test("board mutation routes append canonical task update events", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
+    const taskId = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Scope" }).id;
+      const taskId = m.createTask({ epicId, title: "Implement", description: "Ship board" }).id;
+      return taskId;
     });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Ship board"],
-    });
-    expect(createdTask.ok).toBeTrue();
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
 
     const storage = openTrekoonDatabase(cwd);
     try {
@@ -1045,37 +412,13 @@ describe("mutation conformance", (): void => {
   test("board routes append subtask and dependency mutation events", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
+    const { taskId, blockerTaskId, subtaskId } = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Scope" }).id;
+      const taskId = m.createTask({ epicId, title: "Implement", description: "Ship board" }).id;
+      const blockerTaskId = m.createTask({ epicId, title: "Blocker", description: "Finish first" }).id;
+      const subtaskId = m.createSubtask({ taskId, title: "Write tests", description: "Cover board API" }).id;
+      return { taskId, blockerTaskId, subtaskId };
     });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Ship board"],
-    });
-    expect(createdTask.ok).toBeTrue();
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    const createdOtherTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Blocker", "--description", "Finish first"],
-    });
-    expect(createdOtherTask.ok).toBeTrue();
-    const blockerTaskId = (createdOtherTask.data as { task: { id: string } }).task.id;
-
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Write tests", "--description", "Cover board API"],
-    });
-    expect(createdSubtask.ok).toBeTrue();
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
 
     const storage = openTrekoonDatabase(cwd);
     try {
@@ -1138,29 +481,12 @@ describe("mutation conformance", (): void => {
   test("board epic cascade route appends canonical update events for every changed record", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
+    const { epicId, taskId, subtaskId } = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Scope" }).id;
+      const taskId = m.createTask({ epicId, title: "Implement", description: "Ship board" }).id;
+      const subtaskId = m.createSubtask({ taskId, title: "Write tests", description: "Cover board API" }).id;
+      return { epicId, taskId, subtaskId };
     });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const createdTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Ship board"],
-    });
-    expect(createdTask.ok).toBeTrue();
-    const taskId = (createdTask.data as { task: { id: string } }).task.id;
-
-    const createdSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", taskId, "--title", "Write tests", "--description", "Cover board API"],
-    });
-    expect(createdSubtask.ok).toBeTrue();
-    const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
 
     const storage = openTrekoonDatabase(cwd);
     try {
@@ -1218,40 +544,14 @@ describe("mutation conformance", (): void => {
   test("board epic cascade route rolls back without partial update events", async (): Promise<void> => {
     const cwd = createWorkspace();
 
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Scope"],
+    const { epicId, blockerTaskId, blockedTaskId, blockedSubtaskId } = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Scope" }).id;
+      const blockerTaskId = m.createTask({ epicId, title: "Blocker", description: "Finish first" }).id;
+      const blockedTaskId = m.createTask({ epicId, title: "Implement", description: "Ship board" }).id;
+      const blockedSubtaskId = m.createSubtask({ taskId: blockedTaskId, title: "Write tests", description: "Cover board API" }).id;
+      m.addDependency(blockedTaskId, blockerTaskId);
+      return { epicId, blockerTaskId, blockedTaskId, blockedSubtaskId };
     });
-    expect(createdEpic.ok).toBeTrue();
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
-
-    const blockerTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Blocker", "--description", "Finish first"],
-    });
-    expect(blockerTask.ok).toBeTrue();
-    const blockerTaskId = (blockerTask.data as { task: { id: string } }).task.id;
-
-    const blockedTask = await runTask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--epic", epicId, "--title", "Implement", "--description", "Ship board"],
-    });
-    expect(blockedTask.ok).toBeTrue();
-    const blockedTaskId = (blockedTask.data as { task: { id: string } }).task.id;
-
-    const blockedSubtask = await runSubtask({
-      cwd,
-      mode: "toon",
-      args: ["create", "--task", blockedTaskId, "--title", "Write tests", "--description", "Cover board API"],
-    });
-    expect(blockedSubtask.ok).toBeTrue();
-    const blockedSubtaskId = (blockedSubtask.data as { subtask: { id: string } }).subtask.id;
-
-    const dependency = await runDep({ cwd, mode: "toon", args: ["add", blockedTaskId, blockerTaskId] });
-    expect(dependency.ok).toBeTrue();
 
     const storage = openTrekoonDatabase(cwd);
     try {

@@ -27,7 +27,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const next = file.pilot;
   if (!next) throw Error("Include a pilot object in the replacement plan.");
   if (file.subtaskSpecs.length) {
-    throw Error("For amendments omit subtasks. Existing ordinary steps stay with their task.");
+    throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
   }
   const old = p.plan;
   const oldEdges = new Map(old.deliverables.map((d) => [edgeKey(d.source, d.dependsOn), d]));

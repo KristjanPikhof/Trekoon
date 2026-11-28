@@ -5,17 +5,14 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { runDep } from "../../src/commands/dep";
-import { runEpic } from "../../src/commands/epic";
 import { runInit } from "../../src/commands/init";
-import { runSubtask } from "../../src/commands/subtask";
 import { runSync } from "../../src/commands/sync";
-import { runTask } from "../../src/commands/task";
 import { runWipe } from "../../src/commands/wipe";
 import { okResult, toToonEnvelope } from "../../src/io/output";
 import { appendEventWithGitContext } from "../../src/sync/event-writes";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { resolveStoragePaths } from "../../src/storage/path";
+import { withLegacyMutations } from "../fixtures/legacy";
 
 const tempDirs: string[] = [];
 
@@ -366,7 +363,7 @@ describe("integration sync workflow", (): void => {
     }
   });
 
-  test("pull replays canonical batch events once and stays idempotent on rerun", async (): Promise<void> => {
+  test("pull replays canonical entity events once and stays idempotent on rerun", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     seedRepository(workspace);
 
@@ -379,52 +376,16 @@ describe("integration sync workflow", (): void => {
     runGit(workspace, ["checkout", "-b", "feature/canonical-replay"]);
     runGit(workspace, ["checkout", "main"]);
 
-    const epicCreated = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: ["create", "--title", "Replay epic", "--description", "canonical replay"],
-    });
-    expect(epicCreated.ok).toBe(true);
-    const epicId = (epicCreated.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(workspace, m => m.createEpic({ title: "Replay epic", description: "canonical replay" })).id;
 
-    const taskBatch = await runTask({
-      cwd: workspace,
-      mode: "toon",
-      args: [
-        "create-many",
-        "--epic",
-        epicId,
-        "--task",
-        "task-1|Task A|A|todo",
-        "--task",
-        "task-2|Task B|B|todo",
-      ],
+    withLegacyMutations(workspace, m => {
+      const taskA = m.createTask({ epicId, title: "Task A", description: "A" });
+      const taskB = m.createTask({ epicId, title: "Task B", description: "B" });
+      const subA = m.createSubtask({ taskId: taskA.id, title: "Subtask A", description: "desc" });
+      const subB = m.createSubtask({ taskId: taskA.id, title: "Subtask B", description: "desc", status: "done" });
+      m.addDependency(taskB.id, taskA.id);
+      m.addDependency(subB.id, subA.id);
     });
-    expect(taskBatch.ok).toBe(true);
-    const [taskAId, taskBId] = (taskBatch.data as { tasks: Array<{ id: string }> }).tasks.map((task) => task.id);
-
-    const subtaskBatch = await runSubtask({
-      cwd: workspace,
-      mode: "toon",
-      args: [
-        "create-many",
-        "--task",
-        taskAId ?? "",
-        "--subtask",
-        "sub-1|Subtask A|desc|todo",
-        "--subtask",
-        "sub-2|Subtask B|desc|done",
-      ],
-    });
-    expect(subtaskBatch.ok).toBe(true);
-    const [subtaskAId, subtaskBId] = (subtaskBatch.data as { subtasks: Array<{ id: string }> }).subtasks.map((subtask) => subtask.id);
-
-    const depBatch = await runDep({
-      cwd: workspace,
-      mode: "toon",
-      args: ["add-many", "--dep", `${taskBId}|${taskAId}`, "--dep", `${subtaskBId}|${subtaskAId}`],
-    });
-    expect(depBatch.ok).toBe(true);
 
     runGit(workspace, ["checkout", "feature/canonical-replay"]);
 
@@ -474,25 +435,12 @@ describe("integration sync workflow", (): void => {
     runGit(workspace, ["checkout", "-b", "feature/one-shot-create-replay"]);
     runGit(workspace, ["checkout", "main"]);
 
-    const created = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Replay epic",
-        "--description",
-        "one-shot replay",
-        "--task",
-        "task-1|Task A|A|todo",
-        "--subtask",
-        "@task-1|sub-1|Subtask A|desc|todo",
-        "--dep",
-        "@task-1|@sub-1",
-      ],
-    });
-    expect(created.ok).toBe(true);
-    const epicId = (created.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(workspace, m => m.createEpicGraph({
+      title: "Replay epic", description: "one-shot replay",
+      taskSpecs: [{ tempKey: "task-1", title: "Task A", description: "A" }],
+      subtaskSpecs: [{ parent: {kind: "temp_key", tempKey: "task-1"}, tempKey: "sub-1", title: "Subtask A", description: "desc" }],
+      dependencySpecs: [{ source: {kind: "temp_key", tempKey: "task-1"}, dependsOn: {kind: "temp_key", tempKey: "sub-1"} }],
+    }).epic.id);
 
     runGit(workspace, ["checkout", "feature/one-shot-create-replay"]);
 
@@ -540,13 +488,7 @@ describe("integration sync workflow", (): void => {
     });
     expect(initResult.ok).toBe(true);
 
-    const created = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: ["create", "--title", "Same-branch epic", "--description", "same-branch test"],
-    });
-    expect(created.ok).toBe(true);
-    const epicId = (created.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(workspace, m => m.createEpic({ title: "Same-branch epic", description: "same-branch test" })).id;
 
     // Pull from main while on main (same-branch)
     const pullResult = await runSync({
@@ -595,12 +537,7 @@ describe("integration sync workflow", (): void => {
     expect(initResult.ok).toBe(true);
 
     // Create an epic on main and pull from a feature branch to establish a cursor.
-    const created = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: ["create", "--title", "Prune test epic", "--description", "will be pruned"],
-    });
-    expect(created.ok).toBe(true);
+    withLegacyMutations(workspace, m => m.createEpic({ title: "Prune test epic", description: "will be pruned" }));
 
     runGit(workspace, ["checkout", "-b", "feature/stale-cursor-prune"]);
 
@@ -632,12 +569,7 @@ describe("integration sync workflow", (): void => {
 
     // Create new events on main after pruning.
     runGit(workspace, ["checkout", "main"]);
-    const created2 = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: ["create", "--title", "Post-prune epic", "--description", "new"],
-    });
-    expect(created2.ok).toBe(true);
+    withLegacyMutations(workspace, m => m.createEpic({ title: "Post-prune epic", description: "new" }));
 
     runGit(workspace, ["checkout", "feature/stale-cursor-prune"]);
 
@@ -721,13 +653,7 @@ describe("integration sync workflow", (): void => {
     });
     expect(initResult.ok).toBe(true);
 
-    const created = await runEpic({
-      cwd: workspace,
-      mode: "toon",
-      args: ["create", "--title", "Shared epic", "--description", "fresh worktree"],
-    });
-    expect(created.ok).toBe(true);
-    const epicId = (created.data as { epic: { id: string } }).epic.id;
+    const epicId = withLegacyMutations(workspace, m => m.createEpic({ title: "Shared epic", description: "fresh worktree" })).id;
 
     const featureWorktree: string = createBranchWorktree(workspace, "feature/shared-worktree-sync");
 

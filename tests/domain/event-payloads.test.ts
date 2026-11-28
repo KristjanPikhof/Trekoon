@@ -85,17 +85,6 @@ describe("MutationService event payload shapes", (): void => {
     db.close(false);
   });
 
-  test("epic.deleted payload is empty {}", (): void => {
-    const { db, service } = createService();
-    const epic = service.createEpic({ title: "Epic C", description: "desc-C" });
-    service.deleteEpic(epic.id);
-
-    const rows = listEvents(db, "epic", epic.id, "epic.deleted");
-    expect(rows.length).toBe(1);
-    expect(fields(rows[0]!)).toEqual({});
-    db.close(false);
-  });
-
   test("task.created payload matches { epic_id, title, description, status }", (): void => {
     const { db, service } = createService();
     const epic = service.createEpic({ title: "Epic D", description: "desc-D" });
@@ -224,7 +213,7 @@ describe("MutationService event payload shapes", (): void => {
     service.updateSubtask(subtask.id, { status: "done" });
     service.updateTask(task.id, { status: "in_progress" });
     service.updateTask(task.id, { status: "done" });
-    service.updateEpicStatusCascade(epic.id, "done");
+    service.updateEpicStatusCascadeWithIfMatch(epic.id, epic.version, "done");
 
     const epicUpdatedRows = listEvents(db, "epic", epic.id, "epic.updated");
     expect(epicUpdatedRows.length).toBeGreaterThanOrEqual(1);

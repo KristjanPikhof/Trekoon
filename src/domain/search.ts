@@ -8,7 +8,6 @@ import {
 
 // ---------------------------------------------------------------------------
 // Pure search helpers — no DB access, no class state.
-// Used by TrackerDomain (search methods) and MutationService (replace methods).
 // ---------------------------------------------------------------------------
 
 export function countMatches(value: string, searchText: string): number {
@@ -58,24 +57,6 @@ export function summarizeMatches(matches: readonly SearchEntityMatch[]): SearchS
       0,
     ),
   };
-}
-
-export function replaceMatches(value: string, searchText: string, replacement: string): string {
-  return searchText.length === 0 ? value : value.split(searchText).join(replacement);
-}
-
-export function buildReplacementSnippet(
-  value: string,
-  replacementIndex: number,
-  replacementLength: number,
-  contextSize = 24,
-): string {
-  const start = Math.max(0, replacementIndex - contextSize);
-  const end = Math.min(value.length, replacementIndex + replacementLength + contextSize);
-  const rawSnippet = value.slice(start, end).replace(/\s+/g, " ").trim();
-  const prefix = start > 0 ? "…" : "";
-  const suffix = end < value.length ? "…" : "";
-  return `${prefix}${rawSnippet}${suffix}`;
 }
 
 export function collectSearchMatches(
