@@ -88,8 +88,8 @@ export function createReadingWorkspace(container) {
     <section class="reader-reading" aria-label="Conversation"><div class="reader-inner">
       <div class="reader-sectionhead"><h2 id="reader-conversation" tabindex="-1">Conversation</h2><button class="reader-phone reader-link" data-pane="plan">Plan ›</button></div>
       <div class="reader-scope"></div><div data-conversation-thread></div></div></section>
-    <aside class="reader-plan" aria-label="Epic plan"><button class="reader-phone reader-link" data-pane="conversation">‹ Conversation</button>
-    <h2 tabindex="-1">Plan</h2><div class="reader-rows"></div></aside></div>`;
+    <aside class="reader-plan" aria-label="Epic plan"><div class="reader-plan-inner"><button class="reader-phone reader-link" data-pane="conversation">‹ Conversation</button>
+    <h2 tabindex="-1">Plan</h2><div class="reader-rows"></div></div></aside></div>`;
   const get = selector => container.querySelector(selector);
   const layout = get(".reader-layout");
   const header = get(".reader-hero");
