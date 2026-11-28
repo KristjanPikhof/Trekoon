@@ -2,6 +2,12 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 0.7.5
+
+### Changed
+
+- The installed skill, guides, and CLI quickstart now use lead review for new plans. Workers submit evidence, the lead accepts each revision, and closing the epic requires proof of the feature outcome.
+
 ## 0.7.0
 
 ### Added

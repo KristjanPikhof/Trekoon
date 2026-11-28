@@ -40,6 +40,25 @@ metadata:
 `--compact` (the former metadata-stripping opt-in) is a deprecated no-op alias
 kept for one release; slim output is now the default.
 
+## Lead-reviewed pilot epics
+
+`epic create --from-file` and `epic show` include `data.pilot` and
+`data.readiness` for an enrolled epic. The former preserves the imported
+plan with actual task IDs, revision numbers and stable criterion IDs.
+The latter describes planning holds. Read `pilot resume` with the
+participant's role for current decisions, assignments and next actions.
+
+A pilot action uses the existing CLI envelope. `command` is `pilot.<verb>`.
+Role issuance returns assignment information and writes the credential to a
+new private file. A worker's `submit` names the current criteria revision
+and includes an evidence map keyed by criterion ID. Use the returned
+submission ID when recording a review, return or acceptance. See the
+[pilot command guide](commands.md#pilot) for input shapes.
+
+`epic.create` returns the saved ID in `data.epic.id`. A successful `pilot.submit` returns `data.submission`. Pass that value as `--ref` when reviewing the revision. To close the epic, pass a JSON object keyed by the feature criterion IDs to `pilot close --file`.
+
+The raw status and ownership commands below also serve older tracker records. For lead-reviewed assignments, read the role-scoped `pilot.brief` and `pilot.resume` responses and act on the submitted revision.
+
 ## Ready queue
 
 ```bash
@@ -168,15 +187,14 @@ Notes:
 
 ## Batch create and expand
 
-Stable batch payloads for one-shot graph creation and sibling batch commands.
+Lead-reviewed plans use `epic create --from-file` with the [plan schema](commands.md#structured-plans---from-file). The inline examples below show the batch payload shape for ordinary records.
 
 ### `epic create` and `epic expand`
 
 ```bash
 trekoon --toon epic create --title "..." --description "..." \
   --task "task-a|Task title|Task description" \
-  --subtask "@task-a|task-a-sub-1|Subtask title|Subtask description" \
-  --dep "@task-a|@other-task"
+  --subtask "@task-a|task-a-sub-1|Subtask title|Subtask description"
 trekoon --toon epic expand <epic-id> \
   --task "task-b|Task title|Task description" \
   --subtask "@task-b|task-b-sub-1|Subtask title|Subtask description"
@@ -346,14 +364,15 @@ task/subtask descriptions at 200 characters the same way.
 
 ## Board question inbox and replies
 
+For lead-reviewed epics, `pilot resume` and `pilot brief` return `data.boardInbox` alongside the private `inbox`.
+
 `session --epic` returns `data.boardInbox` for ordinary epics. Its `label`
 is `Lead inbox` by default or `Owner inbox` with `--owner`. Each item in
 `questions` carries the original message ID, text, task ID, recipient and
 recipient kind. Its `delivery` is `addressed` or `lead_fallback` after an
 assignment change. Repeated reads return unanswered questions. A nonempty
 inbox includes a `replyCommand` template. An ordinary `task brief` with
-`--owner` filters the inbox to that task. Authenticated pilot lead and worker
-`resume` and `brief` return the same field alongside their private `inbox`.
+`--owner` filters the inbox to that task.
 
 `epic.reply` returns the stored reply in `data.message`. Its `replyTo` identifies
 the question. Reusing a request ID with the same actor, question and text
@@ -747,19 +766,3 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 - [Quickstart](quickstart.md)
 - [Command reference](commands.md)
 - [AI agents and the Trekoon skill](ai-agents.md)
-
-
-## Lead-reviewed pilot epics
-
-`epic create --from-file` and `epic show` include `data.pilot` and
-`data.readiness` for an enrolled epic. The former preserves the imported
-plan with actual task IDs, revision numbers and stable criterion IDs.
-The latter describes planning holds. Read `pilot resume` with the
-participant's role for current decisions, assignments and next actions.
-
-A pilot action uses the existing CLI envelope. `command` is `pilot.<verb>`.
-Role issuance returns assignment information and writes the credential to a
-new private file. A worker's `submit` names the current criteria revision
-and includes an evidence map keyed by criterion ID. Use the returned
-submission ID when recording a review, return or acceptance. See the
-[pilot command guide](commands.md#pilot) for input shapes.

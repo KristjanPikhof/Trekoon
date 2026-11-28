@@ -52,6 +52,8 @@ When picking up an unfamiliar area, start at the relevant file in
 `src/commands/`, follow it into `src/domain/` for the mutation path, then
 into `src/storage/` for persistence.
 
+For a tracked change, follow the [agent guide](docs/ai-agents.md). Changes to the lead-reviewed workflow usually start in `src/commands/pilot.ts` and `src/pilot/`. Keep the installed skill, CLI quickstart, and public examples consistent when changing how a user plans or executes an epic.
+
 ## Running tests and lint
 
 ```bash
