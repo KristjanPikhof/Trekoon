@@ -100,6 +100,23 @@ export function currentState(work: Work, holds: readonly string[]): string {
   if (holds.length && work.state !== "accepted") return "blocked";
   return work.state;
 }
+export interface QuestionRecipient {
+  kind: "owner" | "lead";
+  name: string;
+}
+
+export function questionRecipient(pilot: Pilot | null, taskId: string | null, ordinaryOwner: string | null = null): QuestionRecipient {
+  let owner = ordinaryOwner;
+  if (pilot) {
+    const worker = taskId ? pilot.state.tasks[taskId]?.worker : null;
+    owner = worker?.name ?? null;
+    // A self-assignment uses the lead role. After transfer, accepted work
+    // retains its historical owner but that owner no longer holds this role.
+    if (worker?.hash === "" && worker.name !== pilot.row.lead_name) owner = null;
+  }
+  return owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" };
+}
+
 export interface PilotOverview {
   epicId: string;
   title: string;
@@ -121,6 +138,7 @@ export interface PilotOverview {
     blockers: string[];
     holds: string[];
     worker: string | null;
+    questionRecipient: QuestionRecipient;
     dependencies: {
       id: string;
       title: string;
@@ -164,6 +182,7 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
           blockers,
           holds,
           worker: work.worker?.name ?? null,
+          questionRecipient: questionRecipient(p, spec.id),
           dependencies: edges,
           submission: publicSubmission(currentSubmission(work)),
           feedback: work.verdicts.filter((v) => v.decision === "return").map((v) => v.criterion + ": " + v.reason),

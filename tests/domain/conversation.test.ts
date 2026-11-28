@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 
+import { buildBoardSnapshot } from "../../src/board/snapshot";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { conversationVersions, listConversation, pendingConversationQuestions, postConversation, replyToConversation } from "../../src/domain/conversation";
 import { MutationService } from "../../src/domain/mutation-service";
 import { steerPilot } from "../../src/pilot/messages";
@@ -13,6 +15,7 @@ import { openTrekoonDatabase } from "../../src/storage/database";
 import { pruneEvents } from "../../src/storage/events-retention";
 import { rollbackDatabase } from "../../src/storage/migrations";
 import { syncPull } from "../../src/sync/service";
+import pilotPlan from "../fixtures/pilot/session-renewal.json";
 import { openFixture } from "../pilot/fixture";
 
 const cleanup: Array<() => void> = [];
@@ -112,6 +115,89 @@ test("pilot comments do not affect execution; project only the original human in
   expect(messages[1]).toEqual(reply);
   expect(messages[3]).toMatchObject({ replyTo: instruction.id, sourceId: instruction.id, author: "lead" });
   expect(listConversation(reopened.db, f.id, "unrelated")).toEqual([]);
+});
+
+test("a pilot plan owner needs a worker assignment to receive and answer board questions", () => {
+  const f = openFixture({ ...pilotPlan, tasks: pilotPlan.tasks.map(task => ({ ...task, owner: "Planner" })) });
+  cleanup.push(f.close);
+  const taskId = f.graph.tasks[0]!.id;
+  const lead = { kind: "lead" as const, name: f.lead.name };
+  const planned = { kind: "owner" as const, name: "Planner", taskId };
+  const post = { epicId: f.id, taskId, kind: "question" as const, text: "Who owns this?", requestId: "before" };
+  const answer = { epicId: f.id, text: "I do", requestId: "answer" };
+  expect(f.db.query("SELECT owner FROM tasks WHERE id=?").get(taskId)).toEqual({ owner: "Planner" });
+  expect(() => postConversation(f.db, f.cwd, { ...post, expectedRecipient: { kind: "owner", name: "Planner" } })).toThrow("recipient changed");
+  const before = postConversation(f.db, f.cwd, { ...post, expectedRecipient: { kind: "lead", name: "lead" } });
+  expect(before).toMatchObject({ recipientKind: "lead", recipient: "lead" });
+  expect(pendingConversationQuestions(f.db, f.id, planned)).toEqual([]);
+  expect(pendingConversationQuestions(f.db, f.id, lead)).toEqual([before]);
+  expect(() => replyToConversation(f.db, f.cwd, { ...answer, replyTo: before.id }, planned)).toThrow("another recipient");
+
+  f.worker(taskId, "Sofia");
+  const assigned = { kind: "owner" as const, name: "Sofia", taskId };
+  const toSofia = { ...post, requestId: "assigned", expectedRecipient: { kind: "owner" as const, name: "Sofia" } };
+  const during = postConversation(f.db, f.cwd, toSofia);
+  expect(during.recipient).toBe("Sofia");
+  expect(pendingConversationQuestions(f.db, f.id, assigned)).toEqual([during]);
+  expect(replyToConversation(f.db, f.cwd, { ...answer, replyTo: before.id }, lead).replyTo).toBe(before.id);
+
+  const current = f.call(f.lead, "brief", { task: taskId });
+  f.call(f.lead, "assign", { task: taskId, name: "Morgan", roleOut: join(f.cwd, "morgan.role"), ref: String(current.revision) });
+  expect(postConversation(f.db, f.cwd, toSofia)).toEqual(during);
+  expect(() => postConversation(f.db, f.cwd, { ...toSofia, requestId: "stale-preview" })).toThrow("recipient changed");
+  expect(pendingConversationQuestions(f.db, f.id, assigned)).toEqual([]);
+  expect(pendingConversationQuestions(f.db, f.id, lead)).toEqual([during]);
+  expect(() => replyToConversation(f.db, f.cwd, { ...answer, replyTo: during.id }, assigned)).toThrow("another recipient");
+  expect(replyToConversation(f.db, f.cwd, { ...answer, requestId: "fallback", replyTo: during.id }, lead).author).toBe(f.lead.name);
+  const after = postConversation(f.db, f.cwd, { ...post, requestId: "reassigned", expectedRecipient: { kind: "owner", name: "Morgan" } });
+  const newOwner = { ...assigned, name: "Morgan" };
+  expect(pendingConversationQuestions(f.db, f.id, newOwner)).toEqual([after]);
+  expect(replyToConversation(f.db, f.cwd, { ...answer, replyTo: after.id }, newOwner).author).toBe("Morgan");
+});
+
+test("lead transfer routes questions on accepted self-work to the successor and keeps a normal worker grant addressable", () => {
+  const f = openFixture();
+  cleanup.push(f.close);
+  f.call(f.lead, "self", { task: "api" });
+  const selfId = f.graph.tasks[0]!.id;
+  const formerLead = { kind: "lead" as const, name: f.lead.name };
+  // Same display name, separate worker role, on a different task.
+  const normal = f.worker("docs", f.lead.name);
+  const normalId = normal.taskId!;
+  const worker = { kind: "owner" as const, name: normal.name, taskId: normalId };
+  const domain = new TrackerDomain(f.db);
+  const progress = () => buildBoardSnapshot(domain).epics.find(e => e.id === f.id)!.progress.tasks;
+  const ask = (taskId: string, requestId: string) => postConversation(f.db, f.cwd, {
+    epicId: f.id, taskId, requestId, kind: "question", text: requestId, expectedRecipient: progress()[taskId]!.questionRecipient,
+  });
+  for (const [role, task, criterion] of [[f.lead, "api", "contract"], [normal, "docs", "guide"]] as const) {
+    f.call(role, "claim", { task });
+    const input = { criteriaRevision: 1, summary: "Verified", artifact: "fixture-v1", evidence: { [criterion]: "fixture-v1" } };
+    const submission = f.call(role, "submit", { task, input }).submission;
+    f.call(f.lead, "accept", { task, ref: String(submission), text: "Reviewed results." });
+  }
+  const selfBefore = ask(selfId, "self before transfer");
+  const normalBefore = ask(normalId, "normal before transfer");
+  expect(selfBefore).toMatchObject({ recipient: formerLead.name, recipientKind: "owner" });
+  expect(pendingConversationQuestions(f.db, f.id, formerLead)).toEqual([selfBefore]);
+  expect(pendingConversationQuestions(f.db, f.id, worker)).toEqual([normalBefore]);
+  f.call(f.lead, "transfer", { name: "Successor", roleOut: join(f.cwd, "successor.role") });
+  const successor = { kind: "lead" as const, name: "Successor" };
+  const afterTransfer = progress();
+  expect(afterTransfer[selfId]).toMatchObject({ owner: formerLead.name, questionRecipient: { kind: "lead", name: "lead" } });
+  expect(afterTransfer[normalId]).toMatchObject({ owner: normal.name, questionRecipient: { kind: "owner", name: normal.name } });
+  const selfAfter = ask(selfId, "self after transfer");
+  const normalAfter = ask(normalId, "normal after transfer");
+  expect(selfAfter).toMatchObject({ recipientKind: "lead", recipient: "lead" });
+  expect(pendingConversationQuestions(f.db, f.id, successor)).toEqual([selfBefore, selfAfter]);
+  expect(pendingConversationQuestions(f.db, f.id, formerLead)).toEqual([]);
+  expect(pendingConversationQuestions(f.db, f.id, worker)).toEqual([normalBefore, normalAfter]);
+  const answer = { epicId: f.id, requestId: "r1", replyTo: selfBefore.id, text: "Reviewed again." };
+  expect(() => replyToConversation(f.db, f.cwd, answer, formerLead)).toThrow("another recipient");
+  expect(replyToConversation(f.db, f.cwd, answer, successor).author).toBe(successor.name);
+  expect(replyToConversation(f.db, f.cwd, { ...answer, requestId: "r2", replyTo: selfAfter.id }, successor).author).toBe(successor.name);
+  expect(replyToConversation(f.db, f.cwd, { ...answer, replyTo: normalAfter.id }, worker).author).toBe(normal.name);
+  expect(listConversation(f.db, f.id).find(m => m.id === selfBefore.id)).toEqual(selfBefore);
 });
 
 test("simultaneous independent processes keep both messages with stable order", async () => {

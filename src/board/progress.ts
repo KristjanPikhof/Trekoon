@@ -1,6 +1,6 @@
 import { isTaskReady } from "../commands/task-readiness";
 import type { TrackerDomain } from "../domain/tracker-domain";
-import type { PilotOverview } from "../pilot/workflow";
+import { questionRecipient, type QuestionRecipient, type PilotOverview } from "../pilot/workflow";
 
 type Prerequisites = ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>;
 type PilotTask = PilotOverview["tasks"][number];
@@ -16,6 +16,7 @@ interface TaskProgress {
   readonly state: string;
   readonly isReady: boolean;
   readonly owner: string | null;
+  readonly questionRecipient: QuestionRecipient;
   readonly ownerSource: "task" | "pilot-assignment" | null;
   readonly unfinishedPrerequisiteIds: readonly string[];
   readonly completedPrerequisiteIds: readonly string[];
@@ -48,6 +49,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     state,
     isReady,
     owner,
+    questionRecipient: pilot?.questionRecipient ?? questionRecipient(null, task.id, task.owner),
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
     unfinishedPrerequisiteIds: unfinished,
     completedPrerequisiteIds: completed,

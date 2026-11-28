@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "bun:sqlite";
 
-import { loadPilot } from "../pilot/workflow";
+import { loadPilot, questionRecipient, type Pilot, type QuestionRecipient } from "../pilot/workflow";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, nextEventTimestamp, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
@@ -32,7 +32,7 @@ export interface ConversationPost {
   epicId: string;
   taskId?: string | null;
   kind: "question" | "comment";
-  expectedRecipient?: { kind: "lead" | "owner"; name: string };
+  expectedRecipient?: QuestionRecipient;
   text: string;
   requestId: string;
 }
@@ -103,10 +103,17 @@ export function conversationVersions(db: Database): Map<string, number> {
   return new Map(counts.map(row => [row.epicId, row.count]));
 }
 
-function canAnswer(question: ConversationMessage, actor: ConversationActor, owner: string | null): boolean {
+function canAnswer(question: ConversationMessage, actor: ConversationActor, taskOwner: string | null, pilot: Pilot | null): boolean {
   if (actor.taskId && actor.taskId !== question.taskId) return false;
-  if (question.recipientKind === "lead") return actor.kind === "lead";
-  if (owner !== question.recipient) return actor.kind === "lead";
+  const currentLead = actor.kind === "lead" && (!pilot || actor.name === pilot.row.lead_name);
+  if (question.recipientKind === "lead") return currentLead;
+  const current = questionRecipient(pilot, question.taskId, taskOwner);
+  if (current.kind === "lead" || current.name !== question.recipient) return currentLead;
+  if (pilot && question.taskId) {
+    const selfAssigned = pilot.state.tasks[question.taskId]?.worker?.hash === "";
+    if (selfAssigned) return currentLead;
+    if (actor.kind !== "owner") return false;
+  }
   return actor.name === question.recipient;
 }
 
@@ -116,7 +123,8 @@ export function pendingConversationQuestions(db: Database, epicId: string, actor
      FROM conversation_messages q WHERE epic_id=? AND kind='question'
      AND NOT EXISTS(SELECT 1 FROM conversation_messages r WHERE r.reply_to=q.id) ORDER BY created_at,id`,
   ).all(epicId);
-  return rows.filter(q => canAnswer(q, actor, q.owner)).map(({ owner, ...question }) => question);
+  const pilot = rows.length ? loadPilot(db, epicId) : null;
+  return rows.filter(q => canAnswer(q, actor, q.owner, pilot)).map(({ owner, ...question }) => question);
 }
 
 function validateWrite(text: string, author: string, requestId: string): void {
@@ -165,8 +173,10 @@ export function postConversation(db: Database, cwd: string, input: ConversationP
     if (!db.query("SELECT 1 FROM epics WHERE id=?").get(input.epicId)) fail("not_found", "Epic not found.");
     const task = taskId !== null ? ownerOf(db, input.epicId, taskId) : null;
     if (taskId !== null && !task) fail("not_found", "Task not found in this epic.");
-    const recipientKind = input.kind === "question" ? (task?.owner ? "owner" : "lead") : null;
-    const recipient = recipientKind ? (task?.owner || "lead") : null;
+    const address = input.kind === "question"
+      ? questionRecipient(task ? loadPilot(db, input.epicId) : null, taskId, task?.owner ?? null) : null;
+    const recipientKind = address?.kind ?? null;
+    const recipient = address?.name ?? null;
     if (input.expectedRecipient && (recipientKind !== input.expectedRecipient.kind || recipient !== input.expectedRecipient.name)) {
       throw new DomainError({
         code: "precondition_failed",
@@ -194,7 +204,7 @@ export function replyToConversation(db: Database, cwd: string, input: Conversati
       return old;
     }
     const currentOwner = question.taskId ? ownerOf(db, input.epicId, question.taskId)?.owner ?? null : null;
-    if (!canAnswer(question, actor, currentOwner)) fail("permission_denied", "This question is addressed to another recipient.");
+    if (!canAnswer(question, actor, currentOwner, loadPilot(db, input.epicId))) fail("permission_denied", "This question is addressed to another recipient.");
     if (db.query("SELECT 1 FROM conversation_messages WHERE reply_to=?").get(question.id)) {
       fail("invalid_input", "This question already has a reply.");
     }
