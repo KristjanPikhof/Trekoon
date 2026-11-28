@@ -242,8 +242,8 @@ Use task keys in the pilot object and `@key` in the graph's dependency list.
 An unanswered question with an empty or omitted `tasks` list holds the whole
 plan. A question naming task keys holds just those tasks. The import saves
 incomplete plans and reports which outcomes or proof expectations need work.
-See the [session renewal plan](../tests/fixtures/pilot/session-renewal.json)
-for a three-task example.
+The bundled [planning guide](../.agents/skills/trekoon/reference/planning.md)
+includes a complete pilot file and a dependency example.
 
 The plan and task IDs live together in the repository's SQLite database.
 Reopening Trekoon or switching to a linked worktree reads the same plan.
@@ -630,3 +630,53 @@ differently:
 - [Quickstart](quickstart.md)
 - [AI agents and the Trekoon skill](ai-agents.md)
 - [Machine contracts](machine-contracts.md)
+
+## Pilot
+
+Use `trekoon pilot <action> <epic-id>` after importing a plan with a
+top-level `pilot` object. Supply a private role with `TREKOON_ROLE_FILE`.
+To stop new enrollments, set `TREKOON_PILOT_ENROLL=off` for the CLI process.
+Existing pilot reads and assignments continue to work.
+The role file belongs outside Git and is created at a new path. Each
+worker receives only the path for its own assignment. Task references
+accept the saved task ID or its plan key.
+
+```sh
+roles=$(mktemp -d)
+trekoon pilot lead "$epic" --name lead --role-out "$roles/lead"
+TREKOON_ROLE_FILE="$roles/lead" trekoon pilot assign "$epic" --task api --name api-worker --role-out "$roles/api"
+TREKOON_ROLE_FILE="$roles/api" trekoon pilot claim "$epic" --task api
+TREKOON_ROLE_FILE="$roles/api" trekoon pilot submit "$epic" --task api --file api-submission.json
+```
+
+For `submit`, the JSON object contains `criteriaRevision`, `summary`,
+`artifact`, `evidence` keyed by criterion ID, `commits` and `gaps`. Use
+full Git commit IDs, or a stable revision or snapshot in a non-Git project.
+If the host forbids commits, explain the restriction in `commitException`.
+A submission can name a gap so the lead can return the exact criterion.
+
+| Action | Arguments and result |
+| --- | --- |
+| `lead`, `transfer`, `recover` | `--name <lead> --role-out <new-file>`. Transfer uses the current lead role. A local operator recovers a lost role by entering the epic ID in an interactive terminal. |
+| `assign`, `reviewer` | `--task <id> --name <person> --role-out <new-file>`. To replace a worker or reviewer, pass the task revision from `pilot brief` with `--ref <revision>`. The old role loses access when the replacement succeeds. |
+| `self`, `claim` | `--task <id>`. The lead can assign itself. The current assignee claims the task. |
+| `resume`, `brief`, `history` | Resume with the current role. Use `--task <id>` to inspect one assignment, its expected result or earlier submissions and verdicts. |
+| `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
+| `review` | Independent reviewer records `--ref <submission-id> --text <proof>`. |
+| `return` | Lead records `--task <id> --ref <submission-id> --criterion <criterion-id> --text <correction>`. |
+| `accept`, `deliver` | Accept with `--task <id> --ref <submission-id> --text <review-note>`. Supply `--target <accessible-revision-or-location>` at acceptance or publish it later with `deliver --task <id> --ref <submission-id> --target <location>`. |
+| `resolve` | `--ref <zero-based-plan-question-index> --text <answer>`. The lead records the decision. |
+| `criteria` | `--task <id> --file <criteria.json> --text <reason>`. The file contains an array of `{id,outcome,proof}` entries. |
+| `subtask` | `--task <id> --ref <subtask-id> --text <verification>`. |
+| `reopen`, `continue` | `--task <id> --text <reason>`. Continue a board pause without `--ref`. For a reopened prerequisite, pass `--ref <producer-id>` and record why its consumer can proceed. |
+| `send` | `--target lead\|<task-id> --request-id <stable-id> --text <message>`. Select `--criterion question` or `--criterion handoff`. Reuse the same request ID for a retry. |
+| `answer`, `ack` | Use the addressed message ID as `--ref`. Give the answer with `--text`. Acknowledging a question leaves it open. |
+| `close` | `--file <proof.json>`. The lead supplies a map from feature criterion ID to verified proof. |
+
+Trekoon records a digest for local artifact and evidence files present at submission. A changed or missing file requires resubmission. Use an absolute path, a path starting with `./`, or a `file:` URL to require a local file. For a remote or manual observation, record its stable revision and the evidence the lead can inspect.
+
+A delivery target can be a readable file or a full commit from the submission. Trekoon checks the file digest or commit again when a consumer starts. For an external artifact, provide a stable HTTP(S) URL and a JSON file with `revision` matching the submitted artifact and `accessProof` explaining how the consumer’s access was verified.
+
+### Amend a saved pilot
+
+The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.

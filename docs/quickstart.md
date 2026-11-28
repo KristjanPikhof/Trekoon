@@ -27,6 +27,23 @@ If you are driving Trekoon with an AI agent, the usual path is:
 The rest of this page is mostly the lower-level command surface that agents and
 power users rely on.
 
+## Start a lead-reviewed epic
+
+Put a `pilot` object in the plan JSON to select this workflow. Dry-run the
+file, inspect the readiness holds, then import it. The command returns the
+epic ID. Issue the first lead role outside the repository and use that role
+to resume the epic.
+
+```sh
+roles=$(mktemp -d)
+trekoon pilot lead "$epic" --name lead --role-out "$roles/lead"
+TREKOON_ROLE_FILE="$roles/lead" trekoon pilot resume "$epic"
+```
+
+Workers receive a role for an assigned task. They can claim the work, submit
+evidence and respond to a return. The lead accepts the exact submission and
+identifies where its result is available. See the [pilot command guide](commands.md#pilot).
+
 ## Brainstorm before planning
 
 Use the skill's brainstorm mode when you need design help before Trekoon
