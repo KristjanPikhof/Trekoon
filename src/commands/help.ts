@@ -23,6 +23,7 @@ const ROOT_HELP = [
   "  wipe         Delete repo-wide .trekoon state (requires --yes)",
   "  board        Open the local board",
   "  epic         Create, list, update, search, and track epics",
+  "  pilot        Assign, submit, review and resume an enrolled epic",
   "  task         Create, list, update, search, and complete tasks",
   "  subtask      Create, list, update, and search subtasks",
   "  dep          Manage dependency edges between tasks and subtasks",
@@ -107,6 +108,32 @@ const BOARD_HELP = [
   "Examples:",
   "  trekoon board open",
   "  trekoon board open --reveal-token",
+].join("\n");
+
+const PILOT_HELP = [
+  "Usage: trekoon pilot <action> <epic-id> [options]",
+  "",
+  "Create a pilot with epic create --from-file <plan.json> using a top-level pilot object.",
+  "lead | transfer | recover     Issue a lead role with --name and --role-out.",
+  "assign | self | reviewer     Scope an assignment to --task <id>. Use --name and",
+  "                             --role-out for a separate worker or reviewer.",
+  "claim | brief | resume       Start or recover work with TREKOON_ROLE_FILE set.",
+  "submit | close               Supply evidence with --file <input.json>.",
+  "review                       Record independent proof with --ref and --text.",
+  "deliver                      Publish an accepted task result with --target.",
+  "return | accept              Select the exact submission with --task and --ref.",
+  "criteria | resolve           Revise task criteria or answer a plan question.",
+  "reopen | continue | subtask  Update work within an assigned scope.",
+  "send | answer | ack | history   Address, retrieve and acknowledge items.",
+  "",
+  "Options: --task, --name, --role-out, --text, --target, --ref, --criterion,",
+  "         --file, --request-id. Each takes one value.",
+  "Store role files outside Git. Give each worker only its own role file.",
+  "recover requires a local interactive terminal and confirmation of the epic ID.",
+  "Examples:",
+  "  trekoon pilot lead <epic-id> --name lead --role-out /private/tmp/lead.role",
+  "  trekoon pilot resume <epic-id>",
+  "  trekoon pilot return <epic-id> --task <id> --ref <submission-id> --criterion denial --text 'Show denial opening sign-in.'",
 ].join("\n");
 
 const EPIC_HELP = [
@@ -538,6 +565,7 @@ const COMMAND_HELP: Record<string, string> = {
   session: SESSION_HELP,
   wipe: WIPE_HELP,
   epic: EPIC_HELP,
+  pilot: PILOT_HELP,
   task: TASK_HELP,
   subtask: SUBTASK_HELP,
   dep: DEP_HELP,

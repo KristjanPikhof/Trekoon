@@ -1,0 +1,94 @@
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+
+import { DomainError } from "../domain/types";
+import { failResult, okResult } from "../io/output";
+import { runPilotAction, type PilotArgs } from "../pilot/actions";
+import { readRole } from "../pilot/role";
+import type { CliContext, CliResult } from "../runtime/command-types";
+import { openTrekoonDatabase } from "../storage/database";
+import { safeErrorMessage } from "./error-utils";
+import { findUnknownOption, parseArgs } from "./arg-parser";
+
+const ACTIONS = new Set([
+  "lead", "transfer", "recover", "assign", "self", "reviewer", "claim", "submit", "return", "accept", "review",
+  "close", "resolve", "criteria", "reopen", "continue", "subtask", "send", "answer", "ack", "resume", "brief", "history", "deliver",
+]);
+
+const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "file", "request-id"] as const;
+
+function readInput(path: string): unknown {
+  const fd = openSync(path, "r");
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw Error("Use a regular JSON input file of at most 1 MiB.");
+    try {
+      return JSON.parse(readFileSync(fd, "utf8"));
+    } catch {
+      throw Error("The action input file must contain valid JSON.");
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function confirmRecovery(epicId: string): Promise<boolean> {
+  if (!process.stdin.isTTY || !process.stderr.isTTY) return false;
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    const confirmation = await rl.question("Replace the current lead? Enter the epic ID to confirm: ");
+    return confirmation.trim() === epicId;
+  } finally {
+    rl.close();
+  }
+}
+
+export async function runPilot(context: CliContext): Promise<CliResult> {
+  const parsed = parseArgs(context.args);
+  const [action, epicId] = parsed.positional;
+  const command = action && ACTIONS.has(action) ? "pilot." + action : "pilot";
+  let database: ReturnType<typeof openTrekoonDatabase> | undefined;
+
+  try {
+    if (!action || !ACTIONS.has(action) || !epicId || parsed.positional.length !== 2) {
+      throw Error("Use trekoon pilot <action> <epic-id>. See trekoon pilot --help.");
+    }
+    const unknown = findUnknownOption(parsed, OPTIONS);
+    if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
+    const missing = [...parsed.missingOptionValues][0];
+    if (missing) throw Error("Provide a value for --" + missing + ".");
+    if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) throw Error("Provide each option once.");
+
+    const rolePath = process.env.TREKOON_ROLE_FILE;
+    const role = readRole(rolePath ? resolve(context.cwd, rolePath) : undefined);
+    if (role && (action === "lead" || action === "recover")) {
+      throw new DomainError({ code: "permission_denied", message: "This action requires a local operator session without an assigned role." });
+    }
+    const args: PilotArgs = { role };
+    for (const key of ["task", "name", "text", "target", "ref", "criterion"] as const) {
+      const value = parsed.options.get(key);
+      if (value !== undefined) args[key] = value;
+    }
+    const roleOut = parsed.options.get("role-out");
+    if (roleOut !== undefined) args.roleOut = resolve(context.cwd, roleOut);
+    const requestId = parsed.options.get("request-id");
+    if (requestId !== undefined) args.requestId = requestId;
+    const file = parsed.options.get("file");
+    if (file !== undefined) args.input = readInput(resolve(context.cwd, file));
+    if (action === "recover") {
+      if (!(await confirmRecovery(epicId))) {
+        throw new DomainError({ code: "confirmation_required", message: "A local operator must confirm lead recovery in an interactive terminal." });
+      }
+      args.humanRecovery = true;
+    }
+    database = openTrekoonDatabase(context.cwd);
+    const data = runPilotAction(database.db, context.cwd, epicId, action, args);
+    return okResult({ command, data, human: JSON.stringify(data, null, 2) ?? "" });
+  } catch (error) {
+    const message = safeErrorMessage(error, "Pilot action failed.");
+    return failResult({ command, data: {}, human: message, error: { code: error instanceof DomainError ? error.code : "invalid_input", message } });
+  } finally {
+    database?.close();
+  }
+}

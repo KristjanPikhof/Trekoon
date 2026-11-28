@@ -5,6 +5,7 @@ import { runEpic } from "../commands/epic";
 import { runEvents } from "../commands/events";
 import { runInit } from "../commands/init";
 import { runMigrate } from "../commands/migrate";
+import { runPilot } from "../commands/pilot";
 import { runQuickstart } from "../commands/quickstart";
 import { runSession } from "../commands/session";
 import { runSkills } from "../commands/skills";
@@ -25,6 +26,7 @@ const SUPPORTED_ROOT_COMMANDS: readonly string[] = [
   "quickstart",
   "session",
   "epic",
+  "pilot",
   "task",
   "subtask",
   "dep",
@@ -275,6 +277,9 @@ export async function executeShell(parsed: ParsedInvocation, cwd: string = proce
       break;
     case "wipe":
       result = await runWipe(context);
+      break;
+    case "pilot":
+      result = await runPilot(context);
       break;
     case "epic":
       result = await runEpic(context);
