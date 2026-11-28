@@ -222,8 +222,7 @@ trekoon --toon epic create --from-file "$PLAN" --quality strict
 ```
 
 `--quality` is file-plan-only and opt-in, so omitting it preserves the existing
-create behavior and machine payload. The installed Trekoon skill uses `strict`
-for both the dry-run and real create from the same file.
+create behavior and machine payload. When using `--quality`, pass the same mode on the dry-run and the real import.
 
 | Mode | Behavior |
 |---|---|
@@ -249,7 +248,8 @@ Verification commands use explicit syntax rather than an executable allowlist:
 wrap the command in backticks, prefix it with `$`, or introduce it with `run`,
 then state the expected result.
 
-A top-level `pilot` object opts the epic into lead review. It records the goal,
+The Trekoon skill includes a top-level `pilot` object in every plan it creates.
+In a manual import, that field selects lead review. It records the goal,
 decisions, open questions, task criteria and the result each dependency supplies.
 Use task keys in the pilot object and `@key` in the graph's dependency list.
 An unanswered question with an empty or omitted `tasks` list holds the whole

@@ -79,26 +79,22 @@ You rarely type these yourself, but this is what happens under the hood:
 
 | Step | Command |
 | --- | --- |
-| Reply to a board question as the ordinary lead | `trekoon --toon epic reply <epic-id> --ref <question-id> --text <reply> --request-id <key> --lead` |
-| Get oriented | `trekoon --toon session --epic <id>` |
-| See the task order | `trekoon --toon epic waves <id>` |
-| Take a task | `trekoon --toon task claim <id> --owner <name>` |
-| Read the full task | `trekoon --toon task show <id> --all` |
-| Hand a task to a sub-agent | `trekoon --toon task brief <id> --owner <name>` |
-| Log progress | `trekoon --toon task update <id> --append "note"` |
-| Resume a lead-reviewed pilot | `trekoon --toon pilot resume <epic-id>` |
-| Finish an ordinary task | `trekoon --toon task done <id>` |
+| Inspect the plan | `trekoon --toon epic show <epic-id>` |
+| Resume with your assigned role | `trekoon --toon pilot resume <epic-id>` |
+| Assign a worker | `trekoon --toon pilot assign <epic-id> --task <task> --name <worker> --role-out <private-path>` |
+| Claim the assignment and read its brief | `trekoon --toon pilot claim <epic-id> --task <task>` |
+| Submit verified work | `trekoon --toon pilot submit <epic-id> --task <task> --file <submission.json>` |
+| Accept a submission and release its result | `trekoon --toon pilot accept <epic-id> --task <task> --ref <submission-id> --target <artifact> --text <reason>` |
+| Close the epic | `trekoon --toon pilot close <epic-id> --file <proof.json>` |
 
-`task done` answers with **what just became ready**, so the agent immediately knows the next move. No polling, no guessing.
-
-Full list: [docs/commands.md](docs/commands.md).
-
-To use lead review, import a plan with a top-level `pilot` object. Workers submit proof against named criteria and the lead accepts a specific submission. See the [pilot command guide](docs/commands.md#pilot) and the [trial results](docs/pilot-trial.md).
+The skill includes a top-level `pilot` object in every plan. It records what
+the user wants and how the lead will verify delivery. See the [pilot command
+guide](docs/commands.md#pilot) for role setup, review and returns.
 
 ## Good to know
 
 - All data sits in **one file**: `.trekoon/trekoon.db` (SQLite). Keep it out of git; `trekoon init` sets that up.
-- Statuses follow strict rules (`todo → in_progress → done`), so agents cannot fake progress. Details in [docs/commands.md](docs/commands.md).
+- The lead accepts each task against its criteria and closes the epic with evidence for the overall outcome. See the [pilot command guide](docs/commands.md#pilot).
 - Working in several git worktrees? `trekoon sync pull --from main` brings changes over safely.
 - Want a backup before anything risky? `trekoon migrate backup`.
 - Machine output is lean by default. Add `--verbose` if you need envelope metadata, and `--json` or `--toon` to pick the format.

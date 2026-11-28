@@ -29,8 +29,8 @@ power users rely on.
 
 ## Start a lead-reviewed epic
 
-Put a `pilot` object in the plan JSON to select this workflow. Dry-run the
-file, inspect the readiness holds, then import it. The command returns the
+The skill includes a `pilot` object in every plan. For a manual import,
+include that object, dry-run the file, inspect the readiness holds, then import it. The command returns the
 epic ID. Issue the first lead role outside the repository and use that role
 to resume the epic.
 
