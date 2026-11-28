@@ -281,6 +281,9 @@ export class MutationService {
   }
 
   createEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
+    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
+      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
+    }
     return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
       const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
       const { epic, tasks, subtasks, dependencies } = createdGraph;
