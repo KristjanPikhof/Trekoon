@@ -69,6 +69,7 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-detail p {color: var(--ink)}
 .reader-detail small {margin-top: 6px}
 .reader-detail summary, .reader-hero summary {width: fit-content}
+.reader-expandable-brief:has(> details[open]) > .reader-summary {display: none}
 .reader-brief {white-space: pre-wrap; line-height: 1.5; max-width: 80ch}
 .reader-reason {font-size: .9rem; margin-top: 8px}
 .reader-chooser, .reader-tools {padding: 22px clamp(16px,3.6vw,56px)}

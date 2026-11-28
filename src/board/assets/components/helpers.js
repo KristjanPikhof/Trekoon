@@ -155,7 +155,8 @@ export function renderReadingBrief(text, heading) {
   const first = full.split(/\n\s*\n|\n(?=[A-Z][\w ]+:)/)[0].trim();
   if (first === full && full.length <= 320) return `<p class="reader-summary">${escapeHtml(full)}</p>`;
   const summary = first.length <= 320 ? first : first.slice(0, 316).replace(/\s+\S*$/, "") + "…";
-  return `<p class="reader-summary">${escapeHtml(summary)}</p><details><summary>${heading}</summary><p class="reader-brief">${escapeHtml(full)}</p></details>`;
+  return `<div class="reader-expandable-brief"><p class="reader-summary">${escapeHtml(summary)}</p>
+    <details><summary>${escapeHtml(heading)}</summary><p class="reader-brief">${escapeHtml(full)}</p></details></div>`;
 }
 
 export function renderDescriptionBody(description, className = "text-sm leading-7 text-[var(--board-text-muted)]") {
