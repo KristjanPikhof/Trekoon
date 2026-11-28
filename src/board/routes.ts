@@ -142,8 +142,8 @@ function toBoardRouteError(error: unknown, requestLabel: string): BoardRouteErro
     const status =
       error.code === "not_found"
         ? 404
-        : error.code === "invalid_input"
-          ? 400
+        : error.code === "permission_denied"
+          ? 403
           : error.code === "invalid_dependency" || error.code === "dependency_blocked"
             ? 409
           : 400;
