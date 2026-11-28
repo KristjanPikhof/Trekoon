@@ -38,7 +38,7 @@ import { VALID_STATUSES, type CompactBatchResultContract, type CompactTaskSpec, 
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
-import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
+import { openTrekoonDatabase, writeTransaction, type TrekoonDatabase } from "../storage/database";
 
 function formatTask(task: Pick<TaskRecord, "id" | "epicId" | "title" | "status" | "owner">): string {
   const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
@@ -1343,12 +1343,14 @@ export async function runTask(context: CliContext): Promise<CliResult> {
             });
           }
 
-          const targets = updateAll ? [...domain.listTasks()] : ids.map((id) => domain.getTaskOrThrow(id));
-          const tasks = targets.map((target) =>
-            append !== undefined
-              ? mutations.appendToTaskDescription({ taskId: target.id, append, status, owner })
-              : mutations.updateTask(target.id, { status, owner }),
-          );
+          const tasks = writeTransaction(database.db, () => {
+            const targets = updateAll ? [...domain.listTasks()] : ids.map((id) => domain.getTaskOrThrow(id));
+            return targets.map((target) =>
+              append !== undefined
+                ? mutations.appendToTaskDescription({ taskId: target.id, append, status, owner })
+                : mutations.updateTask(target.id, { status, owner }),
+            );
+          });
 
           return okResult({
             command: "task.update",

@@ -57,7 +57,7 @@ import { buildEpicExportBundle } from "../export/build-epic-export-bundle";
 import { resolveExportPath } from "../export/path";
 import { renderMarkdown } from "../export/render-markdown";
 import { atomicWrite, ExportWriteError } from "../export/write";
-import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
+import { openTrekoonDatabase, writeTransaction, type TrekoonDatabase } from "../storage/database";
 import { resolveStoragePaths } from "../storage/path";
 
 function formatEpic(epic: EpicRecord): string {
@@ -1690,12 +1690,14 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             });
           }
 
-          const targets = updateAll ? [...domain.listEpics()] : ids.map((id) => domain.getEpicOrThrow(id));
-          const epics = targets.map((target) =>
-            append !== undefined
-              ? mutations.appendToEpicDescription({ epicId: target.id, append, status })
-              : mutations.updateEpic(target.id, { status }),
-          );
+          const epics = writeTransaction(database.db, () => {
+            const targets = updateAll ? [...domain.listEpics()] : ids.map((id) => domain.getEpicOrThrow(id));
+            return targets.map((target) =>
+              append !== undefined
+                ? mutations.appendToEpicDescription({ epicId: target.id, append, status })
+                : mutations.updateEpic(target.id, { status }),
+            );
+          });
 
           return okResult({
             command: "epic.update",
