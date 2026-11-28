@@ -40,14 +40,16 @@ function dependencies(p:Pilot,key:string) {
     const spec = p.plan.tasks[edge.dependsOn]!;
     const producer = p.state.tasks[spec.id]!;
     return {id:spec.id,title:p.titles.get(spec.id)!,result:edge.result,availableAt:producer.availableAt,
-      accepted:producer.state==="accepted"};
+      accepted:producer.state==="accepted",
+      held:(producer.state!=="accepted" || !producer.availableAt || !!producer.pause) &&
+        !Object.hasOwn(p.state.tasks[p.plan.tasks[key]!.id]!.disposition,spec.id)};
   });
 }
 export function taskHolds(p:Pilot,key:string,work:Work,planning=pilotReadiness(effectivePlan(p))):string[] {
   const holds = [...planning.holds,...planning.tasks[key] ?? []];
   if (work.pause) holds.push(work.pause);
   for (const d of dependencies(p,key)) {
-    if ((!d.accepted || !d.availableAt) && !Object.hasOwn(work.disposition,d.id)) holds.push(d.title + " must supply " + d.result);
+    if (d.held) holds.push(d.title + " must supply " + d.result);
   }
   return holds;
 }
@@ -61,7 +63,7 @@ export interface PilotOverview {
   readiness:ReturnType<typeof pilotReadiness>; questions:PilotPlan["questions"];
   decisions:readonly string[]; criteria:readonly Criterion[]; version:number;
   tasks: {id:string; title:string; outcome:string; state:string; revision:number; criteria:readonly Criterion[]; blockers:string[];
-    dependencies:{id:string;title:string;result:string;availableAt:string|null;accepted:boolean}[]; submission:Submission|null;feedback:string[]}[];
+    dependencies:{id:string;title:string;result:string;availableAt:string|null;accepted:boolean;held:boolean}[]; submission:Submission|null;feedback:string[]}[];
 }
 export function readPilotOverview(db:Database,epicId:string):PilotOverview|null {
   return db.transaction(()=>{

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { MutationService } from "../domain/mutation-service";
 import { changePilot, note } from "./record";
+import { reviewAction } from "./review";
 import { issueRole, type PilotRole } from "./role";
 import { assign, requireActor, requireAssignee, requireLead } from "./state";
 import { meaningful } from "./submission";
@@ -114,6 +115,7 @@ function perform(p:Pilot,who:PilotRole,action:string,args:PilotArgs,mutations:Mu
     note(p,who.name,"resolve",null,answer);
     return {decision:answer,next:"resume"};
   }
+  if (action!=="self" && action!=="claim") return reviewAction(p,who,action,args,mutations,db,cwd);
   const {spec,key,work}=taskFor(p,args.task??who.taskId??undefined);
   if (action==="self") {
     requireLead(who);
