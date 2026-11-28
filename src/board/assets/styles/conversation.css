@@ -1,0 +1,48 @@
+.thread-date, .thread-secondary, .thread-by small, .thread-by time, .thread-route, .thread-history summary, .thread-event, .thread-feedback, .thread-connection, .thread-load {color: var(--mute); font-size: .83rem}
+.thread-date {margin: 20px 0 14px; font-weight: 600}
+.thread-entry {display: flex; align-items: flex-start; gap: 12px; margin: 15px 0 21px}
+.thread-avatar {flex: 0 0 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--side); font-size: .73rem; font-weight: 700}
+.thread-words {flex: 1; min-width: 0}
+.thread-by {display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere}
+.thread-by strong {font-size: .96rem}
+.thread-by time {margin-inline-start: auto; font-variant-numeric: tabular-nums}
+.thread-entry .thread-text {margin-top: 5px; max-width: 70ch; white-space: pre-wrap; line-height: 1.52}
+.thread-addressed {border-inline-start: 2px solid var(--fill); padding-inline-start: 12px}
+.thread-address {margin: 5px 0; color: var(--accent); font-size: .83rem; font-weight: 600}
+.thread-reply {border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px}
+.thread-link, .thread-history summary {padding: 6px 0; text-align: start}
+.thread-link {color: var(--accent)}
+.thread-event {margin: 14px 0 15px 44px; line-height: 1.5; border-inline-start: 2px solid var(--line); padding-inline-start: 10px}
+.thread-event .thread-link {font: inherit; font-weight: 600}
+.thread-archive, .thread-empty, .thread-load, .thread-connection {margin-block: 18px; line-height: 1.5}
+.thread-archive h3 {margin-bottom: 8px}
+.thread-empty {color: var(--mute)}
+.thread-history summary {width: fit-content}
+.thread-compose {border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 8px 12px 10px; margin-top: 22px}
+.thread-compose:focus-within {border-color: var(--accent)}
+.thread-mode, .thread-foot {display: flex; align-items: center; gap: 4px; flex-wrap: wrap}
+.thread-mode button {font-size: .8rem; padding: 7px 10px}
+.thread-mode [aria-pressed=true] {color: var(--accent); background: var(--picked)}
+.thread-compose textarea {display: block; width: 100%; min-height: 56px; resize: vertical; color: var(--ink); border: 0; padding: 12px 5px 4px; background: transparent; line-height: 1.5}
+.thread-compose textarea::placeholder {color: var(--mute)}
+.thread-foot {justify-content: space-between; gap: 8px; margin-top: 6px}
+.thread-route {flex: 1 1 11rem; line-height: 1.4}
+.thread-send, .thread-send:hover {background: var(--accent); color: var(--canvas); padding: 8px 16px}
+.thread-compose button:disabled {opacity: .55; cursor: default}
+.thread-feedback:not(:empty) {margin-top: 10px}
+.thread-new {position: sticky; top: 8px; z-index: 2; height: 0; display: flex; justify-content: center; align-items: flex-start}
+.thread-new button {background: var(--picked); border: 1px solid var(--fill); color: var(--accent); box-shadow: 0 2px 6px #0002}
+@media(prefers-reduced-motion:no-preference) {
+  .thread-mode button, .thread-compose {transition: background-color .12s ease-out, border-color .12s ease-out}
+  .thread-new button {animation: thread-appear .16s ease-out}
+  @keyframes thread-appear {from {opacity: 0; transform: translateY(-3px)}}
+}
+@media(max-width:760px) {
+  .thread-entry {gap: 9px}
+  .thread-avatar {flex-basis: 26px; height: 26px; font-size: .64rem}
+  .thread-by {gap: 5px}
+  .thread-event {margin-inline-start: 35px}
+  .thread-text {font-size: 1.0625rem}
+  .thread-compose {padding: 8px}
+  .thread-mode button, .thread-send, .thread-link, .thread-new button, .thread-history summary {min-height: 44px}
+}

@@ -524,6 +524,7 @@ export async function bootLegacyBoard(options = {}) {
 
     // Event delegation
     createDelegation(appElement, {
+      thread,
       isMutating: () => model.store.isMutating,
       deleteSubtask: (id, opener) => {
         setOverlayOpener(opener);

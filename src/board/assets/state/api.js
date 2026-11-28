@@ -597,7 +597,9 @@ export function createApi(model, options) {
         }),
         onSuccess,
         onError(error) {
-          if (error.code === "precondition_failed") {
+          // Delivery feedback and retries belong to the draft that originated the post.
+          if (onError) model.store.notice = null;
+          else if (error.code === "precondition_failed") {
             model.store.notice.message = "The recipient changed. Check who will receive your question and send it again.";
           }
           onError?.(error);
@@ -839,6 +841,7 @@ export function subscribeSnapshotStream(model, options) {
 
   const markLiveUpdateSuccess = () => {
     consecutiveErrors = 0;
+    if (model.store) model.store.liveConnection = "connected";
     clearLiveUpdateNotice();
   };
 
@@ -900,6 +903,7 @@ export function subscribeSnapshotStream(model, options) {
     if (model.store && typeof model.store === "object") {
       const existing = model.store.notice;
       const disabled = consecutiveErrors >= 5;
+      model.store.liveConnection = disabled ? "disabled" : "reconnecting";
       const nextCode = disabled ? "live_updates_disabled" : "live_updates_disconnected";
       if (!existing || existing.code !== nextCode) {
         model.store.notice = {
