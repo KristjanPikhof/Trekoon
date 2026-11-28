@@ -1816,6 +1816,13 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         let eventAt: number | null = lastEventAt;
 
         for (const incoming of incomingEvents) {
+          if (storage.db.query("SELECT 1 FROM pilot_applied_events WHERE event_id = ?").get(incoming.id)) {
+            // Pilot state is already shared across worktrees and this event
+            // committed with the authorized write that produced it.
+            token = cursorTokenFromEvent(incoming);
+            eventAt = incoming.created_at;
+            continue;
+          }
           if (incoming.operation === "resolve_conflict") {
             if (applyIncomingResolutionEvent(storage.db, incoming, conflictScope)) {
               appliedDelta += 1;
