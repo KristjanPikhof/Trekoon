@@ -1,8 +1,6 @@
 # Trekoon Agent Guide
 
-Trekoon skill lives at `.agents/skills/trekoon/`: SKILL.md is the router, deep
-guidance in `reference/*` (bootstrap, mode contracts, status flow). This file
-holds repo-specific workflow, coding, and architecture rules.
+For tracked work, use the [Trekoon skill](.agents/skills/trekoon/SKILL.md). Create a lead-reviewed plan, assign ready tasks, and review submitted evidence before closing the epic. The [execution guide](.agents/skills/trekoon/reference/execution.md) covers role setup, returns, acceptance, and delivery.
 
 ## Workflow
 
