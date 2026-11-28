@@ -20,7 +20,7 @@ export interface EpicFilePlan {
   readonly title: string;
   readonly description: string;
   readonly status?: string;
-  readonly pilot?: PilotPlanInput;
+  readonly pilot: PilotPlanInput;
   readonly taskSpecs: CompactTaskSpec[];
   readonly subtaskSpecs: CompactSubtaskSpec[];
   readonly dependencySpecs: CompactDependencySpec[];
@@ -202,7 +202,11 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
     }
   }
 
-  const pilot = parsed.pilot === undefined ? undefined : parsePilotPlan(parsed.pilot, {
+  if (parsed.pilot === undefined) {
+    issues.push({ path: "$.pilot", message: "Include a top-level pilot object with the reviewed plan. Use an empty object to save a draft." });
+    return { ok: false, issues };
+  }
+  const pilot = parsePilotPlan(parsed.pilot, {
     description, status, taskSpecs, subtaskSpecs, dependencySpecs,
   }, issues);
 
@@ -215,7 +219,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
     plan: {
       title,
       description,
-      ...(pilot ? { pilot } : {}),
+      pilot,
       ...(status !== undefined ? { status } : {}),
       taskSpecs,
       subtaskSpecs,

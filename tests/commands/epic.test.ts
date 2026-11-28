@@ -11,6 +11,8 @@ import { runSubtask } from "../../src/commands/subtask";
 import { runTask } from "../../src/commands/task";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
+import { withLegacyMutations } from "../fixtures/legacy";
+
 const tempDirs: string[] = [];
 
 function createWorkspace(): string {
@@ -23,19 +25,7 @@ async function createEpic(
   cwd: string,
   input: { title: string; description: string; status?: string },
 ): Promise<{ id: string; status: string; title: string }> {
-  const args = ["create", "--title", input.title, "--description", input.description];
-  if (input.status !== undefined) {
-    args.push("--status", input.status);
-  }
-
-  const result = await runEpic({
-    cwd,
-    mode: "human",
-    args,
-  });
-
-  expect(result.ok).toBeTrue();
-  return (result.data as { epic: { id: string; status: string; title: string } }).epic;
+  return withLegacyMutations(cwd, m => m.createEpic(input));
 }
 
 interface StorageCounts {
@@ -83,6 +73,7 @@ function writeCompliantQualityPlan(
   writeFileSync(
     join(cwd, filename),
     JSON.stringify({
+      pilot: {},
       title: "Parser: normalize plan input for reliable execution",
       description: [
         "Goal: Make parser input normalization predictable for callers.",
@@ -130,6 +121,7 @@ function writeIncompleteQualityPlan(cwd: string): string {
   writeFileSync(
     join(cwd, filename),
     JSON.stringify({
+      pilot: {},
       title: "Parser cleanup",
       description: "Improve parser behavior.",
       tasks: [
@@ -178,127 +170,24 @@ afterEach((): void => {
 });
 
 describe("epic command", (): void => {
-  test("requires description on create", async (): Promise<void> => {
+  test("ordinary creation and expansion leave the existing graph and events unchanged", async () => {
     const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap"],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-  });
-
-  test("creates uuid epic with default status", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-
-    expect(result.ok).toBeTrue();
-    const epic = (result.data as { epic: { id: string; status: string } }).epic;
-    expect(epic.id).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-    );
-    expect(epic.status).toBe("todo");
-  });
-
-  test("create accepts task, subtask, and dep specs in one invocation", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "task-1|Build parser|Parser desc|todo",
-        "--subtask",
-        "@task-1|sub-1|Write tests|Test desc|todo",
-        "--dep",
-        "@task-1|@sub-1",
-      ],
-    });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as {
-      epic: { id: string; title: string; description: string };
-      tasks: Array<{ id: string; epicId: string; title: string; description: string }>;
-      subtasks: Array<{ id: string; taskId: string; title: string; description: string }>;
-      dependencies: Array<{ sourceId: string; dependsOnId: string }>;
-      result: {
-        mappings: Array<{ kind: string; tempKey: string; id: string }>;
-        counts: { tasks: number; subtasks: number; dependencies: number };
-      };
-    };
-
-    expect(data.epic.title).toBe("Roadmap");
-    expect(data.epic.description).toBe("Top-level work");
-    expect(data.tasks).toHaveLength(1);
-    expect(data.tasks[0]).toMatchObject({ epicId: data.epic.id, title: "Build parser", description: "Parser desc" });
-    expect(data.subtasks).toHaveLength(1);
-    expect(data.subtasks[0]).toMatchObject({ taskId: data.tasks[0]?.id, title: "Write tests", description: "Test desc" });
-    expect(data.dependencies).toMatchObject([
-      { sourceId: data.tasks[0]?.id, dependsOnId: data.subtasks[0]?.id },
-    ]);
-    expect(data.result.mappings).toEqual([
-      { kind: "task", tempKey: "task-1", id: data.tasks[0]?.id ?? "" },
-      { kind: "subtask", tempKey: "sub-1", id: data.subtasks[0]?.id ?? "" },
-    ]);
-    expect(data.result.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 1 });
-  });
-
-  test("create sets owner from 5-field task spec", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "task-1|Build parser|Parser desc|todo|parser-lane",
-        "--task",
-        "task-2|Default status|Desc two||docs-lane",
-      ],
-    });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as { tasks: Array<{ title: string; status: string; owner: string | null }> };
-    expect(data.tasks).toMatchObject([
-      { title: "Build parser", status: "todo", owner: "parser-lane" },
-      { title: "Default status", status: "todo", owner: "docs-lane" },
-    ]);
-  });
-
-  test("create rejects invalid status field in task spec", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "task-1|Build parser|Desc with shifted|field|lane",
-      ],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("Invalid status 'field'");
+    const existing = await createEpic(cwd, { title: "Archived", description: "Existing records" });
+    const before = readStorageCounts(cwd);
+    writeFileSync(join(cwd, "legacy.json"), JSON.stringify({ title: "Legacy", description: "Missing review" }));
+    for (const flags of [[], ["--dry-run"]]) {
+      for (const args of [
+        ["create", "--from-file", "legacy.json", ...flags],
+        ["create", "--title", "Inline", "--description", "Retired", ...flags],
+        ["expand", existing.id, "--task", "one|Task|Description", ...flags],
+      ]) {
+        const result = await runEpic({ cwd, mode: "toon", args });
+        expect(result.ok).toBe(false);
+        expect(result.human).toMatch(/pilot/);
+        expect(readStorageCounts(cwd)).toEqual(before);
+      }
+    }
+    expect((await runEpic({ cwd, mode: "toon", args: ["show", existing.id] })).ok).toBe(true);
   });
 
   test("create --from-file builds graph with pipes and regex chars intact", async (): Promise<void> => {
@@ -308,6 +197,7 @@ describe("epic command", (): void => {
     writeFileSync(
       planPath,
       JSON.stringify({
+        pilot: {},
         title: "Roadmap",
         description: "Top-level | piped description",
         tasks: [
@@ -338,21 +228,11 @@ describe("epic command", (): void => {
 
   test("epic show preserves task owner in tree payload and compact human output", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const created = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "task-1|Build parser|Parser desc|todo|parser-lane",
-      ],
+    const epicId = withLegacyMutations(cwd, m => {
+      const epic = m.createEpic({ title: "Roadmap", description: "Top-level work" });
+      m.createTask({ epicId: epic.id, title: "Build parser", description: "Parser desc", owner: "parser-lane" });
+      return epic.id;
     });
-    const epicId = (created.data as { epic: { id: string } }).epic.id;
-
     const shown = await runEpic({ cwd, mode: "toon", args: ["show", epicId] });
 
     expect(shown.ok).toBeTrue();
@@ -376,6 +256,7 @@ describe("epic command", (): void => {
     writeFileSync(
       join(cwd, "plan.json"),
       JSON.stringify({
+        pilot: {},
         title: "Roadmap",
         description: "desc",
         bogus: true,
@@ -400,8 +281,8 @@ describe("epic command", (): void => {
       args: ["create", "--from-file", "plan.json", "--task", "t1|Title|Desc"],
     });
     expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("mutually exclusive");
+    expect(result.error?.code).toBe("unknown_option");
+    expect(result.human).toContain("--task");
   });
 
   test("create --from-file rejects directories before reading", async (): Promise<void> => {
@@ -431,7 +312,7 @@ describe("epic command", (): void => {
 
   test("create --from-file accepts valid small files under the cap", async (): Promise<void> => {
     const cwd = createWorkspace();
-    writeFileSync(join(cwd, "plan.json"), JSON.stringify({ title: "Small", description: "desc" }));
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify({ pilot: {}, title: "Small", description: "desc" }));
 
     const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
 
@@ -685,184 +566,18 @@ describe("epic command", (): void => {
     expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
   });
 
-  test("create --quality rejects inline plan input", async (): Promise<void> => {
+  test("reviewed cyclic graphs fail both preview and creation atomically", async () => {
     const cwd = createWorkspace();
-
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "desc", "--quality", "warn"],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("--quality requires --from-file");
-    expect(result.data).toEqual({ quality: "warn" });
-    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-  });
-
-  test("create --dry-run validates and writes nothing", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "desc",
-        "--task",
-        "t1|Task one|Desc one||lane-1",
-        "--subtask",
-        "@t1|t1-s1|Sub one|Sub desc",
-        "--dep",
-        "@t1|@t1-s1",
-        "--dry-run",
-      ],
-    });
-
-    expect(result.ok).toBeTrue();
-    const data = result.data as {
-      dryRun: boolean;
-      counts: { tasks: number; subtasks: number; dependencies: number };
-      tasks: Array<{ tempKey: string; owner: string | null; descriptionChars: number }>;
-      warnings: string[];
-    };
-    expect(data.dryRun).toBeTrue();
-    expect(data.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 1 });
-    expect(data.tasks[0]).toMatchObject({ tempKey: "t1", owner: "lane-1" });
-    expect(data.warnings).toEqual([]);
-    expect(result.human).toContain("No changes written.");
-    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-  });
-
-  test("create --dry-run rejects missing inline title and writes nothing", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--description", "desc", "--dry-run"],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("title must be a non-empty string");
-    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-  });
-
-  test("create --dry-run rejects missing inline description and writes nothing", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--dry-run"],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("description must be a non-empty string");
-    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-  });
-
-  test("create --dry-run rejects invalid refs and leaves no partial graph", async (): Promise<void> => {
-    const cases: Array<{ readonly name: string; readonly args: readonly string[]; readonly message: string }> = [
-      {
-        name: "unknown temp ref",
-        args: ["--task", "t1|Task one|Desc one", "--dep", "@t1|@missing"],
-        message: "Unknown temp key @missing",
-      },
-      {
-        name: "missing bare id ref",
-        args: ["--task", "t1|Task one|Desc one", "--dep", `@t1|${randomUUID()}`],
-        message: "node not found",
-      },
-      {
-        name: "duplicate dependency edge",
-        args: ["--task", "a|Task A|Desc a", "--task", "b|Task B|Desc b", "--dep", "@b|@a", "--dep", "@b|@a"],
-        message: "dependency batch contains duplicate edges",
-      },
-      {
-        name: "dependency cycle",
-        args: ["--task", "a|Task A|Desc a", "--task", "b|Task B|Desc b", "--dep", "@a|@b", "--dep", "@b|@a"],
-        message: "dependency batch contains cycles",
-      },
-    ];
-
-    for (const testCase of cases) {
-      const cwd = createWorkspace();
-      const result = await runEpic({
-        cwd,
-        mode: "toon",
-        args: ["create", "--title", "Roadmap", "--description", "desc", ...testCase.args, "--dry-run"],
-      });
-
-      expect(result.ok, testCase.name).toBeFalse();
-      expect(result.error?.code, testCase.name).toBe("invalid_input");
-      expect(result.human, testCase.name).toContain(testCase.message);
-      expect(readStorageCounts(cwd), testCase.name).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-    }
-  });
-
-  test("create --dry-run rejects wrong parent kind without mutating existing graph", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epic = await createEpic(cwd, { title: "Existing", description: "desc" });
-    const task = await runTask({ cwd, mode: "toon", args: ["create", "--epic", epic.id, "--title", "Task", "--description", "desc"] });
-    const taskId = (task.data as { task: { id: string } }).task.id;
-    const subtask = await runSubtask({ cwd, mode: "toon", args: ["create", "--task", taskId, "--title", "Sub", "--description", "desc"] });
-    const subtaskId = (subtask.data as { subtask: { id: string } }).subtask.id;
+    const tasks = ["a", "b"].map(key => ({ key, title: key, description: key }));
+    const deps = [{ source: "@a", dependsOn: "@b" }, { source: "@b", dependsOn: "@a" }];
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify({ title: "Cycle", description: "Cycle", tasks, deps, pilot: {} }));
     const before = readStorageCounts(cwd);
-
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "desc",
-        "--subtask",
-        `${subtaskId}|child|Child|Desc`,
-        "--dry-run",
-      ],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("Subtask parent must resolve to a task");
-    expect(readStorageCounts(cwd)).toEqual(before);
-  });
-
-  test("create --dry-run and real create agree on graph validity failures", async (): Promise<void> => {
-    const invalidGraphArgs = [
-      "create",
-      "--title",
-      "Roadmap",
-      "--description",
-      "desc",
-      "--task",
-      "a|Task A|Desc a",
-      "--task",
-      "b|Task B|Desc b",
-      "--dep",
-      "@a|@b",
-      "--dep",
-      "@b|@a",
-    ];
-
-    const dryRunCwd = createWorkspace();
-    const dryRun = await runEpic({ cwd: dryRunCwd, mode: "toon", args: [...invalidGraphArgs, "--dry-run"] });
-    const realCwd = createWorkspace();
-    const real = await runEpic({ cwd: realCwd, mode: "toon", args: invalidGraphArgs });
-
-    expect(dryRun.ok).toBeFalse();
-    expect(real.ok).toBeFalse();
-    expect(dryRun.error?.code).toBe(real.error?.code);
-    expect((dryRun.data as { firstIssue: { type: string } }).firstIssue.type).toBe("cycle");
-    expect((real.data as { firstIssue: { type: string } }).firstIssue.type).toBe("cycle");
-    expect(readStorageCounts(dryRunCwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
-    expect(readStorageCounts(realCwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+    for (const flags of [[], ["--dry-run"]]) {
+      const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json", ...flags] });
+      expect(result.ok).toBe(false);
+      expect(result.human).toMatch(/cycl/i);
+      expect(readStorageCounts(cwd)).toEqual(before);
+    }
   });
 
   test("create --dry-run with a swallowed value fails instead of writing", async (): Promise<void> => {
@@ -870,7 +585,7 @@ describe("epic command", (): void => {
     const result = await runEpic({
       cwd,
       mode: "toon",
-      args: ["create", "--dry-run", "true", "--title", "Roadmap", "--description", "desc"],
+      args: ["create", "--dry-run", "true", "--from-file", "plan.json"],
     });
 
     expect(result.ok).toBeFalse();
@@ -882,6 +597,7 @@ describe("epic command", (): void => {
   test("create --from-file - reads the plan from stdin verbatim", async (): Promise<void> => {
     const cwd = createWorkspace();
     const plan = JSON.stringify({
+      pilot: {},
       title: "Stdin epic",
       description: "Created over stdin",
       tasks: [
@@ -948,35 +664,17 @@ describe("epic command", (): void => {
 
   test("waves groups tasks into topological layers with blockedBy", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "a|Task A|Desc a||lane-1",
-        "--task",
-        "b|Task B|Desc b||lane-2",
-        "--task",
-        "c|Task C|Desc c",
-        "--task",
-        "d|Task D|Desc d",
-        "--dep",
-        "@c|@a",
-        "--dep",
-        "@c|@b",
-        "--dep",
-        "@d|@c",
-      ],
+    const { epicId, idByKey } = withLegacyMutations(cwd, m => {
+      const epicId = m.createEpic({ title: "Roadmap", description: "Top-level work" }).id;
+      const idByKey = new Map(["a", "b", "c", "d"].map((key, i) => [
+        key, m.createTask({ epicId, title: "Task " + key.toUpperCase(), description: key,
+          owner: i < 2 ? "lane-" + (i + 1) : undefined }).id,
+      ]));
+      for (const [source, target] of [["c", "a"], ["c", "b"], ["d", "c"]] as const) {
+        m.addDependency(idByKey.get(source)!, idByKey.get(target)!);
+      }
+      return { epicId, idByKey };
     });
-    expect(result.ok).toBeTrue();
-    const epicId = (result.data as { epic: { id: string } }).epic.id;
-    const mappings = (result.data as { result: { mappings: Array<{ tempKey: string; id: string }> } }).result.mappings;
-    const idByKey = new Map(mappings.map((mapping) => [mapping.tempKey, mapping.id]));
 
     const waves = await runEpic({ cwd, mode: "toon", args: ["waves", epicId] });
     expect(waves.ok).toBeTrue();
@@ -1022,90 +720,9 @@ describe("epic command", (): void => {
     expect(result.error?.code).toBe("not_found");
   });
 
-  test("create rolls back epic when temp-key refs are invalid", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "task-1|Build parser|Parser desc|todo",
-        "--dep",
-        "@task-1|@missing-subtask",
-      ],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("Unknown temp key @missing-subtask");
-
-    const listed = await runEpic({ cwd, mode: "toon", args: ["list", "--all"] });
-    expect(listed.ok).toBeTrue();
-    expect((listed.data as { epics: unknown[] }).epics).toEqual([]);
-  });
-
-  test("create surfaces flat-namespace remediation on duplicate temp key", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const result = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "create",
-        "--title",
-        "Roadmap",
-        "--description",
-        "Top-level work",
-        "--task",
-        "shared-key|Build parser|Parser desc|todo",
-        "--subtask",
-        "@shared-key|shared-key|Write tests|Test desc|todo",
-      ],
-    });
-
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("Duplicate temp key 'shared-key'");
-    expect(result.human).toContain("flat namespace");
-    expect(result.human).toContain("prefix subtask temp keys with the parent task key");
-  });
-
-  test("expand surfaces flat-namespace remediation on duplicate temp key", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epic = await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
-
-    const expanded = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "expand",
-        epic.id,
-        "--task",
-        "shared-key|Build parser|Parser desc|todo",
-        "--subtask",
-        "@shared-key|shared-key|Write tests|Test desc|todo",
-      ],
-    });
-
-    expect(expanded.ok).toBeFalse();
-    expect(expanded.error?.code).toBe("invalid_input");
-    expect(expanded.human).toContain("Duplicate temp key 'shared-key'");
-    expect(expanded.human).toContain("flat namespace");
-    expect(expanded.human).toContain("per epic expand");
-  });
-
   test("epic show returns aggregate tree", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work", "--status", "backlog"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work", status: "backlog" })).id;
 
     const createdTask = await runTask({
       cwd,
@@ -1144,11 +761,7 @@ describe("epic command", (): void => {
 
   test("list defaults to table and supports compact view", async (): Promise<void> => {
     const cwd = createWorkspace();
-    await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
+    await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
 
     const listedDefault = await runEpic({ cwd, mode: "human", args: ["list"] });
     expect(listedDefault.ok).toBeTrue();
@@ -1162,87 +775,9 @@ describe("epic command", (): void => {
     expect(listedCompact.human).toContain("Roadmap");
   });
 
-  test("expand rejects unknown temp keys without persisting partial mutations", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epic = await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
-
-    const expanded = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "expand",
-        epic.id,
-        "--task",
-        "task-1|Build parser|Parser desc|todo",
-        "--subtask",
-        "@missing-task|sub-1|Write tests|Test desc|todo",
-      ],
-    });
-
-    expect(expanded.ok).toBeFalse();
-    expect(expanded.error?.code).toBe("invalid_input");
-    expect(expanded.human).toContain("Unknown temp key @missing-task");
-
-    const shown = await runEpic({ cwd, mode: "toon", args: ["show", epic.id, "--all"] });
-    expect(shown.ok).toBeTrue();
-    expect((shown.data as { tree: { tasks: unknown[] } }).tree.tasks).toEqual([]);
-  });
-
-  test("expand rejects dependency cycles without persisting partial mutations", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epic = await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
-
-    const expanded = await runEpic({
-      cwd,
-      mode: "toon",
-      args: [
-        "expand",
-        epic.id,
-        "--task",
-        "task-1|Task A|Desc A|todo",
-        "--task",
-        "task-2|Task B|Desc B|todo",
-        "--dep",
-        "@task-1|@task-2",
-        "--dep",
-        "@task-2|@task-1",
-      ],
-    });
-
-    expect(expanded.ok).toBeFalse();
-    expect(expanded.error?.code).toBe("invalid_dependency");
-    expect((expanded.data as { issues: Array<{ index: number; type: string }> }).issues).toMatchObject([
-      { index: 1, type: "cycle" },
-    ]);
-
-    const shown = await runEpic({ cwd, mode: "toon", args: ["show", epic.id, "--all"] });
-    expect(shown.ok).toBeTrue();
-    expect((shown.data as { tree: { tasks: unknown[] } }).tree.tasks).toEqual([]);
-  });
-
-  test("expand rejects unexpected positional args before parsing specs", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    const epic = await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
-
-    const expanded = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["expand", epic.id, "extra", "--task", "task-1|Build parser|Parser desc|todo"],
-    });
-
-    expect(expanded.ok).toBeFalse();
-    expect(expanded.error?.code).toBe("invalid_input");
-    expect(expanded.human).toContain("Unexpected positional arguments: extra.");
-  });
-
   test("show defaults to table and handles empty task tree", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
     const shown = await runEpic({ cwd, mode: "human", args: ["show", epicId] });
     expect(shown.ok).toBeTrue();
@@ -1253,12 +788,7 @@ describe("epic command", (): void => {
 
   test("show compact and tree views are distinct", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
     const createdTask = await runTask({
       cwd,
@@ -1287,16 +817,8 @@ describe("epic command", (): void => {
 
   test("bulk update supports --all with --append and --status", async (): Promise<void> => {
     const cwd = createWorkspace();
-    await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Release", "--description", "Ship candidate"],
-    });
+    await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
+    await createEpic(cwd, { title: "Release", description: "Ship candidate" });
 
     const updated = await runEpic({
       cwd,
@@ -1315,11 +837,7 @@ describe("epic command", (): void => {
 
   test("bulk update rejects title field", async (): Promise<void> => {
     const cwd = createWorkspace();
-    await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
+    await createEpic(cwd, { title: "Roadmap", description: "Top-level work" });
 
     const result = await runEpic({
       cwd,
@@ -1333,12 +851,7 @@ describe("epic command", (): void => {
 
   test("update <id> --all --status done cascades descendants with machine metadata", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
     const todoTask = await runTask({
       cwd,
@@ -1417,12 +930,7 @@ describe("epic command", (): void => {
 
   test("update <id> --all --status done honors subtask dependency on its parent task", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
     const createdTask = await runTask({
       cwd,
@@ -1456,12 +964,7 @@ describe("epic command", (): void => {
 
   test("update <id> --all rejects non-status cascade fields", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
     const missingStatus = await runEpic({ cwd, mode: "toon", args: ["update", epicId, "--all"] });
     expect(missingStatus.ok).toBeFalse();
@@ -1478,18 +981,8 @@ describe("epic command", (): void => {
 
   test("update <id> --all fails atomically when descendant has external blocker", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const targetEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const targetEpicId = (targetEpic.data as { epic: { id: string } }).epic.id;
-    const externalEpic = await runEpic({
-      cwd,
-      mode: "toon",
-      args: ["create", "--title", "External", "--description", "External work"],
-    });
-    const externalEpicId = (externalEpic.data as { epic: { id: string } }).epic.id;
+    const targetEpicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
+    const externalEpicId = (await createEpic(cwd, { title: "External", description: "External work" })).id;
 
     const targetTask = await runTask({
       cwd,
@@ -1726,12 +1219,7 @@ describe("epic command", (): void => {
 
   test("errors when value-required epic options are missing values", async (): Promise<void> => {
     const cwd = createWorkspace();
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", "Roadmap", "--description", "Top-level work"],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: "Roadmap", description: "Top-level work" })).id;
 
     const missingStatus = await runEpic({ cwd, mode: "human", args: ["list", "--status"] });
     expect(missingStatus.ok).toBeFalse();
@@ -1752,12 +1240,7 @@ describe("epic command", (): void => {
   test("search and replace keep literal scope boundaries stable", async (): Promise<void> => {
     const cwd = createWorkspace();
     const literalSearch = "[alpha].*";
-    const createdEpic = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", `Roadmap ${literalSearch}`, "--description", `Epic ${literalSearch} desc`],
-    });
-    const epicId = (createdEpic.data as { epic: { id: string } }).epic.id;
+    const epicId = (await createEpic(cwd, { title: `Roadmap ${literalSearch}`, description: `Epic ${literalSearch} desc` })).id;
 
     const createdTask = await runTask({
       cwd,
@@ -1773,12 +1256,7 @@ describe("epic command", (): void => {
     });
     const subtaskId = (createdSubtask.data as { subtask: { id: string } }).subtask.id;
 
-    const outsideEpic = await runEpic({
-      cwd,
-      mode: "human",
-      args: ["create", "--title", `Outside ${literalSearch}`, "--description", `Outside ${literalSearch} desc`],
-    });
-    const outsideEpicId = (outsideEpic.data as { epic: { id: string } }).epic.id;
+    const outsideEpicId = (await createEpic(cwd, { title: `Outside ${literalSearch}`, description: `Outside ${literalSearch} desc` })).id;
 
     const outsideTask = await runTask({
       cwd,
@@ -1922,7 +1400,7 @@ describe("pilot plan file import", () => {
   });
 });
 
-test("disabling enrollment keeps existing pilots readable and ordinary imports available", async () => {
+test("disabling enrollment keeps existing pilots readable and blocks previews and creation", async () => {
   const cwd = createWorkspace();
   const fixture = join(import.meta.dir, "../fixtures/pilot/session-renewal.json");
   const first = await runEpic({ cwd, mode:"json", args:["create", "--from-file", fixture] });
@@ -1931,9 +1409,12 @@ test("disabling enrollment keeps existing pilots readable and ordinary imports a
   const env = { ...process.env, TREKOON_PILOT_ENROLL:"off" };
   const cli = (args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "../../src/index.ts"), "--json", ...args],
     { cwd, env, stdout:"pipe", stderr:"pipe" });
+  const before = readStorageCounts(cwd);
+  expect(cli(["epic","create","--from-file",fixture,"--dry-run"]).exitCode).toBe(1);
   const denied = cli(["epic","create","--from-file",fixture]);
   expect(denied.exitCode).toBe(1);
   expect(JSON.parse(denied.stderr.toString()).error.code).toBe("permission_denied");
   expect(cli(["epic","show",epicId]).exitCode).toBe(0);
-  expect(cli(["epic","create","--title","Ordinary","--description","Legacy plan"]).exitCode).toBe(0);
+  expect(cli(["epic","create","--title","Ordinary","--description","Legacy plan"]).exitCode).toBe(1);
+  expect(readStorageCounts(cwd)).toEqual(before);
 });
