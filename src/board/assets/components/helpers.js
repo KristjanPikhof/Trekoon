@@ -154,6 +154,15 @@ export function renderDescriptionPreview(description, className = "mt-1 text-sm 
   return `<p class="${escapeHtml(className)}">${escapeHtml(description)}</p>`;
 }
 
+export function renderReadingBrief(text, heading) {
+  const full = (text || "").trim();
+  if (!full) return "";
+  const first = full.split(/\n\s*\n|\n(?=[A-Z][\w ]+:)/)[0].trim();
+  if (first === full && full.length <= 320) return `<p class="reader-summary">${escapeHtml(full)}</p>`;
+  const summary = first.length <= 320 ? first : first.slice(0, 316).replace(/\s+\S*$/, "") + "…";
+  return `<p class="reader-summary">${escapeHtml(summary)}</p><details><summary>${heading}</summary><p class="reader-brief">${escapeHtml(full)}</p></details>`;
+}
+
 export function renderDescriptionBody(description, className = "text-sm leading-7 text-[var(--board-text-muted)]") {
   if (!description || description.trim().length === 0) {
     return `<p class="${escapeHtml(className)}">No description provided.</p>`;

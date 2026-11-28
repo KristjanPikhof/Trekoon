@@ -1,4 +1,4 @@
-import { escapeHtml } from "./helpers.js";
+import { escapeHtml, renderReadingBrief } from "./helpers.js";
 import { preserveDetailsState } from "./Component.js";
 
 const STATES = [
@@ -13,21 +13,12 @@ export function progressLabel(progress) {
   return `${progress.completed} of ${progress.total} ${progress.unit === "accepted" ? "accepted" : "completed"}`;
 }
 
-function brief(text, heading) {
-  const full = (text || "").trim();
-  if (!full) return "";
-  const first = full.split(/\n\s*\n|\n(?=[A-Z][\w ]+:)/)[0].trim();
-  if (first === full && full.length <= 320) return `<p class="reader-summary">${escapeHtml(full)}</p>`;
-  const summary = first.length <= 320 ? first : first.slice(0, 316).replace(/\s+\S*$/, "") + "…";
-  return `<p class="reader-summary">${escapeHtml(summary)}</p><details><summary>${heading}</summary><p class="reader-brief">${escapeHtml(full)}</p></details>`;
-}
-
 function hero(epic) {
   const progress = epic.progress;
   const count = Math.min(progress?.total ?? 0, 12);
   const filled = count ? Math.round(count * progress.completed / progress.total) : 0;
   const bars = Array.from({length: count}, (_, i) => `<i${i < filled ? ' class="filled"' : ""}></i>`).join("");
-  return `<h1>${escapeHtml(epic.title)}</h1>${brief(epic.pilot?.goal || epic.description, "Full epic brief")}
+  return `<h1>${escapeHtml(epic.title)}</h1>${renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief")}
     <p class="reader-progress"><span aria-hidden="true" class="reader-bars">${bars}</span>${progressLabel(progress)}</p>`;
 }
 
@@ -70,7 +61,7 @@ function taskDetail(epic, task, nodes) {
     <button class="reader-desktop reader-link" data-scope-task="">‹ Epic conversation</button>
     <section class="reader-detail"><h2 tabindex="-1" id="reader-task-heading">${escapeHtml(task.title)}</h2>
     <small>${escapeHtml(label)} · ${escapeHtml(progress?.owner || "Unassigned")}</small>
-    ${brief(pilot?.outcome || task.description, "Full task brief")}
+    ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
     ${reason ? `<p class="reader-reason">${escapeHtml(reason)}</p>` : ""}
     <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button></section>`;
 }
