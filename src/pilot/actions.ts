@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { MutationService } from "../domain/mutation-service";
 import { changePilot, note } from "./record";
+import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
 import { reviewAction } from "./review";
 import { issueRole, type PilotRole } from "./role";
@@ -20,10 +21,14 @@ export function required(value:string|undefined,label:string):string {
 function actor(p:Pilot,args:PilotArgs) {
   return requireActor(p.row.epic_id,args.role,p.row.lead_hash,p.row.lead_name,p.state);
 }
-function allowStart(p:Pilot,key:string) {
+function allowStart(p:Pilot,key:string,cwd:string) {
   const {spec,work}=taskFor(p,key);
   const holds=taskHolds(p,key,work);
   if (p.row.status==="done" || holds.length) throw Error("Task is held: "+(holds.join(" / ") || "epic closed"));
+  for (const dependency of p.plan.deliverables.filter(d=>d.source===key)) {
+    const producer=taskFor(p,dependency.dependsOn);
+    if (producer.work.delivery && !Object.hasOwn(work.disposition,producer.spec.id)) verifyConsumerAccess(cwd,producer.work.delivery);
+  }
   return spec;
 }
 function getPilot(db:Database,id:string) {
@@ -54,7 +59,7 @@ function grant(db:Database,cwd:string,epicId:string,action:string,args:PilotArgs
       const {key,spec,work}=taskFor(p,taskId!);
       if (work.state==="accepted" || p.row.status==="done") throw Error("Reopen the task before assigning it again.");
       if (kind==="worker") {
-        if (!work.worker) allowStart(p,key);
+        if (!work.worker) allowStart(p,key,cwd);
         work.worker=assign(name,hash);
         work.state="assigned";
         work.review=null;
@@ -121,14 +126,14 @@ function perform(p:Pilot,who:PilotRole,action:string,args:PilotArgs,mutations:Mu
   const {spec,key,work}=taskFor(p,args.task??who.taskId??undefined);
   if (action==="self") {
     requireLead(who);
-    allowStart(p,key);
+    allowStart(p,key,cwd);
     if (work.state!=="ready") throw Error("This task already has an assignment.");
     work.worker=assign(who.name,"");
     work.state="assigned";
     mutations.updateTask(spec.id,{owner:who.name});
   } else if (action==="claim") {
     requireAssignee(who,spec.id,work,p.row.lead_name);
-    allowStart(p,key);
+    allowStart(p,key,cwd);
     if (work.state==="active"||work.state==="returned") return {...briefFor(p,key,spec,work),claimed:false};
     if (work.state!=="assigned") throw Error("Resume to see the current review or assignment.");
     work.state="active";

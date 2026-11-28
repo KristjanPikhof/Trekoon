@@ -21,6 +21,7 @@ export interface Work {
   pause: string | null;
   disposition: Record<string,string>;
   availableAt: string | null;
+  delivery?: import("./delivery").Delivery;
 }
 
 export interface Message {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRole } from "../../src/pilot/role";
 import { readPilotOverview } from "../../src/pilot/workflow";
@@ -17,8 +18,13 @@ test("review the exact revision, return one criterion, release a usable dependen
     expect(()=>f.call(api,"accept",{task:"api",ref:apiSub,text:"pass"})).toThrow("lead");
     accept("api",apiSub);
     expect(()=>f.worker("ui")).toThrow("held");
+    expect(()=>f.call(f.lead,"deliver",{task:"api",ref:apiSub,target:"fixture-v2.json"})).toThrow("unavailable");
+    writeFileSync(join(f.cwd,"fixture-v2.json"),"verified renewal and denial");
     f.call(f.lead,"deliver",{task:"api",ref:apiSub,target:"fixture-v2.json"});
     const ui=f.worker("ui");
+    writeFileSync(join(f.cwd,"fixture-v2.json"),"changed");
+    expect(()=>f.call(ui,"claim")).toThrow("missing or changed");
+    writeFileSync(join(f.cwd,"fixture-v2.json"),"verified renewal and denial");
     f.call(ui,"claim");
     const first=String(f.call(ui,"submit",{input:payload({resume:"success.mov"})}).submission);
     expect(()=>accept("ui",first)).toThrow("denial");

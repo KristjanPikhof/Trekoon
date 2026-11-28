@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { MutationService } from "../domain/mutation-service";
+import { verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
 import { note } from "./record";
 import type { PilotRole } from "./role";
@@ -70,6 +71,7 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
     work.state=work.worker?"returned":"ready";
     work.review=null;
     work.availableAt=null;
+    delete work.delivery;
     p.state.featureProof=null;
     work.revision++;
     note(p,who.name,action,spec.id,reason);
@@ -92,7 +94,9 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
     requireLead(who);
     if (work.state!=="accepted" || !last || args.ref!==last.id) throw Error("Identify the currently accepted submission with --ref.");
     checkCommits(cwd,last.commits);
-    work.availableAt=text(args.target,"the consumer-accessible commit or fixture location");
+    const target=text(args.target,"the consumer-accessible commit or fixture location");
+    work.delivery=verifyDelivery(cwd,target,last,args.input);
+    work.availableAt=target;
     work.revision++;
     note(p,who.name,"delivered",spec.id,work.availableAt);
     return {availableAt:work.availableAt,next:"resume"};
@@ -143,7 +147,8 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
       if (db.query("SELECT 1 FROM subtasks WHERE task_id=? AND status!='done' LIMIT 1").get(spec.id)) throw Error("Verify every open subtask before acceptance.");
       mutations.updateTask(spec.id,{status:"done"});
       work.state="accepted";
-      work.availableAt=args.target?text(args.target,"the accessible result"):null;
+      if (args.target) work.delivery=verifyDelivery(cwd,args.target,last,args.input);
+      work.availableAt=args.target??null;
     }
     work.verdicts.push({submissionId:last.id,actor:who.name,decision:action,criterion:args.criterion??null,reason,at:Date.now()});
   } else throw Error("Unknown pilot action.");
