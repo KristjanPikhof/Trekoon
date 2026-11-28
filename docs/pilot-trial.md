@@ -1,8 +1,8 @@
-# Should Trekoon keep the lead-reviewed workflow?
+# Lead review trial results
 
-**Keep Trekoon and offer lead review for new epics.** Both workflows delivered the Markdown export. The difference showed up after the lead returned incomplete work. In the baseline, a worker could still mark it done and release the next task. In the pilot, the worker’s command failed and the next task stayed blocked. That premature release fails the quality bar we set before the trial.
+Both workflows delivered the Markdown export. The difference showed up after the lead returned incomplete work. In the baseline, a worker could still mark it done and release the next task. In the pilot, the worker’s command failed and the next task stayed blocked. That premature release fails the quality bar we set before the trial.
 
-Keep enrollment opt-in. This run establishes a reason to use the pilot when acceptance matters. It also puts a number on the overhead for one feature.
+The trial originally recommended opt-in enrollment. The shipped agent skill now uses lead review for every new plan. See the [quickstart](quickstart.md) for the current workflow.
 
 | Ordinary delivery | Baseline | Pilot |
 |---|---:|---:|
