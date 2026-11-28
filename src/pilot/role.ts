@@ -3,12 +3,20 @@ import { closeSync, fstatSync, openSync, readFileSync, realpathSync, unlinkSync,
 import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
+import type { ConversationActor } from "../domain/conversation";
+
 export interface PilotRole {
   epicId: string;
   taskId: string | null;
   kind: "lead" | "worker" | "reviewer";
   name: string;
   secret: string;
+}
+
+export function pilotInboxActor(role: PilotRole): ConversationActor | null {
+  if (role.kind === "lead") return { kind: "lead", name: role.name };
+  if (role.kind === "worker" && role.taskId) return { kind: "owner", name: role.name, taskId: role.taskId };
+  return null;
 }
 
 export function fingerprint(secret: string): string {

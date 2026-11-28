@@ -5,10 +5,12 @@ import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } 
 
 import { formatPilotBrief, formatPilotOverview } from "../pilot/presentation";
 import { readPilotBrief } from "../pilot/workflow";
+import { boardInbox } from "../domain/conversation";
+import { formatBoardInbox } from "../io/board-inbox";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
-import { VALID_TRANSITIONS, type EpicRecord, type EpicTreeDetailed, type ValidStatus } from "../domain/types";
+import { DomainError, VALID_TRANSITIONS, type EpicRecord, type EpicTreeDetailed, type ValidStatus } from "../domain/types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import type { SyncStatusSummary } from "../sync/types";
 
@@ -406,6 +408,11 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const epicId: string | undefined = readOption(parsed.options, "epic");
     const itemId: string | undefined = readOption(parsed.options, "item");
 
+    const owner = readOption(parsed.options, "owner")?.trim();
+    if (parsed.providedOptions.includes("owner") && (!owner || !epicId)) {
+      throw new DomainError({ code: "invalid_input", message: "Use --owner <name> with --epic <epic-id>." });
+    }
+
     if (epicId !== undefined && itemId !== undefined) {
       return failResult({
         command: "session",
@@ -492,6 +499,9 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       return okResult({ command: "session", human: formatPilotOverview(scopedPilot) + "\n" + next,
         data: { epicId, goal: scopedPilot.goal, tasks: scopedPilot.tasks.map(({ id, title, state, blockers }) => ({ id, title, state, blockers })), next } });
     }
+    const inbox = epicId && !process.env.TREKOON_ROLE_FILE
+      ? boardInbox(database.db, epicId, owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" })
+      : undefined;
     const readiness = buildTaskReadiness(domain, epicId);
     const topCandidate = readiness.candidates[0] ?? null;
 
@@ -551,8 +561,8 @@ export async function runSession(context: CliContext): Promise<CliResult> {
 
     return okResult({
       command: "session",
-      human: formatSessionHuman(result),
-      data: result,
+      human: formatSessionHuman(result) + formatBoardInbox(inbox),
+      data: { ...result, ...(inbox ? { boardInbox: inbox } : {}) },
     });
   } catch (error: unknown) {
     return unexpectedFailureResult(error, {

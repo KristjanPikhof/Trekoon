@@ -27,6 +27,7 @@ import {
 import { pilotReadiness, type PilotPlanInput } from "../planning/pilot-plan";
 import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
+import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
 import { unexpectedFailureResult } from "./error-utils";
 import { buildTaskReadiness } from "./task-readiness";
@@ -76,6 +77,7 @@ const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
 const CREATE_OPTIONS = ["title", "t", "description", "d", "status", "s", "task", "subtask", "dep", "from-file", "dry-run", "quality"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
+const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const SEARCH_OPTIONS = ["fields", "preview"] as const;
 const REPLACE_OPTIONS = ["search", "replace", "fields", "preview", "apply"] as const;
@@ -866,6 +868,16 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
     const mutations = new MutationService(database.db, context.cwd);
 
     switch (subcommand) {
+      case "reply": {
+        const unknown = findUnknownOption(parsed, REPLY_OPTIONS);
+        if (unknown) return unknownOption("epic.reply", unknown, REPLY_OPTIONS);
+        try {
+          const message = replyFromCheckIn(database.db, context.cwd, parsed);
+          return okResult({ command: "epic.reply", human: `Replied to ${message.replyTo} as ${message.author}.`, data: { message } });
+        } catch (error) {
+          return failFromError(error, "epic.reply");
+        }
+      }
       case "create": {
         const normalized = normalizeOptionAliases(parsed, CREATE_OPTION_ALIASES);
         if (normalized.conflict !== undefined) {
@@ -2041,7 +2053,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "epic",
-          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export>",
+          human: "Usage: trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply>",
           data: {
             args: context.args,
           },

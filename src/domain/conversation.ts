@@ -103,28 +103,46 @@ export function conversationVersions(db: Database): Map<string, number> {
   return new Map(counts.map(row => [row.epicId, row.count]));
 }
 
-function canAnswer(question: ConversationMessage, actor: ConversationActor, taskOwner: string | null, pilot: Pilot | null): boolean {
-  if (actor.taskId && actor.taskId !== question.taskId) return false;
+function deliveryFor(question: ConversationMessage, actor: ConversationActor, taskOwner: string | null, pilot: Pilot | null): "addressed" | "lead_fallback" | null {
+  if (actor.taskId && actor.taskId !== question.taskId) return null;
   const currentLead = actor.kind === "lead" && (!pilot || actor.name === pilot.row.lead_name);
-  if (question.recipientKind === "lead") return currentLead;
+  if (question.recipientKind === "lead") return currentLead ? "addressed" : null;
   const current = questionRecipient(pilot, question.taskId, taskOwner);
-  if (current.kind === "lead" || current.name !== question.recipient) return currentLead;
+  if (current.kind === "lead" || current.name !== question.recipient) return currentLead ? "lead_fallback" : null;
   if (pilot && question.taskId) {
     const selfAssigned = pilot.state.tasks[question.taskId]?.worker?.hash === "";
-    if (selfAssigned) return currentLead;
-    if (actor.kind !== "owner") return false;
+    if (selfAssigned) return currentLead ? "addressed" : null;
   }
-  return actor.name === question.recipient;
+  return actor.kind === "owner" && actor.name === question.recipient ? "addressed" : null;
 }
 
-export function pendingConversationQuestions(db: Database, epicId: string, actor: ConversationActor): ConversationMessage[] {
+export interface BoardInbox {
+  label: string;
+  replyCommand?: string;
+  questions: (ConversationMessage & { delivery: "addressed" | "lead_fallback" })[];
+}
+
+export function boardInbox(db: Database, epicId: string, actor: ConversationActor): BoardInbox {
   const rows = db.query<ConversationMessage & { owner: string | null }, [string]>(
     `SELECT ${COLUMNS}, (SELECT owner FROM tasks WHERE id=q.task_id AND epic_id=q.epic_id) AS owner
      FROM conversation_messages q WHERE epic_id=? AND kind='question'
      AND NOT EXISTS(SELECT 1 FROM conversation_messages r WHERE r.reply_to=q.id) ORDER BY created_at,id`,
   ).all(epicId);
   const pilot = rows.length ? loadPilot(db, epicId) : null;
-  return rows.filter(q => canAnswer(q, actor, q.owner, pilot)).map(({ owner, ...question }) => question);
+  const questions = rows.flatMap(({ owner, ...question }) => {
+    const delivery = deliveryFor(question, actor, owner, pilot);
+    return delivery ? [{ ...question, delivery }] : [];
+  });
+  const identity = pilot ? "" : actor.kind === "lead" ? " --lead" : " --owner <name>";
+  return {
+    label: actor.kind === "lead" ? "Lead inbox" : "Owner inbox",
+    questions,
+    ...(questions.length ? { replyCommand: `trekoon epic reply ${epicId} --ref <question-id> --text <reply> --request-id <key>${identity}` } : {}),
+  };
+}
+
+export function pendingConversationQuestions(db: Database, epicId: string, actor: ConversationActor): ConversationMessage[] {
+  return boardInbox(db, epicId, actor).questions.map(({ delivery, ...message }) => message);
 }
 
 function validateWrite(text: string, author: string, requestId: string): void {
@@ -198,13 +216,13 @@ export function replyToConversation(db: Database, cwd: string, input: Conversati
     ).get(input.epicId, input.replyTo);
     if (!question) fail("not_found", "Question not found in this epic.");
     if (actor.taskId && actor.taskId !== question.taskId) fail("permission_denied", "Use your own assignment.");
+    const currentOwner = question.taskId ? ownerOf(db, input.epicId, question.taskId)?.owner ?? null : null;
+    if (!deliveryFor(question, actor, currentOwner, loadPilot(db, input.epicId))) fail("permission_denied", "This question is addressed to another recipient.");
     const old = retry(db, input.epicId, actor.name, input.requestId);
     if (old) {
       if (old.replyTo !== question.id || old.text !== input.text) fail("invalid_input", "This request ID identifies a different message.");
       return old;
     }
-    const currentOwner = question.taskId ? ownerOf(db, input.epicId, question.taskId)?.owner ?? null : null;
-    if (!canAnswer(question, actor, currentOwner, loadPilot(db, input.epicId))) fail("permission_denied", "This question is addressed to another recipient.");
     if (db.query("SELECT 1 FROM conversation_messages WHERE reply_to=?").get(question.id)) {
       fail("invalid_input", "This question already has a reply.");
     }
