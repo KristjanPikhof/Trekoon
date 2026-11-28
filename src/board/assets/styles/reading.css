@@ -343,3 +343,13 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-detail button + button {margin-inline-start: .8rem}
 .reader-path {display: inline-grid; max-width: 100%; vertical-align: middle}
 .reader-path small {overflow-wrap: anywhere}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .reader-proof > a {
+    display: inline-grid;
+    align-items: center;
+    max-width: 100%;
+    min-height: 44px;
+    vertical-align: middle;
+  }
+}
