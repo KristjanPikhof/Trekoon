@@ -1921,3 +1921,19 @@ describe("pilot plan file import", () => {
     }
   });
 });
+
+test("disabling enrollment keeps existing pilots readable and ordinary imports available", async () => {
+  const cwd = createWorkspace();
+  const fixture = join(import.meta.dir, "../fixtures/pilot/session-renewal.json");
+  const first = await runEpic({ cwd, mode:"json", args:["create", "--from-file", fixture] });
+  expect(first.ok).toBe(true);
+  const epicId = (first.data as {epic:{id:string}}).epic.id;
+  const env = { ...process.env, TREKOON_PILOT_ENROLL:"off" };
+  const cli = (args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "../../src/index.ts"), "--json", ...args],
+    { cwd, env, stdout:"pipe", stderr:"pipe" });
+  const denied = cli(["epic","create","--from-file",fixture]);
+  expect(denied.exitCode).toBe(1);
+  expect(JSON.parse(denied.stderr.toString()).error.code).toBe("permission_denied");
+  expect(cli(["epic","show",epicId]).exitCode).toBe(0);
+  expect(cli(["epic","create","--title","Ordinary","--description","Legacy plan"]).exitCode).toBe(0);
+});
