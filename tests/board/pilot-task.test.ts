@@ -20,3 +20,16 @@ test("task review pairs each criterion with expected and actual proof and shows 
   }
   expect(html).not.toContain("Edit task");
 });
+
+test("the user must acknowledge a changed submission before sending a preserved draft", () => {
+  const task = { id: "ui", epicId: "epic", title: "Renewal", subtasks: [], blockedBy: [] };
+  const review = { ...task, state: "review", revision: 5, submission: null, criteria: [], blockers: [], feedback: [] };
+  const props = { task, epics: [{ id: "epic", pilot: { tasks: [review] } }] };
+  const changed = renderTaskSurface({ ...props, draftRevision: 4 });
+  expect(changed).toContain("Your draft refers to revision 4");
+  expect(changed).toContain("Use revision 5");
+  expect(changed).toContain('data-pilot-focus="send" disabled');
+  const current = renderTaskSurface({ ...props, draftRevision: 5 });
+  expect(current).not.toContain("Use revision");
+  expect(current).not.toContain('data-pilot-focus="send" disabled');
+});

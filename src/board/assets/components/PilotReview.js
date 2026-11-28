@@ -11,8 +11,8 @@ function textList(values) {
   return `<ul class="board-pilot-list">${values.map(value => `<li>${escapeHtml(value)}</li>`).join("")}</ul>`;
 }
 
-function taskButton(task) {
-  return `<button type="button" class="${buttonClasses()}" data-task-id="${escapeHtml(task.id)}">${escapeHtml(task.title)}</button>`;
+function taskButton(task, location) {
+  return `<button type="button" class="${buttonClasses()}" data-task-id="${escapeHtml(task.id)}" data-pilot-opener="${location}">${escapeHtml(task.title)}</button>`;
 }
 
 export function renderPilotWorkspace(epic, epics, search) {
@@ -32,18 +32,18 @@ export function renderPilotWorkspace(epic, epics, search) {
       </select></label>
     </header>
     <div><h3 class="${sectionLabelClasses()}">Feature goal</h3><p>${escapeHtml(pilot.goal)}</p></div>
-    ${pilot.presentBehavior ? `<section><h3>Current behavior</h3><p>${escapeHtml(pilot.presentBehavior)}</p></section>` : ""}
-    ${pilot.constraints?.length ? `<section><h3>Constraints</h3>${textList(pilot.constraints)}</section>` : ""}
     <section><h3>Acceptance</h3><p>${accepted} of ${pilot.tasks.length} tasks accepted.</p>
       ${textList(pilot.criteria.map(criterion => criterion.outcome))}
     </section>
     <section><h3>Needs a decision</h3>
-      ${pending.length ? pending.map(task => `<div class="board-pilot-row">${taskButton(task)}<span>Review submission</span></div>`).join("") : "<p>No submissions awaiting review.</p>"}
+      ${pending.length ? pending.map(task => `<div class="board-pilot-row">${taskButton(task, "review")}<span>Review submission</span></div>`).join("") : "<p>No submissions awaiting review.</p>"}
     </section>
+    ${pilot.presentBehavior ? `<section><h3>Current behavior</h3><p>${escapeHtml(pilot.presentBehavior)}</p></section>` : ""}
+    ${pilot.constraints?.length ? `<section><h3>Constraints</h3>${textList(pilot.constraints)}</section>` : ""}
     ${pilot.decisions.length ? `<details><summary>Agreed decisions</summary>${textList(pilot.decisions)}</details>` : ""}
     <section><h3>Tasks</h3>
       ${tasks.map(task => `<div class="board-pilot-row">
-        ${taskButton(task)}<span>${escapeHtml(STATE_LABELS[task.state] ?? task.state)}</span>
+        ${taskButton(task, "tasks")}<span>${escapeHtml(STATE_LABELS[task.state] ?? task.state)}</span>
         ${task.dependencies?.length ? textList(task.dependencies.map(dep => `${dep.title} — ${dep.result}`)) : ""}
         ${task.blockers.length ? textList(task.blockers) : ""}
       </div>`).join("") || "<p>No matching tasks.</p>"}
@@ -60,13 +60,15 @@ function proofReference(value) {
     : text;
 }
 
-export function renderPilotTask(task, epicId, notice) {
+export function renderPilotTask(task, epicId, notice, draftRevision = task.revision) {
+  const stale = draftRevision !== task.revision;
   const submission = task.submission;
   return `<div class="board-pilot">
     <p>${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · Revision ${escapeHtml(task.revision)}</p>
+    ${task.outcome ? `<section><h3>Expected result</h3><p>${escapeHtml(task.outcome)}</p></section>` : ""}
     ${submission ? `<section><h3>Latest submission</h3><p>${escapeHtml(submission.summary)}</p>
       <p>Artifact · ${proofReference(submission.artifact)}</p>
-      ${submission.commits.length ? `<details data-pilot-focus="commits"><summary>Submitted commits (${submission.commits.length})</summary>${textList(submission.commits)}</details>` : ""}
+      ${submission.commits.length ? `<details data-pilot-section="commits"><summary data-pilot-focus="commits">Submitted commits (${submission.commits.length})</summary>${textList(submission.commits)}</details>` : ""}
     </section>` : ""}
     <section><h3>Acceptance criteria</h3>
       <dl class="board-pilot-criteria">${task.criteria.map(criterion => {
@@ -79,17 +81,21 @@ export function renderPilotTask(task, epicId, notice) {
     </section>
     ${submission?.gaps.length ? `<section><h3>Outstanding gaps</h3>${textList(submission.gaps)}</section>` : ""}
     ${task.blockers.length ? `<section><h3>Blocking this task</h3>${textList(task.blockers)}</section>` : ""}
-    <details data-pilot-focus="feedback"><summary>Previous feedback (${task.feedback.length})</summary>
+    <details data-pilot-section="feedback"><summary data-pilot-focus="feedback">Previous feedback (${task.feedback.length})</summary>
       ${task.feedback.length ? textList(task.feedback) : "<p>No feedback yet.</p>"}
     </details>
     ${task.state === "paused" ? '<p role="status">This task is paused. The lead can read the instruction.</p>' : ""}
     ${["active", "assigned", "review", "returned"].includes(task.state) ? `
       <form class="board-pilot" data-form-id="pilot-steer:${escapeHtml(task.id)}"
-        data-pilot-steer="${escapeHtml(task.id)}" data-epic-id="${escapeHtml(epicId)}" data-revision="${escapeHtml(task.revision)}">
+        data-pilot-steer="${escapeHtml(task.id)}" data-epic-id="${escapeHtml(epicId)}" data-revision="${escapeHtml(task.revision)}" data-draft-revision="${escapeHtml(draftRevision)}">
         <label>Instruction for the lead
           <textarea name="instruction" class="${fieldClasses()}" rows="3" required></textarea>
         </label>
-        <button type="submit" class="${buttonClasses({ kind: "primary" })}" data-pilot-focus="send">Pause task and send instruction</button>
+        ${stale ? `<div data-pilot-revision-alert role="status">
+          <p>Your draft refers to revision ${escapeHtml(draftRevision)}. Review revision ${escapeHtml(task.revision)} before sending.</p>
+          <button type="button" class="${buttonClasses()}" data-use-pilot-revision data-pilot-focus="acknowledge">Use revision ${escapeHtml(task.revision)}</button>
+        </div>` : ""}
+        <button type="submit" class="${buttonClasses({ kind: "primary" })}" data-pilot-focus="send" ${stale ? "disabled" : ""}>Pause task and send instruction</button>
         ${notice?.pilotTaskId === task.id ? `<p role="alert">${escapeHtml(notice.message)}</p>` : ""}
       </form>` : ""}
   </div>`;

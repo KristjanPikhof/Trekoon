@@ -46,7 +46,7 @@ export function createTaskModal() {
       <div class="board-task-modal-backdrop fixed inset-0 z-30 grid place-items-center bg-slate-950/70 p-4 backdrop-blur-md" data-close-task>
         <section class="board-task-modal ${panelClasses("grid max-h-[calc(100dvh-2rem)] w-full grid-rows-[1fr] overflow-hidden p-5 sm:p-6")}" role="dialog" aria-modal="true" aria-labelledby="board-task-modal-title" data-overlay-root tabindex="-1">
           <div class="h-full min-h-0">
-            ${renderTaskSurface({ task, epics, snapshot, isMutating, notice: props.notice, options: surfaceOptions })}
+            ${renderTaskSurface({ task, epics, snapshot, isMutating, notice: props.notice, draftRevision: props.draftRevision, options: surfaceOptions })}
           </div>
         </section>
       </div>
@@ -77,11 +77,25 @@ export function createTaskModal() {
       const resetFormIds = getResetFormIds(props.task);
 
       if (currentTaskId === props.task.id) {
+        const priorForm = container.querySelector?.("[data-pilot-steer]");
+        const draftRevision = priorForm?.elements.instruction.value.trim()
+          ? Number(priorForm.dataset.draftRevision)
+          : undefined;
+        const scroll = container.querySelector?.('[data-scroll-surface="task-modal"]')?.scrollTop;
+        const focused = container.contains?.(document.activeElement) ? document.activeElement : null;
+        const focusKey = focused?.dataset.pilotFocus;
+        const focusedHref = focused?.matches("a[href]") ? focused.getAttribute("href") : null;
         preserveDetailsState(container, () => {
           preserveFormState(container, () => {
-            container.innerHTML = render(props);
+            container.innerHTML = render({ ...props, draftRevision });
           }, { resetFormIds });
         });
+        if (focusKey || focusedHref) {
+          const target = [...container.querySelectorAll("[data-pilot-focus], a[href]")].find(el =>
+            (focusKey && el.dataset.pilotFocus === focusKey) || (focusedHref && el.getAttribute("href") === focusedHref));
+          target?.focus({ preventScroll: true });
+        }
+        if (scroll) container.querySelector('[data-scroll-surface="task-modal"]').scrollTop = scroll;
       } else {
         container.innerHTML = render(props);
         currentTaskId = props.task.id;

@@ -199,6 +199,10 @@ export async function bootLegacyBoard(options = {}) {
     function restoreOverlayFocus() {
       if (!restoreFocusPending) return;
       restoreFocusPending = false;
+      if (overlayOpener?.dataset.pilotOpener && !overlayOpener.isConnected) {
+        const candidates = [...slots.workspace.querySelectorAll("[data-pilot-opener]")].filter(el => el.dataset.taskId === overlayOpener.dataset.taskId);
+        overlayOpener = candidates.find(el => el.dataset.pilotOpener === overlayOpener.dataset.pilotOpener) ?? candidates[0];
+      }
       if (overlayOpener instanceof HTMLElement && overlayOpener.isConnected && !overlayOpener.closest("[inert]")) {
         overlayOpener.focus({ preventScroll: true });
       }
@@ -283,7 +287,9 @@ export async function bootLegacyBoard(options = {}) {
         // open. This avoids the microtask window where Tab keydowns get swallowed
         // by a stale handler with no overlay to confine to.
         overlayFocusTrap.attach();
-        queueMicrotask(() => focusOverlay(nextOverlay));
+        queueMicrotask(() => {
+          if (nextOverlay === activeOverlay && !nextOverlay.contains(document.activeElement)) focusOverlay(nextOverlay);
+        });
         return;
       }
 
@@ -325,7 +331,7 @@ export async function bootLegacyBoard(options = {}) {
 
     function containOverlayFocus(event) {
       if (!(activeOverlay instanceof HTMLElement)) return;
-      if (activeOverlay.contains(event.target)) return;
+      if (!activeOverlay.isConnected || activeOverlay.contains(event.target)) return;
       const [firstFocusable] = getFocusableElements(activeOverlay);
       (firstFocusable || activeOverlay).focus({ preventScroll: true });
     }
