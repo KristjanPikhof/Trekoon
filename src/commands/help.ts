@@ -122,6 +122,7 @@ const PILOT_HELP = [
   "review                       Record independent proof with --ref and --text.",
   "deliver                      Publish an accepted task result with --target.",
   "return | accept              Select the exact submission with --task and --ref.",
+  "amend                        Replace a plan with --file, --ref epic-version and --text reason.",
   "criteria | resolve           Revise task criteria or answer a plan question.",
   "reopen | continue | subtask  Update work within an assigned scope.",
   "send | answer | ack | history   Address, retrieve and acknowledge items.",

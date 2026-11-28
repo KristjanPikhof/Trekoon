@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { MutationService } from "../domain/mutation-service";
 import { changePilot, note } from "./record";
+import { amendPlan } from "./amend";
 import { reviewAction } from "./review";
 import { issueRole, type PilotRole } from "./role";
 import { assign, requireActor, requireAssignee, requireLead } from "./state";
@@ -76,7 +77,7 @@ function readSession(db:Database,epicId:string,action:string,args:PilotArgs) {
     const selected=ref?taskFor(p,ref):null;
     if (who.kind!=="lead" && selected?.spec.id!==who.taskId) throw Error("Use your own assignment.");
     if (action==="history") {
-      return {history:p.state.history.filter(h=>!selected||h.task===selected.spec.id),
+      return {...(!selected && who.kind==="lead"?{planHistory:p.state.planHistory??[]}:{}),history:p.state.history.filter(h=>!selected||h.task===selected.spec.id),
         ...(selected?{submissions:selected.work.submissions,verdicts:selected.work.verdicts}:{}),next:"resume"};
     }
     if (selected) {
@@ -104,6 +105,7 @@ export function runPilotAction(db:Database,cwd:string,epicId:string,action:strin
   });
 }
 function perform(p:Pilot,who:PilotRole,action:string,args:PilotArgs,mutations:MutationService,db:Database,cwd:string):Record<string,unknown> {
+  if (action==="amend") return amendPlan(db,p,who,args,mutations);
   if (action==="send") return {message:sendMessage(p,who,args.target,args.criterion??"question",required(args.text,"--text"),required(args.requestId,"--request-id")),next:"resume"};
   if (action==="answer" || action==="ack") return reply(p,who,required(args.ref,"--ref"),args.text??"",action==="ack");
   if (action==="resolve") {

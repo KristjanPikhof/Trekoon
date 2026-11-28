@@ -38,6 +38,7 @@ export interface Message {
 }
 
 export interface Workflow {
+  planHistory?: {at:number;actor:string;reason:string;plan:import("../planning/pilot-plan").PilotPlan}[];
   tasks: Record<string,Work>;
   messages: Message[];
   history: {actor:string; action:string; task:string|null; detail:string; at:number}[];

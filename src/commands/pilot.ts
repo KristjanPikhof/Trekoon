@@ -12,7 +12,7 @@ import { safeErrorMessage } from "./error-utils";
 import { findUnknownOption, parseArgs } from "./arg-parser";
 
 const ACTIONS = new Set([
-  "lead", "transfer", "recover", "assign", "self", "reviewer", "claim", "submit", "return", "accept", "review",
+  "amend", "lead", "transfer", "recover", "assign", "self", "reviewer", "claim", "submit", "return", "accept", "review",
   "close", "resolve", "criteria", "reopen", "continue", "subtask", "send", "answer", "ack", "resume", "brief", "history", "deliver",
 ]);
 
