@@ -316,3 +316,25 @@ describe("409 precondition_failed rollback", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+test("steering pins the reviewed revision and reuses its request key after a dropped reply", async () => {
+  let count = 0;
+  const keys: (string | null)[] = [];
+  const fetchMock = mock(async (url: string, init: RequestInit) => {
+    expect(url).toBe("/api/epics/e/tasks/t/steer");
+    expect(new Headers(init.headers).get("if-match")).toBe("3");
+    keys.push(new Headers(init.headers).get("x-trekoon-idempotency-key"));
+    if (++count === 1) throw Error("disconnected");
+    return jsonResponse(200, { ok: true, data: { snapshotDelta: {} } });
+  });
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  const model = createTestModel(emptySnapshot());
+  const api = createApi(model, { sessionToken: "", rerender() {} });
+  api.steerPilot("e", "t", 3, "Check the denial journey.");
+  await waitForQueueTurn();
+  expect(api.retryLastFailedMutation()).toBeTrue();
+  await waitForQueueTurn();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
