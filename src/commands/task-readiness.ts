@@ -63,6 +63,12 @@ export function taskStatusPriority(status: string): number {
   return 2;
 }
 
+/** CLI scheduling can include work that someone has already claimed. */
+export function isTaskReady(status: string, pilotState: string | undefined, blockerCount: number): boolean {
+  if (pilotState !== undefined) return pilotState === "ready";
+  return DEFAULT_OPEN_TASK_STATUSES.some(open => open === status) && blockerCount === 0;
+}
+
 export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undefined): TaskReadinessResult {
   const openStatuses = new Set<string>(DEFAULT_OPEN_TASK_STATUSES);
   const pilotTasks = new Map<string, PilotOverview["tasks"][number]>();
@@ -101,7 +107,7 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
         task,
         ...(pilot ? { pilot: { state: pilot.state, holds: pilot.blockers, next: nextAction(pilot.state) } } : {}),
         readiness: {
-          isReady: pilot ? pilot.state === "ready" : blockerCount === 0,
+          isReady: isTaskReady(task.status, pilot?.state, blockerCount),
           reason,
         },
         blockerSummary: {
