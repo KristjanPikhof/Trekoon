@@ -250,6 +250,13 @@ export function createDelegation(rootElement, actions) {
   function handleSubmit(event) {
     const form = event.target;
 
+    if (form.matches("[data-pilot-steer]")) {
+      event.preventDefault();
+      const instruction = String(new FormData(form).get("instruction") ?? "").trim();
+      if (instruction) actions.steerPilot(form.dataset.epicId, form.dataset.pilotSteer, Number(form.dataset.revision), instruction);
+      return;
+    }
+
     const taskForm = form.closest("[data-task-form]");
     if (taskForm) {
       event.preventDefault();

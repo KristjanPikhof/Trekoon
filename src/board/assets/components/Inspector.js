@@ -241,7 +241,7 @@ export function renderTaskSurface(props) {
       </header>
       <div class="board-detail-surface__body board-drawer__body min-h-0 overflow-y-auto overscroll-contain pt-5 pr-1" data-scroll-surface="${escapeHtml(scrollSurface)}">
         <div class="board-detail-surface__stack space-y-4">
-          ${pilotTask ? renderPilotTask(pilotTask, epic.id) : `<section class="${secondaryPanelClasses("board-detail-card p-4")}">
+          ${pilotTask ? renderPilotTask(pilotTask, epic.id, props.notice) : `<section class="${secondaryPanelClasses("board-detail-card p-4")}">
             <div class="board-detail-summary-grid grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div>
                 <p class="${sectionLabelClasses()}">Status</p>

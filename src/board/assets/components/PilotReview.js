@@ -60,7 +60,7 @@ function proofReference(value) {
     : text;
 }
 
-export function renderPilotTask(task, epicId) {
+export function renderPilotTask(task, epicId, notice) {
   const submission = task.submission;
   return `<div class="board-pilot">
     <p>${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · Revision ${escapeHtml(task.revision)}</p>
@@ -82,5 +82,15 @@ export function renderPilotTask(task, epicId) {
     <details data-pilot-focus="feedback"><summary>Previous feedback (${task.feedback.length})</summary>
       ${task.feedback.length ? textList(task.feedback) : "<p>No feedback yet.</p>"}
     </details>
+    ${task.state === "paused" ? '<p role="status">This task is paused. The lead can read the instruction.</p>' : ""}
+    ${["active", "assigned", "review", "returned"].includes(task.state) ? `
+      <form class="board-pilot" data-form-id="pilot-steer:${escapeHtml(task.id)}"
+        data-pilot-steer="${escapeHtml(task.id)}" data-epic-id="${escapeHtml(epicId)}" data-revision="${escapeHtml(task.revision)}">
+        <label>Instruction for the lead
+          <textarea name="instruction" class="${fieldClasses()}" rows="3" required></textarea>
+        </label>
+        <button type="submit" class="${buttonClasses({ kind: "primary" })}" data-pilot-focus="send">Pause task and send instruction</button>
+        ${notice?.pilotTaskId === task.id ? `<p role="alert">${escapeHtml(notice.message)}</p>` : ""}
+      </form>` : ""}
   </div>`;
 }

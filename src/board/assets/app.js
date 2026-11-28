@@ -449,6 +449,7 @@ export async function bootLegacyBoard(options = {}) {
 
         taskModal.update(taskModalOpen ? {
           task: selectedTask,
+          notice: store.notice,
           epics: store.snapshot.epics,
           snapshot: store.snapshot,
           isMutating: store.isMutating,
@@ -584,6 +585,7 @@ export async function bootLegacyBoard(options = {}) {
         actions.selectTask(id);
       },
       updateSearch: (value) => actions.updateSearch(value),
+      steerPilot: (epicId, taskId, revision, instruction) => api.steerPilot(epicId, taskId, revision, instruction),
       submitTaskForm: (id, data) => actions.submitTaskForm(id, data),
       submitSubtaskForm: (id, data) => actions.submitSubtaskForm(id, data),
       submitCreateSubtask: (id, data) => actions.submitCreateSubtask(id, data),

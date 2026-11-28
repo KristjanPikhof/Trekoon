@@ -583,6 +583,25 @@ export function createApi(model, options) {
       return true;
     },
 
+    steerPilot(epicId, taskId, revision, instruction) {
+      const requestId = createClientRequestId();
+      enqueueMutation({
+        successMessage: "Task paused. The lead received your instruction.",
+        request: () => request(`/api/epics/${encodeURIComponent(epicId)}/tasks/${encodeURIComponent(taskId)}/steer`, {
+          method: "PATCH",
+          headers: { "if-match": String(revision), "x-trekoon-idempotency-key": requestId },
+          body: JSON.stringify({ instruction }),
+        }),
+        onError(error) {
+          model.store.notice.pilotTaskId = taskId;
+          if (error.code === "precondition_failed" && error.details?.snapshotDelta) {
+            model.applySnapshotDelta(error.details.snapshotDelta);
+            model.store.notice.message = `The task changed to revision ${error.details.currentVersion}. Review the updated submission before sending.`;
+          }
+        },
+      });
+    },
+
     patchEpic(epicId, updates, optimistic, options) {
       // Per-call override wins; otherwise read the live store at fire-time so
       // queued back-to-back edits on the same entity carry the post-success
