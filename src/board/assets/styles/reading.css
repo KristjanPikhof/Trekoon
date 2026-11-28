@@ -38,17 +38,24 @@ body {
 .reader-shell :where(button,h1,h2,h3,p,small) {overflow-wrap: anywhere}
 .reader-top {border-bottom: 1px solid var(--line); background: var(--paper)}
 .reader-top-inner, .reader-hero, .reader-layout, .reader-tools, .reader-search, .reader-chooser {max-width: 1456px; margin-inline: auto}
-.reader-top-inner {min-height: 60px; padding-inline: clamp(16px,3.6vw,56px); display: flex; align-items: center; justify-content: space-between; gap: 8px}
+.reader-top-inner {min-height: 48px; padding-inline: clamp(16px,3.6vw,56px); display: flex; align-items: center; justify-content: space-between; gap: 8px}
 .reader-brand, .reader-top nav {display: flex; align-items: center; gap: 12px}
 .reader-brand {font-size: 1.05rem; font-weight: 700; letter-spacing: -.04em; min-width: 0}
 .reader-brand svg {width: 28px; flex: none}
 .reader-repo {font-size: .88rem; color: var(--mute); font-weight: 500; letter-spacing: 0; border-left: 1px solid var(--line); padding-left: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 .reader-top nav {gap: 2px; flex: none}
 .reader-top nav button {font-size: .875rem; min-height: 44px}
-.reader-hero {padding: clamp(24px,4vh,46px) clamp(16px,3.6vw,56px) 24px}
-.reader-hero h1, .reader-chooser h1 {font-size: clamp(1.8rem,3.4vw,3rem); line-height: 1.1; letter-spacing: -.052em}
+.reader-hero {padding: 14px clamp(16px,3.6vw,56px)}
+.reader-hero h1 {font-size: clamp(1.5rem,2.3vw,2rem); line-height: 1.15; letter-spacing: -.025em}
+.reader-chooser h1 {font-size: clamp(1.8rem,3.4vw,3rem); line-height: 1.1; letter-spacing: -.052em}
+.reader-hero .reader-summary {margin-top: 4px; font-size: 1rem}
 .reader-summary {font-size: 1.03rem; line-height: 1.5; color: var(--mute); margin-top: 8px; white-space: pre-line}
-.reader-progress {display: flex; align-items: center; gap: 12px; margin-top: 15px; font-size: .87rem; font-weight: 650}
+.reader-progress {display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .87rem; font-weight: 650}
+@media(min-width:761px) {
+  .reader-hero {display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 24px}
+  .reader-hero > * {grid-column: 1}
+  .reader-hero .reader-progress {grid-area: 1 / 2; align-self: center; margin: 0}
+}
 .reader-bars {display: flex; gap: 3px}
 .reader-bars:empty {display: none}
 .reader-bars i {background: var(--line); height: 5px; width: 13px; border-radius: 4px}
@@ -88,15 +95,14 @@ body {
 .reader-phone {display: none}
 @media(max-width:760px) {
   .reader-repo, .reader-desktop {display: none}
-  .reader-top-inner {min-height: 52px}
+  .reader-top-inner {min-height: 44px}
   .reader-reading, .reader-plan {padding: 18px 16px 28px}
   .reader-layout {display: block; min-height: auto}
   .reader-plan {display: none; border: 0}
   .reader-phone {display: inline-flex; align-items: center; min-height: 44px}
   .reader-layout[data-pane=plan] .reader-reading, .reader-layout[data-task=true] .reader-sectionhead .reader-phone {display: none}
   .reader-layout[data-pane=plan] .reader-plan {display: block; min-height: 60vh}
-  .reader-hero {padding: 18px 16px}
-  .reader-hero h1 {font-size: 1.82rem}
+  .reader-hero {padding: 10px 16px 12px}
   .reader-plan h2 {margin-block: 7px}
   .reader-row {min-height: 44px}
   .reader-epic {display: block}
