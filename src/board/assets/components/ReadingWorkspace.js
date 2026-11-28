@@ -9,6 +9,7 @@ const STATES = [
 
 export function progressLabel(progress) {
   if (!progress) return "";
+  if (progress.total === 0) return "No tasks in this plan";
   return `${progress.completed} of ${progress.total} ${progress.unit === "accepted" ? "accepted" : "completed"}`;
 }
 
