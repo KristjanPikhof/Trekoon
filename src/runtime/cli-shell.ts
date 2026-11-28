@@ -38,6 +38,17 @@ const SUPPORTED_ROOT_COMMANDS: readonly string[] = [
   "wipe",
 ];
 
+// A role-bearing child can inspect context and can write through the pilot domain.
+function isScopedCommand(command:string,args:readonly string[]):boolean {
+  if (["pilot","session","quickstart","help"].includes(command)) return true;
+  const reads:Record<string,readonly string[]>={
+    epic:["show","list","search","export","waves"],
+    task:["show","list","search","brief","ready"],subtask:["show","list","search"],
+    dep:["list","reverse"], sync:["status","conflicts"], migrate:["status"],skills:["status"],
+  };
+  return reads[command]?.includes(args[0]??"")??false;
+}
+
 export interface ParsedInvocation {
   readonly mode: OutputMode;
   readonly verbose: boolean;
@@ -252,6 +263,14 @@ export async function executeShell(parsed: ParsedInvocation, cwd: string = proce
       }),
       cwd,
     );
+  }
+
+  if (process.env.TREKOON_ROLE_FILE && !isScopedCommand(parsed.command, parsed.args)) {
+    return failResult({
+      command: parsed.command, data: {},
+      human: "This session has an epic assignment. Use its pilot action or open a local operator session for repository administration.",
+      error: {code:"permission_denied",message:"A scoped role cannot use this repository-wide action."},
+    });
   }
 
   const context: CliContext = {

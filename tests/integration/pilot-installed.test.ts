@@ -42,6 +42,8 @@ test("a fresh launcher resumes the exact returned revision and only accepted res
     const claims=await Promise.all([command("api-worker","claim"),command("api-worker","claim")]);
     expect(claims.map(r=>r.claimed).sort()).toEqual([false,true]);
     await command("writer","claim");
+    await run("writer",["wipe","--yes"],"permission_denied");
+    await run("writer",["board","open","--reveal-token"],"permission_denied");
     const prior=await command("lead","brief",["--task","api"]);
     await command("lead","assign",["--task","api","--name","replacement","--role-out",path("replacement"),"--ref",String(prior.revision)]);
     await command("api-worker","claim",[],"revoked");
