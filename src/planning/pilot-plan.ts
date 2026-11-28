@@ -166,3 +166,49 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
     questions, tasks, deliverables: [...edges.values()],
   };
 }
+
+export interface PilotReadiness {
+  readonly status: "draft" | "partial" | "ready";
+  readonly holds: readonly string[];
+  readonly tasks: Readonly<Record<string, readonly string[]>>;
+}
+
+function missing(value: string): boolean {
+  const normalized = value.trim().replace(/[.!?]+$/u, "").trim();
+  return !normalized || /^(?:tbd|todo|tba|n\/a|none|unknown|to be (?:determined|defined|decided)|placeholder|\.\.\.)$/iu.test(normalized);
+}
+
+function criterionHolds(criteria: readonly PilotCriterion[]): string[] {
+  if (!criteria.length) return ["Define at least one success criterion."];
+  const holds: string[] = [];
+  for (const criterion of criteria) {
+    if (missing(criterion.outcome)) holds.push("Define the outcome for criterion " + criterion.id + ".");
+    if (missing(criterion.proof)) holds.push("Define the expected proof for criterion " + criterion.id + ".");
+  }
+  return holds;
+}
+
+/** Assesses the saved plan only. Assignment and prerequisite acceptance are checked at dispatch. */
+export function pilotReadiness(plan: PilotPlanInput): PilotReadiness {
+  const holds = criterionHolds(plan.criteria);
+  if (missing(plan.presentBehavior)) holds.push("Describe the present behavior.");
+  if (missing(plan.outcome)) holds.push("Define the intended feature outcome.");
+  if (Object.keys(plan.tasks).length === 0) holds.push("Define at least one task.");
+  const tasks: Record<string, string[]> = Object.fromEntries(Object.entries(plan.tasks).map(([key, spec]) => {
+    const local = criterionHolds(spec.criteria);
+    if (missing(spec.outcome)) local.push("Define the task outcome.");
+    return [key, local];
+  }));
+  for (const edge of plan.deliverables) {
+    if (missing(edge.result)) tasks[edge.source]!.push("Define the result supplied by " + edge.dependsOn + ".");
+  }
+  for (const question of plan.questions) {
+    const hold = missing(question.text) ? "Clarify the unresolved question." : question.text;
+    if (question.tasks.length === 0) holds.push(hold);
+    for (const key of question.tasks) tasks[key]!.push(hold);
+  }
+  const all = Object.values(tasks);
+  const runnable = all.filter(local => local.length === 0).length;
+  const status = holds.length || runnable === 0 ? "draft" : runnable === all.length ? "ready" : "partial";
+  return { status, holds, tasks };
+}

@@ -24,7 +24,7 @@ import {
   resolvePreviewApplyMode,
   suggestOptions,
 } from "./arg-parser";
-import type { PilotPlanInput } from "../planning/pilot-plan";
+import { pilotReadiness, type PilotPlanInput } from "../planning/pilot-plan";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { parseEpicFilePlan } from "./epic-from-file";
 import { unexpectedFailureResult } from "./error-utils";
@@ -1072,6 +1072,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           if (qualityReport !== undefined) {
             humanLines.push(formatPlanQualityHuman(qualityReport));
           }
+          if (validated.pilot) humanLines.push("Pilot plan: " + pilotReadiness(validated.pilot).status);
           humanLines.push("No changes written.");
 
           return okResult({
@@ -1079,7 +1080,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             human: humanLines.join("\n"),
             data: {
               dryRun: true,
-              ...(validated.pilot ? { pilot: validated.pilot } : {}),
+              ...(validated.pilot ? { pilot: validated.pilot, readiness: pilotReadiness(validated.pilot) } : {}),
               source: fromFile !== undefined ? "file" : "flags",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
@@ -1160,12 +1161,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         return okResult({
           command: "epic.create",
           human: [
+            ...(created.pilot ? ["Pilot plan: " + pilotReadiness(created.pilot).status] : []),
             `Created epic ${formatEpic(created.epic)} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
             ...(qualityReport !== undefined ? [formatPlanQualityHuman(qualityReport)] : []),
           ].join("\n"),
           data: {
             epic: created.epic,
-            ...(created.pilot ? { pilot: created.pilot } : {}),
+            ...(created.pilot ? { pilot: created.pilot, readiness: pilotReadiness(created.pilot) } : {}),
             tasks: created.tasks,
             subtasks: created.subtasks,
             dependencies: created.dependencies,
@@ -1405,7 +1407,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
 
         const pilot = readPilotPlan(database.db, epicId);
-        const pilotData = pilot ? { pilot } : {};
+        const pilotData = pilot ? { pilot, readiness: pilotReadiness(pilot) } : {};
         const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
 
         if (effectiveView === "compact") {
