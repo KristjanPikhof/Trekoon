@@ -1,3 +1,4 @@
+import { pilotSections } from "../pilot/presentation";
 import type { ExportBundle, ExportExternalNode, ExportStatusCounts, ExportWarning } from "./types";
 import type { SubtaskRecord, TaskRecord } from "../domain/types";
 
@@ -6,6 +7,16 @@ export function renderMarkdown(bundle: ExportBundle): string {
 
   renderFrontmatter(lines, bundle);
   renderTitle(lines, bundle);
+  if (bundle.pilot) {
+    for (const section of pilotSections(bundle.pilot)) {
+      lines.push("## " + section.heading, "");
+      for (const line of section.lines) {
+        const nested = section.heading === "Deliverables" && line.startsWith("  ");
+        lines.push((nested ? "  - " : "- ") + escapeInlineText(nested ? line.slice(2) : line));
+      }
+      lines.push("");
+    }
+  }
   renderSummaryTable(lines, bundle);
   renderDescription(lines, bundle);
   renderTaskIndex(lines, bundle);
