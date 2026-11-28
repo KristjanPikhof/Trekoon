@@ -2,7 +2,7 @@ import { createBoardActions } from "./state/actions.js";
 import { createApi, subscribeSnapshotStream } from "./state/api.js";
 import { applyTheme, createStore, readThemePreference } from "./state/store.js";
 import { normalizeSnapshot, normalizeStatus } from "./state/utils.js";
-import { syncUrlHash } from "./state/url.js";
+import { rememberPlanRow, syncUrlHash } from "./state/url.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
 import { createTopBar } from "./components/TopBar.js";
@@ -139,7 +139,7 @@ export async function bootLegacyBoard(options = {}) {
     if (runtimeSession.shouldScrubAddressBar) scrubTokenFromAddressBar();
 
     // Always fetch snapshot client-side. The bootstrap script in index.html
-    // only carries the auth token; the snapshot is fetched via /api/snapshot
+    // carries the workspace name and auth token; the snapshot is fetched via /api/snapshot
     // so index.html stays small and never carries board data in its HTML body.
     const response = await fetch("/api/snapshot");
     if (!response.ok) {
@@ -550,18 +550,28 @@ export async function bootLegacyBoard(options = {}) {
         actions.closeTask();
       },
       showEpics: () => { actions.showEpics(); slots.epicsOverview.querySelector("h1")?.focus(); },
-      scopeTask: (id) => { actions.scopeTask(id); reader.focus("conversation", id); },
+      scopeTask: (id) => {
+        if (model.store.pane === "plan") {
+          rememberPlanRow(model.store, id);
+          reader.rememberPlanPosition(model.store.selectedEpicId);
+        }
+        actions.scopeTask(id);
+        reader.focus("conversation", id);
+      },
       setPane: (pane) => {
         actions.setPane(pane);
         if (pane === "archive") document.querySelector("#board-search-input")?.focus();
         else if (pane === "tools") slots.tools.querySelector("button")?.focus();
-        else reader.focus(pane, model.store.focusTaskId);
+        else reader.focus(pane, model.store.focusTaskId, model.store.selectedEpicId);
       },
       showBoard: () => actions.showBoard(),
       scrollToDetail: () => document.querySelector(".board-drawer, .board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       setView: (view) => actions.setView(view),
       copyEpicId: (id) => actions.copyEpicId(id),
-      toggleTheme: () => actions.toggleTheme(),
+      toggleTheme: () => {
+        actions.toggleTheme();
+        slots.topbar.querySelector('[data-action="toggle-theme"]')?.focus({ preventScroll: true });
+      },
       toggleNotesPanel: () => actions.toggleNotesPanel(),
       confirmDelete: () => {
         if (pendingConfirm) {
@@ -611,7 +621,7 @@ export async function bootLegacyBoard(options = {}) {
         rerender();
         const state = model.getBoardState();
         if (state.screen === "tasks" && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
-          reader.focus(state.pane, state.focusTaskId);
+          reader.focus(state.pane, state.focusTaskId, state.selectedEpicId);
         }
       },
     });

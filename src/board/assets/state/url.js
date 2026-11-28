@@ -70,6 +70,14 @@ export function stateToHash(state) {
   return hash;
 }
 
+// Browser Back from a phone task should land on the plan row that opened it.
+export function rememberPlanRow(state, taskId) {
+  const hash = stateToHash({ ...state, focusTaskId: taskId });
+  const url = new URL(window.location.href);
+  url.hash = hash;
+  window.history.replaceState({ boardHash: hash }, "", url);
+}
+
 /**
  * Parse a URL hash string back into state fields.
  *

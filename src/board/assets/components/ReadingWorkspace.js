@@ -94,6 +94,7 @@ export function createReadingWorkspace(container) {
   const header = get(".reader-hero");
   const scope = get(".reader-scope");
   const rows = get(".reader-rows");
+  const planPositions = new Map();
   return {
     threadHost: get("[data-conversation-thread]"),
     update(epic, task, snapshot, pane) {
@@ -104,7 +105,13 @@ export function createReadingWorkspace(container) {
       layout.dataset.pane = pane;
       layout.dataset.task = String(Boolean(task));
     },
-    focus(pane, taskId) {
+    rememberPlanPosition(epicId) {
+      planPositions.set(epicId, window.scrollY);
+    },
+    focus(pane, taskId, epicId) {
+      if (pane === "plan" && planPositions.has(epicId)) {
+        window.scrollTo({ top: planPositions.get(epicId), behavior: "instant" });
+      }
       const target = pane === "plan"
         ? rows.querySelector(`[data-scope-task="${CSS.escape(taskId || "")}"]`)
         : get("#reader-task-heading") || get("#reader-conversation");

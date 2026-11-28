@@ -636,6 +636,7 @@ export function createBoardActions(options) {
         return;
       }
 
+      if (boardState.pane && boardState.pane !== "tools") return;
       if (boardState.screen !== "tasks" || isTypingTarget || visibleTasks.length === 0) {
         return;
       }
