@@ -1,3 +1,4 @@
+import { rememberControl } from "../runtime/control-focus.js";
 import { preserveDetailsState } from "./Component.js";
 import { renderPilotWorkspace } from "./PilotReview.js";
 import { renderTaskCard } from "./TaskCard.js";
@@ -194,16 +195,10 @@ function renderKanbanColumns(props) {
     return `
       <section class="board-column board-column--dense flex min-h-[12rem] min-w-0 flex-col" aria-labelledby="column-${status}">
         <header class="board-column__header flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="${sectionLabelClasses()}">${escapeHtml(columnTitle)}</p>
-            <div class="board-column__meta">
-              ${renderStatusBadge(status)}
-              <span>${columnTasks.length} item${columnTasks.length === 1 ? "" : "s"}</span>
-            </div>
-          </div>
-          ${columnTasks.length > 0 ? `<span class="board-column__count text-xs font-medium text-[var(--board-text-soft)]">${columnTasks.length === 1 ? "1 task" : `${columnTasks.length} tasks`}</span>` : ""}
+          <h3 id="column-${status}">${escapeHtml(columnTitle)}</h3>
+          <span class="board-column__count">${columnTasks.length}</span>
         </header>
-        <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" id="column-${status}" data-drop-status="${escapeHtml(status)}">${content}</div>
+        <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" data-drop-status="${escapeHtml(status)}">${content}</div>
       </section>
     `;
   }).join("");
@@ -347,7 +342,7 @@ function render(props) {
   const viewModes = VIEW_MODES.map((view) => ({
     active: store.view === view,
     id: view,
-    label: view === "kanban" ? "Kanban" : "Rows",
+    label: view === "kanban" ? "Board" : "List",
   }));
 
   const headerMarkup = renderWorkspaceHeader({
@@ -390,6 +385,7 @@ export function createWorkspace() {
   let container = null;
   let lastHtml = null;
   let lastEpicId = null;
+  let pendingFocus = null;
 
   return {
     mount(el) {
@@ -400,9 +396,15 @@ export function createWorkspace() {
       if (!container) return;
       const html = render(props);
       if (html !== lastHtml) {
+        const active = globalThis.document?.activeElement;
+        if (active && container.contains(active)) pendingFocus = rememberControl(active);
+        else if (active && active !== document.body) pendingFocus = null;
         const write = () => { container.innerHTML = html; };
         if (props.selectedEpic.id === lastEpicId) preserveDetailsState(container, write);
         else write();
+        const control = pendingFocus?.();
+        if (control && !control.disabled) control.focus({ preventScroll: true });
+        if (!control?.disabled) pendingFocus = null;
         lastHtml = html;
         lastEpicId = props.selectedEpic.id;
       }
@@ -412,6 +414,7 @@ export function createWorkspace() {
       container = null;
       lastHtml = null;
       lastEpicId = null;
+      pendingFocus = null;
     },
   };
 }

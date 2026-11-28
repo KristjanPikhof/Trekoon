@@ -277,3 +277,26 @@ button, input, textarea, select, summary {font-family: inherit}
   .reader-shell .board-pilot-task-row {grid-template-columns: minmax(0,1fr); gap: .2rem}
   .board-pilot-task-row > small {text-align: start}
 }
+
+/* Ordinary workspaces use the same reading width and type as the plan. */
+.reader-tools .board-workspace:not(.board-pilot) {border: 0; background: transparent; padding: 12px 0; box-shadow: none}
+.reader-tools .board-wh__title {white-space: normal; overflow-wrap: anywhere; max-width: 62ch; font-size: clamp(1.5rem, 2vw, 2rem)}
+.reader-tools .board-workspace-header {gap: 12px; padding-block-end: 14px}
+.reader-tools .board-wh__controls {gap: 12px}
+.reader-tools .board-column__header {align-items: baseline; justify-content: flex-start; gap: 8px}
+.reader-tools .board-column__header h3 {margin: 0; font-size: 1.05rem}
+.reader-tools .board-column__count {font-variant-numeric: tabular-nums; color: var(--mute)}
+.reader-tools :is(.board-task-card, .board-list-row) {color: var(--ink); border: 1px solid var(--line); background: var(--paper); box-shadow: none}
+.reader-tools .board-task-card__eyebrow {font-size: .8125rem; color: var(--mute); text-transform: none; letter-spacing: normal}
+.reader-tools .board-column__tasks {min-height: 4rem; align-content: start}
+@media(min-width: 761px) {
+  .reader-tools .board-kanban {grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: start}
+}
+.board-confirm-panel {width: min(100%, 28rem); max-height: calc(100dvh - 2rem); overflow: auto; overflow-wrap: anywhere; padding: 1.5rem}
+.board-confirm-panel h3 {margin: 0; font-size: 1.375rem; color: var(--ink)}
+.board-confirm-panel p {margin: .625rem 0 1rem; color: var(--mute); line-height: 1.5}
+.reader-shell .board-confirm-actions {display: flex; justify-content: flex-end; gap: .5rem}
+.reader-shell .board-confirm-actions button {width: auto}
+[data-overlay-root] > [data-slot="notice"] {position: absolute; z-index: 2}
+.reader-shell .board-toast__message {overflow-wrap: anywhere}
+.reader-shell .board-toast__content button {margin-top: .5rem}

@@ -32,6 +32,11 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
+    if (target.closest("[data-action='dismiss-notice']")) {
+      actions.dismissNotice();
+      return;
+    }
+
     const mode = target.closest("[data-conversation-mode]");
     if (mode) { actions.thread.mode(mode.dataset.conversationMode); return; }
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }

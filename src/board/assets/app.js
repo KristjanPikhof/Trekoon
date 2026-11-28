@@ -4,6 +4,7 @@ import { applyTheme, createStore, readThemePreference } from "./state/store.js";
 import { normalizeSnapshot, normalizeStatus } from "./state/utils.js";
 import { rememberPlanRow, syncUrlHash } from "./state/url.js";
 import { createDelegation } from "./runtime/delegation.js";
+import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
 import { createBoardSearch, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
@@ -172,34 +173,29 @@ export async function bootLegacyBoard(options = {}) {
     // Pending confirm state for destructive actions
     let pendingConfirm = null;
     let activeOverlay = null;
-    let overlayOpener = null;
-    let restoreFocusPending = false;
+    const overlayOpeners = new Map();
+    let returningFrom = null;
+    let mutationOpener = null;
     let previousBodyOverflow = "";
     let previousBodyPaddingRight = "";
     let scrollLockDepth = 0;
 
     const backgroundSlots = [
-      slots.notice,
       slots.topbar,
       slots.epicsOverview,
       slots.tasksRoot,
     ];
 
-    function setOverlayOpener(candidate) {
-      overlayOpener = candidate instanceof HTMLElement ? candidate : document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    function setOverlayOpener(kind, element) {
+      overlayOpeners.set(kind, rememberControl(element || document.activeElement));
     }
 
     function restoreOverlayFocus() {
-      if (!restoreFocusPending) return;
-      restoreFocusPending = false;
-      if (overlayOpener?.dataset.pilotOpener && !overlayOpener.isConnected) {
-        const candidates = [...slots.workspace.querySelectorAll("[data-pilot-opener]")].filter(el => el.dataset.taskId === overlayOpener.dataset.taskId);
-        overlayOpener = candidates.find(el => el.dataset.pilotOpener === overlayOpener.dataset.pilotOpener) ?? candidates[0];
-      }
-      if (overlayOpener instanceof HTMLElement && overlayOpener.isConnected && !overlayOpener.closest("[inert]")) {
-        overlayOpener.focus({ preventScroll: true });
-      }
-      overlayOpener = null;
+      if (!returningFrom) return;
+      const target = overlayOpeners.get(returningFrom)?.();
+      overlayOpeners.delete(returningFrom);
+      returningFrom = null;
+      if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
     }
 
     function lockBackgroundScroll() {
@@ -266,6 +262,11 @@ export async function bootLegacyBoard(options = {}) {
     function syncOverlayEnvironment() {
       const hadOverlay = activeOverlay instanceof HTMLElement;
       const nextOverlay = getActiveOverlayElement();
+      for (const layer of [slots.taskModal, slots.subtaskModal]) {
+        layer.inert = Boolean(nextOverlay && layer.firstElementChild && !layer.contains(nextOverlay));
+      }
+      const noticeHost = nextOverlay || slots.shell;
+      if (slots.notice.parentElement !== noticeHost) noticeHost.prepend(slots.notice);
       if (nextOverlay === activeOverlay) {
         return;
       }
@@ -281,7 +282,9 @@ export async function bootLegacyBoard(options = {}) {
         // by a stale handler with no overlay to confine to.
         overlayFocusTrap.attach();
         queueMicrotask(() => {
-          if (nextOverlay === activeOverlay && !nextOverlay.contains(document.activeElement)) focusOverlay(nextOverlay);
+          if (nextOverlay !== activeOverlay) return;
+          restoreOverlayFocus();
+          if (!nextOverlay.contains(document.activeElement)) focusOverlay(nextOverlay);
         });
         return;
       }
@@ -375,6 +378,11 @@ export async function bootLegacyBoard(options = {}) {
     function rerender() {
       const searchFocused = boardSearch.focused;
       const store = model.store;
+      const focused = document.activeElement;
+      const noticeFocus = slots.notice.contains(focused) ? rememberControl(focused) : null;
+      if (store.isMutating && !noticeFocus && focused?.matches("button, input, select, textarea")) {
+        mutationOpener = rememberControl(focused);
+      }
       const boardState = model.getBoardState();
       const screen = boardState.screen;
       const selectedTask = boardState.selectedTask;
@@ -462,6 +470,11 @@ export async function bootLegacyBoard(options = {}) {
       } : null);
 
       syncOverlayEnvironment();
+      if (noticeFocus) {
+        const target = noticeFocus() || mutationOpener?.();
+        if (target?.isConnected && !target.disabled && !target.closest("[inert]")) target.focus({ preventScroll: true });
+        else (activeOverlay || slots.tools.querySelector("[data-pane=conversation]"))?.focus({ preventScroll: true });
+      }
     }
 
     const api = createApi(model, { sessionToken: runtimeSession.token, rerender });
@@ -499,7 +512,7 @@ export async function bootLegacyBoard(options = {}) {
       hasOpenOverlay: () => activeOverlay instanceof HTMLElement,
       closeActiveOverlay: () => {
         if (pendingConfirm) {
-          restoreFocusPending = true;
+          returningFrom = "confirm";
           pendingConfirm = null;
           confirmDialog.update(null);
           syncOverlayEnvironment();
@@ -507,13 +520,13 @@ export async function bootLegacyBoard(options = {}) {
         }
 
         if (model.getBoardState().selectedSubtaskId) {
-          restoreFocusPending = true;
+          returningFrom = "subtask";
           actions.closeSubtask();
           return;
         }
 
         if (model.getBoardState().selectedTaskId) {
-          restoreFocusPending = true;
+          returningFrom = "task";
           actions.closeTask();
         }
       },
@@ -527,27 +540,27 @@ export async function bootLegacyBoard(options = {}) {
       thread,
       isMutating: () => model.store.isMutating,
       deleteSubtask: (id, opener) => {
-        setOverlayOpener(opener);
-        pendingConfirm = { action: () => actions.deleteSubtask(id), title: "Remove subtask", message: "This subtask will be permanently removed. Are you sure?" };
+        setOverlayOpener("confirm", opener);
+        pendingConfirm = { action: () => actions.deleteSubtask(id), title: "Remove subtask", message: `Remove “${model.getSubtaskById(id)?.title || id}” from this task? This cannot be undone.` };
         confirmDialog.update({ open: true, title: pendingConfirm.title, message: pendingConfirm.message, confirmLabel: "Remove", cancelLabel: "Cancel", tone: "destructive" });
         syncOverlayEnvironment();
       },
       removeDependency: (src, dep, opener) => {
-        setOverlayOpener(opener);
-        pendingConfirm = { action: () => actions.removeDependency(src, dep), title: "Remove dependency", message: "This dependency link will be removed. Are you sure?" };
+        setOverlayOpener("confirm", opener);
+        pendingConfirm = { action: () => actions.removeDependency(src, dep), title: "Remove dependency", message: `Remove “${model.getTaskById(dep)?.title || model.getSubtaskById(dep)?.title || dep}” as a prerequisite?` };
         confirmDialog.update({ open: true, title: pendingConfirm.title, message: pendingConfirm.message, confirmLabel: "Remove", cancelLabel: "Cancel", tone: "destructive" });
         syncOverlayEnvironment();
       },
       openSubtask: (id, opener) => {
-        setOverlayOpener(opener);
+        setOverlayOpener("subtask", opener);
         actions.openSubtask(id);
       },
       closeSubtask: () => {
-        restoreFocusPending = true;
+        returningFrom = "subtask";
         actions.closeSubtask();
       },
       closeTask: () => {
-        restoreFocusPending = true;
+        returningFrom = "task";
         actions.closeTask();
       },
       showEpics: () => { actions.showEpics(); slots.epicsOverview.querySelector("h1")?.focus(); },
@@ -574,9 +587,10 @@ export async function bootLegacyBoard(options = {}) {
         slots.topbar.querySelector('[data-action="toggle-theme"]')?.focus({ preventScroll: true });
       },
       toggleNotesPanel: () => actions.toggleNotesPanel(),
+      dismissNotice: () => { model.store.notice = null; rerender(); },
       confirmDelete: () => {
         if (pendingConfirm) {
-          restoreFocusPending = true;
+          returningFrom = "confirm";
           pendingConfirm.action();
           pendingConfirm = null;
           confirmDialog.update(null);
@@ -584,7 +598,7 @@ export async function bootLegacyBoard(options = {}) {
         }
       },
       cancelDelete: () => {
-        restoreFocusPending = true;
+        returningFrom = "confirm";
         pendingConfirm = null;
         confirmDialog.update(null);
         syncOverlayEnvironment();
@@ -603,7 +617,7 @@ export async function bootLegacyBoard(options = {}) {
         if (heading) { heading.tabIndex = -1; heading.focus(); }
       },
       selectTask: (id, opener) => {
-        setOverlayOpener(opener);
+        setOverlayOpener("task", opener);
         actions.selectTask(id);
       },
       updateSearch: (value) => actions.updateSearch(value),
