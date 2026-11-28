@@ -24,6 +24,7 @@ const FOCUSABLE_SELECTOR = [
   "input:not([disabled]):not([type='hidden'])",
   "select:not([disabled])",
   "textarea:not([disabled])",
+  "details > summary:first-of-type",
   "iframe",
   "object",
   "embed",
@@ -65,7 +66,8 @@ function isFocusableElement(element) {
   if (!(element instanceof HTMLElement)) return false;
   if (element.hidden) return false;
   if (element.getAttribute("aria-hidden") === "true") return false;
-  if (element.closest("[hidden], [inert]")) return false;
+  if (element.closest("[hidden], [inert], details:not([open]) > :not(summary:first-of-type)")) return false;
+  if (element.tabIndex < 0 && element.hasAttribute("tabindex")) return false;
   return element.getClientRects().length > 0;
 }
 
