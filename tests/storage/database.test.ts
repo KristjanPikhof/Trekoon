@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { DomainError } from "../../src/domain/types";
 import { openTrekoonDatabase, resolveStorageResolutionDiagnostics } from "../../src/storage/database";
-import { migrateDatabase, rollbackDatabase } from "../../src/storage/migrations";
+import { LATEST_MIGRATION_VERSION, migrateDatabase, rollbackDatabase } from "../../src/storage/migrations";
 import {
   resolveLegacyWorktreeDatabaseFile,
   resolveStoragePaths,
@@ -606,7 +606,7 @@ describe("storage lifecycle", (): void => {
         .query("SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations;")
         .get() as { version: number };
 
-      expect(row.version).toBe(13);
+      expect(row.version).toBe(LATEST_MIGRATION_VERSION);
     } finally {
       storage.close();
     }
@@ -617,10 +617,10 @@ describe("storage lifecycle", (): void => {
     const storage = openTrekoonDatabase(workspace);
 
     try {
-      const summary = rollbackDatabase(storage.db, 13);
+      const summary = rollbackDatabase(storage.db, LATEST_MIGRATION_VERSION);
 
-      expect(summary.fromVersion).toBe(13);
-      expect(summary.toVersion).toBe(13);
+      expect(summary.fromVersion).toBe(LATEST_MIGRATION_VERSION);
+      expect(summary.toVersion).toBe(LATEST_MIGRATION_VERSION);
       expect(summary.rolledBack).toBe(0);
       expect(summary.rolledBackMigrations).toEqual([]);
     } finally {
@@ -657,10 +657,11 @@ describe("storage lifecycle", (): void => {
       const summary = rollbackDatabase(storage.db, 6);
       const indexes: string[] = indexNames(storage.db);
 
-      expect(summary.fromVersion).toBe(13);
+      expect(summary.fromVersion).toBe(LATEST_MIGRATION_VERSION);
       expect(summary.toVersion).toBe(6);
-      expect(summary.rolledBack).toBe(7);
+      expect(summary.rolledBack).toBe(LATEST_MIGRATION_VERSION - 6);
       expect(summary.rolledBackMigrations).toEqual([
+        "0014_pilot_epics",
         "0013_task_ordered_scan_indexes",
         "0012_dependency_kind_indexes",
         "0011_sync_conflicts_worktree_branch_scope",
@@ -723,14 +724,9 @@ describe("storage lifecycle", (): void => {
 
     try {
       initializer.exec("PRAGMA journal_mode = WAL;");
-      initializer.exec(`
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          version INTEGER NOT NULL UNIQUE,
-          name TEXT NOT NULL UNIQUE,
-          applied_at INTEGER NOT NULL
-        );
-      `);
+      migrateDatabase(initializer);
+      rollbackDatabase(initializer, 9);
+      initializer.exec("DROP TABLE board_idempotency_keys;");
       initializer.exec(`
         CREATE TABLE IF NOT EXISTS board_idempotency_keys (
           scope TEXT NOT NULL,
@@ -742,11 +738,6 @@ describe("storage lifecycle", (): void => {
           PRIMARY KEY (scope, idempotency_key)
         );
       `);
-      initializer.query("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?);").run(
-        9,
-        "0009_board_idempotency_storage",
-        1,
-      );
       initializer.query(`
         INSERT INTO board_idempotency_keys (
           scope,
