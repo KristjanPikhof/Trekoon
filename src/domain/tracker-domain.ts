@@ -267,6 +267,12 @@ export class TrackerDomain {
     return readPilotOverview(this.#db, epicId);
   }
 
+  listPilotEpicIds(): string[] {
+    if (!this.#db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pilot_epics'").get()) return [];
+    return this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM pilot_epics ORDER BY epic_id").all()
+      .map(row => row.epic_id);
+  }
+
   #assertInTransaction(opName: string): void {
     if (!this.#db.inTransaction) {
       throw new DomainError({

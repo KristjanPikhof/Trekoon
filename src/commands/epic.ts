@@ -25,6 +25,7 @@ import {
   suggestOptions,
 } from "./arg-parser";
 import { pilotReadiness, type PilotPlanInput } from "../planning/pilot-plan";
+import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { parseEpicFilePlan } from "./epic-from-file";
 import { unexpectedFailureResult } from "./error-utils";
@@ -1407,7 +1408,19 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         }
 
         const pilot = readPilotPlan(database.db, epicId);
-        const pilotData = pilot ? { pilot, readiness: pilotReadiness(pilot) } : {};
+        const overview = pilot ? domain.readPilotOverview(epicId) : null;
+        const pilotData = overview ? { pilot, readiness: overview.readiness } : {};
+        if (overview && view === undefined && !includeAll) {
+          return okResult({
+            command: "epic.show",
+            human: formatPilotOverview(overview),
+            data: {
+              ...pilotData,
+              tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
+              next: `trekoon pilot resume ${epicId}`,
+            },
+          });
+        }
         const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
 
         if (effectiveView === "compact") {
@@ -1803,6 +1816,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         const cycleTaskIds = tasks.filter((task) => !waveByTaskId.has(task.id)).map((task) => task.id);
 
         const readiness = buildTaskReadiness(domain, epicId);
+        const pilotTasks = new Map([...readiness.candidates, ...readiness.blocked, ...(readiness.inFlight ?? [])]
+          .filter(item => item.pilot).map(item => [item.task.id, item.pilot!]));
         const readyIds = new Set(readiness.candidates.filter((candidate) => candidate.readiness.isReady).map((candidate) => candidate.task.id));
 
         const titleById = new Map(tasks.map((task) => [task.id, task.title]));
@@ -1814,6 +1829,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             status: string;
             owner: string | null;
             ready: boolean;
+            pilot?: { readonly state: string; readonly holds: readonly string[] };
             blockedBy: string[];
           }>;
         }> = [];
@@ -1828,6 +1844,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
                 status: task.status,
                 owner: task.owner,
                 ready: readyIds.has(task.id),
+                ...(pilotTasks.has(task.id) ? { pilot: pilotTasks.get(task.id)! } : {}),
                 blockedBy: blockedByIds.get(task.id) ?? [],
               })),
           });
@@ -1902,8 +1919,9 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             // map is still kept locally for the human rendering.
             const blocksTitles = (blocksIds.get(task.id) ?? []).map((id) => titleById.get(id) ?? id).join("; ") || "None";
             const ownerSuffix = task.owner !== null ? ` (${task.owner})` : "";
-            humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.status}${task.ready ? " | ready" : ""}`);
+            humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.pilot?.state ?? task.status}${task.ready ? " | ready" : ""}`);
             humanLines.push(`    Blocked by: ${blockedByTitles} | Blocks: ${blocksTitles}`);
+            for (const hold of task.pilot?.holds ?? []) humanLines.push(`    Waiting: ${hold}`);
           }
         }
         if (warnings.length > 0) {
