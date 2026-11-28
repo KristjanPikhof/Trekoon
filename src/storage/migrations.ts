@@ -625,6 +625,35 @@ const MIGRATIONS: readonly Migration[] = [
       db.exec("DROP TABLE pilot_epics;");
     },
   },
+  {
+    version: 15,
+    name: "0015_epic_conversation",
+    up(db: Database): void {
+      db.exec(`CREATE TABLE IF NOT EXISTS conversation_messages (
+        id TEXT PRIMARY KEY,
+        epic_id TEXT NOT NULL REFERENCES epics(id) ON DELETE CASCADE,
+        task_id TEXT,
+        kind TEXT NOT NULL CHECK(kind IN ('comment','question','reply')),
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        recipient TEXT,
+        recipient_kind TEXT CHECK(recipient_kind IN ('lead','owner')),
+        reply_to TEXT REFERENCES conversation_messages(id) ON DELETE CASCADE,
+        request_id TEXT NOT NULL,
+        UNIQUE(epic_id, author, request_id),
+        UNIQUE(reply_to)
+      );
+      CREATE INDEX IF NOT EXISTS idx_conversation_epic_time
+      ON conversation_messages(epic_id,created_at,id);`);
+    },
+    down(db: Database): void {
+      if (db.query("SELECT 1 FROM conversation_messages LIMIT 1").get()) {
+        throw migrationDownUnsupported("0015_epic_conversation", 15);
+      }
+      db.exec("DROP TABLE conversation_messages;");
+    },
+  },
 ];
 
 function migrationTableExists(db: Database): boolean {
