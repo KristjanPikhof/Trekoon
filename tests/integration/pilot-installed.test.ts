@@ -160,7 +160,33 @@ test(
       accept[3] = final.submission;
       await command("fresh", "accept", accept);
       const docs = await submit("writer", "docs", 1, { guide: "reader-guide-v1" }, "guide-v1");
-      await command("fresh", "accept", ["--task", "docs", "--ref", docs.submission, "--text", "Read the guide."]);
+      const competingVerdicts = await Promise.allSettled([
+        command("fresh", "accept", ["--task", "docs", "--ref", docs.submission, "--text", "Read the guide."]),
+        command("fresh", "return", [
+          "--task",
+          "docs",
+          "--ref",
+          docs.submission,
+          "--criterion",
+          "guide",
+          "--text",
+          "Check the final guide.",
+        ]),
+      ]);
+      expect(competingVerdicts.filter((verdict) => verdict.status === "fulfilled")).toHaveLength(1);
+      const history = await command("fresh", "history", ["--task", "docs"]);
+      expect(history.verdicts).toHaveLength(1);
+      if (history.verdicts[0].decision === "return") {
+        const corrected = await submit("writer", "docs", 1, { guide: "reader-guide-v2" }, "guide-v2");
+        await command("fresh", "accept", [
+          "--task",
+          "docs",
+          "--ref",
+          corrected.submission,
+          "--text",
+          "Verified v2.",
+        ]);
+      }
       await command("fresh", "close", [
         "--file",
         file("feature-proof", { journey: "Both journeys passed in recording-v4." }),
