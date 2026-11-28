@@ -130,7 +130,7 @@ describe("board command", (): void => {
     expect(JSON.stringify(result.data)).not.toContain("secret-token");
   });
 
-  test("opens the latest edited epic deep link when the server provides one", async (): Promise<void> => {
+  test("opens an explicit epic deep link when the server provides one", async (): Promise<void> => {
     const launchedUrls: string[] = [];
 
     setBoardCommandHooksForTests({
@@ -168,7 +168,7 @@ describe("board command", (): void => {
     expect(result.ok).toBeTrue();
     expect(launchedUrls).toEqual(["http://127.0.0.1:4321/?token=secret-token#epic=epic-latest"]);
     expect(result.human).toContain("Board ready at http://127.0.0.1:4321/#epic=epic-latest");
-    expect(result.human).toContain("Opening latest edited epic: epic-latest");
+    expect(result.human).toContain("Opening epic: epic-latest");
     expect(result.human).not.toContain("secret-token");
     const data = result.data as { server: unknown };
     expect(data.server).toEqual({

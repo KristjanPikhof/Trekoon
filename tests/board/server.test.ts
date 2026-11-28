@@ -187,27 +187,12 @@ describe("board server", (): void => {
     }
   });
 
-  test("deep-links startup URLs to the latest edited epic activity", async (): Promise<void> => {
-    const workspace: string = createWorkspace();
+  test("leaves the opening view and explicit bookmarks to the browser", async (): Promise<void> => {
+    const workspace = createWorkspace();
     const { assetRoot } = prepareBoardAssets(workspace);
     const storage = openTrekoonDatabase(workspace);
-    let latestEpicId = "";
-
     try {
-      const mutations = new MutationService(storage.db, workspace);
-      const olderEpic = mutations.createEpic({ title: "Older epic", description: "Contains latest activity" });
-      const newerEpic = mutations.createEpic({ title: "Newer epic", description: "Newer row, older activity" });
-      const activeTask = mutations.createTask({ epicId: olderEpic.id, title: "Active task", description: "Has latest subtask edit" });
-      const staleTask = mutations.createTask({ epicId: newerEpic.id, title: "Stale task", description: "Not latest anymore" });
-      const activeSubtask = mutations.createSubtask({ taskId: activeTask.id, title: "Recent subtask edit" });
-
-      storage.db.query("UPDATE epics SET updated_at = ? WHERE id = ?;").run(100, olderEpic.id);
-      storage.db.query("UPDATE epics SET updated_at = ? WHERE id = ?;").run(500, newerEpic.id);
-      storage.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?;").run(200, activeTask.id);
-      storage.db.query("UPDATE tasks SET updated_at = ? WHERE id = ?;").run(600, staleTask.id);
-      storage.db.query("UPDATE subtasks SET updated_at = ? WHERE id = ?;").run(900, activeSubtask.id);
-
-      latestEpicId = olderEpic.id;
+      new MutationService(storage.db, workspace).createEpic({ title: "Most recently edited", description: "Leave explicit navigation intact." });
     } finally {
       storage.close();
     }
@@ -215,14 +200,14 @@ describe("board server", (): void => {
     const boardServer = startBoardServer({ cwd: workspace, token: "latest-token", assetRootOverride: assetRoot });
 
     try {
-      expect(boardServer.initialEpicId).toBe(latestEpicId);
-      expect(boardServer.url).toBe(`${boardServer.origin}/?token=latest-token#epic=${latestEpicId}`);
-      expect(boardServer.fallbackUrl).toBe(`${boardServer.origin}/#epic=${latestEpicId}`);
+      expect(boardServer.initialEpicId).toBeNull();
+      expect(boardServer.url).toBe(`${boardServer.origin}/?token=latest-token`);
+      expect(boardServer.fallbackUrl).toBe(boardServer.origin);
 
       const response = await fetch(boardServer.url, { redirect: "manual" });
 
       expect(response.status).toBe(302);
-      expect(response.headers.get("location")).toBe(`/#epic=${latestEpicId}`);
+      expect(response.headers.get("location")).toBe("/");
     } finally {
       boardServer.stop();
     }

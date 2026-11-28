@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 
-import { type Database } from "bun:sqlite";
 
 import { resolveBoardAssetRoot, type BoardAssetRoot } from "./asset-root";
 import { createBoardEventBus, type BoardEventBus } from "./event-bus";
@@ -26,10 +25,6 @@ const BOARD_SERVER_STATE_FILENAME = "board-server.json";
 
 interface BoardServerState {
   readonly preferredPort: number;
-}
-
-interface LatestEditedEpicRow {
-  readonly id: string;
 }
 
 export interface BoardServerInfo {
@@ -138,42 +133,11 @@ function isAuthenticatedBoardRequest(request: Request, url: URL, token: string):
   return cookieToken !== null && cookieToken === token;
 }
 
-function buildTokenStrippedLocation(url: URL, fallbackHash = ""): string {
+function buildTokenStrippedLocation(url: URL): string {
   const redirectUrl = new URL(url);
   redirectUrl.searchParams.delete("token");
   const pathname = `/${redirectUrl.pathname.replace(/^\/+/u, "")}`;
-  const hash = redirectUrl.hash.length > 0 ? redirectUrl.hash : fallbackHash;
-  return `${pathname}${redirectUrl.search}${hash}`;
-}
-
-function findLatestEditedEpicId(db: Database): string | null {
-  const row = db
-    .query(`
-      WITH epic_activity(id, activity_at, tie_breaker_at) AS (
-        SELECT id, updated_at, created_at FROM epics
-        UNION ALL
-        SELECT epic_id, updated_at, created_at FROM tasks
-        UNION ALL
-        SELECT tasks.epic_id, subtasks.updated_at, subtasks.created_at
-        FROM subtasks
-        INNER JOIN tasks ON tasks.id = subtasks.task_id
-      )
-      SELECT id
-      FROM epic_activity
-      ORDER BY activity_at DESC, tie_breaker_at DESC, id ASC
-      LIMIT 1;
-    `)
-    .get() as LatestEditedEpicRow | null;
-
-  return typeof row?.id === "string" && row.id.length > 0 ? row.id : null;
-}
-
-function buildEpicDeepLinkHash(epicId: string | null): string {
-  if (epicId === null) {
-    return "";
-  }
-
-  return `#${new URLSearchParams({ epic: epicId }).toString()}`;
+  return `${pathname}${redirectUrl.search}${redirectUrl.hash}`;
 }
 
 function serializeInlineJson(value: unknown): string {
@@ -222,14 +186,6 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   const paths = resolveStoragePaths(cwd);
   const stateFile: string = resolve(paths.storageDir, BOARD_SERVER_STATE_FILENAME);
   const token: string = options.token ?? randomBytes(32).toString("hex");
-  let initialEpicId: string | null;
-  try {
-    initialEpicId = findLatestEditedEpicId(database.db);
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-  const initialHash: string = buildEpicDeepLinkHash(initialEpicId);
   const eventBus: BoardEventBus = createBoardEventBus();
   const walWatcher: WalWatcher = startWalWatcher({
     db: database.db,
@@ -280,10 +236,7 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
           // Preserve a single-slash relative location so the redirect works
           // regardless of how the client reached us, without creating a
           // scheme-relative `//host` Location for odd incoming paths.
-          const location = buildTokenStrippedLocation(
-            url,
-            url.pathname === "/" ? initialHash : "",
-          );
+          const location = buildTokenStrippedLocation(url);
           return new Response(null, {
             status: 302,
             headers: {
@@ -375,15 +328,15 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   }
 
   const origin: string = `http://127.0.0.1:${port}`;
-  const url: string = `${origin}/?token=${encodeURIComponent(token)}${initialHash}`;
-  const fallbackUrl: string = initialHash.length > 0 ? `${origin}/${initialHash}` : origin;
+  const url: string = `${origin}/?token=${encodeURIComponent(token)}`;
+  const fallbackUrl: string = origin;
 
   return {
     origin,
     url,
     fallbackUrl,
     token,
-    initialEpicId,
+    initialEpicId: null,
     hostname: "127.0.0.1",
     port,
     stop(): void {
