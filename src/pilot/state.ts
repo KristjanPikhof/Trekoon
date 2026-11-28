@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DomainError } from "../domain/types";
 import { fingerprint, type PilotRole } from "./role";
 import type { Criterion, Submission, Verdict } from "./submission";
 
@@ -81,15 +82,15 @@ export function requireActor(epic: string, role: PilotRole | null, leadHash: str
       if (grant && grant.hash === hash && grant.name === role.name) return role;
     }
   }
-  throw Error("This role is missing, revoked or belongs to a different assignment. Resume with the current role file.");
+  throw new DomainError({code:"permission_denied",message:"This role is missing, revoked or belongs to a different assignment. Resume with the current role file."});
 }
 
 export function requireLead(role: PilotRole): void {
-  if (role.kind !== "lead") throw Error("This action needs the current epic lead.");
+  if (role.kind !== "lead") throw new DomainError({code:"permission_denied",message:"This action needs the current epic lead."});
 }
 
 export function requireAssignee(role: PilotRole, task: string, work: Work, leadName: string | null): void {
   if (role.kind === "worker" && role.taskId === task) return;
   if (role.kind === "lead" && work.worker?.name === leadName && work.worker.hash === "") return;
-  throw Error("Use the role issued to the current assignee of this task.");
+  throw new DomainError({code:"permission_denied",message:"Use the role issued to the current assignee of this task."});
 }
