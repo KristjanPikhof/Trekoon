@@ -1,3 +1,4 @@
+import { fileDeliveryHold } from "./delivery";
 import type { Database } from "bun:sqlite";
 import { pilotReadiness, type PilotPlan, type PilotTaskPlan } from "../planning/pilot-plan";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
@@ -43,9 +44,10 @@ function dependencies(p:Pilot,key:string) {
   return p.plan.deliverables.filter(d=>d.source===key).map(edge=>{
     const spec = p.plan.tasks[edge.dependsOn]!;
     const producer = p.state.tasks[spec.id]!;
-    return {id:spec.id,title:p.titles.get(spec.id)!,result:edge.result,availableAt:producer.availableAt,
+    const accessIssue=fileDeliveryHold(producer.delivery);
+    return {accessIssue,id:spec.id,title:p.titles.get(spec.id)!,result:edge.result,availableAt:producer.availableAt,
       accepted:producer.state==="accepted",
-      held:(producer.state!=="accepted" || !producer.availableAt || paused(producer)) &&
+      held:(producer.state!=="accepted" || !producer.availableAt || paused(producer) || !!accessIssue) &&
         !Object.hasOwn(p.state.tasks[p.plan.tasks[key]!.id]!.disposition,spec.id)};
   });
 }
@@ -54,7 +56,7 @@ export function taskHolds(p:Pilot,key:string,work:Work,planning=pilotReadiness(e
   if (work.pause) holds.push(work.pause);
   holds.push(...Object.values(work.rechecks ?? {}));
   for (const d of dependencies(p,key)) {
-    if (d.held) holds.push(d.title + " must supply " + d.result);
+    if (d.held) holds.push(d.accessIssue ?? d.title + " must supply " + d.result);
   }
   return holds;
 }

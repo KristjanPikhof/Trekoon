@@ -23,6 +23,7 @@ test("review the exact revision, return one criterion, release a usable dependen
     f.call(f.lead,"deliver",{task:"api",ref:apiSub,target:"fixture-v2.json"});
     const ui=f.worker("ui");
     writeFileSync(join(f.cwd,"fixture-v2.json"),"changed");
+    expect(readPilotOverview(f.db,f.id)!.tasks.find(t=>t.id===ui.taskId)?.state).toBe("blocked");
     expect(()=>f.call(ui,"claim")).toThrow("missing or changed");
     writeFileSync(join(f.cwd,"fixture-v2.json"),"verified renewal and denial");
     f.call(ui,"claim");

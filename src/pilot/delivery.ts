@@ -1,12 +1,25 @@
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkCommits, meaningful, objectInput, type Submission } from "./submission";
 
 export type Delivery =
-  | {kind:"file";path:string;sha256:string}
+  | {kind:"file";path:string;sha256:string;stamp?:string}
   | {kind:"git";commit:string}
   | {kind:"external";url:string;revision:string;accessProof:string};
+
+function fileStamp(path:string):string {
+  const stat=statSync(path,{bigint:true});
+  return [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join("/");
+}
+
+export function fileDeliveryHold(delivery:Delivery|undefined):string|null {
+  if (delivery?.kind!=="file") return null;
+  try {
+    if (delivery.stamp===fileStamp(delivery.path) || fileDigest(delivery.path)===delivery.sha256) return null;
+  } catch { /* a lost file holds the same consumer as a changed file */ }
+  return "The accepted dependency file is missing or changed. Ask the lead to publish the exact artifact again.";
+}
 
 function fileDigest(path:string):string {
   const fd=openSync(path,"r");
@@ -34,7 +47,8 @@ export function verifyDelivery(cwd:string,target:string,submission:Submission,in
   }
   try {
     const path=realpathSync(resolve(cwd,target));
-    return {kind:"file",path,sha256:fileDigest(path)};
+    const stamp=fileStamp(path);
+    return {kind:"file",path,sha256:fileDigest(path),stamp};
   } catch {
     throw Error("The delivery file is unavailable. Supply a readable versioned artifact, a submitted Git commit or a verified external URL.");
   }
