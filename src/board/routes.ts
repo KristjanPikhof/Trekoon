@@ -4,6 +4,7 @@ import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
+import { PilotConflict, steerPilot } from "../pilot/messages";
 import { type BoardEventBus } from "./event-bus";
 import { buildBoardSnapshot, buildBoardSnapshotDelta } from "./snapshot";
 
@@ -707,6 +708,33 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
 
       if (request.method === "GET" && url.pathname === "/api/snapshot/stream") {
         return openSnapshotStream(request, domain, eventBus);
+      }
+
+      const steerMatch = request.method === "PATCH" && url.pathname.match(/^\/api\/epics\/([^/]+)\/tasks\/([^/]+)\/steer$/u);
+      if (steerMatch) {
+        const epicId = steerMatch[1]!;
+        const taskId = steerMatch[2]!;
+        const revision = parseIfMatchHeader(request);
+        if (revision === null) return preconditionRequiredResponse();
+        const body = await parseJsonBody(request);
+        const instruction = readRequiredString(body, "instruction").trim();
+        const requestId = readIdempotencyKey(request, body);
+        if (!instruction || !requestId) {
+          throw new DomainError({ code: "invalid_input", message: "Supply an instruction and an idempotency key." });
+        }
+        try {
+          steerPilot(context.db, epicId, taskId, revision, instruction, requestId, context.cwd);
+        } catch (error) {
+          if (error instanceof PilotConflict) {
+            return jsonResponse(409, { ok: false, error: {
+              code: "precondition_failed", message: "The task changed. Review its latest revision.",
+              details: { entityKind: "task", entityId: taskId, providedVersion: error.providedVersion,
+                currentVersion: error.currentVersion, snapshotDelta: buildSnapshotDelta(domain, { epicIds: [epicId], taskIds: [taskId] }) },
+            } });
+          }
+          throw error;
+        }
+        return respondWithMutationDelta(domain, {}, { epicIds: [epicId], taskIds: [taskId] });
       }
 
         const epicCascadeMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/epics\/([^/]+)\/cascade$/u) : null;
