@@ -29,6 +29,13 @@ function entrySelector(element) {
   return "";
 }
 
+export function restoreEntryFocus(target) {
+  if (!target) return;
+  const history = target.closest("details");
+  if (history) history.open = true;
+  target.focus({ preventScroll: true });
+}
+
 export function createConversationThread({ api, model }) {
   let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
   let scope = null;
@@ -94,7 +101,7 @@ export function createConversationThread({ api, model }) {
     if (focusSelector) {
       const entry = feed.querySelector(focusSelector);
       const target = taskLink !== undefined ? entry?.querySelector(`[data-scope-task="${CSS.escape(taskLink)}"]`) : entry;
-      target?.focus({ preventScroll: true });
+      restoreEntryFocus(target);
     } else if (summaryFocused) feed.querySelector("summary")?.focus({ preventScroll: true });
     if (anchored) {
       const after = anchorSelector ? feed.querySelector(anchorSelector) : form;

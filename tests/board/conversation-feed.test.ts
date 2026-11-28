@@ -3,6 +3,9 @@ import { expect, test } from "bun:test";
 // @ts-expect-error Browser modules are plain JavaScript.
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 
+// @ts-expect-error Browser modules are plain JavaScript.
+import { restoreEntryFocus } from "../../src/board/assets/components/ConversationThread.js";
+
 const scope = { epic: { id: "e", title: "Door trial", progress: { tasks: {} } }, snapshot: { tasks: [] } };
 const original = {
   id: "hold", sourceId: "hold", kind: "instruction", text: "Pause for the door trial", recipientKind: "lead",
@@ -41,4 +44,19 @@ test("answers stay inside their questions and earlier status changes stay collap
   expect(html.indexOf('data-message-id="hold/answer"')).toBeLessThan(html.indexOf('data-message-id="next"'));
   expect(html).toContain("<summary>Earlier status changes (1)</summary>");
   expect(html).toContain("moved to Completed.");
+});
+
+test("a live status update reveals the focused task link when its event moves into history", () => {
+  const history = { open: false };
+  let focused = false;
+  const link = {
+    closest(selector: string) { return selector === "details" ? history : null; },
+    focus(options: FocusOptions) {
+      expect(history.open).toBe(true);
+      expect(options.preventScroll).toBe(true);
+      focused = true;
+    },
+  };
+  restoreEntryFocus(link);
+  expect(focused).toBe(true);
 });
