@@ -1,9 +1,6 @@
 import { preserveFormState, preserveDetailsState } from "./Component.js";
 import { renderTaskSurface } from "./Inspector.js";
-import {
-  isCompactViewport,
-  panelClasses,
-} from "./helpers.js";
+import { panelClasses } from "./helpers.js";
 
 /**
  * TaskModal component — full-screen backdrop modal for task detail.
@@ -32,13 +29,10 @@ export function createTaskModal() {
 
   function render(props) {
     const { task, epics, snapshot, isMutating = false } = props;
-    const compact = isCompactViewport();
 
     const surfaceOptions = {
       titleId: "board-task-modal-title",
-      closeLabel: compact ? "Back to board" : "Close",
       containerClassName: "board-detail-surface board-detail-surface--modal",
-      detailEyebrow: compact ? "Task focus mode" : "Task detail",
       scrollSurface: "task-modal",
     };
 

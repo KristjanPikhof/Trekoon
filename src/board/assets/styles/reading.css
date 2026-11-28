@@ -104,3 +104,31 @@ body {
 @media(prefers-reduced-motion: reduce) {
   .reader-shell *, .reader-shell *::before, .reader-shell *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
 }
+
+/* Task details share the reading pane's typography and spacing. */
+.board-task-modal {font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif}
+.board-task-modal .board-detail-surface__title-row {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 10px}
+.board-task-modal .board-detail-surface__title-row button {min-height: 44px; padding-inline: 12px}
+.task-detail-epic, .task-detail-owner, .task-detail-footnote {color: var(--mute); font-size: .875rem}
+.task-detail-epic {margin: 0 0 5px}
+.board-task-modal .board-detail-surface__meta {align-items: center; gap: 12px}
+.board-task-modal .board-detail-surface__stack {display: grid; align-content: start; gap: 0}
+.board-task-modal .board-detail-surface__stack > * {min-width: 0; margin: 0}
+.board-task-modal .board-detail-surface__stack > .board-detail-card {border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0; background: transparent}
+.board-task-modal .board-detail-card > summary, .board-detail-add > summary {display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; cursor: pointer; font-size: .94rem; font-weight: 600; list-style: none}
+.board-task-modal .board-detail-card > summary::after {content: "›"; margin-inline-start: auto; color: var(--mute); font-size: 1.22rem}
+.board-task-modal .board-detail-card[open] > summary::after {transform: rotate(90deg)}
+.board-task-modal .board-detail-card[open] {padding-bottom: 12px}
+.task-detail-brief, .task-detail-wait {padding-bottom: 18px}
+.task-detail-brief h4, .task-detail-wait h4 {font-size: .9rem; font-weight: 650; margin: 0 0 5px}
+.task-detail-brief .reader-summary, .task-detail-wait li {max-width: 70ch; font-size: 1rem; line-height: 1.55; color: var(--ink)}
+.task-detail-brief summary {min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer}
+.task-detail-wait ul {margin: 0; padding-inline-start: 20px}
+.board-detail-add > summary {width: fit-content; color: var(--accent)}
+.task-detail-footnote {padding-top: 16px; border-top: 1px solid var(--line)}
+@media(min-width:761px) {
+  .board-task-modal {width: min(84vw, 820px) !important}
+}
+@media(max-width:760px) {
+  .board-task-modal .board-detail-surface {min-height: 0}
+}
