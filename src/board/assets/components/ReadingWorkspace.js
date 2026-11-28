@@ -18,7 +18,7 @@ function hero(epic) {
   const count = Math.min(progress?.total ?? 0, 12);
   const filled = count ? Math.round(count * progress.completed / progress.total) : 0;
   const bars = Array.from({length: count}, (_, i) => `<i${i < filled ? ' class="filled"' : ""}></i>`).join("");
-  return `<h1>${escapeHtml(epic.title)}</h1>${renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief")}
+  return `<h1 tabindex="-1">${escapeHtml(epic.title)}</h1>${renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief")}
     <p class="reader-progress"><span aria-hidden="true" class="reader-bars">${bars}</span>${progressLabel(progress)}</p>`;
 }
 

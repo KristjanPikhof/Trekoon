@@ -5,7 +5,7 @@ import { normalizeSnapshot, normalizeStatus } from "./state/utils.js";
 import { rememberPlanRow, syncUrlHash } from "./state/url.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
-import { createTopBar } from "./components/TopBar.js";
+import { createBoardSearch, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
 import { createWorkspace } from "./components/Workspace.js";
@@ -158,6 +158,7 @@ export async function bootLegacyBoard(options = {}) {
     const slots = createBoardShell(appElement);
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName;
     const reader = createReadingWorkspace(slots.reader);
+    const boardSearch = createBoardSearch();
 
     // Mount components
     const topBar = createTopBar().mount(slots.topbar);
@@ -372,6 +373,7 @@ export async function bootLegacyBoard(options = {}) {
 
     // Render cycle
     function rerender() {
+      const searchFocused = boardSearch.focused;
       const store = model.store;
       const boardState = model.getBoardState();
       const screen = boardState.screen;
@@ -404,16 +406,7 @@ export async function bootLegacyBoard(options = {}) {
       }
 
       document.title = showTasks ? `${boardState.selectedEpic.title} · Trekoon` : "Epics · Trekoon";
-      topBar.update({
-        pane,
-        workspaceName,
-        screen,
-        search: store.search,
-        searchScope: boardState.searchScope,
-        selectedEpic: boardState.selectedEpic,
-        theme: store.theme,
-        isMutating: store.isMutating,
-      });
+      topBar.update({ workspaceName, theme: store.theme });
 
       notice.update({
         notice: store.notice,
@@ -457,6 +450,11 @@ export async function bootLegacyBoard(options = {}) {
         thread.update(null);
         epicsOverview.update({ store });
       }
+
+      const searchArea = !showTasks ? slots.epicsOverview : pane === "tools" ? slots.workspace : null;
+      const searchScope = showTasks ? boardState.selectedEpicId : pane;
+      const searchLabel = showTasks ? "Search tasks in this epic" : pane === "archive" ? "Search completed epics" : "Search epics";
+      boardSearch.update(searchArea?.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
 
       subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen ? {
         subtask: selectedSubtask,
@@ -591,8 +589,19 @@ export async function bootLegacyBoard(options = {}) {
         confirmDialog.update(null);
         syncOverlayEnvironment();
       },
-      openEpic: (id) => actions.openEpic(id),
-      selectEpic: (id) => actions.selectEpic(id),
+      openEpic: (id) => {
+        window.history.replaceState({ ...window.history.state, epicResult: id }, "");
+        actions.openEpic(id);
+        slots.reader.querySelector("h1")?.focus();
+      },
+      selectEpic: (id) => {
+        actions.selectEpic(id);
+        slots.reader.querySelector("h1")?.focus();
+      },
+      skipContent: () => {
+        const heading = [...slots.shell.querySelectorAll("h1, h2")].find(el => el.getClientRects().length);
+        if (heading) { heading.tabIndex = -1; heading.focus(); }
+      },
       selectTask: (id, opener) => {
         setOverlayOpener(opener);
         actions.selectTask(id);
@@ -623,6 +632,11 @@ export async function bootLegacyBoard(options = {}) {
       onRestore: () => {
         rerender();
         const state = model.getBoardState();
+        if (state.screen === "epics" && window.history.state?.epicResult) {
+          const id = CSS.escape(window.history.state.epicResult);
+          const result = slots.epicsOverview.querySelector(`[data-open-epic="${id}"]`);
+          (result || slots.epicsOverview.querySelector("h1"))?.focus({ preventScroll: true });
+        }
         if (state.screen === "tasks" && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
           reader.focus(state.pane, state.focusTaskId, state.selectedEpicId);
         }

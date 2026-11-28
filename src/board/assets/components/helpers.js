@@ -1,3 +1,4 @@
+import { orderEpicsNewestFirst } from "../state/store.js";
 import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus, STATUS_ORDER } from "../state/utils.js";
 
 export { escapeHtml, formatDate, normalizeStatus, STATUS_ORDER };
@@ -106,6 +107,14 @@ export function readStatusLabel(rawStatus) {
 
 export function renderStatusBadge(rawStatus, label = readStatusLabel(rawStatus)) {
   return `<span class="${statusBadgeClasses(rawStatus)}">${escapeHtml(label)}</span>`;
+}
+
+export function renderEpicSwitcher(currentId, epics, disabled = false) {
+  const others = orderEpicsNewestFirst(epics).filter(epic => epic.id !== currentId);
+  return `<select id="board-epic-select" aria-label="Switch epic" class="board-field reader-switcher" ${disabled || !others.length ? "disabled" : ""}>
+    <option value="" selected disabled>Switch epic</option>
+    ${others.map(epic => `<option value="${escapeHtml(epic.id)}">${escapeHtml(epic.title)}</option>`).join("")}
+  </select>`;
 }
 
 export function renderStatusSelect(name, selectedStatus, disabled = false) {

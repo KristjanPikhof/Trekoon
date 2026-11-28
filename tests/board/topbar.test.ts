@@ -1,162 +1,58 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-// @ts-expect-error Untyped browser asset module is exercised directly in tests.
-import { createTopBar } from "../../src/board/assets/components/TopBar.js";
-
-type SearchInput = {
-  value: string;
-  selectionStart: number;
-  selectionEnd: number;
-  focus: (options?: { preventScroll?: boolean }) => void;
-  setSelectionRange: (start: number, end: number) => void;
-};
-
-function createProps(overrides: Partial<{
-  currentNav: string;
-  screen: string;
-  pane: string;
-  search: string;
-  searchScope: { summary: string; detail: string; placeholder?: string };
-  selectedEpic: { title: string } | null;
-  theme: string;
-  isMutating: boolean;
-}> = {}) {
-  return {
-    currentNav: "epics",
-    screen: "epics",
-    search: "",
-    searchScope: {
-      summary: "Epic overview",
-      detail: "Search across epics, tasks, and subtasks.",
-    },
-    selectedEpic: null,
-    theme: "dark",
-    isMutating: false,
-    ...overrides,
-  };
-}
-
-function createMockContainer() {
-  let input: SearchInput | null = null;
-  let disclosure: { open: boolean; hasAttribute: (name: string) => boolean } | null = null;
-  let html = "";
-
-  const container = {
-    querySelector(selector: string) {
-      if (selector === "#board-search-input") {
-        return input;
-      }
-      if (selector === "details") {
-        return disclosure;
-      }
-      return null;
-    },
-    querySelectorAll(selector: string) {
-      if (selector === "details") {
-        return disclosure ? [disclosure] : [];
-      }
-      return [];
-    },
-  } as unknown as HTMLElement & { innerHTML: string };
-
-  Object.defineProperty(container, "innerHTML", {
-    get() {
-      return html;
-    },
-    set(value: string) {
-      html = value;
-      const match = value.match(/id="board-search-input"[^>]*value="([^"]*)"/);
-      const nextValue = match?.[1] ?? "";
-      const detailsMatch = value.match(/<details[^>]*class="board-shell-topbar__meta"([^>]*)>/);
-      input = {
-        value: nextValue,
-        selectionStart: nextValue.length,
-        selectionEnd: nextValue.length,
-        focus() {},
-        setSelectionRange(start: number, end: number) {
-          this.selectionStart = start;
-          this.selectionEnd = end;
-        },
-      };
-      disclosure = {
-        open: (detailsMatch?.[1] ?? "").includes("open"),
-        hasAttribute(name: string) {
-          return name === "open" ? this.open : false;
-        },
-      };
-    },
-  });
-
-  return {
-    container,
-    getInput() {
-      if (!input) {
-        throw new Error("Search input not rendered");
-      }
-      return input;
-    },
-    getDisclosure() {
-      if (!disclosure) {
-        throw new Error("Disclosure not rendered");
-      }
-      return disclosure;
-    },
-  };
-}
+// @ts-expect-error Browser assets are plain JavaScript.
+import { createBoardSearch, createTopBar } from "../../src/board/assets/components/TopBar.js";
 
 const originalDocument = globalThis.document;
 
 afterEach(() => {
-  if (originalDocument === undefined) {
-    Reflect.deleteProperty(globalThis, "document");
-    return;
-  }
-
-  globalThis.document = originalDocument;
+  if (originalDocument) globalThis.document = originalDocument;
+  else Reflect.deleteProperty(globalThis, "document");
 });
 
-describe("top bar search input", () => {
-  test("opens the epic chooser from the reading view", () => {
-    const { container } = createMockContainer();
-    const topBar = createTopBar().mount(container);
-    topBar.update(createProps({ screen: "tasks" }));
+describe("board navigation and scoped search", () => {
+  test("keeps navigation and theme available independently of search", () => {
+    const container = { innerHTML: "" };
+    createTopBar().mount(container).update({ theme: "light", workspaceName: "Editorial" });
     expect(container.innerHTML).toContain('data-nav="epics"');
+    expect(container.innerHTML).toContain('data-action="toggle-theme"');
+    expect(container.innerHTML).toContain("data-skip-content");
     expect(container.innerHTML).not.toContain("board-search-input");
   });
 
-  test("applies externally restored search values to the visible input", () => {
-    const { container, getInput } = createMockContainer();
-    globalThis.document = { activeElement: null } as Document;
-
-    const topBar = createTopBar().mount(container);
-    topBar.update(createProps({ search: "ship" }));
-
-    const firstInput = getInput();
-    firstInput.value = "ship draft";
-    firstInput.selectionStart = 10;
-    firstInput.selectionEnd = 10;
-
-    topBar.update(createProps({ search: "" }));
-
-    expect(getInput().value).toBe("");
-  });
-
-  test("provides task search in secondary board tools", () => {
-    const { container } = createMockContainer();
-
-    const topBar = createTopBar().mount(container);
-    topBar.update(createProps({
-      screen: "tasks",
-      pane: "tools",
-      searchScope: {
-        summary: "Searching Release plan",
-        detail: "No active task matches. 2 completed matches shown below.",
-        placeholder: "Search tasks in Release plan\u2026",
-      },
-      selectedEpic: { title: "Release plan" },
-    }));
-
-    expect(container.innerHTML).toContain('placeholder="Search tasks in Release plan\u2026"');
-
+  test("keeps pending input on a live update and resets it when the active scope changes", () => {
+    class Node {
+      children: Node[] = [];
+      parentElement: Node | null = null;
+      value = "";
+      textContent = "";
+      append(...children: Node[]) {
+        for (const node of children) {
+          node.remove();
+          node.parentElement = this;
+          this.children.push(node);
+        }
+      }
+      remove() {
+        if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(node => node !== this);
+        this.parentElement = null;
+      }
+      focus() { doc.activeElement = this; }
+    }
+    const doc = { createElement: () => new Node(), activeElement: null as Node | null };
+    globalThis.document = doc as unknown as Document;
+    const search = createBoardSearch();
+    const first = new Node(), next = new Node();
+    search.update(first, "index", "Search epics", "ship", false);
+    const [caption, input] = first.children[0]?.children ?? [];
+    if (!caption || !input) throw new Error("Search did not mount its label and input");
+    input.value = "ship draft";
+    search.update(next, "index", "Search epics", "ship", true);
+    expect(doc.activeElement).toBe(input);
+    expect(input.value).toBe("ship draft");
+    expect(first.children).toHaveLength(0);
+    search.update(next, "archive", "Search completed epics", "", false);
+    expect(input.value).toBe("");
+    expect(caption.textContent).toBe("Search completed epics");
   });
 });

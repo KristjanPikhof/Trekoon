@@ -20,6 +20,7 @@ function render({ store }) {
   ].join("");
   return `<section class="reader-chooser"><header><h1 tabindex="-1">${archive ? "Archive" : "Epics"}</h1>
     <button data-${archive ? 'nav="epics"' : 'pane="archive"'}>${archive ? "Back to epics" : "Search archive"}</button></header>
+    <div data-search-host></div>
     ${groups || `<p>${store.searchQuery ? "No matching epics." : archive ? "No completed epics yet." : "No epics yet."}</p>`}</section>`;
 }
 

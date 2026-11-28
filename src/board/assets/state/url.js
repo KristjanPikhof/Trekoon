@@ -157,7 +157,7 @@ export function syncUrlHash(store, options = {}) {
       return;
     }
 
-    window.history.replaceState({ boardHash: hash }, "", nextUrl);
+    window.history.replaceState({ ...window.history.state, boardHash: hash }, "", nextUrl);
   }
 
   function restoreFromLocation() {

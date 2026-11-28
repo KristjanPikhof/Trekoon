@@ -26,6 +26,12 @@ export function createDelegation(rootElement, actions) {
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
+    if (target.closest("[data-skip-content]")) {
+      event.preventDefault();
+      actions.skipContent();
+      return;
+    }
+
     const mode = target.closest("[data-conversation-mode]");
     if (mode) { actions.thread.mode(mode.dataset.conversationMode); return; }
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }

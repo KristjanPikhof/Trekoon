@@ -22,13 +22,14 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-shell :where(h1,h2,h3,strong) {letter-spacing: -.022em}
 .reader-shell :where(button,h1,h2,h3,p,small) {overflow-wrap: anywhere}
 .reader-top {border-bottom: 1px solid var(--line); background: var(--paper)}
-.reader-top-inner, .reader-hero, .reader-layout, .reader-tools, .reader-search, .reader-chooser {max-width: 1456px; margin-inline: auto}
+.reader-top-inner, .reader-hero, .reader-layout, .reader-tools, .reader-chooser {max-width: 1456px; margin-inline: auto}
 .reader-top-inner {min-height: 48px; padding-inline: clamp(16px,3.6vw,56px); display: flex; align-items: center; justify-content: space-between; gap: 8px}
-.reader-brand, .reader-top nav {display: flex; align-items: center; gap: 12px}
+.reader-brand, .reader-top nav, .reader-top-actions {display: flex; align-items: center; gap: 12px}
 .reader-brand {font-size: 1.05rem; font-weight: 700; letter-spacing: -.04em; min-width: 0}
 .reader-brand svg {width: 28px; flex: none}
 .reader-repo {font-size: .88rem; color: var(--mute); font-weight: 500; letter-spacing: 0; border-left: 1px solid var(--line); padding-left: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
-.reader-top nav {gap: 2px; flex: none}
+.reader-top-actions {gap: .5rem; flex: none}
+.reader-top-actions > button {font-size: .875rem; border: 1px solid var(--line)}
 .reader-top nav button {font-size: .875rem; min-height: 44px}
 .reader-hero {padding: 14px clamp(16px,3.6vw,56px)}
 .reader-hero h1 {font-size: clamp(1.5rem,2.3vw,2rem); line-height: 1.15; letter-spacing: -.025em}
@@ -70,12 +71,12 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-detail summary, .reader-hero summary {width: fit-content}
 .reader-brief {white-space: pre-wrap; line-height: 1.5; max-width: 80ch}
 .reader-reason {font-size: .9rem; margin-top: 8px}
-.reader-chooser, .reader-search, .reader-tools {padding: 22px clamp(16px,3.6vw,56px)}
-.reader-search {padding-bottom: 0}
+.reader-chooser, .reader-tools {padding: 22px clamp(16px,3.6vw,56px)}
+.reader-search {display: grid; gap: .3rem; margin: .8rem 0; color: var(--mute); font-size: .875rem; font-weight: 570}
 .reader-search input {width: min(100%,32rem)}
 .reader-chooser header {max-width: 44rem}
 .reader-chooser h2 {font-size: 1rem; margin: 1.35rem 0 .4rem}
-.reader-epic {display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: left; width: min(100%,44rem); padding: .8rem .5rem; border-bottom: 1px solid var(--line); border-radius: 0}
+.reader-epic {display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: left; width: min(100%,44rem); padding: .8rem 0; border-bottom: 1px solid var(--line); border-radius: 0}
 .reader-epic small {flex: none}
 .reader-phone {display: none}
 @media(max-width:760px) {
@@ -252,4 +253,26 @@ button, input, textarea, select, summary {font-family: inherit}
 @media (forced-colors: active) {
   .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {border: 2px solid Highlight}
   .reader-shell :focus-visible {outline-color: Highlight}
+}
+
+.reader-skip:not(:focus) {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+.reader-skip:focus {position: fixed; top: .5rem; left: .5rem; z-index: 50; padding: .7rem; background: var(--paper); color: var(--accent)}
+.reader-switcher {width: auto; max-width: 15rem; field-sizing: content}
+.board-pilot-workspace {max-width: 64rem; margin-top: .6rem; gap: 1.45rem; overflow: visible}
+.board-pilot-workspace .board-pilot-heading {align-items: start}
+.board-pilot-heading h1 {flex: 1 1 20rem; min-width: 0; font-size: clamp(1.5rem,2.3vw,2rem); line-height: 1.18}
+.board-pilot-workspace .reader-summary {max-width: 74ch; margin-top: -.75rem}
+.board-pilot-workspace h2 {font-size: 1.35rem; margin-bottom: .4rem}
+.board-pilot-workspace details > h3 {margin-block: .85rem .2rem}
+.reader-shell .board-pilot-task-row {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(8rem,auto); gap: .6rem 1rem;
+  align-items: baseline; width: 100%; min-height: 48px; text-align: start;
+  padding: .65rem .5rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+}
+.board-pilot-task-row small {color: var(--mute); font-size: .875rem; font-weight: 450}
+.board-pilot-task-row span small {display: block; margin-top: .2rem}
+.board-pilot-task-row > small {text-align: end}
+@media (max-width: 760px) {
+  .reader-shell .board-pilot-task-row {grid-template-columns: minmax(0,1fr); gap: .2rem}
+  .board-pilot-task-row > small {text-align: start}
 }

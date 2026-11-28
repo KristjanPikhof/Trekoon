@@ -13,13 +13,14 @@ import {
   renderCheckIcon,
   renderCopyIcon,
   renderEmptyState,
+  renderEpicSwitcher,
   renderIcon,
   renderStatusBadge,
   renderTaskMeta,
   sectionLabelClasses,
   STATUS_LABELS,
 } from "./helpers.js";
-import { DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "../state/store.js";
+import { DEFAULT_STATUS_FILTER } from "../state/store.js";
 import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
 
 const ACTIVE_LANE_ORDER = ["todo", "in_progress", "blocked"];
@@ -94,15 +95,13 @@ function renderWorkspaceHeader(props) {
   const isTaskFilterNonDefault = ACTIVE_LANE_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
 
   const description = selectedEpic.description?.trim() || "";
-  const inlineSelect = `${fieldClasses()} !py-1 !px-2 !text-xs !min-h-0 !rounded-xl`;
+  const inlineSelect = fieldClasses();
   const epicStatusTooltip = "Change this epic's overall status.";
-  const epicSelectTooltip = "Switch the workspace to a different epic.";
   const notesTooltip = "Show or hide this epic's description.";
   const copyTooltip = "Copy this epic's UUID.";
   const copyLabel = `Copy epic UUID for ${selectedEpic.title}`;
   const isCopied = store.copyFeedback?.epicId === selectedEpic.id;
   const notesPanelId = `board-notes-panel-${selectedEpic.id}`;
-  const orderedEpics = orderEpicsNewestFirst(snapshotEpics);
 
   return `
     <header class="board-workspace-header">
@@ -118,16 +117,7 @@ function renderWorkspaceHeader(props) {
             </label>
           </form>
           <span class="board-wh__sep" aria-hidden="true"></span>
-          <label class="board-wh__control-label board-wh__inline-label" for="board-epic-select">
-            <span class="board-wh__control-text">Epic</span>
-            <select class="${inlineSelect}" id="board-epic-select" title="${escapeHtml(epicSelectTooltip)}" aria-label="Choose epic" ${store.isMutating ? "disabled" : ""}>
-              ${orderedEpics.map((epic) => `
-                <option value="${escapeHtml(epic.id)}" ${store.selectedEpicId === epic.id ? "selected" : ""}>
-                  ${escapeHtml(epic.title)}
-                </option>
-              `).join("")}
-            </select>
-          </label>
+          ${renderEpicSwitcher(selectedEpic.id, snapshotEpics, store.isMutating)}
         </div>
       </div>
 
@@ -383,8 +373,9 @@ function render(props) {
     : mainMarkup;
 
   return `
-    <section class="board-workspace ${panelClasses("grid min-h-0 min-w-0 grid-rows-[auto_1fr] overflow-hidden p-5 sm:p-6")}" aria-label="Workspace">
+    <section class="board-workspace ${panelClasses("grid min-h-0 min-w-0 overflow-hidden p-5 sm:p-6")}" aria-label="Workspace">
       ${headerMarkup}
+      <div data-search-host></div>
       <div class="board-content mt-4 min-h-0 min-w-0 overflow-hidden">
         ${contentMarkup}
       </div>

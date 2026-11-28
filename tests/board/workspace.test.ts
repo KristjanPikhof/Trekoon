@@ -66,7 +66,6 @@ describe("workspace epic selector", () => {
 
     expect(optionValues).toEqual([
       "epic-newest",
-      "epic-middle",
       "epic-older",
     ]);
   });
