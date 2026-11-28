@@ -2,7 +2,7 @@ import { fileDeliveryHold } from "./delivery";
 import type { Database } from "bun:sqlite";
 import { type PilotPlan, pilotReadiness, type PilotTaskPlan } from "../planning/pilot-plan";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
-import { type Criterion, type Submission } from "./submission";
+import { type Criterion, publicSubmission, type Submission } from "./submission";
 
 export interface PilotRow {
   epic_id: string;
@@ -152,7 +152,7 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
           criteria: work.criteria ?? spec.criteria,
           blockers,
           dependencies: dependencies(p, key),
-          submission: currentSubmission(work),
+          submission: publicSubmission(currentSubmission(work)),
           feedback: work.verdicts.filter((v) => v.decision === "return").map((v) => v.criterion + ": " + v.reason),
         };
       }),

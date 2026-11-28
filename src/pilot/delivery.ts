@@ -1,37 +1,15 @@
-import { createHash } from "node:crypto";
-import { closeSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { type FileSnapshot, matchesSnapshot, snapshotFile } from "./artifact-file";
 import { checkCommits, meaningful, objectInput, type Submission } from "./submission";
 
 export type Delivery =
-  | { kind: "file"; path: string; sha256: string; stamp?: string }
+  | ({ kind: "file" } & FileSnapshot)
   | { kind: "git"; commit: string }
   | { kind: "external"; url: string; revision: string; accessProof: string };
 
-function fileStamp(path: string): string {
-  const stat = statSync(path, { bigint: true });
-  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
-}
-
 export function fileDeliveryHold(delivery: Delivery | undefined): string | null {
-  if (delivery?.kind !== "file") return null;
-  try {
-    if (delivery.stamp === fileStamp(delivery.path) || fileDigest(delivery.path) === delivery.sha256) return null;
-  } catch { /* a lost file holds the same consumer as a changed file */ }
+  if (delivery?.kind !== "file" || matchesSnapshot(delivery)) return null;
   return "The accepted dependency file is missing or changed. Ask the lead to publish the exact artifact again.";
-}
-
-function fileDigest(path: string): string {
-  const fd = openSync(path, "r");
-  try {
-    if (!fstatSync(fd).isFile()) throw Error("Choose a regular artifact file.");
-    const hash = createHash("sha256");
-    const buffer = Buffer.alloc(65536);
-    for (let n = readSync(fd, buffer); n; n = readSync(fd, buffer)) hash.update(buffer.subarray(0, n));
-    return hash.digest("hex");
-  } finally {
-    closeSync(fd);
-  }
 }
 export function verifyDelivery(cwd: string, target: string, submission: Submission, input: unknown): Delivery {
   const commit = target.replace(/^git:/, "");
@@ -51,24 +29,20 @@ export function verifyDelivery(cwd: string, target: string, submission: Submissi
     }
     return { kind: "external", url: url.href, revision: submission.artifact, accessProof: receipt.accessProof };
   }
+  let file: FileSnapshot;
   try {
-    const path = realpathSync(resolve(cwd, target));
-    const stamp = fileStamp(path);
-    return { kind: "file", path, sha256: fileDigest(path), stamp };
+    file = snapshotFile(resolve(cwd, target));
   } catch {
     throw Error(
       "The delivery file is unavailable. Supply a readable versioned artifact, a submitted Git commit or a verified external URL.",
     );
   }
+  const original = submission.files?.find((f) => f.ref === submission.artifact);
+  if (original && file.sha256 !== original.sha256) throw Error("Deliver an exact copy of the submitted artifact.");
+  return { kind: "file", ...file };
 }
 export function verifyConsumerAccess(cwd: string, delivery: Delivery): void {
   if (delivery.kind === "git") checkCommits(cwd, [delivery.commit]);
-  if (delivery.kind === "file") {
-    try {
-      if (fileDigest(delivery.path) === delivery.sha256) return;
-    } catch { /* identify the recovery action below */ }
-    throw Error(
-      "The accepted dependency file is missing or changed. Ask the lead to publish the exact artifact again.",
-    );
-  }
+  const hold = fileDeliveryHold(delivery);
+  if (hold) throw Error(hold);
 }

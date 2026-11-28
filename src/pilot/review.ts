@@ -11,6 +11,7 @@ import { assign, currentSubmission, requireAssignee, requireLead, stateAfterChan
 import {
   checkCommits,
   checkCoverage,
+  checkSubmittedFiles,
   type Criterion,
   makeSubmission,
   meaningful,
@@ -132,6 +133,7 @@ export function reviewAction(
       throw Error("Identify the currently accepted submission with --ref.");
     }
     checkCommits(cwd, last.commits);
+    checkSubmittedFiles(last);
     const target = text(args.target, "the consumer-accessible commit or fixture location");
     work.delivery = verifyDelivery(cwd, target, last, args.input);
     work.availableAt = target;
@@ -203,6 +205,7 @@ export function reviewAction(
     } else {
       checkCoverage(criteria, last.evidence);
       checkCommits(cwd, last.commits);
+      checkSubmittedFiles(last);
       if (last.gaps.length) throw Error("Resolve the submitted gaps before acceptance.");
       if (spec.independentReview && work.review?.submissionId !== last.id) {
         throw Error("Await independent review of this exact submission.");

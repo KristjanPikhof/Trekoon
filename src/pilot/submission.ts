@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
+import { matchesSnapshot, snapshotReferences, type SubmittedFile } from "./artifact-file";
+
 export interface Criterion {
   id: string;
   outcome: string;
@@ -17,6 +19,7 @@ export interface Submission {
   artifact: string;
   commits: string[];
   gaps: string[];
+  files?: SubmittedFile[];
 }
 export interface Verdict {
   submissionId: string;
@@ -94,7 +97,9 @@ export function makeSubmission(
   checkCommits(cwd, commits);
   const gaps = strings(input.gaps ?? [], "gaps");
   const evidence = proofMap(input.evidence, criteria);
+  const files = snapshotReferences(cwd, [input.artifact, ...Object.values(evidence)]);
   return {
+    ...(files.length ? { files } : {}),
     id: randomUUID(),
     assignment,
     criteriaRevision: revision,
@@ -113,4 +118,18 @@ export function checkCoverage(criteria: readonly Criterion[], evidence: Record<s
   if (!criteria.length || missing.length) {
     throw Error("Missing proof for " + (missing.map((c) => c.id).join(", ") || "feature criteria"));
   }
+}
+
+export function checkSubmittedFiles(submission: Submission): void {
+  for (const file of submission.files ?? []) {
+    if (!matchesSnapshot(file)) {
+      throw Error("Submitted evidence changed or disappeared. Ask the worker for a new submission: " + file.path);
+    }
+  }
+}
+
+export function publicSubmission(submission: Submission | null) {
+  if (!submission) return null;
+  const { files, ...result } = submission;
+  return result;
 }

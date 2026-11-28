@@ -93,3 +93,38 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     f.close();
   }
 });
+
+test("a lead cannot accept a local proof file replaced after submission", () => {
+  const f = openFixture();
+  try {
+    const api = f.worker("api");
+    f.call(api, "claim");
+    writeFileSync(join(f.cwd, "responses.json"), "renewal v1");
+    const result = f.call(api, "submit", {
+      input: {
+        criteriaRevision: 1,
+        summary: "Verified contract",
+        artifact: "responses.json",
+        evidence: { contract: "responses.json" },
+      },
+    });
+    writeFileSync(join(f.cwd, "responses.json"), "unreviewed replacement");
+    expect(() => f.call(f.lead, "accept", { task: "api", ref: String(result.submission), text: "Reviewed v1" }))
+      .toThrow("evidence changed");
+    expect(f.call(api, "resume").state).toBe("review");
+    expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === api.taskId)?.submission).not.toHaveProperty(
+      "files",
+    );
+    writeFileSync(join(f.cwd, "responses.json"), "renewal v1");
+    f.call(f.lead, "accept", { task: "api", ref: String(result.submission), text: "Reviewed v1" });
+    writeFileSync(join(f.cwd, "other.json"), "unrelated file");
+    expect(() => f.call(f.lead, "deliver", { task: "api", ref: String(result.submission), target: "other.json" }))
+      .toThrow("exact copy");
+    writeFileSync(join(f.cwd, "responses.json"), "unreviewed replacement");
+    expect(() =>
+      f.call(f.lead, "deliver", { task: "api", ref: String(result.submission), target: "responses.json" })
+    ).toThrow("evidence changed");
+  } finally {
+    f.close();
+  }
+});

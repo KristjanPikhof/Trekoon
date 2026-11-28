@@ -6,7 +6,7 @@ import { amendPlan } from "./amend";
 import { reviewAction } from "./review";
 import { issueRole, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
-import { meaningful } from "./submission";
+import { meaningful, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
 import { briefFor, loadPilot, type Pilot, readPilotOverview, taskFor, taskHolds } from "./workflow";
 
@@ -131,13 +131,15 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
       return {
         ...(!selected && who.kind === "lead" ? { planHistory: p.state.planHistory ?? [] } : {}),
         history: p.state.history.filter((h) => !selected || h.task === selected.spec.id),
-        ...(selected ? { submissions: selected.work.submissions, verdicts: selected.work.verdicts } : {}),
+        ...(selected
+          ? { submissions: selected.work.submissions.map(publicSubmission), verdicts: selected.work.verdicts }
+          : {}),
         next: "resume",
       };
     }
     if (selected) {
       const brief = briefFor(p, selected.key, selected.spec, selected.work);
-      const submission = currentSubmission(selected.work);
+      const submission = publicSubmission(currentSubmission(selected.work));
       return {
         ...brief,
         inbox: inbox(p, who),
