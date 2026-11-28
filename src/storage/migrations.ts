@@ -645,13 +645,16 @@ const MIGRATIONS: readonly Migration[] = [
         UNIQUE(reply_to)
       );
       CREATE INDEX IF NOT EXISTS idx_conversation_epic_time
-      ON conversation_messages(epic_id,created_at,id);`);
+      ON conversation_messages(epic_id,created_at,id);
+      CREATE TABLE IF NOT EXISTS conversation_applied_events (
+        event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
+      );`);
     },
     down(db: Database): void {
       if (db.query("SELECT 1 FROM conversation_messages LIMIT 1").get()) {
         throw migrationDownUnsupported("0015_epic_conversation", 15);
       }
-      db.exec("DROP TABLE conversation_messages;");
+      db.exec("DROP TABLE conversation_applied_events; DROP TABLE conversation_messages;");
     },
   },
 ];

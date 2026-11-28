@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "bun:sqlite";
 
 import { loadPilot } from "../pilot/workflow";
+import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
 import { DomainError, type ErrorCode } from "./types";
@@ -31,6 +32,7 @@ export interface ConversationPost {
   epicId: string;
   taskId?: string | null;
   kind: "question" | "comment";
+  expectedRecipient?: { kind: "lead" | "owner"; name: string };
   text: string;
   requestId: string;
 }
@@ -141,8 +143,9 @@ function record(db: Database, cwd: string, fields: Omit<ConversationMessage, "id
     (id,epic_id,task_id,kind,text,author,created_at,reply_to,recipient,recipient_kind,request_id)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(id, fields.epicId, fields.taskId, fields.kind, fields.text,
       fields.author, createdAt, fields.replyTo, fields.recipient, fields.recipientKind, requestId);
-  appendEventWithGitContext(db, cwd, { entityKind: "conversation", entityId: id, operation: "conversation.created",
+  const eventId = appendEventWithGitContext(db, cwd, { entityKind: "conversation", entityId: id, operation: "conversation.created",
     fields: { ...message, requestId } });
+  db.query("INSERT INTO conversation_applied_events(event_id) VALUES (?)").run(eventId);
   return message;
 }
 
@@ -150,7 +153,7 @@ export function postConversation(db: Database, cwd: string, input: ConversationP
   validateWrite(input.text, author, input.requestId);
   if (input.kind !== "comment" && input.kind !== "question") fail("invalid_input", "Choose comment or question.");
   const git = resolveGitContext(cwd);
-  return db.transaction(() => withTransactionEventContext(db, git, () => {
+  return writeTransaction(db, () => withTransactionEventContext(db, git, () => {
     const taskId = input.taskId ?? null;
     const old = retry(db, input.epicId, author, input.requestId);
     if (old) {
@@ -163,15 +166,23 @@ export function postConversation(db: Database, cwd: string, input: ConversationP
     const task = taskId !== null ? ownerOf(db, input.epicId, taskId) : null;
     if (taskId !== null && !task) fail("not_found", "Task not found in this epic.");
     const recipientKind = input.kind === "question" ? (task?.owner ? "owner" : "lead") : null;
+    const recipient = recipientKind ? (task?.owner || "lead") : null;
+    if (input.expectedRecipient && (recipientKind !== input.expectedRecipient.kind || recipient !== input.expectedRecipient.name)) {
+      throw new DomainError({
+        code: "precondition_failed",
+        message: "The recipient changed. Review the current recipient and send again.",
+        details: { currentRecipient: { kind: recipientKind, name: recipient }, expectedRecipient: input.expectedRecipient },
+      });
+    }
     return record(db, cwd, { epicId: input.epicId, taskId, kind: input.kind, text: input.text,
-      author, replyTo: null, recipient: recipientKind ? (task?.owner || "lead") : null, recipientKind }, input.requestId);
-  })).immediate();
+      author, replyTo: null, recipient, recipientKind }, input.requestId);
+  }));
 }
 
 export function replyToConversation(db: Database, cwd: string, input: ConversationReply, actor: ConversationActor): ConversationMessage {
   validateWrite(input.text, actor.name, input.requestId);
   const git = resolveGitContext(cwd);
-  return db.transaction(() => withTransactionEventContext(db, git, () => {
+  return writeTransaction(db, () => withTransactionEventContext(db, git, () => {
     const question = db.query<ConversationMessage, [string, string]>(
       `SELECT ${COLUMNS} FROM conversation_messages WHERE epic_id=? AND id=? AND kind='question'`,
     ).get(input.epicId, input.replyTo);
@@ -189,5 +200,5 @@ export function replyToConversation(db: Database, cwd: string, input: Conversati
     }
     return record(db, cwd, { epicId: question.epicId, taskId: question.taskId, kind: "reply", text: input.text,
       author: actor.name, replyTo: question.id, recipient: null, recipientKind: null }, input.requestId);
-  })).immediate();
+  }));
 }
