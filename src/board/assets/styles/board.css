@@ -6,23 +6,26 @@
 
 :root {
   color-scheme: dark;
-  --board-bg: #0b0d12;
-  --board-bg-alt: #10131b;
-  --board-shell: rgba(15, 18, 24, 0.88);
-  --board-surface: #141922;
-  --board-surface-2: #191f2b;
-  --board-surface-3: #202636;
-  --board-border: rgba(255, 255, 255, 0.1);
-  --board-border-strong: rgba(148, 163, 184, 0.34);
-  --board-text: #f5f7fb;
-  --board-text-muted: #b6becc;
-  --board-text-soft: #8891a1;
-  --board-accent: #8b5cf6;
-  --board-accent-strong: #9f75ff;
-  --board-accent-soft: rgba(139, 92, 246, 0.09);
+  --board-on-accent: #242348;
+  --board-pressed: #414450;
+  --board-focus: #d0ccff;
+  --board-bg: #17191d;
+  --board-bg-alt: #202227;
+  --board-shell: var(--board-surface);
+  --board-surface: #23252b;
+  --board-surface-2: var(--board-bg-alt);
+  --board-surface-3: #303239;
+  --board-border: #40434c;
+  --board-border-strong: #959aab;
+  --board-text: #f0f1f5;
+  --board-text-muted: #b0b5c2;
+  --board-text-soft: var(--board-text-muted);
+  --board-accent: #bbb9ff;
+  --board-accent-strong: color-mix(in srgb, var(--board-accent), var(--board-text) 14%);
+  --board-accent-soft: #303049;
   --board-success: #22c55e;
   --board-warning: #f59e0b;
-  --board-danger: #ef4444;
+  --board-danger: #ffafbc;
   --board-info: #38bdf8;
   --board-shadow: 0 14px 38px rgba(0, 0, 0, 0.28);
   --board-glow: rgba(139, 92, 246, 0.08);
@@ -30,23 +33,26 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --board-bg: #f4f6fb;
-  --board-bg-alt: #edf1f7;
-  --board-shell: rgba(255, 255, 255, 0.82);
-  --board-surface: #ffffff;
-  --board-surface-2: #f8faff;
-  --board-surface-3: #eef2ff;
-  --board-border: rgba(15, 23, 42, 0.1);
-  --board-border-strong: rgba(71, 85, 105, 0.22);
-  --board-text: #111827;
-  --board-text-muted: #4b5563;
-  --board-text-soft: #6b7280;
-  --board-accent: #7c3aed;
-  --board-accent-strong: #6d28d9;
-  --board-accent-soft: rgba(124, 58, 237, 0.07);
+  --board-on-accent: #fff;
+  --board-pressed: #dce0e8;
+  --board-focus: var(--board-accent);
+  --board-bg: #fcfcfd;
+  --board-bg-alt: #f3f4f7;
+  --board-shell: var(--board-surface);
+  --board-surface: #fff;
+  --board-surface-2: var(--board-bg-alt);
+  --board-surface-3: #ebedf2;
+  --board-border: #d5d8e0;
+  --board-border-strong: #73798b;
+  --board-text: #23262e;
+  --board-text-muted: #555d6d;
+  --board-text-soft: var(--board-text-muted);
+  --board-accent: #4745a3;
+  --board-accent-strong: color-mix(in srgb, var(--board-accent), var(--board-text) 14%);
+  --board-accent-soft: #eaeafa;
   --board-success: #16a34a;
   --board-warning: #d97706;
-  --board-danger: #dc2626;
+  --board-danger: #972335;
   --board-info: #0284c7;
   --board-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
   --board-glow: rgba(124, 58, 237, 0.05);
@@ -62,21 +68,9 @@ body,
 body {
   margin: 0;
   min-height: 100dvh;
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  background-color: var(--board-bg-alt);
-  background-image:
-    radial-gradient(circle at top left, var(--board-glow), transparent 22%),
-    linear-gradient(180deg, var(--board-bg), var(--board-bg-alt));
-  background-attachment: fixed;
+  font: 100% -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: var(--board-bg);
   color: var(--board-text);
-}
-
-:where(button, select, input, summary, a, [role="button"], [role="tab"]):focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--board-bg) 78%, transparent),
-    0 0 0 4px var(--board-border-strong),
-    0 8px 18px color-mix(in srgb, var(--board-accent) 10%, transparent);
 }
 
 html.board-scroll-locked,
@@ -377,53 +371,9 @@ body.board-scroll-locked {
   letter-spacing: 0.12em;
 }
 
-.board-detail-surface--modal .board-detail-action {
-  min-height: 38px;
-  border-radius: 12px;
-  padding: 0 14px;
-  border-color: color-mix(in srgb, var(--board-border) 72%, transparent);
-  background: color-mix(in srgb, var(--board-surface-2) 72%, transparent);
-  box-shadow: none;
-  font-size: 13px;
-  line-height: 1;
-}
-
-.board-detail-surface--modal .board-detail-action:hover {
-  border-color: color-mix(in srgb, var(--board-border-strong) 72%, transparent);
-  background: color-mix(in srgb, var(--board-surface-2) 88%, white 4%);
-}
-
-.board-detail-surface--modal .board-detail-action--primary {
-  border-color: color-mix(in srgb, var(--board-accent) 42%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 18%, var(--board-surface-2));
-  color: color-mix(in srgb, var(--board-accent) 58%, white);
-}
-
-.board-detail-surface--modal .board-detail-action--primary:hover {
-  border-color: color-mix(in srgb, var(--board-accent) 58%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 24%, var(--board-surface-2));
-}
-
-.board-detail-surface--modal .board-detail-action--danger {
-  border-color: color-mix(in srgb, var(--board-danger) 32%, var(--board-border));
-  color: color-mix(in srgb, var(--board-danger) 42%, var(--board-text));
-}
-
-.board-detail-surface--modal .board-detail-action--danger:hover {
-  border-color: color-mix(in srgb, var(--board-danger) 54%, var(--board-border));
-  background: color-mix(in srgb, var(--board-danger) 10%, var(--board-surface-2));
-  color: color-mix(in srgb, var(--board-danger) 58%, white);
-}
-
 .board-detail-surface--modal .board-status-correction {
   align-items: end;
   gap: 10px;
-}
-
-.board-detail-surface--modal .board-status-correction__submit {
-  min-height: 44px;
-  padding-inline: 16px;
-  white-space: nowrap;
 }
 
 .board-detail-surface--modal .board-detail-nested {
@@ -447,31 +397,6 @@ body.board-scroll-locked {
   justify-content: space-between;
   gap: 16px;
 }
-
-.board-button--destructive {
-  border-color: color-mix(in srgb, var(--board-danger) 58%, var(--board-border));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--board-danger) 88%, #f97316 12%), color-mix(in srgb, var(--board-danger) 68%, #7f1d1d 32%));
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 14px 28px rgba(127, 29, 29, 0.26);
-}
-
-.board-button--destructive:hover {
-  border-color: color-mix(in srgb, var(--board-danger) 74%, white 8%);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--board-danger) 100%, #fb7185 10%), color-mix(in srgb, var(--board-danger) 78%, #991b1b 22%));
-}
-
-.board-button--destructive:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--board-bg) 78%, transparent),
-    0 0 0 4px color-mix(in srgb, var(--board-danger) 42%, white 12%),
-    0 14px 28px rgba(127, 29, 29, 0.26);
-}
-
 
 .board-layout--overview .board-table {
   min-height: 0;
@@ -1526,16 +1451,6 @@ body.board-scroll-locked {
   flex-shrink: 0;
 }
 
-.board-wh__controls select {
-  min-height: 32px !important;
-  height: 32px;
-  padding-block: 0 !important;
-  border-radius: 8px !important;
-  border-color: transparent;
-  font-size: 0.75rem;
-  line-height: 1;
-}
-
 .board-wh__inline-label {
   display: inline-flex;
   align-items: center;
@@ -1638,7 +1553,7 @@ body.board-scroll-locked {
 .board-view-switch__tab--active {
   border-color: color-mix(in srgb, var(--board-border-strong) 60%, var(--board-border));
   background: rgba(255, 255, 255, 0.055);
-  color: var(--board-text);
+  color: var(--board-accent);
   box-shadow: none;
 }
 
@@ -2635,13 +2550,6 @@ textarea,
 .focus\:px-4:focus { padding-inline: 1rem; }
 .focus\:py-2:focus { padding-block: 0.5rem; }
 .focus\:text-white:focus { color: #fff; }
-
-/* ───── Important overrides for compact form selects ───── */
-
-.\!py-1 { padding-block: 0.25rem !important; }
-.\!px-2 { padding-inline: 0.5rem !important; }
-.\!text-xs { font-size: 0.75rem !important; line-height: 1rem !important; }
-.\!min-h-0 { min-height: 0 !important; }
 
 @media (max-width: 640px) {
   .board-shell-v2__frame,

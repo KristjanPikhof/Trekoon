@@ -339,13 +339,15 @@ describe("task detail review surface", () => {
   });
 
   test("keeps modal detail actions visually aligned with form controls", () => {
-    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
-    const actionRule = cssSource.match(/\.board-detail-surface--modal \.board-detail-action\s*\{[^}]+\}/)?.[0] ?? "";
-
-    expect(actionRule).toContain("min-height: 38px;");
-    expect(actionRule).toContain("border-radius: 12px;");
-    expect(actionRule).toContain("padding: 0 14px;");
-    expect(actionRule).not.toContain("min-height: 32px;");
+    const html = renderTaskSurface({ task, epics: [], snapshot, isMutating: false });
+    expect(html).toMatch(/<button[^>]+class="board-button board-button--primary[^"]*"[^>]*>Save task/);
+    expect(html).toMatch(/<select class="board-field" name="status"/);
+    const css = readFileSync(join(process.cwd(), "src/board/assets/styles/reading.css"), "utf8");
+    for (const selector of [".board-button, .thread-send", '.board-field, input[type="search"], .thread-compose textarea']) {
+      const rule = css.split(`.reader-shell :is(${selector}) {`)[1]?.split("}")[0] ?? "";
+      expect(rule).toContain("min-height: 40px;");
+      expect(rule).toContain("border-radius: 7px;");
+    }
   });
 
   test("uses quiet rounded metadata chips in task detail", () => {

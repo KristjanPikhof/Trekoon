@@ -44,7 +44,7 @@ export function secondaryPanelClasses(extra = "") {
 }
 
 export function sectionLabelClasses() {
-  return "text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--board-text-soft)]";
+  return "board-section-label";
 }
 
 export function neutralChipClasses() {
@@ -52,25 +52,11 @@ export function neutralChipClasses() {
 }
 
 export function buttonClasses(options = {}) {
-  const kind = options.kind ?? "secondary";
-  const iconOnly = options.iconOnly ?? false;
-
-  return cx(
-    "inline-flex items-center justify-center gap-2 rounded-2xl border text-sm font-medium transition duration-200",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--board-bg)]",
-    iconOnly ? "h-10 w-10 px-0" : "min-h-10 px-4 py-2.5",
-    kind === "primary"
-      ? "border-[var(--board-accent)] bg-[var(--board-accent)] text-white hover:bg-[var(--board-accent-strong)] hover:border-[var(--board-accent-strong)]"
-      : "border-[var(--board-border)] bg-white/[0.04] text-[var(--board-text)] hover:bg-white/[0.08] hover:border-[var(--board-border-strong)]",
-  );
+  return cx("board-button", options.kind === "primary" && "board-button--primary", options.iconOnly && "board-button--icon");
 }
 
 export function fieldClasses() {
-  return cx(
-    "w-full rounded-2xl border border-[var(--board-border)] bg-[var(--board-surface-2)] px-3.5 py-3 text-sm text-[var(--board-text)] shadow-sm transition",
-    "placeholder:text-[var(--board-text-soft)] focus:border-[var(--board-border-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--board-accent-soft)]",
-    "disabled:cursor-not-allowed disabled:opacity-60",
-  );
+  return "board-field";
 }
 
 function statusBadgeClasses(status) {

@@ -1,38 +1,23 @@
+/* Reader and board tools share the palette defined in board.css. */
 :root {
-  --canvas: #17191d;
-  --side: #202227;
-  --paper: #23252b;
-  --ink: #f0f1f5;
-  --mute: #b0b5c2;
-  --line: #40434c;
-  --accent: #bbb9ff;
-  --picked: #303049;
-  --fill: #adaae5;
-}
-:root[data-theme="light"] {
-  --canvas: #fcfcfd;
-  --side: #f3f4f7;
-  --paper: white;
-  --ink: #23262e;
-  --mute: #555d6d;
-  --line: #d5d8e0;
-  --accent: #4745a3;
-  --picked: #eaeafa;
-  --fill: #6463a9;
-}
-body {
-  background: var(--canvas);
-  color: var(--ink);
-  font: 100% -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --canvas: var(--board-bg);
+  --side: var(--board-bg-alt);
+  --paper: var(--board-surface);
+  --ink: var(--board-text);
+  --mute: var(--board-text-muted);
+  --line: var(--board-border);
+  --accent: var(--board-accent);
+  --picked: var(--board-accent-soft);
+  --fill: var(--board-accent);
 }
 .reader-shell [hidden] {display: none !important}
 .reader-shell :where(h1,h2,h3,p) {margin: 0}
-.reader-shell :where(button,input,textarea,select) {font: inherit; color: inherit}
-.reader-shell :where(button,summary) {cursor: pointer}
-.reader-shell :where(button) {background: transparent; border: 0; border-radius: 7px; padding: .55rem .72rem; font-weight: 570}
-.reader-shell :where(button,summary):hover {background-color: var(--side)}
-.reader-shell :where(button,summary,input,textarea,select,[tabindex]):focus-visible {
-  outline: 3px solid var(--accent); outline-offset: 2px; box-shadow: none;
+button, input, textarea, select, summary {font-family: inherit}
+.reader-shell :where(button, summary) {cursor: pointer}
+.reader-shell :where(button) {
+  min-height: 40px; border: 1px solid transparent; border-radius: 7px;
+  padding: .45rem .72rem; background: transparent; color: inherit;
+  font-size: .925rem; font-weight: 570; line-height: 1.35;
 }
 .reader-shell :where(h1,h2,h3,strong) {letter-spacing: -.022em}
 .reader-shell :where(button,h1,h2,h3,p,small) {overflow-wrap: anywhere}
@@ -71,7 +56,7 @@ body {
 }
 .reader-plan h3 {color: var(--mute); font-size: .82rem; font-weight: 650; margin: 19px 0 4px}
 .reader-row {display: grid; grid-template-columns: 19px 1fr; gap: 7px; width: 100%; text-align: left; border: 1px solid transparent; padding: 9px 8px; font-weight: 590; line-height: 1.35}
-.reader-row:hover {background: var(--paper)}
+
 .reader-row[aria-current=true] {border-color: var(--fill); background: var(--picked); color: var(--accent)}
 .reader-row small, .reader-detail small, .reader-epic small {display: block; color: var(--mute); font-size: .81rem; font-weight: 450; margin-top: 2px}
 .reader-whole {margin-top: 14px}
@@ -82,12 +67,12 @@ body {
 .reader-detail h2 {font-size: 1.3rem}
 .reader-detail p {color: var(--ink)}
 .reader-detail small {margin-top: 6px}
-.reader-detail summary, .reader-hero summary {padding-block: 8px; color: var(--mute); width: fit-content; font-size: .85rem}
+.reader-detail summary, .reader-hero summary {width: fit-content}
 .reader-brief {white-space: pre-wrap; line-height: 1.5; max-width: 80ch}
 .reader-reason {font-size: .9rem; margin-top: 8px}
 .reader-chooser, .reader-search, .reader-tools {padding: 22px clamp(16px,3.6vw,56px)}
 .reader-search {padding-bottom: 0}
-.reader-search input {background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .65rem .75rem; width: min(100%,32rem)}
+.reader-search input {width: min(100%,32rem)}
 .reader-chooser header {max-width: 44rem}
 .reader-chooser h2 {font-size: 1rem; margin: 1.35rem 0 .4rem}
 .reader-epic {display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: left; width: min(100%,44rem); padding: .8rem .5rem; border-bottom: 1px solid var(--line); border-radius: 0}
@@ -111,13 +96,11 @@ body {
   .reader-shell *, .reader-shell *::before, .reader-shell *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
 }
 @media(prefers-reduced-transparency: reduce) {
-  .board-task-modal-backdrop, .board-modal-backdrop, .board-confirm-backdrop {background: var(--side); backdrop-filter: none}
+  .reader-shell :is(.board-task-modal-backdrop, .board-modal-backdrop, .board-confirm-backdrop, .board-toast) {background: var(--side); backdrop-filter: none}
 }
 
 /* Task details share the reading pane's typography and spacing. */
-.board-task-modal {font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif}
 .board-task-modal .board-detail-surface__title-row {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 10px}
-.board-task-modal .board-detail-surface__title-row button {min-height: 44px; padding-inline: 12px}
 .task-detail-epic, .task-detail-owner, .task-detail-footnote {color: var(--mute); font-size: .875rem}
 .task-detail-epic {margin: 0 0 5px}
 .board-task-modal .board-detail-surface__meta {align-items: center; gap: 12px}
@@ -140,4 +123,133 @@ body {
 }
 @media(max-width:760px) {
   .board-task-modal .board-detail-surface {min-height: 0}
+}
+
+/* Shared controls for the reader, board tools and their dialogs. */
+.board-section-label {
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--mute);
+}
+.reader-shell :is(.board-button, .thread-send) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 40px;
+  padding: .45rem .72rem;
+  border: 1px solid var(--board-border-strong);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .925rem;
+  font-weight: 570;
+  line-height: 1.35;
+}
+.reader-shell .board-button--icon {width: 40px; padding-inline: 0}
+.reader-shell :is(.board-button--primary, .thread-send) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--board-on-accent);
+}
+.reader-shell :is(.board-button--destructive, .board-detail-action--danger) {
+  background: var(--paper);
+  border-color: var(--board-danger);
+  color: var(--board-danger);
+}
+.reader-shell :is(.board-field, input[type="search"], .thread-compose textarea) {
+  max-width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--board-border-strong);
+  border-radius: 7px;
+  padding: .55rem .7rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.board-field {width: 100%}
+.reader-shell :is(input, textarea)::placeholder {color: var(--mute); opacity: 1}
+.reader-shell :is(input, select, textarea):is([aria-invalid="true"], :user-invalid) {border-color: var(--board-danger)}
+.reader-shell summary {
+  min-height: 40px;
+  padding-block: .55rem;
+  border-radius: 7px;
+  color: var(--mute);
+  font-size: .925rem;
+  font-weight: 570;
+  line-height: 1.4;
+}
+.reader-shell .reader-row, .reader-shell .reader-epic {min-height: 48px}
+.reader-shell :is(.thread-mode, .board-view-switch) {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--board-border-strong);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.reader-shell :is(.thread-mode button, .board-view-switch__tab, .board-filter-pill) {
+  min-height: 34px;
+  padding: .3rem .6rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 570;
+  letter-spacing: normal;
+  text-transform: none;
+  opacity: 1;
+}
+.reader-shell :is([aria-current="true"], button[aria-pressed="true"], .board-wh__notes-btn--active) {
+  background: var(--picked);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.reader-shell :is(button, summary, [role="button"]):not(:disabled):hover {
+  background-color: var(--board-surface-3);
+}
+.reader-shell :is(button, summary, [role="button"]):not(:disabled):active {
+  background-color: var(--board-pressed);
+}
+.reader-shell :is(.board-button--primary, .thread-send):not(.board-button--destructive):not(:disabled):hover {
+  background-color: var(--board-accent-strong);
+}
+.reader-shell :is(.board-button--primary, .thread-send):not(.board-button--destructive):not(:disabled):active {
+  background-color: color-mix(in srgb, var(--accent), var(--ink) 24%);
+}
+.reader-shell :is(button, input, select, textarea):disabled {
+  background: var(--line);
+  border-color: var(--line);
+  color: var(--mute);
+  cursor: default;
+  opacity: 1;
+  box-shadow: none;
+}
+.reader-shell [aria-busy="true"] {cursor: progress}
+.reader-shell :is(button, a, summary, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid var(--board-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .reader-shell :is(button, summary, .board-field, input[type="search"], .thread-mode button, .board-view-switch__tab, .board-filter-pill) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (prefers-contrast: more) {
+  :root, :root[data-theme="light"] {
+    --board-border: var(--board-text-muted);
+    --board-border-strong: var(--board-text);
+  }
+  .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {border-width: 2px}
+}
+@media (forced-colors: active) {
+  .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {border: 2px solid Highlight}
+  .reader-shell :focus-visible {outline-color: Highlight}
 }
