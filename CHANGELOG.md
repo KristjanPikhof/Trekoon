@@ -4,6 +4,10 @@ All notable changes to Trekoon are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Opt-in lead-reviewed epics store the agreed plan, scoped assignments, submitted revisions, evidence, review feedback and accepted dependency results. Import a `pilot` plan with `epic create --from-file` and run `pilot resume` with the role issued for that epic.
+
 ## 0.6.1
 
 ### Added

@@ -731,3 +731,19 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 - [Quickstart](quickstart.md)
 - [Command reference](commands.md)
 - [AI agents and the Trekoon skill](ai-agents.md)
+
+
+## Lead-reviewed pilot epics
+
+`epic create --from-file` and `epic show` include `data.pilot` and
+`data.readiness` for an enrolled epic. The former preserves the imported
+plan with actual task IDs, revision numbers and stable criterion IDs.
+The latter describes planning holds. Read `pilot resume` with the
+participant's role for current decisions, assignments and next actions.
+
+A pilot action uses the existing CLI envelope. `command` is `pilot.<verb>`.
+Role issuance returns assignment information and writes the credential to a
+new private file. A worker's `submit` names the current criteria revision
+and includes an evidence map keyed by criterion ID. Use the returned
+submission ID when recording a review, return or acceptance. See the
+[pilot command guide](commands.md#pilot) for input shapes.

@@ -52,6 +52,20 @@ execution because those modes may need structured questions, local progress
 displays, subagent delegation, review agents, and runtime-specific
 orchestration.
 
+## Lead and worker roles
+
+For an enrolled epic, pass the worker its epic ID, task ID and the path of
+its private role file through `TREKOON_ROLE_FILE`. Run `pilot claim` to
+receive its brief. Follow the host project's commit rules and include the
+exact commits or versioned artifacts in the submission. A worker who loses
+context can run `pilot resume` with the same role. A new assignee receives
+a new role and can retrieve earlier feedback with `pilot history`.
+
+The lead checks the specific submission and returns any unmet criterion.
+A later acceptance names the corrected submission. Ask the user before
+changing an agreed outcome. The [pilot command guide](commands.md#pilot)
+covers the assignment and review commands.
+
 ## Install the skill
 
 ```bash

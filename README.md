@@ -85,11 +85,14 @@ You rarely type these yourself, but this is what happens under the hood:
 | Read the full task | `trekoon --toon task show <id> --all` |
 | Hand a task to a sub-agent | `trekoon --toon task brief <id> --owner <name>` |
 | Log progress | `trekoon --toon task update <id> --append "note"` |
-| Finish a task | `trekoon --toon task done <id>` |
+| Resume a lead-reviewed pilot | `trekoon --toon pilot resume <epic-id>` |
+| Finish an ordinary task | `trekoon --toon task done <id>` |
 
 `task done` answers with **what just became ready**, so the agent immediately knows the next move. No polling, no guessing.
 
 Full list: [docs/commands.md](docs/commands.md).
+
+To use lead review, import a plan with a top-level `pilot` object. Workers submit proof against named criteria and the lead accepts a specific submission. See the [pilot command guide](docs/commands.md#pilot).
 
 ## Good to know
 
