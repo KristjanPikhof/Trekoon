@@ -1,4 +1,5 @@
 import { preserveDetailsState } from "./Component.js";
+import { renderPilotWorkspace } from "./PilotReview.js";
 import { renderTaskCard } from "./TaskCard.js";
 import {
   cx,
@@ -346,6 +347,8 @@ function render(props) {
     recentlyDoneTasks,
     visibleTasks,
   } = props;
+
+  if (selectedEpic.pilot) return renderPilotWorkspace(selectedEpic, snapshotEpics, store.search);
 
   const selectedTaskId = selectedTask?.id ?? null;
   const taskGroups = normalizeTaskGroups(activeTaskGroups, visibleTasks);

@@ -629,6 +629,9 @@ export function createBoardActions(options) {
         return;
       }
 
+      // Native controls handle Enter themselves, including the task button that restores focus on close.
+      if (event.key === "Enter" && activeElement?.closest?.("button, a[href], summary")) return;
+
       if (event.key === "Enter" && currentIndex >= 0) {
         event.preventDefault();
         focusTaskDetail?.();
