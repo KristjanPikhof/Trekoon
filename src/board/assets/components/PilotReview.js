@@ -1,4 +1,4 @@
-import { buttonClasses, escapeHtml, fieldClasses, renderEpicSwitcher } from "./helpers.js";
+import { buttonClasses, escapeHtml, fieldClasses, renderEpicSwitcher, renderReadingBrief } from "./helpers.js";
 
 const STATE_LABELS = {
   ready: "Available", assigned: "Assigned", active: "In progress",
@@ -11,8 +11,9 @@ function textList(values) {
 }
 
 function taskButton(task, location) {
-  const dependencies = (task.dependencies || []).map(dep => dep.result ? `Depends on ${dep.title} · ${dep.result}` : `Depends on ${dep.title}`);
-  const notes = [...dependencies, ...task.blockers];
+  const dependencies = (task.dependencies || []).map(dep =>
+    [`Depends on ${dep.title}`, dep.result, dep.accessIssue].filter(Boolean).join(" · "));
+  const notes = [...dependencies, ...(task.holds ?? task.blockers)];
   const status = location === "review" ? "Review submission" : STATE_LABELS[task.state] || task.state;
   return `<button type="button" class="board-pilot-task-row" data-task-id="${escapeHtml(task.id)}" data-pilot-opener="${location}">
     <span><strong>${escapeHtml(task.title)}</strong>${notes.map(note => `<small>${escapeHtml(note)}</small>`).join("")}</span>
@@ -31,7 +32,7 @@ export function renderPilotWorkspace(epic, epics, search) {
 
   return `<section class="board-pilot board-pilot-workspace" aria-label="Workspace">
     <header class="board-pilot-heading"><h1 tabindex="-1">${escapeHtml(epic.title)}</h1>${renderEpicSwitcher(epic.id, epics)}</header>
-    <p class="reader-summary">${escapeHtml(pilot.goal)}</p>
+    <div>${renderReadingBrief(pilot.goal, "Full epic brief")}</div>
     <section><h2>Needs a decision</h2>
       ${pending.length ? pending.map(task => taskButton(task, "review")).join("") : "<p>No submissions awaiting review.</p>"}
     </section>
