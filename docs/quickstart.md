@@ -120,10 +120,16 @@ validation is fixed by editing one line and rerunning:
 mkdir -p .trekoon/plans
 PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
 # write the plan JSON to $PLAN, then:
-trekoon --toon epic create --from-file "$PLAN" --dry-run   # validate first
-trekoon --toon epic create --from-file "$PLAN"
+trekoon --toon epic create --from-file "$PLAN" --quality strict --dry-run
+trekoon --toon epic create --from-file "$PLAN" --quality strict
 trekoon --toon epic waves <epic-id>                        # wave table + graph warnings
 ```
+
+Plan quality is opt-in for compatibility. Omitting `--quality` keeps the
+existing output, `warn` reports issues and still creates, and `strict` blocks
+error-level findings before writes. Reports include readiness, summary and
+coverage counts, and path-specific issues. The installed Trekoon skill always
+uses `strict` for the dry-run and real create from the same file.
 
 See [Command reference: Structured plans](commands.md#structured-plans---from-file)
 for the JSON shape. `--from-file <path>` requires a regular file and enforces the plan-size cap; `--from-file -` reads stdin through a capped reader. Never write

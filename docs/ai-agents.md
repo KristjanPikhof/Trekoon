@@ -152,10 +152,16 @@ fixed by editing one line in the file instead of re-emitting the plan:
 mkdir -p .trekoon/plans
 PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
 # write the plan JSON to $PLAN, then:
-trekoon --toon epic create --from-file "$PLAN" --dry-run   # preflight
-trekoon --toon epic create --from-file "$PLAN"             # create graph
+trekoon --toon epic create --from-file "$PLAN" --quality strict --dry-run
+trekoon --toon epic create --from-file "$PLAN" --quality strict
 trekoon --toon epic waves <epic-id>                        # wave table + warnings
 ```
+
+Keep `strict` on both calls and fix reported issues in the same plan file.
+`warn` is available to non-skill callers that want a report without a gate;
+omitting `--quality` preserves the previous output. The report includes
+`handoffReady`, summary and coverage counts, and path-specific issues. Do not
+hand off a plan until strict quality and the live wave check both pass.
 
 Never write plan files anywhere else in the project. `--from-file <path>` requires a regular file and enforces the plan-size cap; `--from-file -` reads
 stdin through a capped reader.

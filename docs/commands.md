@@ -204,9 +204,37 @@ anywhere else in the repository:
 mkdir -p .trekoon/plans
 PLAN=.trekoon/plans/plan-$(date +%Y%m%d-%H%M%S).json
 # write the plan JSON to $PLAN
-trekoon --toon epic create --from-file "$PLAN" --dry-run
-trekoon --toon epic create --from-file "$PLAN"
+trekoon --toon epic create --from-file "$PLAN" --quality strict --dry-run
+trekoon --toon epic create --from-file "$PLAN" --quality strict
 ```
+
+`--quality` is file-plan-only and opt-in, so omitting it preserves the existing
+create behavior and machine payload. The installed Trekoon skill uses `strict`
+for both the dry-run and real create from the same file.
+
+| Mode | Behavior |
+|---|---|
+| Omitted | Runs structural graph validation with no `data.quality` field. |
+| `warn` | Adds the quality report and proceeds to dry-run validation or creation even when it contains errors. |
+| `strict` | Rejects error-level findings before rows or events are written; warnings are reported and creation continues. |
+
+The `data.quality` report contains `mode`, `handoffReady`, summary and coverage
+counts, and path-specific `issues` with a code, severity, evidence, and
+remediation. Checks cover required epic sections, owned task contracts,
+behavior-task decomposition, runnable verification, closeable subtasks,
+unresolved implementation choices, and temporary source paths. Stable issue
+codes are `plan_epic_contract_missing`, `plan_task_contract_missing`,
+`plan_task_not_decomposed`, `plan_subtask_not_closeable`,
+`plan_verification_not_runnable`, `plan_decision_unresolved`, and
+`plan_source_not_durable`. A requested report remains in failure data when
+structural graph validation also fails. `--quality` requires `--from-file`;
+missing or unsupported values return `invalid_input`.
+
+`tasksWithSubtasks` in coverage makes behavior-task decomposition visible;
+atomic docs, review, fixes, decision, research, and spike tasks are exempt.
+Verification commands use explicit syntax rather than an executable allowlist:
+wrap the command in backticks, prefix it with `$`, or introduce it with `run`,
+then state the expected result.
 
 If validation fails, fix the offending line in the file and rerun the
 dry-run — no need to rewrite the plan. The directory is gitignored and safe
@@ -247,7 +275,8 @@ options. Task owner is included in `session`, `task ready`, `task show`,
 
 Machine-mode create/expand responses preserve stable
 `EpicRecord`/`TaskRecord`/`SubtaskRecord` shapes, including `description`, plus
-mappings and counts.
+mappings and counts. File-plan create responses also include `data.quality`
+when `--quality warn|strict` is requested.
 
 ### Inline specs
 
@@ -261,13 +290,17 @@ which needs no escaping.
 Add `--dry-run` to either create form to validate without writing:
 
 ```bash
-trekoon --toon epic create --from-file .trekoon/plans/plan-<datetime>.json --dry-run
+trekoon --toon epic create --from-file .trekoon/plans/plan-<datetime>.json --quality strict --dry-run
 ```
 
 On failure, fix the reported line in the plan file and rerun — issues are
 reported per path (`$.tasks[3].status: ...`), so retries are one-line edits.
 
-Dry-run validates the same graph as real create, including required fields, existing refs, unknown `@temp-key` refs, duplicate edges, and cycles. It returns per-spec `tempKey`/`title`/`status`/`owner`/`descriptionChars` plus total counts, and writes no rows or events.
+Dry-run validates the same graph as real create, including required fields,
+existing refs, unknown `@temp-key` refs, duplicate edges, and cycles. With
+`--quality`, it also returns the semantic quality report. It returns per-spec
+`tempKey`/`title`/`status`/`owner`/`descriptionChars` plus total counts, and
+writes no rows or events.
 
 ## Epic waves
 

@@ -51,7 +51,7 @@ Start with `session` (returns `suggestions`); add `--epic <id>` when known. Use 
 
 - Agents pass `--toon` explicitly; non-TTY stdout without `--json`/`--toon` stays JSON for compatibility.
 - Prefer small reads: `session`, `task ready --limit 1`, `epic waves --summary`, `dep list/reverse`, targeted `show`.
-- Planning: write plan JSON to gitignored `.trekoon/plans/plan-<datetime>.json` (verbatim values, owner inline), preflight `epic create --from-file <path> --dry-run`, create from that same file, validate with `epic waves <epic-id>`. Fix failures by editing one line in the file, not re-emitting. Never write plan files elsewhere in the project.
+- Planning: write plan JSON to gitignored `.trekoon/plans/plan-<datetime>.json` (verbatim values, owner inline), preflight `epic create --from-file <path> --quality strict --dry-run`, create from that same file with `--quality strict`, then validate with `epic waves <epic-id>`. Fix failures by editing one line in the file, not re-emitting. Never write plan files elsewhere in the project.
 - Bulk updates: narrow `--ids`; tasks accept `--append`/`--status`/`--owner`.
 - Append progress/verification/blockers with `--append`; rewrite descriptions only to fix plans.
 - Claude Code: parallel `Bash` Trekoon batches are read-only except atomic `task claim`/`subtask claim`; serialize `task done`/status changes after reread.

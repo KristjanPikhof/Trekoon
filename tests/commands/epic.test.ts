@@ -46,6 +46,113 @@ interface StorageCounts {
   readonly events: number;
 }
 
+interface PlanQualityIssueData {
+  readonly code: string;
+  readonly severity: "error" | "warning";
+  readonly path: string;
+  readonly message: string;
+  readonly evidence: string;
+  readonly remediation: string;
+}
+
+interface PlanQualityReportData {
+  readonly mode: "warn" | "strict";
+  readonly handoffReady: boolean;
+  readonly summary: {
+    readonly errors: number;
+    readonly warnings: number;
+    readonly total: number;
+  };
+  readonly coverage: {
+    readonly taskCount: number;
+    readonly subtaskCount: number;
+    readonly tasksWithOwner: number;
+    readonly tasksWithRequiredSections: number;
+    readonly tasksWithSubtasks: number;
+    readonly subtasksWithCompletion: number;
+    readonly subtasksWithVerification: number;
+  };
+  readonly issues: readonly PlanQualityIssueData[];
+}
+
+function writeCompliantQualityPlan(
+  cwd: string,
+  deps: readonly { readonly source: string; readonly dependsOn: string }[] = [],
+): string {
+  const filename = "quality-plan.json";
+  writeFileSync(
+    join(cwd, filename),
+    JSON.stringify({
+      title: "Parser: normalize plan input for reliable execution",
+      description: [
+        "Goal: Make parser input normalization predictable for callers.",
+        "In scope: Parser normalization, focused tests, documentation, review, and fixes.",
+        "Out of scope: Network and billing behavior.",
+        "Success: Valid input is normalized and malformed input returns invalid_input.",
+        "Verification gates: Parser tests and TypeScript compilation pass before handoff.",
+      ].join("\n"),
+      tasks: [
+        {
+          key: "parser",
+          title: "[Parser] normalize plan input to stable records",
+          description: [
+            "Target files: src/parser.ts, tests/parser.test.ts",
+            "Read first: src/legacy-parser.ts validation flow",
+            "Do not touch: src/billing/*",
+            "Acceptance: Valid input returns normalized records and malformed input returns invalid_input.",
+            "Verify: run `bun test tests/parser.test.ts`; expect exit 0 and parser cases pass.",
+            "Evidence: Append the command exit code and passing test count.",
+            "Parallelism: This lane owns parser paths and is safe with docs work.",
+          ].join("\n"),
+          owner: "parser-lane",
+        },
+      ],
+      subtasks: [
+        {
+          parent: "@parser",
+          key: "parser-tests",
+          title: "Add parser contract cases",
+          description: [
+            "Artifact: tests/parser.test.ts",
+            "Completion: Success and malformed-input cases assert normalized output and error codes.",
+            "Verify: run `bun test tests/parser.test.ts`; expect exit 0 and parser rows pass.",
+          ].join("\n"),
+        },
+      ],
+      deps,
+    }),
+  );
+  return filename;
+}
+
+function writeIncompleteQualityPlan(cwd: string): string {
+  const filename = "quality-plan.json";
+  writeFileSync(
+    join(cwd, filename),
+    JSON.stringify({
+      title: "Parser cleanup",
+      description: "Improve parser behavior.",
+      tasks: [
+        {
+          key: "parser",
+          title: "Update parser",
+          description: "Implement parser changes.",
+        },
+      ],
+      subtasks: [
+        {
+          parent: "@parser",
+          key: "parser-tests",
+          title: "Add tests",
+          description: "Add parser tests.",
+        },
+      ],
+      deps: [],
+    }),
+  );
+  return filename;
+}
+
 function readStorageCounts(cwd: string): StorageCounts {
   const storage = openTrekoonDatabase(cwd);
   try {
@@ -330,6 +437,268 @@ describe("epic command", (): void => {
 
     expect(result.ok).toBeTrue();
     expect((result.data as { epic: { title: string } }).epic.title).toBe("Small");
+  });
+
+  test("create --from-file keeps plan quality checks opt-in", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeIncompleteQualityPlan(cwd);
+
+    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", filename] });
+
+    expect(result.ok).toBeTrue();
+    expect(result.data).not.toHaveProperty("quality");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 1, tasks: 1, subtasks: 1, dependencies: 0, events: 3 });
+  });
+
+  test("create --quality warn reports issues and still creates the graph", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeIncompleteQualityPlan(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality", "warn"],
+    });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      quality: PlanQualityReportData;
+      result: { counts: { tasks: number; subtasks: number; dependencies: number } };
+    };
+    expect(data.result.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 0 });
+    expect(data.quality).toMatchObject({
+      mode: "warn",
+      handoffReady: false,
+      summary: { errors: 14, warnings: 2, total: 16 },
+      coverage: {
+        taskCount: 1,
+        subtaskCount: 1,
+        tasksWithOwner: 0,
+        tasksWithRequiredSections: 0,
+        tasksWithSubtasks: 1,
+        subtasksWithCompletion: 0,
+        subtasksWithVerification: 0,
+      },
+    });
+    for (const issue of data.quality.issues) {
+      expect(Object.keys(issue).sort()).toEqual([
+        "code",
+        "evidence",
+        "message",
+        "path",
+        "remediation",
+        "severity",
+      ]);
+    }
+    const issueLocations = data.quality.issues.map((issue) => ({
+      code: issue.code,
+      path: issue.path,
+      severity: issue.severity,
+    }));
+    expect(issueLocations).toContainEqual({
+      code: "plan_epic_contract_missing",
+      path: "$.description",
+      severity: "error",
+    });
+    expect(issueLocations).toContainEqual({
+      code: "plan_task_contract_missing",
+      path: "$.tasks[0].owner",
+      severity: "error",
+    });
+    expect(issueLocations).toContainEqual({
+      code: "plan_verification_not_runnable",
+      path: "$.tasks[0].description",
+      severity: "error",
+    });
+    expect(issueLocations).toContainEqual({
+      code: "plan_subtask_not_closeable",
+      path: "$.subtasks[0].description",
+      severity: "error",
+    });
+    expect(issueLocations).toContainEqual({
+      code: "plan_verification_not_runnable",
+      path: "$.subtasks[0].description",
+      severity: "error",
+    });
+    expect(result.human).toContain("Plan quality (warn): 14 error(s), 2 warning(s); handoff not ready.");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 1, tasks: 1, subtasks: 1, dependencies: 0, events: 3 });
+  });
+
+  test("create --quality strict blocks quality errors before writing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeIncompleteQualityPlan(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality", "strict"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error).toEqual({ code: "invalid_input", message: "Plan quality validation failed" });
+    const data = result.data as { fromFile: string; quality: PlanQualityReportData };
+    expect(data.fromFile).toBe(filename);
+    expect(data.quality.mode).toBe("strict");
+    expect(data.quality.handoffReady).toBeFalse();
+    expect(data.quality.summary).toEqual({ errors: 14, warnings: 2, total: 16 });
+    expect(data.quality.issues).toContainEqual(expect.objectContaining({
+      code: "plan_task_contract_missing",
+      path: "$.tasks[0].owner",
+      severity: "error",
+    }));
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --quality strict dry-run accepts a complete plan and writes nothing", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeCompliantQualityPlan(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality", "strict", "--dry-run"],
+    });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as { dryRun: boolean; quality: PlanQualityReportData };
+    expect(data.dryRun).toBeTrue();
+    expect(data.quality).toEqual({
+      mode: "strict",
+      handoffReady: true,
+      summary: { errors: 0, warnings: 0, total: 0 },
+      coverage: {
+        taskCount: 1,
+        subtaskCount: 1,
+        tasksWithOwner: 1,
+        tasksWithRequiredSections: 1,
+        tasksWithSubtasks: 1,
+        subtasksWithCompletion: 1,
+        subtasksWithVerification: 1,
+      },
+      issues: [],
+    });
+    expect(result.human).toContain("Plan quality (strict): 0 error(s), 0 warning(s); handoff ready.");
+    expect(result.human).toContain("No changes written.");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --quality strict creates a complete plan with its report", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeCompliantQualityPlan(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality", "strict"],
+    });
+
+    expect(result.ok).toBeTrue();
+    const data = result.data as {
+      quality: PlanQualityReportData;
+      result: { counts: { tasks: number; subtasks: number; dependencies: number } };
+    };
+    expect(data.result.counts).toEqual({ tasks: 1, subtasks: 1, dependencies: 0 });
+    expect(data.quality).toEqual({
+      mode: "strict",
+      handoffReady: true,
+      summary: { errors: 0, warnings: 0, total: 0 },
+      coverage: {
+        taskCount: 1,
+        subtaskCount: 1,
+        tasksWithOwner: 1,
+        tasksWithRequiredSections: 1,
+        tasksWithSubtasks: 1,
+        subtasksWithCompletion: 1,
+        subtasksWithVerification: 1,
+      },
+      issues: [],
+    });
+    expect(result.human).toContain("Plan quality (strict): 0 error(s), 0 warning(s); handoff ready.");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 1, tasks: 1, subtasks: 1, dependencies: 0, events: 3 });
+  });
+
+  test("create --quality warn retains its report on graph validation failure", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeCompliantQualityPlan(cwd, [
+      { source: "@parser", dependsOn: "@parser" },
+    ]);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality", "warn", "--dry-run"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    const data = result.data as { quality: PlanQualityReportData };
+    expect(data.quality).toEqual({
+      mode: "warn",
+      handoffReady: true,
+      summary: { errors: 0, warnings: 0, total: 0 },
+      coverage: {
+        taskCount: 1,
+        subtaskCount: 1,
+        tasksWithOwner: 1,
+        tasksWithRequiredSections: 1,
+        tasksWithSubtasks: 1,
+        subtasksWithCompletion: 1,
+        subtasksWithVerification: 1,
+      },
+      issues: [],
+    });
+    expect(result.human).toContain("Plan quality (warn): 0 error(s), 0 warning(s); handoff ready.");
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --quality requires a mode value", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeCompliantQualityPlan(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toBe("Option --quality requires a value.");
+    expect(result.data).toEqual({ code: "invalid_input", option: "quality" });
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --quality rejects unknown modes", async (): Promise<void> => {
+    const cwd = createWorkspace();
+    const filename = writeCompliantQualityPlan(cwd);
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--from-file", filename, "--quality", "enforce"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("Invalid --quality value 'enforce'");
+    expect(result.data).toEqual({ value: "enforce", allowedValues: ["warn", "strict"] });
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
+  });
+
+  test("create --quality rejects inline plan input", async (): Promise<void> => {
+    const cwd = createWorkspace();
+
+    const result = await runEpic({
+      cwd,
+      mode: "toon",
+      args: ["create", "--title", "Roadmap", "--description", "desc", "--quality", "warn"],
+    });
+
+    expect(result.ok).toBeFalse();
+    expect(result.error?.code).toBe("invalid_input");
+    expect(result.human).toContain("--quality requires --from-file");
+    expect(result.data).toEqual({ quality: "warn" });
+    expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
   });
 
   test("create --dry-run validates and writes nothing", async (): Promise<void> => {
