@@ -664,7 +664,7 @@ A submission can name a gap so the lead can return the exact criterion.
 | `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
 | `review` | Independent reviewer records `--ref <submission-id> --text <proof>`. |
 | `return` | Lead records `--task <id> --ref <submission-id> --criterion <criterion-id> --text <correction>`. |
-| `accept`, `deliver` | Accept with `--task <id> --ref <submission-id> --text <review-note>`. Supply `--target <accessible-revision-or-location>` at acceptance or publish it later with `deliver --task <id> --target <location>`. |
+| `accept`, `deliver` | Accept with `--task <id> --ref <submission-id> --text <review-note>`. Supply `--target <accessible-revision-or-location>` at acceptance or publish it later with `deliver --task <id> --ref <submission-id> --target <location>`. |
 | `resolve` | `--ref <zero-based-plan-question-index> --text <answer>`. The lead records the decision. |
 | `criteria` | `--task <id> --file <criteria.json> --text <reason>`. The file contains an array of `{id,outcome,proof}` entries. |
 | `subtask` | `--task <id> --ref <subtask-id> --text <verification>`. |
