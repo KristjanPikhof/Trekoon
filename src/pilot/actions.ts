@@ -8,179 +8,279 @@ import { issueRole, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { meaningful } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
-import { briefFor, loadPilot, readPilotOverview, taskFor, taskHolds, type Pilot } from "./workflow";
+import { briefFor, loadPilot, type Pilot, readPilotOverview, taskFor, taskHolds } from "./workflow";
 
 export interface PilotArgs {
-  role:PilotRole|null; task?:string; name?:string; roleOut?:string; text?:string; target?:string; ref?:string;
-  criterion?:string; input?:unknown; requestId?:string; humanRecovery?:boolean;
+  role: PilotRole | null;
+  task?: string;
+  name?: string;
+  roleOut?: string;
+  text?: string;
+  target?: string;
+  ref?: string;
+  criterion?: string;
+  input?: unknown;
+  requestId?: string;
+  humanRecovery?: boolean;
 }
-export function required(value:string|undefined,label:string):string {
-  if (!meaningful(value)) throw Error("Supply "+label+".");
+export function required(value: string | undefined, label: string): string {
+  if (!meaningful(value)) throw Error("Supply " + label + ".");
   return value.trim();
 }
-function actor(p:Pilot,args:PilotArgs) {
-  return requireActor(p.row.epic_id,args.role,p.row.lead_hash,p.row.lead_name,p.state);
+function actor(p: Pilot, args: PilotArgs) {
+  return requireActor(p.row.epic_id, args.role, p.row.lead_hash, p.row.lead_name, p.state);
 }
-function allowStart(p:Pilot,key:string,cwd:string) {
-  const {spec,work}=taskFor(p,key);
-  const holds=taskHolds(p,key,work);
-  if (p.row.status==="done" || holds.length) throw Error("Task is held: "+(holds.join(" / ") || "epic closed"));
-  for (const dependency of p.plan.deliverables.filter(d=>d.source===key)) {
-    const producer=taskFor(p,dependency.dependsOn);
-    if (producer.work.delivery && !Object.hasOwn(work.disposition,producer.spec.id)) verifyConsumerAccess(cwd,producer.work.delivery);
+function allowStart(p: Pilot, key: string, cwd: string) {
+  const { spec, work } = taskFor(p, key);
+  const holds = taskHolds(p, key, work);
+  if (p.row.status === "done" || holds.length) throw Error("Task is held: " + (holds.join(" / ") || "epic closed"));
+  for (const dependency of p.plan.deliverables.filter((d) => d.source === key)) {
+    const producer = taskFor(p, dependency.dependsOn);
+    if (producer.work.delivery && !Object.hasOwn(work.disposition, producer.spec.id)) {
+      verifyConsumerAccess(cwd, producer.work.delivery);
+    }
   }
   return spec;
 }
-function getPilot(db:Database,id:string) {
-  const p=loadPilot(db,id);
+function getPilot(db: Database, id: string) {
+  const p = loadPilot(db, id);
   if (!p) throw Error("Choose an enrolled epic ID.");
   return p;
 }
-function grant(db:Database,cwd:string,epicId:string,action:string,args:PilotArgs) {
-  const name=required(args.name,"--name");
-  const kind=action==="reviewer"?"reviewer":action==="assign"?"worker":"lead";
-  const taskId=kind==="lead"?null:taskFor(getPilot(db,epicId),args.task).spec.id;
-  return issueRole(required(args.roleOut,"a new --role-out path outside Git"),{epicId,taskId,name,kind},hash=>
-    changePilot(db,cwd,epicId,(p,mutations)=>{
-      if (action==="lead") {
-        if (args.role || p.row.lead_hash) throw Error("A lead is already assigned or this session is scoped. Resume or transfer the lead.");
-      } else if (action==="recover") {
-        if (args.role || !args.humanRecovery) throw Error("Local recovery needs explicit confirmation from the user.");
-      } else {
-        requireLead(actor(p,args));
-      }
-      if (kind==="lead") {
-        const previous=p.row.lead_name;
-        if (previous && previous!==name) {
-          for (const spec of Object.values(p.plan.tasks)) {
-            const work=p.state.tasks[spec.id]!;
-            if (work.reviewer?.name===name) {
-              work.reviewer=null;
-              work.review=null;
-              work.revision++;
-            }
-            if (work.worker?.hash!=="" || work.state==="accepted") continue;
-            work.worker=assign(name,"");
-            work.review=null;
-            work.state="assigned";
-            work.disposition={};
-            work.revision++;
-            mutations.updateTask(spec.id,{owner:name});
-            note(p,name,"inherited assignment",spec.id,previous);
+function grant(db: Database, cwd: string, epicId: string, action: string, args: PilotArgs) {
+  const name = required(args.name, "--name");
+  const kind = action === "reviewer" ? "reviewer" : action === "assign" ? "worker" : "lead";
+  const taskId = kind === "lead" ? null : taskFor(getPilot(db, epicId), args.task).spec.id;
+  return issueRole(
+    required(args.roleOut, "a new --role-out path outside Git"),
+    { epicId, taskId, name, kind },
+    (hash) =>
+      changePilot(db, cwd, epicId, (p, mutations) => {
+        if (action === "lead") {
+          if (args.role || p.row.lead_hash) {
+            throw Error("A lead is already assigned or this session is scoped. Resume or transfer the lead.");
           }
+        } else if (action === "recover") {
+          if (args.role || !args.humanRecovery) {
+            throw Error("Local recovery needs explicit confirmation from the user.");
+          }
+        } else {
+          requireLead(actor(p, args));
         }
-        p.row.lead_name=name;
-        p.row.lead_hash=hash;
-        note(p,previous??"local user",action,null,"Lead assigned to "+name);
-        return {epicId,lead:name,next:"resume"};
-      }
-      const {key,spec,work}=taskFor(p,taskId!);
-      if (work.state==="accepted" || p.row.status==="done") throw Error("Reopen the task before assigning it again.");
-      if ((work[kind] || args.ref!==undefined) && args.ref!==String(work.revision)) {
-        throw Error("Read pilot brief and pass its current task revision with --ref to replace this assignment.");
-      }
-      if (kind==="worker") {
-        if (work.reviewer?.name===name) throw Error("Choose a worker independent of the assigned reviewer.");
-        work.disposition={};
-        if (!work.worker) allowStart(p,key,cwd);
-        work.worker=assign(name,hash);
-        work.state="assigned";
-        work.review=null;
-        mutations.updateTask(spec.id,{owner:name});
-      } else {
-        if (work.worker?.name===name || p.row.lead_name===name) throw Error("Choose an independent reviewer.");
-        work.reviewer=assign(name,hash);
-        work.review=null;
-      }
-      work.revision++;
-      note(p,p.row.lead_name!,action,spec.id,name);
-      return {epicId,task:spec.id,assignee:name,next:kind==="reviewer"?"review":"claim"};
-    }));
+        if (kind === "lead") {
+          const previous = p.row.lead_name;
+          if (previous && previous !== name) {
+            for (const spec of Object.values(p.plan.tasks)) {
+              const work = p.state.tasks[spec.id]!;
+              if (work.reviewer?.name === name) {
+                work.reviewer = null;
+                work.review = null;
+                work.revision++;
+              }
+              if (work.worker?.hash !== "" || work.state === "accepted") continue;
+              work.worker = assign(name, "");
+              work.review = null;
+              work.state = "assigned";
+              work.disposition = {};
+              work.revision++;
+              mutations.updateTask(spec.id, { owner: name });
+              note(p, name, "inherited assignment", spec.id, previous);
+            }
+          }
+          p.row.lead_name = name;
+          p.row.lead_hash = hash;
+          note(p, previous ?? "local user", action, null, "Lead assigned to " + name);
+          return { epicId, lead: name, next: "resume" };
+        }
+        const { key, spec, work } = taskFor(p, taskId!);
+        if (work.state === "accepted" || p.row.status === "done") {
+          throw Error("Reopen the task before assigning it again.");
+        }
+        if ((work[kind] || args.ref !== undefined) && args.ref !== String(work.revision)) {
+          throw Error("Read pilot brief and pass its current task revision with --ref to replace this assignment.");
+        }
+        if (kind === "worker") {
+          if (work.reviewer?.name === name) throw Error("Choose a worker independent of the assigned reviewer.");
+          work.disposition = {};
+          if (!work.worker) allowStart(p, key, cwd);
+          work.worker = assign(name, hash);
+          work.state = "assigned";
+          work.review = null;
+          mutations.updateTask(spec.id, { owner: name });
+        } else {
+          if (work.worker?.name === name || p.row.lead_name === name) {
+            throw Error("Choose an independent reviewer.");
+          }
+          work.reviewer = assign(name, hash);
+          work.review = null;
+        }
+        work.revision++;
+        note(p, p.row.lead_name!, action, spec.id, name);
+        return { epicId, task: spec.id, assignee: name, next: kind === "reviewer" ? "review" : "claim" };
+      }),
+  );
 }
-function readSession(db:Database,epicId:string,action:string,args:PilotArgs) {
-  return db.transaction(()=>{
-    const p=getPilot(db,epicId);
-    const who=actor(p,args);
-    const ref=args.task??who.taskId??undefined;
-    const selected=ref?taskFor(p,ref):null;
-    if (who.kind!=="lead" && selected?.spec.id!==who.taskId) throw Error("Use your own assignment.");
-    if (action==="history") {
-      return {...(!selected && who.kind==="lead"?{planHistory:p.state.planHistory??[]}:{}),history:p.state.history.filter(h=>!selected||h.task===selected.spec.id),
-        ...(selected?{submissions:selected.work.submissions,verdicts:selected.work.verdicts}:{}),next:"resume"};
+function readSession(db: Database, epicId: string, action: string, args: PilotArgs) {
+  return db.transaction(() => {
+    const p = getPilot(db, epicId);
+    const who = actor(p, args);
+    const ref = args.task ?? who.taskId ?? undefined;
+    const selected = ref ? taskFor(p, ref) : null;
+    if (who.kind !== "lead" && selected?.spec.id !== who.taskId) throw Error("Use your own assignment.");
+    if (action === "history") {
+      return {
+        ...(!selected && who.kind === "lead" ? { planHistory: p.state.planHistory ?? [] } : {}),
+        history: p.state.history.filter((h) => !selected || h.task === selected.spec.id),
+        ...(selected ? { submissions: selected.work.submissions, verdicts: selected.work.verdicts } : {}),
+        next: "resume",
+      };
     }
     if (selected) {
-      const brief=briefFor(p,selected.key,selected.spec,selected.work);
-      const submission=currentSubmission(selected.work);
-      return {...brief,inbox:inbox(p,who),
-        ...(who.kind==="reviewer"?{submission,next:brief.state==="review" && submission?"review":"await submission"}:{}),
-        ...(who.kind==="lead" && brief.state==="review"?{submission,next:"accept or return"}:{})};
+      const brief = briefFor(p, selected.key, selected.spec, selected.work);
+      const submission = currentSubmission(selected.work);
+      return {
+        ...brief,
+        inbox: inbox(p, who),
+        ...(who.kind === "reviewer"
+          ? { submission, next: brief.state === "review" && submission ? "review" : "await submission" }
+          : {}),
+        ...(who.kind === "lead" && brief.state === "review" ? { submission, next: "accept or return" } : {}),
+      };
     }
-    if (action==="brief") throw Error("Choose a task for its brief.");
-    const overview=readPilotOverview(db,epicId)!;
-    return {epicId,goal:overview.goal,lead:p.row.lead_name,featureProof:p.state.featureProof,
-      version:overview.version,plan:"trekoon epic show "+epicId,
-      returns:overview.tasks.filter(t=>p.state.tasks[t.id]?.state==="returned").map(t=>{
-        const work=p.state.tasks[t.id]!;
-        const verdict=work.verdicts.findLast(v=>v.decision==="return");
-        return {task:t.id,assignee:work.worker?.name??null,verdict,artifact:work.submissions.find(s=>s.id===verdict?.submissionId)?.artifact??null};
+    if (action === "brief") throw Error("Choose a task for its brief.");
+    const overview = readPilotOverview(db, epicId)!;
+    return {
+      epicId,
+      goal: overview.goal,
+      lead: p.row.lead_name,
+      featureProof: p.state.featureProof,
+      version: overview.version,
+      plan: "trekoon epic show " + epicId,
+      returns: overview.tasks.filter((t) => p.state.tasks[t.id]?.state === "returned").map((t) => {
+        const work = p.state.tasks[t.id]!;
+        const verdict = work.verdicts.findLast((v) => v.decision === "return");
+        return {
+          task: t.id,
+          assignee: work.worker?.name ?? null,
+          verdict,
+          artifact: work.submissions.find((s) => s.id === verdict?.submissionId)?.artifact ?? null,
+        };
       }),
-      pendingQuestions:p.state.messages.filter(m=>m.kind==="question" && !m.answer).map(m=>({id:m.id,from:m.from,to:m.to,text:m.text})),
-      reviews:overview.tasks.filter(t=>t.state==="review").map(t=>({id:t.id,title:t.title,submission:t.submission?.id})),
-      tasks:overview.tasks.map(t=>({id:t.id,title:t.title,state:t.state,holds:t.blockers})),
-      questions:p.plan.questions.flatMap((q,i)=>Object.hasOwn(p.state.answers,i)?[]:[{ref:String(i),...q}]),
-      decisions:[...p.plan.decisions,...Object.values(p.state.answers)],recent:p.state.history.slice(-5),inbox:inbox(p,who),
-      next:p.row.status==="done"?"complete":overview.tasks.some(t=>t.state==="review")?"inspect submission":overview.tasks.some(t=>t.state==="ready")?"assign":overview.tasks.every(t=>t.state==="accepted")?"close":"resume assigned work"};
+      pendingQuestions: p.state.messages.filter((m) => m.kind === "question" && !m.answer).map((m) => ({
+        id: m.id,
+        from: m.from,
+        to: m.to,
+        text: m.text,
+      })),
+      reviews: overview.tasks.filter((t) => t.state === "review").map((t) => ({
+        id: t.id,
+        title: t.title,
+        submission: t.submission?.id,
+      })),
+      tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, holds: t.blockers })),
+      questions: p.plan.questions.flatMap((q, i) =>
+        Object.hasOwn(p.state.answers, i) ? [] : [{ ref: String(i), ...q }]
+      ),
+      decisions: [...p.plan.decisions, ...Object.values(p.state.answers)],
+      recent: p.state.history.slice(-5),
+      inbox: inbox(p, who),
+      next: p.row.status === "done"
+        ? "complete"
+        : overview.tasks.some((t) => t.state === "review")
+        ? "inspect submission"
+        : overview.tasks.some((t) => t.state === "ready")
+        ? "assign"
+        : overview.tasks.every((t) => t.state === "accepted")
+        ? "close"
+        : "resume assigned work",
+    };
   })();
 }
 
-export function runPilotAction(db:Database,cwd:string,epicId:string,action:string,args:PilotArgs):unknown {
-  if (["lead","transfer","recover","assign","reviewer"].includes(action)) return grant(db,cwd,epicId,action,args);
-  if (["resume","brief","history"].includes(action)) return readSession(db,epicId,action,args);
-  return changePilot(db,cwd,epicId,(p,mutations)=>{
-    const who=actor(p,args);
-    const result=perform(p,who,action,args,mutations,db,cwd);
-    return {...result,inbox:inbox(p,who)};
+export function runPilotAction(
+  db: Database,
+  cwd: string,
+  epicId: string,
+  action: string,
+  args: PilotArgs,
+): unknown {
+  if (["lead", "transfer", "recover", "assign", "reviewer"].includes(action)) {
+    return grant(db, cwd, epicId, action, args);
+  }
+  if (["resume", "brief", "history"].includes(action)) return readSession(db, epicId, action, args);
+  return changePilot(db, cwd, epicId, (p, mutations) => {
+    const who = actor(p, args);
+    const result = perform(p, who, action, args, mutations, db, cwd);
+    return { ...result, inbox: inbox(p, who) };
   });
 }
-function perform(p:Pilot,who:PilotRole,action:string,args:PilotArgs,mutations:MutationService,db:Database,cwd:string):Record<string,unknown> {
-  if (action==="amend") return amendPlan(db,p,who,args,mutations);
-  if (action==="send") return {message:sendMessage(p,who,args.target,args.criterion??"question",required(args.text,"--text"),required(args.requestId,"--request-id")),next:"resume"};
-  if (action==="answer" || action==="ack") return reply(p,who,required(args.ref,"--ref"),args.text??"",action==="ack");
-  if (action==="resolve") {
+function perform(
+  p: Pilot,
+  who: PilotRole,
+  action: string,
+  args: PilotArgs,
+  mutations: MutationService,
+  db: Database,
+  cwd: string,
+): Record<string, unknown> {
+  if (action === "amend") return amendPlan(db, p, who, args, mutations);
+  if (action === "send") {
+    return {
+      message: sendMessage(
+        p,
+        who,
+        args.target,
+        args.criterion ?? "question",
+        required(args.text, "--text"),
+        required(args.requestId, "--request-id"),
+      ),
+      next: "resume",
+    };
+  }
+  if (action === "answer" || action === "ack") {
+    return reply(p, who, required(args.ref, "--ref"), args.text ?? "", action === "ack");
+  }
+  if (action === "resolve") {
     requireLead(who);
-    const index=required(args.ref,"the planning question index");
-    if (!/^(0|[1-9]\d*)$/.test(index) || !p.plan.questions[Number(index)]) throw Error("Choose a planning question from resume.");
-    const answer=required(args.text,"the decision");
-    if (Object.hasOwn(p.state.answers,index)) {
-      if (p.state.answers[index]===answer) return {decision:answer,next:"resume"};
+    const index = required(args.ref, "the planning question index");
+    if (!/^(0|[1-9]\d*)$/.test(index) || !p.plan.questions[Number(index)]) {
+      throw Error("Choose a planning question from resume.");
+    }
+    const answer = required(args.text, "the decision");
+    if (Object.hasOwn(p.state.answers, index)) {
+      if (p.state.answers[index] === answer) return { decision: answer, next: "resume" };
       throw Error("The lead already resolved this question. Amend the agreed plan to record a changed decision.");
     }
-    p.state.answers[index]=answer;
-    note(p,who.name,"resolve",null,answer);
-    return {decision:answer,next:"resume"};
+    p.state.answers[index] = answer;
+    note(p, who.name, "resolve", null, answer);
+    return { decision: answer, next: "resume" };
   }
-  if (action!=="self" && action!=="claim") return reviewAction(p,who,action,args,mutations,db,cwd);
-  const {spec,key,work}=taskFor(p,args.task??who.taskId??undefined);
-  if (action==="self") {
+  if (action !== "self" && action !== "claim") return reviewAction(p, who, action, args, mutations, db, cwd);
+  const { spec, key, work } = taskFor(p, args.task ?? who.taskId ?? undefined);
+  if (action === "self") {
     requireLead(who);
-    allowStart(p,key,cwd);
-    if (work.state!=="ready") throw Error("This task already has an assignment.");
-    if (work.reviewer?.name===who.name) throw Error("Choose an independent reviewer before assigning this task to yourself.");
-    work.worker=assign(who.name,"");
-    work.state="assigned";
-    mutations.updateTask(spec.id,{owner:who.name});
-  } else if (action==="claim") {
-    requireAssignee(who,spec.id,work,p.row.lead_name);
-    allowStart(p,key,cwd);
-    if (work.state==="active"||work.state==="returned") return {...briefFor(p,key,spec,work),claimed:false};
-    if (work.state!=="assigned") throw Error("Resume to see the current review or assignment.");
-    work.state="active";
-    mutations.updateTask(spec.id,{status:"in_progress"});
-    if (p.row.status==="todo") mutations.updateEpic(p.row.epic_id,{status:"in_progress"});
+    allowStart(p, key, cwd);
+    if (work.state !== "ready") throw Error("This task already has an assignment.");
+    if (work.reviewer?.name === who.name) {
+      throw Error("Choose an independent reviewer before assigning this task to yourself.");
+    }
+    work.worker = assign(who.name, "");
+    work.state = "assigned";
+    mutations.updateTask(spec.id, { owner: who.name });
+  } else if (action === "claim") {
+    requireAssignee(who, spec.id, work, p.row.lead_name);
+    allowStart(p, key, cwd);
+    if (work.state === "active" || work.state === "returned") {
+      return { ...briefFor(p, key, spec, work), claimed: false };
+    }
+    if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
+    work.state = "active";
+    mutations.updateTask(spec.id, { status: "in_progress" });
+    if (p.row.status === "todo") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
   } else {
     throw Error("Unknown pilot action.");
   }
   work.revision++;
-  note(p,who.name,action,spec.id,work.worker?.name??"");
-  return {...briefFor(p,key,spec,work),claimed:action==="claim"};
+  note(p, who.name, action, spec.id, work.worker?.name ?? "");
+  return { ...briefFor(p, key, spec, work), claimed: action === "claim" };
 }
