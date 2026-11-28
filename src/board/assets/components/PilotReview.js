@@ -60,7 +60,9 @@ function proofReference(value) {
 
 function reference(value, label) {
   if (!value) return "";
-  return `<span class="reader-proof">${proofReference(value)} <button type="button" class="reader-link" data-copy-proof="${escapeHtml(value)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small></span>`;
+  const isPath = value.length > 42 && !URL.canParse(value) && value.includes("/") && !/\s/.test(value);
+  const display = isPath ? `<span class="reader-path"><strong>${escapeHtml(value.split("/").pop())}</strong><small>${escapeHtml(value)}</small></span>` : proofReference(value);
+  return `<span class="reader-proof">${display} <button type="button" class="reader-link" data-copy-proof="${escapeHtml(value)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small></span>`;
 }
 
 function submissionSection(task, submission, historical) {
@@ -83,8 +85,9 @@ function feedbackSection(task) {
     const origin = item.submissionNumber ? "Submission " + item.submissionNumber : "Unlinked feedback";
     return `<li><strong>${escapeHtml(origin)}</strong> · ${escapeHtml(item.actor)}<p>${escapeHtml([item.criterion, item.reason].filter(Boolean).join(" · "))}</p></li>`;
   }) ?? task.feedback.map(text => `<li>Unlinked feedback · ${escapeHtml(text)}</li>`);
+  if (!rows.length) return "<p>No previous feedback.</p>";
   return `<details data-pilot-section="feedback"><summary data-pilot-focus="feedback">Previous feedback (${rows.length})</summary>
-    ${rows.length ? "<ul>" + rows.join("") + "</ul>" : "<p>No feedback yet.</p>"}</details>`;
+    <ul>${rows.join("")}</ul></details>`;
 }
 
 function subtaskSection(task, subtasks, selectedId) {

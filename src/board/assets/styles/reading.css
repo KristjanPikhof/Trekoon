@@ -313,3 +313,5 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-shell .reader-proof button {padding: .2rem .4rem}
 .reader-subtask {border-bottom: 1px solid var(--line); padding-block: .2rem .4rem}
 .reader-detail button + button {margin-inline-start: .8rem}
+.reader-path {display: inline-grid; max-width: 100%; vertical-align: middle}
+.reader-path small {overflow-wrap: anywhere}
