@@ -319,9 +319,9 @@ export function createBoardActions(options) {
         taskModalOpen: false,
       });
     },
-    setPane(pane) {
+    setPane(pane, selection = {}) {
       cancelPendingSearch({ syncInput: false });
-      transition({ pane, search: "" });
+      transition({ pane, search: "", ...selection });
     },
     scopeTask(id) {
       const task = id ? getTaskById(id) : null;
@@ -366,7 +366,7 @@ export function createBoardActions(options) {
 
       rerender();
     },
-    selectTask(taskId) {
+    selectTask(taskId, subtaskId = null, pane = store.pane) {
       const task = getTaskById(taskId);
       if (!task) {
         return;
@@ -374,7 +374,7 @@ export function createBoardActions(options) {
       transition({
         screen: "tasks",
         selectedEpicId: task.epicId,
-        selectedTaskId: taskId,
+        pane, selectedTaskId: taskId, selectedSubtaskId: subtaskId, subtaskModalOpen: Boolean(subtaskId),
         taskModalOpen: true,
       });
     },

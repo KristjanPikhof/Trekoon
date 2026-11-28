@@ -300,3 +300,16 @@ button, input, textarea, select, summary {font-family: inherit}
 [data-overlay-root] > [data-slot="notice"] {position: absolute; z-index: 2}
 .reader-shell .board-toast__message {overflow-wrap: anywhere}
 .reader-shell .board-toast__content button {margin-top: .5rem}
+
+.reader-review-nav {display: flex; align-items: center; justify-content: space-between; gap: 1rem}
+[data-reviewed-detail] h2 {font-size: clamp(1.45rem, 2.1vw, 1.9rem); line-height: 1.2}
+.reader-review-body {max-width: 76ch; overflow: visible; overflow-wrap: anywhere; gap: 1.3rem; padding-block: .5rem 1.5rem}
+.reader-review-body h3 {font-size: 1.15rem; margin-bottom: .35rem}
+.reader-review-body p + p {margin-top: .35rem}
+.reader-review-body :is(section,details,form) {min-width: 0}
+.reader-review-body .reader-byline, .reader-proof small {color: var(--mute); font-size: .875rem}
+.reader-proof, .reader-proof a, .reader-subtask {overflow-wrap: anywhere; white-space: normal}
+.reader-proof a {color: var(--accent); text-decoration: underline}
+.reader-shell .reader-proof button {padding: .2rem .4rem}
+.reader-subtask {border-bottom: 1px solid var(--line); padding-block: .2rem .4rem}
+.reader-detail button + button {margin-inline-start: .8rem}

@@ -58,30 +58,68 @@ function proofReference(value) {
     : text;
 }
 
-export function renderPilotTask(task, epicId, notice, draftRevision = task.revision) {
+function reference(value, label) {
+  if (!value) return "";
+  return `<span class="reader-proof">${proofReference(value)} <button type="button" class="reader-link" data-copy-proof="${escapeHtml(value)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small></span>`;
+}
+
+function submissionSection(task, submission, historical) {
+  const verdict = task.submissionVerdict;
+  const review = verdict ? `${verdict.decision === "accept" ? "Accepted" : "Returned"} by ${verdict.actor} · ${verdict.reason}` :
+    (task.state === "review" && !historical ? "Awaiting lead review" : "");
+  return `<section><h3>${historical ? "Previous submission" : "Latest submission"}</h3>
+    <p class="reader-byline">${[task.submissionNumber && "Submission " + task.submissionNumber, submission.author,
+      submission.criteriaRevision && "Criteria revision " + submission.criteriaRevision].filter(Boolean).map(escapeHtml).join(" · ")}</p>
+    ${historical ? "<p>Earlier evidence. This submission does not verify the current task.</p>" : ""}
+    <p>${escapeHtml(submission.summary)}</p>${review ? `<p>${escapeHtml(review)}</p>` : ""}
+    <p>Artifact · ${reference(submission.artifact, "artifact")}</p>
+    ${historical ? `<dl>${Object.entries(submission.evidence).map(([key,value]) => `<dt>${escapeHtml(key)}</dt><dd>${reference(value, "previous proof")}</dd>`).join("")}</dl>` : ""}
+    ${submission.commits.length ? `<details data-pilot-section="commits"><summary data-pilot-focus="commits">Submitted commits (${submission.commits.length})</summary><ul>${submission.commits.map(commit => `<li>${reference(commit, "commit")}</li>`).join("")}</ul></details>` : ""}
+    ${submission.gaps.length ? `<h4>Outstanding gaps</h4>${textList(submission.gaps)}` : ""}</section>`;
+}
+
+function feedbackSection(task) {
+  const rows = task.feedbackHistory?.map(item => {
+    const origin = item.submissionNumber ? "Submission " + item.submissionNumber : "Unlinked feedback";
+    return `<li><strong>${escapeHtml(origin)}</strong> · ${escapeHtml(item.actor)}<p>${escapeHtml([item.criterion, item.reason].filter(Boolean).join(" · "))}</p></li>`;
+  }) ?? task.feedback.map(text => `<li>Unlinked feedback · ${escapeHtml(text)}</li>`);
+  return `<details data-pilot-section="feedback"><summary data-pilot-focus="feedback">Previous feedback (${rows.length})</summary>
+    ${rows.length ? "<ul>" + rows.join("") + "</ul>" : "<p>No feedback yet.</p>"}</details>`;
+}
+
+function subtaskSection(task, subtasks, selectedId) {
+  return `<section><h3 tabindex="-1" id="reader-subtasks">Subtasks (${subtasks.length})</h3>
+    ${subtasks.length ? subtasks.map(sub => {
+      const proof = task.subtaskVerifications?.[sub.id];
+      const open = selectedId === sub.id;
+      return `<div class="reader-subtask"><button type="button" class="reader-link" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}">
+        ${escapeHtml(sub.title)}</button> · ${escapeHtml(sub.status.replaceAll("_", " "))}
+        ${open ? `<div>${sub.description ? `<p>${escapeHtml(sub.description)}</p>` : ""}
+        <p>${proof ? `Verified by ${escapeHtml(proof.actor)} · ${reference(proof.text, "verification")}` : "No verification recorded."}</p></div>` : ""}</div>`;
+    }).join("") : "<p>No subtasks in this task.</p>"}</section>`;
+}
+
+export function renderPilotTask(task, epicId, notice, draftRevision = task.revision, options = {}) {
   const stale = draftRevision !== task.revision;
   const submission = task.submission;
-  return `<div class="board-pilot">
-    <p>${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · Revision ${escapeHtml(task.revision)}</p>
+  const latest = submission || task.previousSubmission;
+  return `<div class="board-pilot reader-review-body">
+    <p class="reader-byline">${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · ${task.worker ? "Owned by " + escapeHtml(task.worker) : "Unassigned"} · Revision ${escapeHtml(task.revision)}</p>
     ${task.outcome ? `<section><h3>Expected result</h3><p>${escapeHtml(task.outcome)}</p></section>` : ""}
-    ${submission ? `<section><h3>Latest submission</h3><p>${escapeHtml(submission.summary)}</p>
-      <p>Artifact · ${proofReference(submission.artifact)}</p>
-      ${submission.commits.length ? `<details data-pilot-section="commits"><summary data-pilot-focus="commits">Submitted commits (${submission.commits.length})</summary>${textList(submission.commits)}</details>` : ""}
-    </section>` : ""}
+    ${latest ? submissionSection(task, latest, !submission) : ""}
     <section><h3>Acceptance criteria</h3>
       <dl class="board-pilot-criteria">${task.criteria.map(criterion => {
         const evidence = submission?.evidence[criterion.id];
         return `<div><dt>${escapeHtml(criterion.outcome)}</dt>
           <dd>Expected proof · ${escapeHtml(criterion.proof)}</dd>
-          <dd>${evidence ? `Submitted proof · ${proofReference(evidence)}` : "No evidence submitted"}</dd>
+          <dd>${evidence ? `Submitted proof · ${reference(evidence, "submitted proof")}` : "No evidence submitted"}</dd>
         </div>`;
       }).join("")}</dl>
     </section>
-    ${submission?.gaps.length ? `<section><h3>Outstanding gaps</h3>${textList(submission.gaps)}</section>` : ""}
+    ${subtaskSection(task, options.subtasks || [], options.selectedSubtaskId)}
     ${task.blockers.length ? `<section><h3>Blocking this task</h3>${textList(task.blockers)}</section>` : ""}
-    <details data-pilot-section="feedback"><summary data-pilot-focus="feedback">Previous feedback (${task.feedback.length})</summary>
-      ${task.feedback.length ? textList(task.feedback) : "<p>No feedback yet.</p>"}
-    </details>
+    ${feedbackSection(task)}
+    ${notice?.pilotTaskId === task.id ? `<p role="alert">${escapeHtml(notice.message)}</p>` : ""}
     ${task.state === "paused" ? '<p role="status">This task is paused. The lead can read the instruction.</p>' : ""}
     ${["active", "assigned", "review", "returned"].includes(task.state) ? `
       <form class="board-pilot" data-form-id="pilot-steer:${escapeHtml(task.id)}"
@@ -93,8 +131,7 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
           <p>Your draft refers to revision ${escapeHtml(draftRevision)}. Review revision ${escapeHtml(task.revision)} before sending.</p>
           <button type="button" class="${buttonClasses()}" data-use-pilot-revision data-pilot-focus="acknowledge">Use revision ${escapeHtml(task.revision)}</button>
         </div>` : ""}
-        <button type="submit" class="${buttonClasses({ kind: "primary" })}" data-pilot-focus="send" ${stale ? "disabled" : ""}>Pause task and send instruction</button>
-        ${notice?.pilotTaskId === task.id ? `<p role="alert">${escapeHtml(notice.message)}</p>` : ""}
+        <button type="submit" class="${buttonClasses({ kind: "primary" })}" data-pilot-focus="send" ${stale || options.isMutating ? "disabled" : ""}>Pause task and send instruction</button>
       </form>` : ""}
   </div>`;
 }

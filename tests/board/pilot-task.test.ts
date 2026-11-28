@@ -33,3 +33,23 @@ test("the user must acknowledge a changed submission before sending a preserved 
   expect(current).not.toContain("Use revision");
   expect(current).not.toContain('data-pilot-focus="send" disabled');
 });
+
+test("superseded evidence remains separate from the current criteria and links only trusted web protocols", () => {
+  const task = { id: "docs", epicId: "epic", title: "Publish the guide", subtasks: [], blockedBy: [] };
+  const historical = {
+    summary: "Old guide", author: "Leo", criteriaRevision: 1, artifact: "javascript:alert(1)",
+    commits: [], gaps: [], evidence: { guide: "https://user:pass@example.test/guide" },
+  };
+  const review = {
+    ...task, state: "returned", revision: 5, worker: "Leo", criteriaRevision: 2,
+    criteria: [{ id: "guide", outcome: "Revised guide", proof: "Recording" }],
+    submission: null, previousSubmission: historical, submissionNumber: 1, blockers: [], feedback: [],
+    feedbackHistory: [{ submissionNumber: null, actor: "Alex", criterion: "guide", reason: "Missing screenshot." }],
+  };
+  const html = renderTaskSurface({ task, epics: [{ id: "epic", pilot: { tasks: [review] } }] });
+  for (const text of ["Previous submission", "Submission 1", "Leo", "Criteria revision 1",
+    "Missing screenshot.", "Unlinked feedback", "No evidence submitted", "No subtasks"]) expect(html).toContain(text);
+  expect(html).not.toContain('href="javascript:');
+  expect(html).not.toContain('href="https://user:pass');
+  expect(html).not.toContain("Submitted proof ·");
+});

@@ -8,6 +8,7 @@ import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
 import { createBoardSearch, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
+import { createReviewNavigation, copyProof } from "./components/ReviewedDetail.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
 import { createWorkspace } from "./components/Workspace.js";
 import { createTaskModal } from "./components/TaskModal.js";
@@ -387,18 +388,19 @@ export async function bootLegacyBoard(options = {}) {
       const screen = boardState.screen;
       const selectedTask = boardState.selectedTask;
       const selectedSubtask = boardState.selectedSubtask;
-      const taskModalOpen = Boolean(boardState.taskModalOpen && selectedTask);
+      const review = boardState.taskModalOpen && boardState.selectedEpic?.pilot?.tasks.find(task => task.id === selectedTask?.id);
+      const taskModalOpen = Boolean(boardState.taskModalOpen && selectedTask && !review);
       const subtaskModalOpen = Boolean(boardState.subtaskModalOpen && selectedSubtask);
       const pane = boardState.pane;
-      const focusTask = model.getTaskById(boardState.focusTaskId || boardState.selectedTaskId);
+      const focusTask = model.getTaskById(boardState.focusTaskId || (!review && boardState.selectedTaskId));
 
       // Layout toggles
       const showTasks = screen === "tasks" && boardState.selectedEpic;
       slots.epicsOverview.style.display = showTasks ? "none" : "";
       slots.tasksRoot.style.display = showTasks ? "" : "none";
 
-      slots.reader.hidden = pane === "tools";
-      slots.tools.hidden = pane !== "tools";
+      slots.reader.hidden = pane === "tools" && !review;
+      slots.tools.hidden = pane !== "tools" || Boolean(review);
 
       if (!showTasks && pendingConfirm) {
         pendingConfirm = null;
@@ -433,7 +435,10 @@ export async function bootLegacyBoard(options = {}) {
       });
 
       if (showTasks) {
-        reader.update(boardState.selectedEpic, focusTask, store.snapshot, pane);
+        reader.update(boardState.selectedEpic, focusTask, store.snapshot, pane, review, {
+          subtasks: selectedTask?.subtasks, selectedSubtaskId: selectedSubtask?.id,
+          notice: store.notice, isMutating: store.isMutating,
+        });
         thread.update(pane === "tools" ? null : { epic: boardState.selectedEpic, task: focusTask, snapshot: store.snapshot });
         if (pane === "tools") workspace.update({
           selectedEpic: boardState.selectedEpic,
@@ -535,6 +540,8 @@ export async function bootLegacyBoard(options = {}) {
       searchFocusKeys: SEARCH_FOCUS_KEYS,
     });
 
+    const reviewNav = createReviewNavigation({ model, slots, actions, reader });
+
     // Event delegation
     createDelegation(appElement, {
       thread,
@@ -564,7 +571,11 @@ export async function bootLegacyBoard(options = {}) {
         actions.closeTask();
       },
       showEpics: () => { actions.showEpics(); slots.epicsOverview.querySelector("h1")?.focus(); },
+      copyProof,
+      returnReview: reviewNav.close,
+      reviewSubtask: reviewNav.selectChild,
       scopeTask: (id) => {
+        if (reviewNav.active() && id) { reviewNav.open(id); return; }
         if (model.store.pane === "plan") {
           rememberPlanRow(model.store, id);
           reader.rememberPlanPosition(model.store.selectedEpicId);
@@ -573,7 +584,7 @@ export async function bootLegacyBoard(options = {}) {
         reader.focus("conversation", id);
       },
       setPane: (pane) => {
-        actions.setPane(pane);
+        if (reviewNav.setPane(pane)) return;
         if (pane === "archive") document.querySelector("#board-search-input")?.focus();
         else if (pane === "tools") slots.tools.querySelector("button")?.focus();
         else reader.focus(pane, model.store.focusTaskId, model.store.selectedEpicId);
@@ -616,7 +627,11 @@ export async function bootLegacyBoard(options = {}) {
         const heading = [...slots.shell.querySelectorAll("h1, h2")].find(el => el.getClientRects().length);
         if (heading) { heading.tabIndex = -1; heading.focus(); }
       },
-      selectTask: (id, opener) => {
+      selectTask: (id, opener, section = false) => {
+        if (model.getBoardState().selectedEpic?.pilot?.tasks.some(task => task.id === id)) {
+          reviewNav.open(id, opener, section, section ? model.getTaskById(id)?.subtasks[0]?.id : null);
+          return;
+        }
         setOverlayOpener("task", opener);
         actions.selectTask(id);
       },
@@ -651,7 +666,7 @@ export async function bootLegacyBoard(options = {}) {
           const result = slots.epicsOverview.querySelector(`[data-open-epic="${id}"]`);
           (result || slots.epicsOverview.querySelector("h1"))?.focus({ preventScroll: true });
         }
-        if (state.screen === "tasks" && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
+        if (state.screen === "tasks" && !reviewNav.restore(state) && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
           reader.focus(state.pane, state.focusTaskId, state.selectedEpicId);
         }
       },
