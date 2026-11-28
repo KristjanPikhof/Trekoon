@@ -1,0 +1,102 @@
+import type { Database } from "bun:sqlite";
+import { pilotReadiness, type PilotPlan, type PilotTaskPlan } from "../planning/pilot-plan";
+import { emptyWork, newWorkflow, type Work, type Workflow } from "./state";
+import { type Criterion, type Submission } from "./submission";
+
+export interface PilotRow {
+  epic_id:string; title:string; version:number; status:string;
+  lead_hash:string|null; lead_name:string|null; plan:string; workflow:string|null;
+}
+export interface Pilot {
+  row:PilotRow;
+  plan:PilotPlan;
+  state:Workflow;
+  titles:Map<string,string>;
+}
+
+export function loadPilot(db:Database, epicId:string):Pilot|null {
+  if (!db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_epics'").get()) return null;
+  const row = db.query<PilotRow,[string]>(`SELECT p.*,e.title,e.version,e.status FROM pilot_epics p
+    JOIN epics e ON e.id=p.epic_id WHERE p.epic_id=?`).get(epicId);
+  if (!row) return null;
+  const plan = JSON.parse(row.plan) as PilotPlan;
+  const state: Workflow = row.workflow ? JSON.parse(row.workflow) : newWorkflow();
+  const titles = new Map(db.query<{id:string,title:string},[string]>("SELECT id,title FROM tasks WHERE epic_id=?").all(epicId).map(t => [t.id,t.title]));
+  for (const spec of Object.values(plan.tasks)) state.tasks[spec.id] ??= emptyWork();
+  return {row,plan,state,titles};
+}
+export function taskFor(p:Pilot, ref:string|undefined) {
+  const pair = Object.entries(p.plan.tasks).find(([key,spec])=>key===ref || spec.id===ref);
+  if (!pair) throw Error("Choose a task ID or key from this epic.");
+  const [key,spec] = pair;
+  return {key,spec,work:p.state.tasks[spec.id]!};
+}
+export function effectivePlan(p:Pilot):PilotPlan {
+  return {...p.plan, questions:p.plan.questions.filter((_,i)=>!Object.hasOwn(p.state.answers,String(i))),
+    tasks:Object.fromEntries(Object.entries(p.plan.tasks).map(([k,s])=>[k,{...s,criteria:p.state.tasks[s.id]?.criteria ?? s.criteria}]))};
+}
+function dependencies(p:Pilot,key:string) {
+  return p.plan.deliverables.filter(d=>d.source===key).map(edge=>{
+    const spec = p.plan.tasks[edge.dependsOn]!;
+    const producer = p.state.tasks[spec.id]!;
+    return {id:spec.id,title:p.titles.get(spec.id)!,result:edge.result,availableAt:producer.availableAt,
+      accepted:producer.state==="accepted"};
+  });
+}
+export function taskHolds(p:Pilot,key:string,work:Work,planning=pilotReadiness(effectivePlan(p))):string[] {
+  const holds = [...planning.holds,...planning.tasks[key] ?? []];
+  if (work.pause) holds.push(work.pause);
+  for (const d of dependencies(p,key)) {
+    if ((!d.accepted || !d.availableAt) && !Object.hasOwn(work.disposition,d.id)) holds.push(d.title + " must supply " + d.result);
+  }
+  return holds;
+}
+export function currentState(work:Work,holds:readonly string[]):string {
+  if (work.pause) return "paused";
+  if (holds.length && work.state !== "accepted") return "blocked";
+  return work.state;
+}
+export interface PilotOverview {
+  epicId:string; title:string; presentBehavior:string; goal:string; constraints:readonly string[];
+  decisions:readonly string[]; criteria:readonly Criterion[]; version:number;
+  tasks: {id:string; title:string; outcome:string; state:string; revision:number; criteria:readonly Criterion[]; blockers:string[];
+    dependencies:{id:string;title:string;result:string;availableAt:string|null;accepted:boolean}[]; submission:Submission|null;feedback:string[]}[];
+}
+export function readPilotOverview(db:Database,epicId:string):PilotOverview|null {
+  return db.transaction(()=>{
+    const p=loadPilot(db,epicId);
+    if (!p) return null;
+    const planning=pilotReadiness(effectivePlan(p));
+    return {epicId,title:p.row.title,presentBehavior:p.plan.presentBehavior,goal:p.plan.outcome,constraints:p.plan.constraints,
+      decisions:p.plan.decisions,criteria:p.plan.criteria,version:p.row.version,
+      tasks:Object.entries(p.plan.tasks).map(([key,spec])=>{
+        const work=p.state.tasks[spec.id]!;
+        const blockers=taskHolds(p,key,work,planning);
+        return {id:spec.id,title:p.titles.get(spec.id)!,outcome:spec.outcome,state:currentState(work,blockers),revision:work.revision,
+          criteria:work.criteria??spec.criteria,blockers,dependencies:dependencies(p,key),
+          submission:work.submissions.at(-1)??null,feedback:work.verdicts.filter(v=>v.decision==="return").map(v=>v.criterion+": "+v.reason)};
+      })};
+  })();
+}
+export function nextAction(state:string):string {
+  const next:Record<string,string>={ready:"assign",assigned:"claim",active:"submit",returned:"submit",review:"await lead review",accepted:"accepted",blocked:"resolve blockers",paused:"await lead decision"};
+  return next[state]??"resume";
+}
+export function briefFor(p:Pilot,key:string,spec:PilotTaskPlan,work:Work) {
+  const holds=taskHolds(p,key,work);
+  const state=currentState(work,holds);
+  return {epicId:p.row.epic_id,intent:p.plan.outcome,taskId:spec.id,title:p.titles.get(spec.id),outcome:spec.outcome,
+    constraints:p.plan.constraints,criteria:work.criteria??spec.criteria,criteriaRevision:work.criteriaRevision,
+    dependencies:dependencies(p,key),state,holds,worker:work.worker?.name??null,feedback:work.verdicts.at(-1)??null,
+    next:nextAction(state),references:{history:"pilot history "+p.row.epic_id+" --task "+spec.id,subtasks:"task show "+spec.id+" --all"}};
+}
+export function readPilotBrief(db:Database,epicId:string,taskId:string) {
+  return db.transaction(()=>{
+    const p=loadPilot(db,epicId);
+    if (!p) return null;
+    const {key,spec,work}=taskFor(p,taskId);
+    return briefFor(p,key,spec,work);
+  })();
+}
+
+export { PilotConflict, steerPilot } from "./messages";
