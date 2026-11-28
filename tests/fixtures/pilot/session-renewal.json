@@ -1,0 +1,23 @@
+{
+  "title": "Resume after session expiry",
+  "description": "Readers currently lose their place when a session expires.",
+  "tasks": [
+    {"key":"api","title":"Publish the renewal contract","description":"Give the client a usable contract for success and denial."},
+    {"key":"ui","title":"Resume the interrupted action","description":"Retry once after renewal and direct the reader to sign in on denial."},
+    {"key":"docs","title":"Document when renewal runs","description":"Explain when the session can be renewed."}
+  ],
+  "deps": [{"source":"@ui","dependsOn":"@api"}],
+  "pilot": {
+    "outcome":"Readers can continue their interrupted action after successful renewal.",
+    "constraints":["Allow a single retry."],
+    "decisions":["The API publishes a fixture before client integration."],
+    "criteria":[{"id":"journey","outcome":"Renewal resumes the action once and denial shows sign-in.","proof":"Run both journeys from the interrupted screen."}],
+    "questions":[{"text":"Which sign-in route handles a denial?","tasks":["ui"]}],
+    "tasks":{
+      "api":{"criteria":[{"id":"contract","outcome":"A consumer can exercise renewal and denial.","proof":"Versioned response fixture."}]},
+      "ui":{"criteria":[{"id":"resume","outcome":"The interrupted action runs once after renewal.","proof":"Successful renewal recording."},{"id":"denial","outcome":"A denial opens sign-in.","proof":"Denial recording."}]},
+      "docs":{"criteria":[{"id":"guide","outcome":"Readers can tell when renewal is attempted.","proof":"Link to the reviewed guide."}]}
+    },
+    "deliverables":[{"source":"ui","dependsOn":"api","result":"Versioned response fixture covering renewal and denial."}]
+  }
+}
