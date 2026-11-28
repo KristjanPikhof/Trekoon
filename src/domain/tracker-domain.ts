@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { Database } from "bun:sqlite";
 
+import { readPilotOverview, type PilotOverview } from "../pilot/workflow";
+
 import {
   type CompactEpicExpandResult,
   type CompactDependencyBatchAddResult,
@@ -259,6 +261,10 @@ export class TrackerDomain {
 
   constructor(db: Database) {
     this.#db = db;
+  }
+
+  readPilotOverview(epicId: string): PilotOverview | null {
+    return readPilotOverview(this.#db, epicId);
   }
 
   #assertInTransaction(opName: string): void {

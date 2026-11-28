@@ -116,6 +116,7 @@ function derivedRecordFingerprint(value: unknown): string {
   if ("taskIds" in record || "counts" in record) {
     return JSON.stringify({
       taskIds: record.taskIds,
+      pilotVersion: (record.pilot as { version?: number } | undefined)?.version,
       counts: record.counts,
       searchText: record.searchText,
     });

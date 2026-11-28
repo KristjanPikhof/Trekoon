@@ -36,6 +36,7 @@ export const BOARD_ASSET_MAP = {
     files: [
       "src/board/assets/components/TopBar.js",
       "src/board/assets/components/Workspace.js",
+      "src/board/assets/components/PilotReview.js",
       "src/board/assets/components/TaskCard.js",
       "src/board/assets/components/Notice.js",
     ],

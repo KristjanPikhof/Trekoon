@@ -2757,3 +2757,25 @@ textarea,
 .board-filter-pill--reset:hover {
   background: rgba(255, 255, 255, 0.06);
 }
+
+.board-pilot {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.board-pilot-workspace { overflow-y: auto; }
+.board-pilot h3 { font-weight: 650; }
+.board-pilot-heading, .board-pilot-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.board-pilot-heading { justify-content: space-between; }
+.board-pilot-heading label, .board-pilot-heading select { max-width: 100%; }
+.board-pilot-row { padding: .5rem 0; border-bottom: 1px solid var(--board-border); }
+.board-pilot-row button, .board-pilot summary { min-height: 44px; }
+.board-pilot-list { list-style: disc; padding-inline-start: 1.25rem; }
+.board-pilot-row .board-pilot-list { flex-basis: 100%; }
