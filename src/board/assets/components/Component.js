@@ -232,6 +232,7 @@ export function preserveDetailsState(container, writeFn) {
   const details = Array.from(container.querySelectorAll("details"));
   const openStates = details.map((el, i) => ({
     index: i,
+    key: el.dataset?.pilotSection,
     open: el.open,
   }));
 
@@ -239,7 +240,7 @@ export function preserveDetailsState(container, writeFn) {
 
   const newDetails = Array.from(container.querySelectorAll("details"));
   for (const state of openStates) {
-    const target = newDetails[state.index];
+    const target = state.key ? newDetails.find(el => el.dataset?.pilotSection === state.key) : newDetails[state.index];
     if (target && target.open !== state.open) {
       target.open = state.open;
     }

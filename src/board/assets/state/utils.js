@@ -203,6 +203,7 @@ export function normalizeSnapshot(rawSnapshot) {
     const epicTasks = tasks.filter((task) => task.epicId === epicId);
     const createdAt = normalizeTimestamp(epic.createdAt, Date.now());
     const normalizedEpic = {
+      ...(epic.pilot ? { pilot: epic.pilot } : {}),
       id: epicId,
       title: String(epic.title ?? "Untitled epic"),
       description: normalizeText(epic.description),
@@ -296,6 +297,8 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
       continue;
     }
 
+    // The steering reply and an external worker's SSE update can arrive out of order.
+    if (nextRecords[existingIndex].pilot?.version > record.pilot?.version) continue;
     nextRecords[existingIndex] = record;
   }
 

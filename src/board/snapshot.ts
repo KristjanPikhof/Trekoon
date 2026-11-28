@@ -62,6 +62,7 @@ interface BoardSnapshotTask {
 }
 
 interface BoardSnapshotEpic {
+  readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -204,8 +205,10 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
   };
 }
 
-function mapSnapshotEpic(epic: EpicRecord, epicTasks: readonly BoardSnapshotTask[]): BoardSnapshotEpic {
+function mapSnapshotEpic(domain: TrackerDomain, epic: EpicRecord, epicTasks: readonly BoardSnapshotTask[]): BoardSnapshotEpic {
+  const pilot = domain.readPilotOverview(epic.id);
   return {
+    ...(pilot ? { pilot } : {}),
     id: epic.id,
     title: epic.title,
     description: epic.description,
@@ -247,7 +250,7 @@ export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: Snapsh
     snapshotSubtasksByTaskId.set(subtask.taskId, taskSubtasks);
   }
   const snapshotTasks = tasks.map((task) => mapSnapshotTask(task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes));
-  const snapshotEpics = epicIds.map((epicId) => domain.getEpic(epicId)).filter((epic): epic is EpicRecord => epic !== null).map((epic) => mapSnapshotEpic(epic, snapshotTasks.filter((task) => task.epicId === epic.id)));
+  const snapshotEpics = epicIds.map((epicId) => domain.getEpic(epicId)).filter((epic): epic is EpicRecord => epic !== null).map((epic) => mapSnapshotEpic(domain, epic, snapshotTasks.filter((task) => task.epicId === epic.id)));
 
   return {
     generatedAt: Date.now(),
@@ -287,7 +290,7 @@ export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
     snapshotTasksByEpicId.set(task.epicId, existing);
   }
 
-  const snapshotEpics: BoardSnapshotEpic[] = epics.map((epic) => mapSnapshotEpic(epic, snapshotTasksByEpicId.get(epic.id) ?? []));
+  const snapshotEpics: BoardSnapshotEpic[] = epics.map((epic) => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? []));
 
   return {
     generatedAt,

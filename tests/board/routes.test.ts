@@ -1479,3 +1479,22 @@ describe("board routes", (): void => {
   });
 
 });
+
+test("steering requires board authentication, the reviewed revision, an instruction and a retry key", async () => {
+  const cwd = createWorkspace();
+  const storage = openTrekoonDatabase(cwd);
+  try {
+    const handler = createBoardApiHandler({ db: storage.db, cwd, token: "board-session" });
+    const steer = (extra: Record<string, string>, instruction = "Review the failure case") =>
+      handler(new Request("http://board.test/api/epics/e/tasks/t/steer", {
+        method: "PATCH", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify({ instruction }),
+      }));
+    const auth = { authorization: "Bearer board-session" };
+    expect((await steer({})).status).toBe(401);
+    expect((await steer(auth)).status).toBe(428);
+    expect((await steer({ ...auth, "if-match": "3" })).status).toBe(400);
+    expect((await steer({ ...auth, "if-match": "3", "x-trekoon-idempotency-key": "r1" }, " ")).status).toBe(400);
+  } finally {
+    storage.close();
+  }
+});

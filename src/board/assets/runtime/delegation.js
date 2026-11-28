@@ -26,6 +26,17 @@ export function createDelegation(rootElement, actions) {
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
+    const reviewRevisionButton = target.closest("[data-use-pilot-revision]");
+    if (reviewRevisionButton) {
+      const form = reviewRevisionButton.closest("[data-pilot-steer]");
+      form.dataset.draftRevision = form.dataset.revision;
+      const submit = form.querySelector('[type="submit"]');
+      submit.disabled = false;
+      submit.focus();
+      form.querySelector("[data-pilot-revision-alert]").remove();
+      return;
+    }
+
     const deleteSubtaskEl = target.closest("[data-delete-subtask]");
     if (deleteSubtaskEl) {
       if (actions.isMutating()) return;
@@ -249,6 +260,14 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleSubmit(event) {
     const form = event.target;
+
+    if (form.closest("[data-pilot-steer]")) {
+      event.preventDefault();
+      if (form.dataset.draftRevision !== form.dataset.revision) return;
+      const instruction = String(new FormData(form).get("instruction") ?? "").trim();
+      if (instruction) actions.steerPilot(form.dataset.epicId, form.dataset.pilotSteer, Number(form.dataset.revision), instruction);
+      return;
+    }
 
     const taskForm = form.closest("[data-task-form]");
     if (taskForm) {
