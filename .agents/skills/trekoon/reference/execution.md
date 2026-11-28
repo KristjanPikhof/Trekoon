@@ -1,5 +1,34 @@
 # Execution Reference
 
+## Execute a lead-reviewed pilot
+
+1. Open `epic show <epic-id>` and recover the current lead's view with
+   `pilot resume <epic-id>`. On first enrollment the local operator issues
+   the lead role. Keep the same role file across context resets.
+2. Assign a ready result with `pilot assign <epic-id> --task <id> --name
+   <worker> --role-out <private-path>`. Give the child that file through
+   `TREKOON_ROLE_FILE` and the epic and task IDs. The child claims the task
+   with `pilot claim` and receives the brief in the response. Use `pilot brief`
+   for a later targeted read. A fresh child with the same role uses `pilot resume`.
+3. Implement the result under the host's Git rules. Include actual submitted
+   commit IDs, or a stable artifact revision for non-Git work. Submit a JSON
+   file with the current criteria revision, summary, artifact, evidence by
+   criterion ID, commits and any gaps. Preserve evidence from prior attempts.
+4. The lead checks the named revision. If a case is missing, use
+   `pilot return` with the submission ID, criterion and requested correction.
+   The worker resubmits. Accept the corrected submission by its own ID after
+   verifying the evidence, outstanding subtasks and any required reviewer.
+5. Record feature-level proof with `pilot close`. Ask the user about any
+   change to approved behavior or scope, then record and communicate their
+   decision. The lead owns sequencing and implementation choices.
+
+When the host supports only one agent, use `pilot self` for a ready task
+and run the same submit and verdict steps sequentially. A required
+independent review still needs a separate reviewer.
+
+## Execute a legacy epic
+
+
 You are the orchestrator. Execute from Trekoon, not markdown. Done = epic `done`, rest `blocked` with reasons, or real user input required. Do not stop at status while ready work exists.
 
 Default: delegate independent lanes; keep tiny/tightly coupled work in parent. Parent coordinates graph/deps/comms/synthesis/close. If unclear, ask before starting. Atomic claim/append/`task done`: `harness-primitives.md`.

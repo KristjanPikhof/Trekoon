@@ -30,6 +30,25 @@ Do not stop at analysis while ready work exists or invent non-Trekoon parallel p
 
 `harness-primitives` is required before planning or execution: questions, delegation/runtime, claim, append, finish, review.
 
+## Lead-reviewed pilot epics
+
+Use the pilot workflow when the user selects it for a new plan or the saved
+epic has `data.pilot` in `epic show`. Use the pilot sections at the start of
+the three references above. The legacy claim, append and completion examples
+below apply to ordinary epics.
+
+- **Plan** creates the agreed epic, returns its ID and overview, then stops.
+  **Plan and execute** continues from the saved plan.
+- **Execute <ID>** opens that epic. For **execute this**, use the epic just
+  agreed in the conversation when the reference is unambiguous. If only a
+  title seems to match, show its title and ID and ask which epic the user
+  meant. When there is no match, offer to plan from the discussion.
+- Give a pilot worker its own role and task brief. Use `pilot submit` for a
+  result and `pilot accept` for the lead's verdict. A returned task stays
+  with its assignee until the lead reassigns it.
+
+## Legacy epic workflow
+
 ## Route Input
 
 Resolve first non-mode arg with `trekoon --toon session --item <id>`; use returned `kind`, `parentEpicId`, payload, readiness, `suggestedNext`. Targeted reads: `epic show <id> --all`, `task show <id> --all`, `subtask show <id>`. Before executing a task, read the full brief with `task show <task-id> --all`.

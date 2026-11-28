@@ -1,5 +1,21 @@
 # Harness Primitives
 
+## Pilot roles and handoffs
+
+Launch each worker with only its assigned `TREKOON_ROLE_FILE`. Use a private
+directory outside every Git checkout and an unused path for each new grant.
+Keep role contents out of briefs, logs and version control. Supply the epic
+and task IDs so the worker can run `pilot claim` and `pilot brief`.
+
+Record questions, answers and handoffs through the pilot before using the
+runtime's message or wake-up facility. A returning participant can use
+`pilot resume` or `pilot history`. The host repo determines whether to commit,
+push or merge. Include the actual revision in the handoff. A local human
+can recover a lost lead role from an interactive terminal.
+
+## Legacy runtime workflow
+
+
 Trekoon is durable state; local todo/task tools display only. If they disagree, Trekoon wins.
 
 | Need | Instruction |
