@@ -1610,6 +1610,10 @@ export class TrackerDomain {
     if (unresolvedDependencies.length === 0) {
       return;
     }
+    // Reopening rolls back a pilot verdict, even if its producer was reopened first.
+    if (kind === "task" && existingStatus === "done" && nextStatus === "in_progress" &&
+        this.#db.query(`SELECT 1 FROM tasks t JOIN pilot_epics p ON p.epic_id=t.epic_id
+          JOIN pilot_write_scope s ON s.id=1 WHERE t.id=?`).get(id)) return;
 
     throw new DomainError({
       code: "dependency_blocked",
