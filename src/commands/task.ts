@@ -32,6 +32,8 @@ import {
   type TaskReadyCandidate,
 } from "./task-readiness";
 
+import { formatPilotBrief } from "../pilot/presentation";
+import { readPilotBrief } from "../pilot/workflow";
 import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { VALID_STATUSES, type CompactBatchResultContract, type CompactTaskSpec, type SearchEntityMatch, type StatusCascadePlan, type TaskRecord } from "../domain/types";
@@ -160,14 +162,16 @@ function formatTaskReadyCandidateLine(candidate: TaskReadyCandidate): string {
 }
 
 function formatTaskReadyHumanOutput(result: TaskReadinessResult): string {
-  if (result.candidates.length === 0) {
-    return `No ready tasks found. Open=${result.summary.totalOpenTasks}, ready=${result.summary.readyCount}, returned=${result.summary.returnedCount}, blocked=${result.summary.blockedCount}, unresolvedDependencies=${result.summary.unresolvedDependencyCount}.`;
-  }
-
   const lines = result.candidates.map(formatTaskReadyCandidateLine);
-  lines.push(
-    `Summary: ready=${result.summary.readyCount}, returned=${result.summary.returnedCount}, blocked=${result.summary.blockedCount}, unresolvedDependencies=${result.summary.unresolvedDependencyCount}.`,
-  );
+  if (lines.length === 0) {
+    lines.push(`No ready tasks found. Open=${result.summary.totalOpenTasks}, ready=${result.summary.readyCount}, returned=${result.summary.returnedCount}, blocked=${result.summary.blockedCount}, unresolvedDependencies=${result.summary.unresolvedDependencyCount}.`);
+  } else {
+    lines.push(`Summary: ready=${result.summary.readyCount}, returned=${result.summary.returnedCount}, blocked=${result.summary.blockedCount}, unresolvedDependencies=${result.summary.unresolvedDependencyCount}.`);
+  }
+  for (const item of result.inFlight ?? []) lines.push(`${item.task.title} | ${item.pilot?.state}`);
+  for (const item of result.blocked) {
+    if (item.pilot) lines.push(`${item.task.title} | ${item.pilot.holds.join(", ")}`);
+  }
   return lines.join("\n");
 }
 
@@ -982,6 +986,15 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           });
         }
 
+        const pilot = readPilotBrief(database.db, task.epicId, taskId);
+        if (pilot) {
+          return okResult({
+            command: "task.brief",
+            human: formatPilotBrief(pilot),
+            data: { ...pilot, nextCommand: `trekoon pilot resume ${task.epicId}` },
+          });
+        }
+
         const rawOwner = readOption(parsed.options, "owner");
         const owner = rawOwner !== undefined && rawOwner.trim().length > 0 ? rawOwner.trim() : BRIEF_OWNER_PLACEHOLDER;
 
@@ -1069,14 +1082,12 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         return okResult({
           command: "task.ready",
-          human: formatTaskReadyHumanOutput({
-            ...readiness,
-            candidates,
-            summary,
-          }),
+          human: formatTaskReadyHumanOutput({ ...readiness, candidates, summary }),
           data: {
             candidates,
+            ...(readiness.inFlight ? { inFlight: readiness.inFlight.map(({ task, pilot }) => ({ id: task.id, title: task.title, ...pilot })) } : {}),
             blocked: readiness.blocked.map((item) => ({
+              ...(item.pilot ? { pilot: item.pilot } : {}),
               task: item.task,
               readiness: item.readiness,
               blockerSummary: item.blockerSummary,
