@@ -52,17 +52,17 @@ export function createNotice() {
         return;
       }
 
+      const tone = ["error", "warning"].includes(notice.type) ? notice.type : "success";
+      const defaultTitle = { error: "Action blocked", warning: "Warning", success: "Saved" };
       const noticeTitle = typeof notice.title === "string" && notice.title.trim().length > 0
         ? notice.title.trim()
-        : notice.type === "error"
-          ? "Action blocked"
-          : "Saved";
+        : defaultTitle[tone];
 
       container.innerHTML = `
         <div class="board-toast-region" role="presentation">
-          <section class="board-toast board-toast--${notice.type === "error" ? "error" : "success"}" role="${notice.type === "error" ? "alert" : "status"}" aria-live="${notice.type === "error" ? "assertive" : "polite"}" aria-atomic="true">
-            <div class="board-toast__icon ${notice.type === "error" ? "board-toast__icon--error" : "board-toast__icon--success"}">
-              ${notice.type === "error" ? renderIcon("warning") : renderCheckIcon()}
+          <section class="board-toast board-toast--${tone}" role="${notice.type === "error" ? "alert" : "status"}" aria-live="${notice.type === "error" ? "assertive" : "polite"}" aria-atomic="true">
+            <div class="board-toast__icon board-toast__icon--${tone}">
+              ${tone === "success" ? renderCheckIcon() : renderIcon("warning")}
             </div>
             <div class="board-toast__content">
               <p class="board-toast__title" id="board-notice-title">${escapeHtml(noticeTitle)}</p>

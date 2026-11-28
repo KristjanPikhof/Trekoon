@@ -715,6 +715,10 @@ body.board-scroll-locked {
   border-color: color-mix(in srgb, var(--board-success) 24%, var(--board-border));
 }
 
+.board-toast--warning {
+  border-color: color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
+}
+
 .board-toast--error {
   border-color: color-mix(in srgb, var(--board-danger) 28%, var(--board-border));
 }
@@ -732,6 +736,11 @@ body.board-scroll-locked {
 .board-toast__icon--success {
   background: color-mix(in srgb, var(--board-success) 16%, transparent);
   color: color-mix(in srgb, var(--board-success) 78%, white);
+}
+
+.board-toast__icon--warning {
+  background: color-mix(in srgb, var(--board-warning) 14%, transparent);
+  color: var(--board-text);
 }
 
 .board-toast__icon--error {
