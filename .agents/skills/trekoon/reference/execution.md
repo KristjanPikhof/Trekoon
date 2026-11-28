@@ -20,7 +20,12 @@
    `pilot return` with the submission ID, criterion and requested correction.
    The worker resubmits. Accept the corrected submission by its own ID after
    verifying the evidence, outstanding subtasks and any required reviewer.
-5. Record feature-level proof with `pilot close`. Ask the user about any
+5. For a dependency, use `--target` on acceptance to identify the submitted
+   commit or checked artifact the consumer can use. To publish it later,
+   use `pilot deliver <epic> --task <producer> --ref <accepted-submission>
+   --target <commit-or-file>`. Record feature-level proof with `pilot close
+   <epic> --file <proof.json>`. The file maps each feature criterion ID to
+   its proof, for example `{"journey":"journey-v2.log"}`. Ask the user about any
    change to approved behavior or scope, then record and communicate their
    decision. The lead owns sequencing and implementation choices.
 
