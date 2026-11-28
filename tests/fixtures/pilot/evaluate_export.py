@@ -1,5 +1,6 @@
 """Run the frozen export acceptance cases against a feature checkout."""
 
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,38 @@ import re
 import subprocess
 import sys
 import tempfile
+
+
+class TableCells(HTMLParser):
+    """Collect the displayed text of body cells, including text inside links."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cells = []
+        self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "td":
+            self.current = []
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "td" and self.current is not None:
+            self.cells.append("".join(self.current))
+            self.current = None
+
+
+def has_external_title(markdown: str) -> bool:
+    rendered = subprocess.run(
+        ["bun", "-e", "process.stdout.write(Bun.markdown.html(await Bun.stdin.text()))"],
+        input=markdown, capture_output=True, text=True, timeout=10, check=True,
+    )
+    cells = TableCells()
+    cells.feed(rendered.stdout)
+    return any("Has | pipe" in cell for cell in cells.cells)
 
 
 def evaluate(feature: Path) -> dict[str, bool]:
@@ -48,10 +81,7 @@ def evaluate(feature: Path) -> dict[str, bool]:
                 and bool(re.search(r"^#\s+.+", markdown, re.M)),
             "names_dependency_relationships": bool(re.search(r"dependenc|depends on|blocked by|requires", markdown, re.I))
                 and any((first in line or titles[1] in line) and (consumer in line or titles[2] in line) for line in lines),
-            "external_title_in_single_table_cell": any(
-                re.search(r"\|\s*(?:[^|\n]*?)Has \\\| pipe(?:[^|\n]*?)\s*\|", line)
-                for line in lines if line.strip().startswith("|")
-            ),
+            "external_title_in_single_table_cell": has_external_title(markdown),
         }
         output.write_text("existing contents")
         denied = cli(*args)
