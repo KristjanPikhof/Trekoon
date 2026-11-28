@@ -47,46 +47,16 @@ function stubFetch(responses: Array<{ ok: boolean; body?: unknown }>) {
 describe("stable mutationId for retry compare", () => {
   test("lastFailedMutation is cleared when the same mutation succeeds", async () => {
     const model = makeModel();
-    let lastFailedSet = false;
-    let lastFailedCleared = false;
-
-    stubFetch([
-      { ok: false },  // first attempt fails
-      { ok: true, body: { ok: true, data: {} } }, // retry succeeds
-    ]);
-
-    const rerenders: number[] = [];
-    const api = createApi(model, {
-      sessionToken: "test-token",
-      rerender: () => rerenders.push(rerenders.length + 1),
-      requestTimeoutMs: 2000,
-    });
-
-    // Enqueue a mutation that will fail first, then succeed.
-    // The onError / onSuccess callbacks use closures, so function references
-    // are not stable across repeated calls — only mutationId can link them.
-    const taskId = model.store.snapshot.tasks[0]?.id ?? "fake-task-id";
-    api.patchTask(taskId, { status: "in_progress" }, (snap: unknown) => snap);
+    stubFetch([{ ok: false }, { ok: true }]);
+    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    api.postConversation("epic-1", { kind: "comment", text: "Ready" }, { requestId: crypto.randomUUID() });
     await waitForQueue();
 
-    // After the first (failed) call the notice should have a retryMutationId
-    const notice = model.store.notice;
-    expect(notice?.type).toBe("error");
-    expect(notice?.retryMutationId).toBeDefined();
-    lastFailedSet = true;
-
-    // Retry the same mutation: enqueue a fresh closure (new function reference)
-    // but for the SAME logical operation.
-    api.patchTask(taskId, { status: "in_progress" }, (snap: unknown) => snap);
+    expect(model.store.notice?.type).toBe("error");
+    expect(api.retryLastFailedMutation()).toBe(true);
     await waitForQueue();
-
-    // After success the notice should be cleared (null or success type).
-    const noticeAfterRetry = model.store.notice;
-    expect(noticeAfterRetry === null || noticeAfterRetry?.type === "success").toBe(true);
-    lastFailedCleared = true;
-
-    expect(lastFailedSet).toBe(true);
-    expect(lastFailedCleared).toBe(true);
+    expect(model.store.notice).toBeNull();
+    expect(api.retryLastFailedMutation()).toBe(false);
   });
 
   test("each enqueued mutation gets a unique mutationId", async () => {

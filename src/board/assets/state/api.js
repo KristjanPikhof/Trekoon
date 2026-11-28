@@ -495,7 +495,7 @@ export function createApi(model, options) {
     // Assign a stable identity token so success callbacks can clear
     // lastFailedMutation by id rather than by function-reference equality
     // (inline arrow functions are never the same reference across retries).
-    const mutationId = crypto.randomUUID();
+    const mutationId = definition.mutationId ?? crypto.randomUUID();
     const tagged = { ...definition, mutationId };
 
     queue.enqueue({
@@ -589,6 +589,7 @@ export function createApi(model, options) {
 
     postConversation(epicId, post, { requestId, onSuccess, onError }) {
       enqueueMutation({
+        mutationId: requestId,
         request: () => request(`/api/epics/${encodeURIComponent(epicId)}/conversation`, {
           method: "POST",
           headers: { "x-trekoon-idempotency-key": requestId },
