@@ -92,7 +92,7 @@ You rarely type these yourself, but this is what happens under the hood:
 
 Full list: [docs/commands.md](docs/commands.md).
 
-To use lead review, import a plan with a top-level `pilot` object. Workers submit proof against named criteria and the lead accepts a specific submission. See the [pilot command guide](docs/commands.md#pilot).
+To use lead review, import a plan with a top-level `pilot` object. Workers submit proof against named criteria and the lead accepts a specific submission. See the [pilot command guide](docs/commands.md#pilot) and the [trial results](docs/pilot-trial.md).
 
 ## Good to know
 
