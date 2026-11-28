@@ -135,7 +135,9 @@ export function buildEpicExportBundle(domain: TrackerDomain, epicId: string): Ex
     subtaskStatuses: countStatuses(allSubtasks),
   };
 
+  const pilot = domain.readPilotOverview(epicId);
   return {
+    ...(pilot ? { pilot } : {}),
     schemaVersion: EXPORT_SCHEMA_VERSION,
     exportedAt: Date.now(),
     epic,

@@ -1,3 +1,4 @@
+import type { PilotOverview } from "../pilot/workflow";
 import type { DependencyRecord, EpicRecord, SubtaskRecord, TaskRecord } from "../domain/types";
 
 export const EXPORT_SCHEMA_VERSION = 1;
@@ -47,6 +48,7 @@ export interface ExportSummary {
 }
 
 export interface ExportBundle {
+  readonly pilot?: PilotOverview;
   readonly schemaVersion: number;
   readonly exportedAt: number;
   readonly epic: EpicRecord;
