@@ -3,6 +3,7 @@ import { pilotReadiness } from "../planning/pilot-plan";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
+import { notifyAssignment } from "./messages";
 import { note } from "./record";
 import type { PilotRole } from "./role";
 import { currentSubmission, requireAssignee, requireLead, stateAfterChange, assign } from "./state";
@@ -35,6 +36,7 @@ function flagConsumers(p:Pilot,source:string,actor:string,visited=new Set<string
       const reason="Recheck "+edge.result+" after "+p.titles.get(producer.spec.id)+" was reopened.";
       (consumer.work.rechecks ??= {})[producer.spec.id]=reason;
       consumer.work.revision++;
+      notifyAssignment(p,actor,consumer.spec.id,"prerequisite",reason);
       note(p,actor,"prerequisite reopened",consumer.spec.id,reason);
       flagConsumers(p,edge.source,actor,visited);
     }
@@ -82,6 +84,7 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
     delete work.delivery;
     p.state.featureProof=null;
     work.revision++;
+    notifyAssignment(p,who.name,spec.id,action,reason);
     note(p,who.name,action,spec.id,reason);
     return {task:spec.id,state:work.state,criteriaRevision:work.criteriaRevision,next:"resume"};
   }
@@ -165,6 +168,7 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
     work.verdicts.push({submissionId:last.id,actor:who.name,decision:action,criterion:args.criterion??null,reason,at:Date.now()});
   } else throw Error("Unknown pilot action.");
   work.revision++;
+  if (action==="return") notifyAssignment(p,who.name,spec.id,"return",args.criterion+": "+reason);
   note(p,who.name,action,spec.id,last.id+" "+reason);
   return {state:work.state,submission:last.id,next:action==="return"?"resubmit":action==="review"?"lead review":"resume"};
 }

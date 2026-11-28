@@ -3,6 +3,7 @@ import { parseEpicFilePlan } from "../commands/epic-from-file";
 import type { MutationService } from "../domain/mutation-service";
 import type { PilotPlan, PilotTaskPlan } from "../planning/pilot-plan";
 import type { PilotArgs } from "./actions";
+import { notifyAssignment } from "./messages";
 import { note } from "./record";
 import type { PilotRole } from "./role";
 import { emptyWork, requireLead, stateAfterChange } from "./state";
@@ -84,6 +85,7 @@ export function amendPlan(db:Database,p:Pilot,who:PilotRole,args:PilotArgs,mutat
     work.criteriaRevision++;
     work.revision++;
     tasks[key]={...spec,revision:work.criteriaRevision};
+    notifyAssignment(p,who.name,spec.id,"amend",args.text);
     note(p,who.name,"plan changed",spec.id,args.text);
   }
   const revised:PilotPlan={...next,tasks};

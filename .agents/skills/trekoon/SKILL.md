@@ -44,7 +44,7 @@ below apply to ordinary epics.
   title seems to match, show its title and ID and ask which epic the user
   meant. When there is no match, offer to plan from the discussion.
 - Give a pilot worker its own role and task brief. Use `pilot submit` for a
-  result and `pilot accept` for the lead's verdict. A returned task stays
+  result. The lead uses `pilot accept` or `pilot return` after checking the exact submission. A returned task stays
   with its assignee until the lead reassigns it.
 
 ## Legacy epic workflow

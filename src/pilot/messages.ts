@@ -31,6 +31,12 @@ export function addMessage(p:Pilot, who:string, from:string, to:string, kind:Mes
   note(p,who,kind,to==="lead"?null:to,text);
   return item;
 }
+export function notifyAssignment(p:Pilot, actor:string, taskId:string, kind:string, detail:string):void {
+  const work=p.state.tasks[taskId];
+  if (!work?.worker) return;
+  const to=work.worker.hash===""?"lead":taskId;
+  addMessage(p,actor,"lead",to,"handoff",detail,kind+"/"+taskId+"/"+work.revision);
+}
 export function sendMessage(p:Pilot,role:PilotRole,to:string|undefined,kind:string|undefined,text:string,requestId:string) {
   if (kind!=="handoff" && kind!=="question") throw Error("Choose question or handoff.");
   return addMessage(p,role.name,address(role),recipient(p,to),kind,text,requestId);
