@@ -5,7 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
 import { formatPilotAction } from "../pilot/human-result";
-import { runPilotAction, type PilotArgs } from "../pilot/actions";
+import { type PilotArgs, runPilotAction } from "../pilot/actions";
 import { readRole } from "../pilot/role";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase } from "../storage/database";
@@ -13,8 +13,31 @@ import { safeErrorMessage } from "./error-utils";
 import { findUnknownOption, parseArgs } from "./arg-parser";
 
 const ACTIONS = new Set([
-  "amend", "lead", "transfer", "recover", "assign", "self", "reviewer", "claim", "submit", "return", "accept", "review",
-  "close", "resolve", "criteria", "reopen", "continue", "subtask", "send", "answer", "ack", "resume", "brief", "history", "deliver",
+  "amend",
+  "lead",
+  "transfer",
+  "recover",
+  "assign",
+  "self",
+  "reviewer",
+  "claim",
+  "submit",
+  "return",
+  "accept",
+  "review",
+  "close",
+  "resolve",
+  "criteria",
+  "reopen",
+  "continue",
+  "subtask",
+  "send",
+  "answer",
+  "ack",
+  "resume",
+  "brief",
+  "history",
+  "deliver",
 ]);
 
 const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "file", "request-id"] as const;
@@ -59,12 +82,17 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
     const missing = [...parsed.missingOptionValues][0];
     if (missing) throw Error("Provide a value for --" + missing + ".");
-    if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) throw Error("Provide each option once.");
+    if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) {
+      throw Error("Provide each option once.");
+    }
 
     const rolePath = process.env.TREKOON_ROLE_FILE;
     const role = readRole(rolePath ? resolve(context.cwd, rolePath) : undefined);
     if (role && (action === "lead" || action === "recover")) {
-      throw new DomainError({ code: "permission_denied", message: "This action requires a local operator session without an assigned role." });
+      throw new DomainError({
+        code: "permission_denied",
+        message: "This action requires a local operator session without an assigned role.",
+      });
     }
     const args: PilotArgs = { role };
     for (const key of ["task", "name", "text", "target", "ref", "criterion"] as const) {
@@ -79,17 +107,27 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     if (file !== undefined) args.input = readInput(resolve(context.cwd, file));
     if (action === "recover") {
       if (!(await confirmRecovery(epicId))) {
-        throw new DomainError({ code: "confirmation_required", message: "A local operator must confirm lead recovery in an interactive terminal." });
+        throw new DomainError({
+          code: "confirmation_required",
+          message: "A local operator must confirm lead recovery in an interactive terminal.",
+        });
       }
       args.humanRecovery = true;
     }
     database = openTrekoonDatabase(context.cwd);
     const data = runPilotAction(database.db, context.cwd, epicId, action, args);
-    return okResult({ command, data, human: context.mode==="human"?formatPilotAction(action,data):"" });
+    return okResult({ command, data, human: context.mode === "human" ? formatPilotAction(action, data) : "" });
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
-    return failResult({ command, data: {next: epicId && process.env.TREKOON_ROLE_FILE?"trekoon pilot resume "+epicId:"trekoon pilot --help",
-      ...(error instanceof DomainError?error.details:{})}, human: message, error: { code: error instanceof DomainError ? error.code : "invalid_input", message } });
+    return failResult({
+      command,
+      data: {
+        next: epicId && process.env.TREKOON_ROLE_FILE ? "trekoon pilot resume " + epicId : "trekoon pilot --help",
+        ...(error instanceof DomainError ? error.details : {}),
+      },
+      human: message,
+      error: { code: error instanceof DomainError ? error.code : "invalid_input", message },
+    });
   } finally {
     database?.close();
   }

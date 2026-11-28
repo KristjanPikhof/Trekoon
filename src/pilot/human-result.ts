@@ -2,39 +2,60 @@ import { formatPilotBrief } from "./presentation";
 import type { readPilotBrief } from "./workflow";
 
 type Brief = NonNullable<ReturnType<typeof readPilotBrief>>;
-function rows(value:unknown): Record<string,unknown>[] {
-  return Array.isArray(value)?value.filter(v=>v && typeof v==="object"):[];
+function rows(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter((v) => v && typeof v === "object") : [];
 }
-function item(value:unknown):Record<string,unknown> {
-  return value && typeof value==="object"?value as Record<string,unknown>:{};
+function item(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? value as Record<string, unknown> : {};
 }
-function proofLines(submission:Record<string,unknown>):string[] {
+function proofLines(submission: Record<string, unknown>): string[] {
   if (!submission.id) return [];
-  return ["Submission "+submission.id,String(submission.summary),"Artifact  "+submission.artifact,
-    ...Object.entries(item(submission.evidence)).map(([id,ref])=>"  "+id+"  "+ref),
-    ...((submission.commits as string[]|undefined)??[]).map(commit=>"  Commit  "+commit),
-    ...((submission.gaps as string[]|undefined)??[]).map(gap=>"  Gap  "+gap)];
+  return [
+    "Submission " + submission.id,
+    String(submission.summary),
+    "Artifact  " + submission.artifact,
+    ...Object.entries(item(submission.evidence)).map(([id, ref]) => "  " + id + "  " + ref),
+    ...((submission.commits as string[] | undefined) ?? []).map((commit) => "  Commit  " + commit),
+    ...((submission.gaps as string[] | undefined) ?? []).map((gap) => "  Gap  " + gap),
+  ];
 }
 
-export function formatPilotAction(action:string,data:unknown):string {
-  const d=item(data);
-  const inbox=rows(d.inbox).map(m=>"From "+m.sender+"  "+(m.answer??m.text)+" ["+m.id+"]");
+export function formatPilotAction(action: string, data: unknown): string {
+  const d = item(data);
+  const inbox = rows(d.inbox).map((m) => "From " + m.sender + "  " + (m.answer ?? m.text) + " [" + m.id + "]");
   if (d.taskId && Array.isArray(d.criteria)) {
-    return [formatPilotBrief(d as unknown as Brief),...proofLines(item(d.submission)),...inbox].join("\n");
+    return [formatPilotBrief(d as unknown as Brief), ...proofLines(item(d.submission)), ...inbox].join("\n");
   }
-  if (action==="resume") {
-    return [String(d.goal),"Lead  "+d.lead,"Next  "+d.next,"",
-      ...rows(d.tasks).map(t=>t.state+"  "+t.title+"  ["+t.id+"]"),
-      ...rows(d.returns).map(t=>"Returned  "+item(t.verdict).reason+"  ["+t.artifact+"]"),
-      ...rows(d.questions).map(q=>"Decision needed  "+q.text+"  ["+q.ref+"]"),
-      ...rows(d.pendingQuestions).map(q=>"Question  "+q.text+"  ["+q.id+"]"),...inbox].join("\n");
+  if (action === "resume") {
+    return [
+      String(d.goal),
+      "Lead  " + d.lead,
+      "Next  " + d.next,
+      "",
+      ...rows(d.tasks).map((t) => t.state + "  " + t.title + "  [" + t.id + "]"),
+      ...rows(d.returns).map((t) => "Returned  " + item(t.verdict).reason + "  [" + t.artifact + "]"),
+      ...rows(d.questions).map((q) => "Decision needed  " + q.text + "  [" + q.ref + "]"),
+      ...rows(d.pendingQuestions).map((q) => "Question  " + q.text + "  [" + q.id + "]"),
+      ...inbox,
+    ].join("\n");
   }
-  if (action==="history") {
-    return [...rows(d.history).map(h=>new Date(Number(h.at)).toISOString()+"  "+h.actor+"  "+h.action+"  "+h.detail),
-      ...rows(d.submissions).flatMap(proofLines)].join("\n") || "No recorded actions.";
+  if (action === "history") {
+    return [
+      ...rows(d.history).map((h) =>
+        new Date(Number(h.at)).toISOString() + "  " + h.actor + "  " + h.action + "  " + h.detail
+      ),
+      ...rows(d.submissions).flatMap(proofLines),
+    ].join("\n") || "No recorded actions.";
   }
-  const details=Object.entries(d).filter(([k,v])=>k!=="next" && k!=="inbox" && (typeof v==="string" || typeof v==="number"));
-  const message=item(d.message);
-  return [action,...details.map(([k,v])=>k+"  "+v),...(message.id?["Message "+message.id+" to "+message.to]:[]),
-    ...(d.next?["Next  "+d.next]:[]),...inbox].join("\n");
+  const details = Object.entries(d).filter(([k, v]) =>
+    k !== "next" && k !== "inbox" && (typeof v === "string" || typeof v === "number")
+  );
+  const message = item(d.message);
+  return [
+    action,
+    ...details.map(([k, v]) => k + "  " + v),
+    ...(message.id ? ["Message " + message.id + " to " + message.to] : []),
+    ...(d.next ? ["Next  " + d.next] : []),
+    ...inbox,
+  ].join("\n");
 }
