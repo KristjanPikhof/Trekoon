@@ -33,6 +33,7 @@ import {
   VALID_TRANSITIONS,
   type ValidStatus,
 } from "./types";
+import { conversationVersions } from "./conversation";
 import { buildMatchSnippet, collectSearchMatches, countMatches, summarizeMatches } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
@@ -261,6 +262,10 @@ export class TrackerDomain {
 
   constructor(db: Database) {
     this.#db = db;
+  }
+
+  conversationVersions(): Map<string, number> {
+    return conversationVersions(this.#db);
   }
 
   readPilotOverview(epicId: string): PilotOverview | null {

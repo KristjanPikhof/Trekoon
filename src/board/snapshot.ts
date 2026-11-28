@@ -65,6 +65,7 @@ interface BoardSnapshotTask {
 
 interface BoardSnapshotEpic {
   readonly progress: EpicProgress;
+  readonly conversationVersion: number;
   readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
   readonly id: string;
   readonly title: string;
@@ -213,10 +214,12 @@ function mapSnapshotEpic(
   epic: EpicRecord,
   epicTasks: readonly BoardSnapshotTask[],
   prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
+  conversationVersion: number,
 ): BoardSnapshotEpic {
   const pilot = domain.readPilotOverview(epic.id);
   return {
     ...(pilot ? { pilot } : {}),
+    conversationVersion,
     progress: epicProgress(epic.status, epicTasks, prerequisites, pilot),
     id: epic.id,
     title: epic.title,
@@ -292,9 +295,10 @@ function mapSnapshotRecords(
     snapshotTasksByEpicId.set(task.epicId, existing);
   }
 
+  const conversationVersions = domain.conversationVersions();
   const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites)),
+    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, conversationVersions.get(epic.id) ?? 0)),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,

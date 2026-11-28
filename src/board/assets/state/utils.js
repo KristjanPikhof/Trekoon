@@ -204,6 +204,7 @@ export function normalizeSnapshot(rawSnapshot) {
     const createdAt = normalizeTimestamp(epic.createdAt, Date.now());
     const normalizedEpic = {
       ...(epic.pilot ? { pilot: epic.pilot } : {}),
+      conversationVersion: epic.conversationVersion ?? 0,
       ...(epic.progress ? { progress: epic.progress } : {}),
       id: epicId,
       title: String(epic.title ?? "Untitled epic"),
