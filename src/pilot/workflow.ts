@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { pilotReadiness, type PilotPlan, type PilotTaskPlan } from "../planning/pilot-plan";
-import { emptyWork, newWorkflow, type Work, type Workflow } from "./state";
+import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
 import { type Criterion, type Submission } from "./submission";
 
 export interface PilotRow {
@@ -35,26 +35,31 @@ export function effectivePlan(p:Pilot):PilotPlan {
   return {...p.plan, questions:p.plan.questions.filter((_,i)=>!Object.hasOwn(p.state.answers,String(i))),
     tasks:Object.fromEntries(Object.entries(p.plan.tasks).map(([k,s])=>[k,{...s,criteria:p.state.tasks[s.id]?.criteria ?? s.criteria}]))};
 }
+function paused(work: Work): boolean {
+  return !!work.pause || Object.keys(work.rechecks ?? {}).length > 0;
+}
+
 function dependencies(p:Pilot,key:string) {
   return p.plan.deliverables.filter(d=>d.source===key).map(edge=>{
     const spec = p.plan.tasks[edge.dependsOn]!;
     const producer = p.state.tasks[spec.id]!;
     return {id:spec.id,title:p.titles.get(spec.id)!,result:edge.result,availableAt:producer.availableAt,
       accepted:producer.state==="accepted",
-      held:(producer.state!=="accepted" || !producer.availableAt || !!producer.pause) &&
+      held:(producer.state!=="accepted" || !producer.availableAt || paused(producer)) &&
         !Object.hasOwn(p.state.tasks[p.plan.tasks[key]!.id]!.disposition,spec.id)};
   });
 }
 export function taskHolds(p:Pilot,key:string,work:Work,planning=pilotReadiness(effectivePlan(p))):string[] {
   const holds = [...planning.holds,...planning.tasks[key] ?? []];
   if (work.pause) holds.push(work.pause);
+  holds.push(...Object.values(work.rechecks ?? {}));
   for (const d of dependencies(p,key)) {
     if (d.held) holds.push(d.title + " must supply " + d.result);
   }
   return holds;
 }
 export function currentState(work:Work,holds:readonly string[]):string {
-  if (work.pause) return "paused";
+  if (paused(work)) return "paused";
   if (holds.length && work.state !== "accepted") return "blocked";
   return work.state;
 }
@@ -78,7 +83,7 @@ export function readPilotOverview(db:Database,epicId:string):PilotOverview|null 
         const blockers=taskHolds(p,key,work,planning);
         return {id:spec.id,title:p.titles.get(spec.id)!,outcome:spec.outcome,state:currentState(work,blockers),revision:work.revision,
           criteria:work.criteria??spec.criteria,blockers,dependencies:dependencies(p,key),
-          submission:work.submissions.at(-1)??null,feedback:work.verdicts.filter(v=>v.decision==="return").map(v=>v.criterion+": "+v.reason)};
+          submission:currentSubmission(work),feedback:work.verdicts.filter(v=>v.decision==="return").map(v=>v.criterion+": "+v.reason)};
       })};
   })();
 }
@@ -90,7 +95,7 @@ export function briefFor(p:Pilot,key:string,spec:PilotTaskPlan,work:Work) {
   const holds=taskHolds(p,key,work);
   const state=currentState(work,holds);
   return {epicId:p.row.epic_id,intent:p.plan.outcome,taskId:spec.id,title:p.titles.get(spec.id),outcome:spec.outcome,
-    constraints:p.plan.constraints,criteria:work.criteria??spec.criteria,criteriaRevision:work.criteriaRevision,
+    constraints:p.plan.constraints,criteria:work.criteria??spec.criteria,criteriaRevision:work.criteriaRevision,revision:work.revision,
     dependencies:dependencies(p,key),state,holds,worker:work.worker?.name??null,feedback:work.verdicts.at(-1)??null,
     next:nextAction(state),references:{history:"pilot history "+p.row.epic_id+" --task "+spec.id,subtasks:"task show "+spec.id+" --all"}};
 }

@@ -10,6 +10,8 @@
    `TREKOON_ROLE_FILE` and the epic and task IDs. The child claims the task
    with `pilot claim` and receives the brief in the response. Use `pilot brief`
    for a later targeted read. A fresh child with the same role uses `pilot resume`.
+   To replace a worker or reviewer, read the task brief and pass its current
+   `revision` as `--ref` when issuing the replacement role.
 3. Implement the result under the host's Git rules. Include actual submitted
    commit IDs, or a stable artifact revision for non-Git work. Submit a JSON
    file with the current criteria revision, summary, artifact, evidence by

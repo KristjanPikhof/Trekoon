@@ -5,7 +5,7 @@ import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
 import { reviewAction } from "./review";
 import { issueRole, type PilotRole } from "./role";
-import { assign, requireActor, requireAssignee, requireLead } from "./state";
+import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { meaningful } from "./submission";
 import { address, inbox, reply, sendMessage } from "./messages";
 import { briefFor, loadPilot, readPilotOverview, taskFor, taskHolds, type Pilot } from "./workflow";
@@ -51,6 +51,24 @@ function grant(db:Database,cwd:string,epicId:string,action:string,args:PilotArgs
       }
       if (kind==="lead") {
         const previous=p.row.lead_name;
+        if (previous && previous!==name) {
+          for (const spec of Object.values(p.plan.tasks)) {
+            const work=p.state.tasks[spec.id]!;
+            if (work.reviewer?.name===name) {
+              work.reviewer=null;
+              work.review=null;
+              work.revision++;
+            }
+            if (work.worker?.hash!=="" || work.state==="accepted") continue;
+            work.worker=assign(name,"");
+            work.review=null;
+            work.state="assigned";
+            work.disposition={};
+            work.revision++;
+            mutations.updateTask(spec.id,{owner:name});
+            note(p,name,"inherited assignment",spec.id,previous);
+          }
+        }
         p.row.lead_name=name;
         p.row.lead_hash=hash;
         note(p,previous??"local user",action,null,"Lead assigned to "+name);
@@ -58,7 +76,12 @@ function grant(db:Database,cwd:string,epicId:string,action:string,args:PilotArgs
       }
       const {key,spec,work}=taskFor(p,taskId!);
       if (work.state==="accepted" || p.row.status==="done") throw Error("Reopen the task before assigning it again.");
+      if ((work[kind] || args.ref!==undefined) && args.ref!==String(work.revision)) {
+        throw Error("Read pilot brief and pass its current task revision with --ref to replace this assignment.");
+      }
       if (kind==="worker") {
+        if (work.reviewer?.name===name) throw Error("Choose a worker independent of the assigned reviewer.");
+        work.disposition={};
         if (!work.worker) allowStart(p,key,cwd);
         work.worker=assign(name,hash);
         work.state="assigned";
@@ -86,8 +109,10 @@ function readSession(db:Database,epicId:string,action:string,args:PilotArgs) {
         ...(selected?{submissions:selected.work.submissions,verdicts:selected.work.verdicts}:{}),next:"resume"};
     }
     if (selected) {
-      return {...briefFor(p,selected.key,selected.spec,selected.work),inbox:inbox(p,who),
-        ...(who.kind==="reviewer"?{submission:selected.work.submissions.at(-1),next:"review"}:{})};
+      const brief=briefFor(p,selected.key,selected.spec,selected.work);
+      const submission=currentSubmission(selected.work);
+      return {...brief,inbox:inbox(p,who),
+        ...(who.kind==="reviewer"?{submission,next:brief.state==="review" && submission?"review":"await submission"}:{})};
     }
     if (action==="brief") throw Error("Choose a task for its brief.");
     const overview=readPilotOverview(db,epicId)!;
@@ -118,6 +143,10 @@ function perform(p:Pilot,who:PilotRole,action:string,args:PilotArgs,mutations:Mu
     const index=required(args.ref,"the planning question index");
     if (!/^(0|[1-9]\d*)$/.test(index) || !p.plan.questions[Number(index)]) throw Error("Choose a planning question from resume.");
     const answer=required(args.text,"the decision");
+    if (Object.hasOwn(p.state.answers,index)) {
+      if (p.state.answers[index]===answer) return {decision:answer,next:"resume"};
+      throw Error("The lead already resolved this question. Amend the agreed plan to record a changed decision.");
+    }
     p.state.answers[index]=answer;
     note(p,who.name,"resolve",null,answer);
     return {decision:answer,next:"resume"};
@@ -128,6 +157,7 @@ function perform(p:Pilot,who:PilotRole,action:string,args:PilotArgs,mutations:Mu
     requireLead(who);
     allowStart(p,key,cwd);
     if (work.state!=="ready") throw Error("This task already has an assignment.");
+    if (work.reviewer?.name===who.name) throw Error("Choose an independent reviewer before assigning this task to yourself.");
     work.worker=assign(who.name,"");
     work.state="assigned";
     mutations.updateTask(spec.id,{owner:who.name});

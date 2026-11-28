@@ -1,12 +1,13 @@
 import type { Database } from "bun:sqlite";
+import { pilotReadiness } from "../planning/pilot-plan";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
 import { note } from "./record";
 import type { PilotRole } from "./role";
-import { requireAssignee, requireLead } from "./state";
+import { currentSubmission, requireAssignee, requireLead, stateAfterChange, assign } from "./state";
 import { checkCommits, checkCoverage, makeSubmission, meaningful, objectInput, proofMap, type Criterion } from "./submission";
-import { taskFor, taskHolds, type Pilot } from "./workflow";
+import { effectivePlan, taskFor, taskHolds, type Pilot } from "./workflow";
 
 function text(value:unknown,label:string):string {
   if (!meaningful(value)) throw Error("Supply "+label+".");
@@ -31,9 +32,10 @@ function flagConsumers(p:Pilot,source:string,actor:string,visited=new Set<string
     const producer=taskFor(p,source);
     delete consumer.work.disposition[producer.spec.id];
     if (consumer.work.state!=="ready") {
-      consumer.work.pause="Recheck "+edge.result+" after "+p.titles.get(producer.spec.id)+" was reopened.";
+      const reason="Recheck "+edge.result+" after "+p.titles.get(producer.spec.id)+" was reopened.";
+      (consumer.work.rechecks ??= {})[producer.spec.id]=reason;
       consumer.work.revision++;
-      note(p,actor,"prerequisite reopened",consumer.spec.id,consumer.work.pause);
+      note(p,actor,"prerequisite reopened",consumer.spec.id,reason);
       flagConsumers(p,edge.source,actor,visited);
     }
   }
@@ -42,6 +44,8 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
   if (action==="close") {
     requireLead(who);
     if (p.state.featureProof) return {state:"accepted",proof:p.state.featureProof,next:"complete"};
+    const readiness=pilotReadiness(effectivePlan(p));
+    if (readiness.holds.length) throw Error("Resolve the plan before closing: "+readiness.holds.join(" / "));
     for (const [key,spec] of Object.entries(p.plan.tasks)) {
       const work=p.state.tasks[spec.id]!;
       if (work.state!=="accepted" || taskHolds(p,key,work).length) throw Error("Resolve and accept every promised result before closing.");
@@ -55,7 +59,7 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
   }
   const {spec,key,work}=taskFor(p,args.task??who.taskId??undefined);
   const criteria=work.criteria??spec.criteria;
-  const last=work.submissions.at(-1);
+  const last=currentSubmission(work);
   if (action==="reopen" || action==="criteria") {
     requireLead(who);
     const reason=text(args.text,"the reason for this change");
@@ -68,7 +72,11 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
       if (p.row.status==="done") mutations.updateEpic(p.row.epic_id,{status:"in_progress"});
       flagConsumers(p,key,who.name);
     }
-    work.state=work.worker?"returned":"ready";
+    if (work.worker?.hash === "" && work.worker.name !== who.name) {
+      work.worker=assign(who.name,"");
+      mutations.updateTask(spec.id,{owner:who.name});
+    }
+    work.state=stateAfterChange(work);
     work.review=null;
     work.availableAt=null;
     delete work.delivery;
@@ -82,12 +90,16 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
     const reason=text(args.text,"the lead's disposition");
     if (args.ref) {
       const source=taskFor(p,args.ref);
-      if (!p.plan.deliverables.some(d=>d.source===key && d.dependsOn===source.key) || work.state==="ready") throw Error("Choose a prerequisite of already assigned work.");
+      if (!work.rechecks || !Object.hasOwn(work.rechecks,source.spec.id)) throw Error("Choose a prerequisite awaiting recheck.");
+      delete work.rechecks[source.spec.id];
       work.disposition[source.spec.id]=reason;
+      note(p,who.name,"continue",spec.id,source.spec.id+" "+reason);
+    } else {
+      if (!work.pause) throw Error("Choose the pending prerequisite with --ref, or resume to see current holds.");
+      work.pause=null;
+      note(p,who.name,"continue",spec.id,reason);
     }
-    work.pause=null;
     work.revision++;
-    note(p,who.name,"continue",spec.id,reason);
     return {state:work.state,next:"resume"};
   }
   if (action==="deliver") {

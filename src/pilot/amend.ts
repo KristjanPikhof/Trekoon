@@ -5,7 +5,7 @@ import type { PilotPlan, PilotTaskPlan } from "../planning/pilot-plan";
 import type { PilotArgs } from "./actions";
 import { note } from "./record";
 import type { PilotRole } from "./role";
-import { emptyWork, requireLead } from "./state";
+import { emptyWork, requireLead, stateAfterChange } from "./state";
 import { meaningful } from "./submission";
 import { type Pilot } from "./workflow";
 
@@ -74,8 +74,10 @@ export function amendPlan(db:Database,p:Pilot,who:PilotRole,args:PilotArgs,mutat
     if (!spec) continue;
     const work=p.state.tasks[spec.id]!;
     if (work.state==="accepted") mutations.updateTask(spec.id,{status:"in_progress"});
-    work.state=work.worker?"returned":"ready";
+    work.state=stateAfterChange(work);
     work.availableAt=null;
+    delete work.delivery;
+    work.rechecks={};
     work.review=null;
     work.disposition={};
     delete work.criteria;

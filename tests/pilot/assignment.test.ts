@@ -18,7 +18,9 @@ test("independent assignments run together, grants rotate and addressed question
     const reply=f.call(docs,"send",send).message as {id:string};
     expect(f.call(docs,"send",send).message).toEqual(reply);
     expect(f.call(api,"resume").inbox).toHaveLength(1);
-    const replacement=f.worker("api","replacement");
+    const replacementFile=join(f.cwd,"replacement.role");
+    f.call(f.lead,"assign",{task:"api",name:"replacement",roleOut:replacementFile,ref:String(f.call(api,"resume").revision)});
+    const replacement=readRole(replacementFile)!;
     expect(()=>f.call(api,"resume")).toThrow("revoked");
     f.call(replacement,"answer",{ref:reply.id,text:"Milliseconds."});
     expect(f.call(docs,"resume").inbox).toHaveLength(1);

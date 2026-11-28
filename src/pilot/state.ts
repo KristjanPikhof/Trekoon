@@ -19,6 +19,8 @@ export interface Work {
   submissions: Submission[];
   verdicts: Verdict[];
   pause: string | null;
+  /** Changed prerequisite IDs remain pending even after the producer resubmits. */
+  rechecks?: Record<string,string>;
   disposition: Record<string,string>;
   availableAt: string | null;
   delivery?: import("./delivery").Delivery;
@@ -54,6 +56,16 @@ export function newWorkflow(): Workflow {
 export function emptyWork(): Work {
   return {state:"ready",revision:1,criteriaRevision:1,worker:null,reviewer:null,review:null,submissions:[],
     verdicts:[],pause:null,disposition:{},availableAt:null};
+}
+
+export function stateAfterChange(work: Work): Work["state"] {
+  if (!work.worker) return "ready";
+  return work.state === "assigned" ? "assigned" : "returned";
+}
+
+export function currentSubmission(work: Work): Submission | null {
+  const last = work.submissions.at(-1);
+  return last && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision ? last : null;
 }
 
 export function assign(name: string, hash: string): Assignment {

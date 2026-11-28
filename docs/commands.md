@@ -658,7 +658,7 @@ A submission can name a gap so the lead can return the exact criterion.
 | Action | Arguments and result |
 | --- | --- |
 | `lead`, `transfer`, `recover` | `--name <lead> --role-out <new-file>`. Transfer uses the current lead role. A local operator recovers a lost role by entering the epic ID in an interactive terminal. |
-| `assign`, `reviewer` | `--task <id> --name <person> --role-out <new-file>`. Assigning a replacement revokes the old role. |
+| `assign`, `reviewer` | `--task <id> --name <person> --role-out <new-file>`. To replace a worker or reviewer, pass the task revision from `pilot brief` with `--ref <revision>`. The old role loses access when the replacement succeeds. |
 | `self`, `claim` | `--task <id>`. The lead can assign itself. The current assignee claims the task. |
 | `resume`, `brief`, `history` | Resume with the current role. Use `--task <id>` to inspect one assignment, its expected result or earlier submissions and verdicts. |
 | `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
@@ -668,7 +668,7 @@ A submission can name a gap so the lead can return the exact criterion.
 | `resolve` | `--ref <zero-based-plan-question-index> --text <answer>`. The lead records the decision. |
 | `criteria` | `--task <id> --file <criteria.json> --text <reason>`. The file contains an array of `{id,outcome,proof}` entries. |
 | `subtask` | `--task <id> --ref <subtask-id> --text <verification>`. |
-| `reopen`, `continue` | `--task <id> --text <reason>`. Continue may name a changed producer with `--ref <producer-id>`. |
+| `reopen`, `continue` | `--task <id> --text <reason>`. Continue a board pause without `--ref`. For a reopened prerequisite, pass `--ref <producer-id>` and record why its consumer can proceed. |
 | `send` | `--target lead\|<task-id> --request-id <stable-id> --text <message>`. Select `--criterion question` or `--criterion handoff`. Reuse the same request ID for a retry. |
 | `answer`, `ack` | Use the addressed message ID as `--ref`. Give the answer with `--text`. Acknowledging a question leaves it open. |
 | `close` | `--file <proof.json>`. The lead supplies a map from feature criterion ID to verified proof. |
