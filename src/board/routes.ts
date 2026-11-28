@@ -1,10 +1,12 @@
 import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
+import { listConversation, postConversation } from "../domain/conversation";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
 import { PilotConflict, steerPilot } from "../pilot/messages";
+import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
 import { buildBoardSnapshot, buildBoardSnapshotDelta } from "./snapshot";
 
@@ -145,7 +147,7 @@ function toBoardRouteError(error: unknown, requestLabel: string): BoardRouteErro
         ? 404
         : error.code === "permission_denied"
           ? 403
-          : error.code === "invalid_dependency" || error.code === "dependency_blocked"
+          : error.code === "invalid_dependency" || error.code === "dependency_blocked" || error.code === "precondition_failed"
             ? 409
           : 400;
     // Secrets occasionally ride DomainError when an upstream layer interpolates
@@ -563,6 +565,16 @@ function readOptionalNullableString(body: Record<string, unknown>, field: string
   return value;
 }
 
+function readExpectedRecipient(body: Record<string, unknown>): { kind: "lead" | "owner"; name: string } | undefined {
+  const value = body.expectedRecipient;
+  if (value === undefined) return undefined;
+  if (value && typeof value === "object" && "kind" in value && "name" in value &&
+      (value.kind === "lead" || value.kind === "owner") && typeof value.name === "string" && value.name.trim()) {
+    return { kind: value.kind, name: value.name };
+  }
+  throw new DomainError({ code: "invalid_input", message: "Supply the displayed question recipient." });
+}
+
 function parseIfMatchHeader(request: Request): number | null {
   const raw = request.headers.get("if-match");
   if (raw === null) {
@@ -708,6 +720,31 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
 
       if (request.method === "GET" && url.pathname === "/api/snapshot/stream") {
         return openSnapshotStream(request, domain, eventBus);
+      }
+
+      const conversationMatch = url.pathname.match(/^\/api\/epics\/([^/]+)\/conversation$/u);
+      if (conversationMatch) {
+        const epicId = conversationMatch[1]!;
+        if (request.method === "GET") {
+          const messages = listConversation(context.db, epicId);
+          const activity = readConversationActivity(context.db, epicId);
+          return jsonResponse(200, { ok: true, data: { messages, activity } });
+        }
+        if (request.method === "POST") {
+          const body = await parseJsonBody(request);
+          const kind = readRequiredString(body, "kind");
+          const requestId = readIdempotencyKey(request, body);
+          if ((kind !== "comment" && kind !== "question") || !requestId) {
+            throw new DomainError({ code: "invalid_input", message: "Choose comment or question and supply an idempotency key." });
+          }
+          const expectedRecipient = readExpectedRecipient(body);
+          const message = postConversation(context.db, context.cwd, {
+            epicId, taskId: readOptionalNullableString(body, "taskId") ?? null,
+            kind, text: readRequiredString(body, "text"), requestId,
+            ...(expectedRecipient && { expectedRecipient }),
+          });
+          return respondWithMutationDelta(domain, { message }, { epicIds: [epicId] });
+        }
       }
 
       const steerMatch = request.method === "PATCH" && url.pathname.match(/^\/api\/epics\/([^/]+)\/tasks\/([^/]+)\/steer$/u);

@@ -583,6 +583,27 @@ export function createApi(model, options) {
       return true;
     },
 
+    readConversation(epicId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/conversation`);
+    },
+
+    postConversation(epicId, post, { requestId, onSuccess, onError }) {
+      enqueueMutation({
+        request: () => request(`/api/epics/${encodeURIComponent(epicId)}/conversation`, {
+          method: "POST",
+          headers: { "x-trekoon-idempotency-key": requestId },
+          body: JSON.stringify(post),
+        }),
+        onSuccess,
+        onError(error) {
+          if (error.code === "precondition_failed") {
+            model.store.notice.message = "The recipient changed. Check who will receive your question and send it again.";
+          }
+          onError?.(error);
+        },
+      });
+    },
+
     steerPilot(epicId, taskId, revision, instruction) {
       const requestId = createClientRequestId();
       enqueueMutation({
