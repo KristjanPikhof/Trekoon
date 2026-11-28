@@ -35,7 +35,7 @@ function renderDependencyOptions(task, snapshot) {
 
 function renderDependencyItems(task, snapshot, isMutating, dependencyIds) {
   if (dependencyIds.length === 0) {
-    return renderEmptyState("No blockers", "Add blockers here to keep task transitions honest.");
+    return renderEmptyState("No prerequisites", "This task has no prerequisites.");
   }
 
   return dependencyIds.map((depId) => {
@@ -61,19 +61,19 @@ function renderDependencySection(task, snapshot, isMutating) {
   return `
     <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${task.blockedBy.length <= 2 ? "open" : ""}>
       <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
-        <span>Blockers</span>
+        <span>Prerequisites</span>
         <span class="${neutralChipClasses()}">${task.blockedBy.length}</span>
       </summary>
       <form class="mt-4 grid gap-4" data-form-id="task-dependency:${escapeHtml(task.id)}" data-dependency-form="${escapeHtml(task.id)}">
         <label class="grid gap-2">
-          <span class="${sectionLabelClasses()}">Add blocker</span>
+          <span class="${sectionLabelClasses()}">Add prerequisite</span>
           <select class="${fieldClasses()}" name="dependsOnId" data-control-id="dependency-target" required ${isMutating ? "disabled" : ""}>
             <option value="">Select a task or subtask\u2026</option>
             ${renderDependencyOptions(task, snapshot)}
           </select>
         </label>
         <div class="flex justify-end">
-          <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary" ${isMutating ? "disabled" : ""}>Add blocker</button>
+          <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary" ${isMutating ? "disabled" : ""}>Add prerequisite</button>
         </div>
       </form>
       <div class="board-inline-list mt-4 space-y-3">
@@ -211,6 +211,7 @@ function renderIdReference(task) {
 export function renderTaskSurface(props) {
   const { task, epics, snapshot, isMutating = false, options = {} } = props;
   const epic = epics.find((c) => c.id === task.epicId) ?? null;
+  const blockerCount = epic?.progress?.tasks[task.id]?.unfinishedPrerequisiteIds.length ?? task.blockedBy.filter(id => lookupNode(snapshot, id)?.status !== "done").length;
   const pilotTask = epic?.pilot?.tasks.find(item => item.id === task.id);
   const {
     titleId = "",
@@ -235,7 +236,7 @@ export function renderTaskSurface(props) {
             <span class="${neutralChipClasses()}">Epic ${escapeHtml(epic?.title ?? "Unknown")}</span>
             ${pilotTask ? "" : renderStatusBadge(task.status)}
             <span class="${neutralChipClasses()}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</span>
-            ${pilotTask ? "" : `<span class="${neutralChipClasses()}">${task.blockedBy.length} blocker${task.blockedBy.length === 1 ? "" : "s"}</span>`}
+            ${pilotTask ? "" : `<span class="${neutralChipClasses()}">${blockerCount} blocker${blockerCount === 1 ? "" : "s"}</span>`}
           </div>
         </div>
       </header>
@@ -253,7 +254,7 @@ export function renderTaskSurface(props) {
               </div>
               <div>
                 <p class="${sectionLabelClasses()}">Blockers</p>
-                <p class="mt-2 text-sm font-medium text-[var(--board-text)]">${task.blockedBy.length} blocking item${task.blockedBy.length === 1 ? "" : "s"}</p>
+                <p class="mt-2 text-sm font-medium text-[var(--board-text)]">${blockerCount} blocking item${blockerCount === 1 ? "" : "s"}</p>
               </div>
               <div>
                 <p class="${sectionLabelClasses()}">Outgoing</p>

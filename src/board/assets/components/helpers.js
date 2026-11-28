@@ -237,7 +237,7 @@ export function renderTaskMeta(task, includeStatus = false) {
   return `
     ${includeStatus ? renderStatusBadge(task.status) : ""}
     <span class="${neutralChipClasses()}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</span>
-    ${task.blockedBy.length > 0 ? `<span class="${neutralChipClasses()}">${task.blockedBy.length} blocker${task.blockedBy.length === 1 ? "" : "s"}</span>` : ""}
+    ${task.blockedBy.length > 0 ? `<span class="${neutralChipClasses()}">${task.blockedBy.length} prerequisite${task.blockedBy.length === 1 ? "" : "s"}</span>` : ""}
   `;
 }
 
