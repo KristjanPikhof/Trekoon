@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
+import { formatPilotAction } from "../pilot/human-result";
 import { runPilotAction, type PilotArgs } from "../pilot/actions";
 import { readRole } from "../pilot/role";
 import type { CliContext, CliResult } from "../runtime/command-types";
@@ -84,10 +85,11 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     }
     database = openTrekoonDatabase(context.cwd);
     const data = runPilotAction(database.db, context.cwd, epicId, action, args);
-    return okResult({ command, data, human: JSON.stringify(data, null, 2) ?? "" });
+    return okResult({ command, data, human: context.mode==="human"?formatPilotAction(action,data):"" });
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
-    return failResult({ command, data: {}, human: message, error: { code: error instanceof DomainError ? error.code : "invalid_input", message } });
+    return failResult({ command, data: {next: epicId && process.env.TREKOON_ROLE_FILE?"trekoon pilot resume "+epicId:"trekoon pilot --help",
+      ...(error instanceof DomainError?error.details:{})}, human: message, error: { code: error instanceof DomainError ? error.code : "invalid_input", message } });
   } finally {
     database?.close();
   }

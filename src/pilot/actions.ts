@@ -112,7 +112,8 @@ function readSession(db:Database,epicId:string,action:string,args:PilotArgs) {
       const brief=briefFor(p,selected.key,selected.spec,selected.work);
       const submission=currentSubmission(selected.work);
       return {...brief,inbox:inbox(p,who),
-        ...(who.kind==="reviewer"?{submission,next:brief.state==="review" && submission?"review":"await submission"}:{})};
+        ...(who.kind==="reviewer"?{submission,next:brief.state==="review" && submission?"review":"await submission"}:{}),
+        ...(who.kind==="lead" && brief.state==="review"?{submission,next:"accept or return"}:{})};
     }
     if (action==="brief") throw Error("Choose a task for its brief.");
     const overview=readPilotOverview(db,epicId)!;

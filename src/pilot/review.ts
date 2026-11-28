@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { pilotReadiness } from "../planning/pilot-plan";
+import { DomainError } from "../domain/types";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
@@ -142,7 +143,8 @@ export function reviewAction(p:Pilot,who:PilotRole,action:string,args:PilotArgs,
   }
   if (action!=="review") requireLead(who);
   if (!last || last.id!==args.ref || last.criteriaRevision!==work.criteriaRevision || last.assignment!==work.worker?.id) {
-    throw Error("Submission is stale. Inspect the current submission: "+(last?.id??"none"));
+    throw new DomainError({code:"precondition_failed",message:"Submission is stale. Inspect the current submission: "+(last?.id??"none"),
+      details:{currentSubmission:last?.id??null,next:"trekoon pilot brief "+p.row.epic_id+" --task "+spec.id}});
   }
   if (action==="accept" && work.state==="accepted") return {state:"accepted",submission:last.id,next:"resume"};
   if (work.state!=="review") throw Error("This submission is no longer awaiting review.");
