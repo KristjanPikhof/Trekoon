@@ -1,11 +1,11 @@
 import { createSimpleComponent } from "./Component.js";
 import { escapeHtml } from "./helpers.js";
 
-function render({ theme, workspaceName }) {
+function render({ theme, workspaceName, screen }) {
   return `<a href="#board-runtime-root" class="reader-skip" data-skip-content>Skip to content</a><header class="reader-top"><div class="reader-top-inner">
     <div class="reader-brand"><svg aria-hidden="true" viewBox="0 0 30 30"><rect x="1" y="1" width="28" height="28" rx="8" fill="currentColor"/><path d="M7 9h16M15 9v13m-5-6 5 6 5-6" stroke="var(--canvas)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
     Trekoon ${workspaceName ? `<span class="reader-repo">${escapeHtml(workspaceName)}</span>` : ""}</div>
-    <div class="reader-top-actions"><nav aria-label="Board navigation"><button class="reader-link" data-nav="epics">Epics</button></nav>
+    <div class="reader-top-actions"><nav aria-label="Board navigation"><button class="reader-link" data-nav="epics" ${screen === "epics" ? 'aria-current="page"' : ""}>Epics</button></nav>
     <button data-action="toggle-theme" title="Switch to ${theme === "dark" ? "light" : "dark"} appearance">Appearance</button></div>
     </div></header>`;
 }

@@ -406,7 +406,7 @@ export async function bootLegacyBoard(options = {}) {
       }
 
       document.title = showTasks ? `${boardState.selectedEpic.title} · Trekoon` : "Epics · Trekoon";
-      topBar.update({ workspaceName, theme: store.theme });
+      topBar.update({ workspaceName, screen, theme: store.theme });
 
       notice.update({
         notice: store.notice,
