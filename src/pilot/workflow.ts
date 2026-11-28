@@ -2,7 +2,7 @@ import { fileDeliveryHold } from "./delivery";
 import type { Database } from "bun:sqlite";
 import { type PilotPlan, pilotReadiness, type PilotTaskPlan } from "../planning/pilot-plan";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
-import { type Criterion, publicSubmission, type Submission } from "./submission";
+import { publicSubmission, type Criterion, type Verdict } from "./submission";
 
 export interface PilotRow {
   epic_id: string;
@@ -117,6 +117,21 @@ export function questionRecipient(pilot: Pilot | null, taskId: string | null, or
   return owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" };
 }
 
+type SubtaskVerification = { actor: string; text: string; at: number };
+
+function subtaskVerifications(history: Workflow["history"]) {
+  const byTask = new Map<string, Record<string, SubtaskVerification>>();
+  for (const event of history) {
+    if (event.action !== "verified subtask" || !event.task) continue;
+    const split = event.detail.indexOf(" ");
+    if (split <= 0) continue;
+    const proofs = byTask.get(event.task) ?? Object.create(null) as Record<string, SubtaskVerification>;
+    proofs[event.detail.slice(0, split)] = { actor: event.actor, text: event.detail.slice(split + 1), at: event.at };
+    byTask.set(event.task, proofs);
+  }
+  return byTask;
+}
+
 export interface PilotOverview {
   epicId: string;
   title: string;
@@ -147,7 +162,13 @@ export interface PilotOverview {
       accepted: boolean;
       held: boolean;
     }[];
-    submission: Submission | null;
+    submission: ReturnType<typeof publicSubmission>;
+    previousSubmission: ReturnType<typeof publicSubmission>;
+    submissionNumber: number;
+    criteriaRevision: number;
+    submissionVerdict: Verdict | null;
+    feedbackHistory: { submissionNumber: number | null; actor: string; criterion: string | null; reason: string }[];
+    subtaskVerifications: Record<string, SubtaskVerification>;
     feedback: string[];
   }[];
 }
@@ -156,6 +177,7 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
     const p = loadPilot(db, epicId);
     if (!p) return null;
     const planning = pilotReadiness(effectivePlan(p));
+    const verifications = subtaskVerifications(p.state.history);
     return {
       epicId,
       title: p.row.title,
@@ -172,6 +194,9 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
         const edges = dependencies(p, key);
         const holds = nonDependencyHolds(key, work, planning);
         const blockers = [...holds, ...dependencyHolds(edges)];
+        const current = currentSubmission(work);
+        const last = work.submissions.at(-1) ?? null;
+        const numbers = new Map(work.submissions.map((submission, i) => [submission.id, i + 1]));
         return {
           id: spec.id,
           title: p.titles.get(spec.id)!,
@@ -184,7 +209,16 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
           worker: work.worker?.name ?? null,
           questionRecipient: questionRecipient(p, spec.id),
           dependencies: edges,
-          submission: publicSubmission(currentSubmission(work)),
+          submission: publicSubmission(current),
+          previousSubmission: current ? null : publicSubmission(last),
+          submissionNumber: work.submissions.length,
+          criteriaRevision: work.criteriaRevision,
+          submissionVerdict: work.verdicts.findLast(verdict => verdict.submissionId === last?.id) ?? null,
+          feedbackHistory: work.verdicts.filter(verdict => verdict.decision === "return").map(verdict => ({
+            submissionNumber: numbers.get(verdict.submissionId) ?? null, actor: verdict.actor,
+            criterion: verdict.criterion, reason: verdict.reason,
+          })),
+          subtaskVerifications: verifications.get(spec.id) ?? {},
           feedback: work.verdicts.filter((v) => v.decision === "return").map((v) => v.criterion + ": " + v.reason),
         };
       }),
