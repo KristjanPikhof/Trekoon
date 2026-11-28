@@ -277,13 +277,13 @@ export class MutationService {
   }
 
   #writeEpicGraph(input: EpicGraphInput, write: () => CreatedEpicGraph): CreatedEpicGraph {
+    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
+      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
+    }
     return this.#writeTransaction(() => input.pilot ? withPilotWrite(this.#db, write) : write());
   }
 
   createEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
-    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
-      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
-    }
     return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
       const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
       const { epic, tasks, subtasks, dependencies } = createdGraph;
