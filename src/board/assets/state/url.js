@@ -13,6 +13,8 @@ function toHistoryState(state) {
     screen: state.screen || "epics",
     selectedEpicId: state.selectedEpicId || null,
     view: state.view || DEFAULT_VIEW,
+    pane: state.pane || "conversation",
+    focusTaskId: state.focusTaskId || null,
   };
 }
 
@@ -23,7 +25,9 @@ function shouldPushHistoryEntry(previousState, nextState) {
 
   return previousState.selectedEpicId !== nextState.selectedEpicId
     || previousState.screen !== nextState.screen
-    || previousState.view !== nextState.view;
+    || previousState.view !== nextState.view
+    || previousState.pane !== nextState.pane
+    || previousState.focusTaskId !== nextState.focusTaskId;
 }
 
 /**
@@ -44,6 +48,8 @@ export function stateToHash(state) {
   if (state.selectedEpicId) {
     params.set("epic", state.selectedEpicId);
   }
+  if (state.focusTaskId) params.set("focus", state.focusTaskId);
+  if (state.pane && state.pane !== "conversation") params.set("pane", state.pane);
   if (state.selectedTaskId) {
     params.set("task", state.selectedTaskId);
   }
@@ -82,7 +88,7 @@ export function hashToState(hash) {
   const view = params.get("view") || DEFAULT_VIEW;
   const screen = screenParam === "epics" || screenParam === "tasks"
     ? screenParam
-    : epicId || taskId
+    : epicId || taskId || subtaskId
       ? "tasks"
       : "epics";
 
@@ -91,9 +97,11 @@ export function hashToState(hash) {
   // selecting a row in the workspace.
   return {
     selectedEpicId: epicId,
+    pane: params.get("pane") || "conversation",
+    focusTaskId: params.get("focus") || null,
     selectedTaskId: taskId,
     selectedSubtaskId: subtaskId,
-    taskModalOpen: Boolean(taskId),
+    taskModalOpen: Boolean(taskId || subtaskId),
     subtaskModalOpen: Boolean(subtaskId),
     search,
     view,
@@ -150,7 +158,7 @@ export function syncUrlHash(store, options = {}) {
     const urlState = hashToState(window.location.hash);
     const restoredState = store.syncState(urlState);
     store.persist();
-    const restoredHash = stateToHash(restoredState);
+    const restoredHash = stateToHash({ ...store.store, ...restoredState });
     applyLocation(restoredHash, "replace");
     lastSerializedState = restoredHash;
     lastHistoryState = toHistoryState(store.store);
@@ -163,6 +171,7 @@ export function syncUrlHash(store, options = {}) {
     restoreFromLocation();
   } else {
     applyLocation(serializeCurrentState(), "replace");
+    store.persist();
   }
 
   // Store → URL: update hash when state changes

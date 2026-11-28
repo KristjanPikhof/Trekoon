@@ -144,6 +144,8 @@ describe("board URL state sync", () => {
 
     expect(hash).toBe("epic=epic-1&task=task-1&search=roadmap&view=list");
     expect(hashToState(hash)).toEqual({
+      pane: "conversation",
+      focusTaskId: null,
       selectedEpicId: "epic-1",
       selectedTaskId: "task-1",
       selectedSubtaskId: null,
@@ -166,6 +168,8 @@ describe("board URL state sync", () => {
 
     expect(hash).toBe("epic=epic-1&screen=epics");
     expect(hashToState(hash)).toEqual({
+      pane: "conversation",
+      focusTaskId: null,
       selectedEpicId: "epic-1",
       selectedTaskId: null,
       selectedSubtaskId: null,
