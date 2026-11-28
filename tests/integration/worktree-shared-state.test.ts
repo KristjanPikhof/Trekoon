@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +9,8 @@ import { runInit } from "../../src/commands/init";
 import { runSync } from "../../src/commands/sync";
 import { runTask } from "../../src/commands/task";
 import { runWipe } from "../../src/commands/wipe";
+import { createMigrationBackup } from "../../src/storage/backup";
+import { pruneEvents } from "../../src/storage/events-retention";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { resolveStoragePaths } from "../../src/storage/path";
 
@@ -218,4 +220,36 @@ describe("integration worktree shared state", (): void => {
       storage.close();
     }
   });
+});
+
+
+test("a linked worktree and a restored backup recover the same pilot plan after event pruning", async () => {
+  const cwd = createWorkspace();
+  seedRepository(cwd);
+  const fixture = join(import.meta.dir, "../fixtures/pilot/session-renewal.json");
+  const created = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", fixture] });
+  expect(created.ok).toBe(true);
+  const { epic, pilot, readiness } = created.data as {
+    epic: { id: string };
+    pilot: unknown;
+    readiness: unknown;
+  };
+  const db = openTrekoonDatabase(cwd);
+  try {
+    const day = 24 * 60 * 60 * 1000;
+    const result = pruneEvents(db.db, { retentionDays: 1, now: Date.now() + 2 * day });
+    expect(result.deletedCount).toBeGreaterThan(0);
+  } finally {
+    db.close();
+  }
+
+  const freshWorktree = createBranchWorktree(cwd, "recover-plan");
+  const restored = createWorkspace();
+  mkdirSync(join(restored, ".trekoon"));
+  copyFileSync(createMigrationBackup({ cwd }).backupPath, join(restored, ".trekoon/trekoon.db"));
+  for (const location of [freshWorktree, restored]) {
+    const reopened = await runEpic({ cwd: location, mode: "toon", args: ["show", epic.id] });
+    expect(reopened.ok).toBe(true);
+    expect(reopened.data).toMatchObject({ pilot, readiness });
+  }
 });
