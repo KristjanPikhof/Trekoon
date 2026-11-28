@@ -19,6 +19,7 @@ import {
   suggestOptions,
 } from "./arg-parser";
 import { pilotReadiness } from "../planning/pilot-plan";
+import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
@@ -871,13 +872,14 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         const overview = pilot ? domain.readPilotOverview(epicId) : null;
         const pilotData = overview ? { pilot, readiness: overview.readiness } : {};
         if (overview && view === undefined && !includeAll) {
+          const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
           return okResult({
             command: "epic.show",
-            human: formatPilotOverview(overview),
+            human: formatPilotOverview(overview) + "\n" + next,
             data: {
               ...pilotData,epicId,version:overview.version,
               tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
-              next: `trekoon pilot resume ${epicId}`,
+              next,
             },
           });
         }
