@@ -36,6 +36,7 @@ export interface Message {
   text: string;
   answer: string | null;
   answeredBy: string | null;
+  answeredAt?: number;
   readBy: string[];
   requestId: string;
   at: number;

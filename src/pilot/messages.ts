@@ -96,6 +96,7 @@ export function reply(p: Pilot, role: PilotRole, id: string, text: string, ack: 
     if (!m.answer) {
       m.answer = text;
       m.answeredBy = role.name;
+      m.answeredAt = Date.now();
       m.readBy = m.readBy.filter((v) => v !== m.from);
       note(p, role.name, "answered", role.taskId, text);
     }
