@@ -47,6 +47,13 @@ below apply to ordinary epics.
   result. The lead uses `pilot accept` or `pilot return` after checking the exact submission. A returned task stays
   with its assignee until the lead reassigns it.
 
+## Board questions at check-in
+
+Read `data.boardInbox` on an ordinary `session --epic <id>` (lead) or add
+`--owner <name>` for your own questions. A pilot lead or worker uses
+`pilot resume <id>` with their assigned role. Use the inbox’s `replyCommand`
+with the question ID. Reuse the request ID if you retry your reply.
+
 ## Legacy epic workflow
 
 ## Route Input

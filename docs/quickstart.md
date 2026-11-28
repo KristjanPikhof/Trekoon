@@ -100,14 +100,22 @@ fallback URL. Board code (HTML, JS, CSS, fonts) comes from the running Trekoon
 install; board data comes from the repo where the command is invoked. The board
 works fully offline. To get an updated board UI, update Trekoon itself. Old
 ignored `.trekoon/board` copies are left on disk but are no longer used.
-When tracker data exists, startup opens the epic with the latest epic, task,
-or subtask activity.
+The board returns to the last current epic you viewed. If there’s only one
+current epic, it opens directly. Otherwise, choose an epic from the list.
 
-Use the board as a human review and correction console for agent-delegated
-work. It groups active epics and tasks first, keeps recently completed work
-visible below, supports contextual search across active and done matches, and
-supports per-item status correction. Agents should continue to plan, execute,
-claim, close work, and run bulk workflow changes through Trekoon CLI commands.
+Read the conversation alongside the plan. On a phone, tap **Plan** to see the
+tasks. Select a task to see its owner, brief, and what it’s waiting on.
+**Task details** also shows prerequisites, subtasks, and editing controls.
+
+You can follow the work without posting. **Post comment** adds a note to the
+conversation. If you want an answer, select **Ask a question**, then use the
+button that names the recipient. Epic questions go to the lead. Task questions
+go to the owner when available, or to the lead. They see your question at
+their next check-in. Their reply appears directly below it.
+
+For an ordinary epic, the lead checks `trekoon session --epic <id>`. A task
+owner adds `--owner <name>`. Pilot workers and leads use
+`trekoon pilot resume <id>`. Each pending question includes its reply command.
 
 ## Create work
 

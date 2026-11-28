@@ -33,6 +33,7 @@ import {
   VALID_TRANSITIONS,
   type ValidStatus,
 } from "./types";
+import { conversationVersions } from "./conversation";
 import { buildMatchSnippet, collectSearchMatches, countMatches, summarizeMatches } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
@@ -91,6 +92,12 @@ interface UnresolvedDependencyBlocker {
   readonly id: string;
   readonly kind: DependencyNodeKind;
   readonly status: string;
+}
+
+interface ResolvedPrerequisites {
+  totalDependencies: number;
+  completedIds: string[];
+  blockers: UnresolvedDependencyBlocker[];
 }
 
 interface ValidatedTaskBatchSpec {
@@ -261,6 +268,10 @@ export class TrackerDomain {
 
   constructor(db: Database) {
     this.#db = db;
+  }
+
+  conversationVersions(): Map<string, number> {
+    return conversationVersions(this.#db);
   }
 
   readPilotOverview(epicId: string): PilotOverview | null {
@@ -1416,7 +1427,7 @@ export class TrackerDomain {
    */
   batchResolveDependencyStatuses(
     taskIds: readonly string[],
-  ): Map<string, { totalDependencies: number; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }> {
+  ): Map<string, ResolvedPrerequisites> {
     type DepStatusRow = {
       source_id: string;
       depends_on_id: string;
@@ -1424,7 +1435,7 @@ export class TrackerDomain {
       dep_status: string | null;
     };
 
-    const result = new Map<string, { totalDependencies: number; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }>();
+    const result = new Map<string, ResolvedPrerequisites>();
 
     if (taskIds.length === 0) {
       return result;
@@ -1432,7 +1443,7 @@ export class TrackerDomain {
 
     // Pre-populate so every requested ID has an entry, even with no deps.
     for (const taskId of taskIds) {
-      result.set(taskId, { totalDependencies: 0, blockers: [] });
+      result.set(taskId, { totalDependencies: 0, completedIds: [], blockers: [] });
     }
 
     // Batch-fetch all dependency rows with their target statuses using chunked
@@ -1466,7 +1477,9 @@ export class TrackerDomain {
           continue;
         }
 
-        if (row.dep_status !== "done") {
+        if (row.dep_status === "done") {
+          entry.completedIds.push(row.depends_on_id);
+        } else {
           entry.blockers.push({
             id: row.depends_on_id,
             kind: row.depends_on_kind,
@@ -1477,6 +1490,24 @@ export class TrackerDomain {
     }
 
     return result;
+  }
+
+  /** A blocked planning item may never have been claimed. Read its recorded execution states. */
+  previouslyStartedNodes(ids: readonly string[]): Set<string> {
+    const started = new Set<string>();
+    for (const chunk of chunkValues(ids, SQLITE_MAX_VARIABLES)) {
+      const placeholders = chunk.map(() => "?").join(",");
+      for (const table of ["events", "event_archive"] as const) {
+        const rows = this.#db.query<{ entity_id: string }, string[]>(`
+          SELECT DISTINCT entity_id FROM ${table}
+          WHERE entity_kind IN ('task', 'subtask') AND entity_id IN (${placeholders})
+            AND operation IN ('task.created', 'task.updated', 'subtask.created', 'subtask.updated')
+            AND json_valid(payload) AND json_extract(payload, '$.fields.status') IN ('in_progress', 'done')
+        `).all(...chunk);
+        for (const row of rows) started.add(row.entity_id);
+      }
+    }
+    return started;
   }
 
   listReverseDependencies(nodeId: string): readonly ReverseDependencyNode[] {

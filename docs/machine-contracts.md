@@ -344,6 +344,22 @@ command; honors `--epic` scoping). `sync.git` carries `branchName` and
 `descriptionTruncated: true` when clipped; `session --item <id>` epic trees cap
 task/subtask descriptions at 200 characters the same way.
 
+## Board question inbox and replies
+
+`session --epic` returns `data.boardInbox` for ordinary epics. Its `label`
+is `Lead inbox` by default or `Owner inbox` with `--owner`. Each item in
+`questions` carries the original message ID, text, task ID, recipient and
+recipient kind. Its `delivery` is `addressed` or `lead_fallback` after an
+assignment change. Repeated reads return unanswered questions. A nonempty
+inbox includes a `replyCommand` template. An ordinary `task brief` with
+`--owner` filters the inbox to that task. Authenticated pilot lead and worker
+`resume` and `brief` return the same field alongside their private `inbox`.
+
+`epic.reply` returns the stored reply in `data.message`. Its `replyTo` identifies
+the question. Reusing a request ID with the same actor, question and text
+returns the same reply. A different payload with that ID yields `invalid_input`.
+A different recipient or a revoked pilot role yields `permission_denied`.
+
 ## Subtask show
 
 ```bash

@@ -144,6 +144,8 @@ describe("board URL state sync", () => {
 
     expect(hash).toBe("epic=epic-1&task=task-1&search=roadmap&view=list");
     expect(hashToState(hash)).toEqual({
+      pane: "tools",
+      focusTaskId: null,
       selectedEpicId: "epic-1",
       selectedTaskId: "task-1",
       selectedSubtaskId: null,
@@ -153,6 +155,12 @@ describe("board URL state sync", () => {
       view: "list",
       screen: "tasks",
     });
+  });
+
+  test("retains the reading scope and plan pane without opening an editor", () => {
+    const hash = stateToHash({ selectedEpicId: "a", focusTaskId: "b", pane: "plan", view: "list" });
+    expect(hashToState(hash)).toMatchObject({ selectedEpicId: "a", focusTaskId: "b", pane: "plan", taskModalOpen: false });
+    expect(hashToState("#epic=a&view=list")).toMatchObject({ pane: "tools", view: "list" });
   });
 
   test("serializes selected epic overview distinctly from board view", () => {
@@ -166,6 +174,8 @@ describe("board URL state sync", () => {
 
     expect(hash).toBe("epic=epic-1&screen=epics");
     expect(hashToState(hash)).toEqual({
+      pane: "conversation",
+      focusTaskId: null,
       selectedEpicId: "epic-1",
       selectedTaskId: null,
       selectedSubtaskId: null,

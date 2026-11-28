@@ -6,6 +6,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
+- Board questions appear at check-in. Use `epic reply` to answer in the original conversation.
 - Opt in to lead review by importing a `pilot` plan with `epic create --from-file`.
   Workers can take independent assignments in parallel. Each submits evidence
   against the agreed criteria. The lead accepts the submitted revision or

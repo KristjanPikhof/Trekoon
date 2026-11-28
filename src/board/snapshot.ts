@@ -1,6 +1,8 @@
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
 
+import { epicProgress, type EpicProgress } from "./progress";
+
 type BoardStatus = "todo" | "blocked" | "in_progress" | "done";
 
 interface StatusCounts {
@@ -62,6 +64,8 @@ interface BoardSnapshotTask {
 }
 
 interface BoardSnapshotEpic {
+  readonly progress: EpicProgress;
+  readonly conversationVersion: number;
   readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
   readonly id: string;
   readonly title: string;
@@ -205,10 +209,19 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
   };
 }
 
-function mapSnapshotEpic(domain: TrackerDomain, epic: EpicRecord, epicTasks: readonly BoardSnapshotTask[]): BoardSnapshotEpic {
+function mapSnapshotEpic(
+  domain: TrackerDomain,
+  epic: EpicRecord,
+  epicTasks: readonly BoardSnapshotTask[],
+  prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
+  previouslyStarted: ReadonlySet<string>,
+  conversationVersion: number,
+): BoardSnapshotEpic {
   const pilot = domain.readPilotOverview(epic.id);
   return {
     ...(pilot ? { pilot } : {}),
+    conversationVersion,
+    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted),
     id: epic.id,
     title: epic.title,
     description: epic.description,
@@ -223,41 +236,33 @@ function mapSnapshotEpic(domain: TrackerDomain, epic: EpicRecord, epicTasks: rea
 }
 
 export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): Record<string, unknown> {
-  const epicIds = uniqueIds(selection.epicIds ?? []);
-  const requestedTaskIds = uniqueIds(selection.taskIds ?? []);
-  const requestedSubtaskIds = uniqueIds(selection.subtaskIds ?? []);
+  const requestedTaskIds = new Set(selection.taskIds ?? []);
+  const requestedSubtaskIds = new Set(selection.subtaskIds ?? []);
   const requestedDependencyIds = new Set(selection.dependencyIds ?? []);
-  const relatedTaskIds = uniqueIds([
+  const changedNodes = [...requestedTaskIds, ...requestedSubtaskIds];
+  const consumers = domain.listDependenciesTouchingNodes(changedNodes)
+    .filter(edge => edge.sourceKind === "task" && (requestedTaskIds.has(edge.dependsOnId) || requestedSubtaskIds.has(edge.dependsOnId)));
+  const affectedTasks = uniqueIds([
     ...requestedTaskIds,
-    ...requestedSubtaskIds.map((subtaskId) => domain.getSubtask(subtaskId)?.taskId ?? ""),
+    ...[...requestedSubtaskIds].map(id => domain.getSubtask(id)?.taskId ?? ""),
+    ...consumers.map(edge => edge.sourceId),
   ]);
-  const tasks = relatedTaskIds.map((taskId) => domain.getTask(taskId)).filter((task): task is TaskRecord => task !== null);
-  const subtasksByTaskId = new Map<string, readonly SubtaskRecord[]>();
-  for (const task of tasks) {
-    subtasksByTaskId.set(task.id, domain.listSubtasks(task.id));
-  }
-  const allSubtasks = uniqueIds([
-    ...requestedSubtaskIds,
-    ...[...subtasksByTaskId.values()].flatMap((taskSubtasks) => taskSubtasks.map((subtask) => subtask.id)),
-  ]).map((subtaskId) => domain.getSubtask(subtaskId)).filter((subtask): subtask is SubtaskRecord => subtask !== null);
-  const sourceIds = uniqueIds([...tasks.map((task) => task.id), ...allSubtasks.map((subtask) => subtask.id)]);
-  const indexes = buildDependencyIndexes(domain.listDependenciesBySourceIds(sourceIds), sourceIds);
-  const snapshotSubtasksByTaskId = new Map<string, BoardSnapshotSubtask[]>();
-  for (const subtask of allSubtasks) {
-    const mappedSubtask = mapSnapshotSubtask(subtask, indexes);
-    const taskSubtasks = snapshotSubtasksByTaskId.get(subtask.taskId) ?? [];
-    taskSubtasks.push(mappedSubtask);
-    snapshotSubtasksByTaskId.set(subtask.taskId, taskSubtasks);
-  }
-  const snapshotTasks = tasks.map((task) => mapSnapshotTask(task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes));
-  const snapshotEpics = epicIds.map((epicId) => domain.getEpic(epicId)).filter((epic): epic is EpicRecord => epic !== null).map((epic) => mapSnapshotEpic(domain, epic, snapshotTasks.filter((task) => task.epicId === epic.id)));
-
+  const epicIds = uniqueIds([
+    ...(selection.epicIds ?? []),
+    ...affectedTasks.map(id => domain.getTask(id)?.epicId ?? ""),
+  ]);
+  const epics = epicIds.map(id => domain.getEpic(id)).filter(epic => epic !== null);
+  // Progress and search on an epic include all its siblings, even when a delta
+  // publishes only the one changed task. Other epics need no snapshot read.
+  const tasks = epics.flatMap(epic => domain.listTasks(epic.id));
+  const subtasks = [...domain.listSubtasksByTaskIds(tasks.map(task => task.id)).values()].flat();
+  const records = mapSnapshotRecords(domain, epics, tasks, subtasks);
   return {
     generatedAt: Date.now(),
-    epics: snapshotEpics,
-    tasks: snapshotTasks.filter((task) => requestedTaskIds.includes(task.id)),
-    subtasks: allSubtasks.map((subtask) => mapSnapshotSubtask(subtask, indexes)).filter((subtask) => requestedSubtaskIds.includes(subtask.id)),
-    dependencies: indexes.dependencies.filter((dependency) => requestedDependencyIds.has(dependency.id)),
+    epics: records.epics,
+    tasks: records.tasks.filter(task => requestedTaskIds.has(task.id)),
+    subtasks: records.subtasks.filter(subtask => requestedSubtaskIds.has(subtask.id)),
+    dependencies: records.dependencies.filter(edge => requestedDependencyIds.has(edge.id)),
     deletedEpicIds: [...(selection.deletedEpicIds ?? [])],
     deletedTaskIds: [...(selection.deletedTaskIds ?? [])],
     deletedSubtaskIds: [...(selection.deletedSubtaskIds ?? [])],
@@ -265,11 +270,12 @@ export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: Snapsh
   };
 }
 
-export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
-  const generatedAt = Date.now();
-  const epics = domain.listEpics();
-  const tasks = domain.listTasks();
-  const subtasks = domain.listSubtasks();
+function mapSnapshotRecords(
+  domain: TrackerDomain,
+  epics: readonly EpicRecord[],
+  tasks: readonly TaskRecord[],
+  subtasks: readonly SubtaskRecord[],
+) {
   const sourceIds = [...tasks.map((task) => task.id), ...subtasks.map((subtask) => subtask.id)];
   const dependenciesBySourceId = domain.listDependenciesBySourceIds(sourceIds);
   const indexes = buildDependencyIndexes(dependenciesBySourceId, sourceIds);
@@ -290,19 +296,32 @@ export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
     snapshotTasksByEpicId.set(task.epicId, existing);
   }
 
-  const snapshotEpics: BoardSnapshotEpic[] = epics.map((epic) => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? []));
-
+  const conversationVersions = domain.conversationVersions();
+  const previouslyStarted = domain.previouslyStartedNodes(
+    [...tasks, ...subtasks].filter(node => node.status === "blocked").map(node => node.id),
+  );
+  const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    generatedAt,
-    epics: snapshotEpics,
+    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversationVersions.get(epic.id) ?? 0)),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,
+  };
+}
+
+export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
+  const epics = domain.listEpics();
+  const tasks = domain.listTasks();
+  const subtasks = domain.listSubtasks();
+  const records = mapSnapshotRecords(domain, epics, tasks, subtasks);
+  return {
+    generatedAt: Date.now(),
+    ...records,
     counts: {
       epics: countStatuses(epics),
       tasks: countStatuses(tasks),
       subtasks: countStatuses(subtasks),
-      dependencies: indexes.dependencies.length,
+      dependencies: records.dependencies.length,
     },
   };
 }

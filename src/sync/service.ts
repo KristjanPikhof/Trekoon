@@ -1816,7 +1816,11 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         let eventAt: number | null = lastEventAt;
 
         for (const incoming of incomingEvents) {
-          if (storage.db.query("SELECT 1 FROM pilot_applied_events WHERE event_id = ?").get(incoming.id)) {
+          // Immutable authored messages already committed in the shared repository database.
+          // Accept only their original event IDs. Unrecognized imports cannot invent authors.
+          const sharedMessage = incoming.entity_kind === "conversation" &&
+            storage.db.query("SELECT 1 FROM conversation_applied_events WHERE event_id=?").get(incoming.id);
+          if (sharedMessage || storage.db.query("SELECT 1 FROM pilot_applied_events WHERE event_id = ?").get(incoming.id)) {
             // Pilot state is already shared across worktrees and this event
             // committed with the authorized write that produced it.
             token = cursorTokenFromEvent(incoming);

@@ -14,6 +14,7 @@ type SearchInput = {
 function createProps(overrides: Partial<{
   currentNav: string;
   screen: string;
+  pane: string;
   search: string;
   searchScope: { summary: string; detail: string; placeholder?: string };
   selectedEpic: { title: string } | null;
@@ -115,15 +116,12 @@ afterEach(() => {
 });
 
 describe("top bar search input", () => {
-  test("keeps the board navigation button enabled without a selected epic", () => {
+  test("opens the epic chooser from the reading view", () => {
     const { container } = createMockContainer();
-
     const topBar = createTopBar().mount(container);
-    topBar.update(createProps({ selectedEpic: null }));
-
-    expect(container.innerHTML).toContain('data-nav-board="true"');
-    expect(container.innerHTML).toContain('title="Open the newest epic board."');
-    expect(container.innerHTML).not.toMatch(/data-nav-board="true"[^>]*disabled/);
+    topBar.update(createProps({ screen: "tasks" }));
+    expect(container.innerHTML).toContain('data-nav="epics"');
+    expect(container.innerHTML).not.toContain("board-search-input");
   });
 
   test("applies externally restored search values to the visible input", () => {
@@ -143,28 +141,13 @@ describe("top bar search input", () => {
     expect(getInput().value).toBe("");
   });
 
-  test("keeps the info disclosure open across unrelated rerenders", () => {
-    const { container, getDisclosure } = createMockContainer();
-    globalThis.document = { activeElement: null } as Document;
-    const topBar = createTopBar().mount(container);
-
-    topBar.update(createProps());
-
-    const disclosure = getDisclosure();
-    disclosure.open = true;
-    topBar.update(createProps({ theme: "light" }));
-
-    const rerenderedDisclosure = getDisclosure();
-    expect(rerenderedDisclosure.hasAttribute("open")).toBe(true);
-    expect(rerenderedDisclosure.open).toBe(true);
-  });
-
-  test("renders contextual search placeholder and assistive copy", () => {
+  test("provides task search in secondary board tools", () => {
     const { container } = createMockContainer();
 
     const topBar = createTopBar().mount(container);
     topBar.update(createProps({
       screen: "tasks",
+      pane: "tools",
       searchScope: {
         summary: "Searching Release plan",
         detail: "No active task matches. 2 completed matches shown below.",
@@ -174,6 +157,6 @@ describe("top bar search input", () => {
     }));
 
     expect(container.innerHTML).toContain('placeholder="Search tasks in Release plan\u2026"');
-    expect(container.innerHTML).toContain("No active task matches. 2 completed matches shown below.");
+
   });
 });

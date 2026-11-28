@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
+import { boardInbox } from "../domain/conversation";
 import { MutationService } from "../domain/mutation-service";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
 import { reviewAction } from "./review";
-import { issueRole, type PilotRole } from "./role";
+import { issueRole, pilotInboxActor, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { meaningful, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
@@ -137,11 +138,16 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
         next: "resume",
       };
     }
+    const recipient = pilotInboxActor(who);
+    const questions = recipient ? {
+      boardInbox: boardInbox(db, epicId, selected ? { ...recipient, taskId: selected.spec.id } : recipient),
+    } : {};
     if (selected) {
       const brief = briefFor(p, selected.key, selected.spec, selected.work);
       const submission = publicSubmission(currentSubmission(selected.work));
       return {
         ...brief,
+        ...questions,
         inbox: inbox(p, who),
         ...(who.kind === "reviewer"
           ? { submission, next: brief.state === "review" && submission ? "review" : "await submission" }
@@ -185,6 +191,7 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
       ),
       decisions: [...p.plan.decisions, ...Object.values(p.state.answers)],
       recent: p.state.history.slice(-5),
+      ...questions,
       inbox: inbox(p, who),
       next: p.row.status === "done"
         ? "complete"
@@ -213,7 +220,8 @@ export function runPilotAction(
   return changePilot(db, cwd, epicId, (p, mutations) => {
     const who = actor(p, args);
     const result = perform(p, who, action, args, mutations, db, cwd);
-    return { ...result, inbox: inbox(p, who) };
+    const recipient = action === "claim" ? pilotInboxActor(who) : null;
+    return { ...result, inbox: inbox(p, who), ...(recipient ? { boardInbox: boardInbox(db, epicId, recipient) } : {}) };
   });
 }
 function perform(
@@ -240,7 +248,7 @@ function perform(
     };
   }
   if (action === "answer" || action === "ack") {
-    return reply(p, who, required(args.ref, "--ref"), args.text ?? "", action === "ack");
+    return reply(db, p, who, required(args.ref, "--ref"), args.text ?? "", action === "ack");
   }
   if (action === "resolve") {
     requireLead(who);

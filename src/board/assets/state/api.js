@@ -495,7 +495,7 @@ export function createApi(model, options) {
     // Assign a stable identity token so success callbacks can clear
     // lastFailedMutation by id rather than by function-reference equality
     // (inline arrow functions are never the same reference across retries).
-    const mutationId = crypto.randomUUID();
+    const mutationId = definition.mutationId ?? crypto.randomUUID();
     const tagged = { ...definition, mutationId };
 
     queue.enqueue({
@@ -581,6 +581,30 @@ export function createApi(model, options) {
       }
       enqueueMutation(lastFailedMutation);
       return true;
+    },
+
+    readConversation(epicId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/conversation`);
+    },
+
+    postConversation(epicId, post, { requestId, onSuccess, onError }) {
+      enqueueMutation({
+        mutationId: requestId,
+        request: () => request(`/api/epics/${encodeURIComponent(epicId)}/conversation`, {
+          method: "POST",
+          headers: { "x-trekoon-idempotency-key": requestId },
+          body: JSON.stringify(post),
+        }),
+        onSuccess,
+        onError(error) {
+          // Delivery feedback and retries belong to the draft that originated the post.
+          if (onError) model.store.notice = null;
+          else if (error.code === "precondition_failed") {
+            model.store.notice.message = "The recipient changed. Check who will receive your question and send it again.";
+          }
+          onError?.(error);
+        },
+      });
     },
 
     steerPilot(epicId, taskId, revision, instruction) {
@@ -817,6 +841,7 @@ export function subscribeSnapshotStream(model, options) {
 
   const markLiveUpdateSuccess = () => {
     consecutiveErrors = 0;
+    if (model.store) model.store.liveConnection = "connected";
     clearLiveUpdateNotice();
   };
 
@@ -878,6 +903,7 @@ export function subscribeSnapshotStream(model, options) {
     if (model.store && typeof model.store === "object") {
       const existing = model.store.notice;
       const disabled = consecutiveErrors >= 5;
+      model.store.liveConnection = disabled ? "disabled" : "reconnecting";
       const nextCode = disabled ? "live_updates_disabled" : "live_updates_disconnected";
       if (!existing || existing.code !== nextCode) {
         model.store.notice = {

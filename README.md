@@ -71,7 +71,7 @@ If there are many findings, it would be best idea to create a **Trekoon plan** a
 trekoon board open
 ```
 
-Opens a live board of latest epic in your browser: what is in progress, what is blocked, what is done. Updates by itself while agents work. Local only, protected with a token.
+The board opens your current epic, or lets you choose one. Read the conversation alongside the plan, select a task to see its owner and blockers, or ask a question. The recipient sees it at their next CLI check-in. Their reply appears under your question. The board runs locally and requires a token.
 
 ## The commands agents use
 
@@ -79,6 +79,7 @@ You rarely type these yourself, but this is what happens under the hood:
 
 | Step | Command |
 | --- | --- |
+| Reply to a board question as the ordinary lead | `trekoon --toon epic reply <epic-id> --ref <question-id> --text <reply> --request-id <key> --lead` |
 | Get oriented | `trekoon --toon session --epic <id>` |
 | See the task order | `trekoon --toon epic waves <id>` |
 | Take a task | `trekoon --toon task claim <id> --owner <name>` |

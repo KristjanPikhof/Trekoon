@@ -41,6 +41,7 @@ const SUPPORTED_ROOT_COMMANDS: readonly string[] = [
 // A role-bearing child can inspect context and can write through the pilot domain.
 function isScopedCommand(command:string,args:readonly string[]):boolean {
   if (["pilot","session","quickstart","help"].includes(command)) return true;
+  if (command === "epic" && args[0] === "reply") return true; // The reply validates its role inside the write transaction.
   const reads:Record<string,readonly string[]>={
     epic:["show","list","search","export","waves"],
     task:["show","list","search","brief","ready"],subtask:["show","list","search"],

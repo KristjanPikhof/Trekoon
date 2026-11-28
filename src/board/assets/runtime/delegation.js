@@ -26,6 +26,11 @@ export function createDelegation(rootElement, actions) {
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
+    const mode = target.closest("[data-conversation-mode]");
+    if (mode) { actions.thread.mode(mode.dataset.conversationMode); return; }
+    if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }
+    if (target.closest("[data-thread-reload]")) { actions.thread.refresh(); return; }
+
     const reviewRevisionButton = target.closest("[data-use-pilot-revision]");
     if (reviewRevisionButton) {
       const form = reviewRevisionButton.closest("[data-pilot-steer]");
@@ -161,6 +166,16 @@ export function createDelegation(rootElement, actions) {
 
     // -- Navigation -----------------------------------------------------------
 
+    const pane = target.closest("button[data-pane]");
+    if (pane) {
+      actions.setPane(pane.dataset.pane);
+      return;
+    }
+    const scope = target.closest("[data-scope-task]");
+    if (scope) {
+      actions.scopeTask(scope.dataset.scopeTask);
+      return;
+    }
     const navEl = target.closest("[data-nav]");
     if (navEl) {
       closeWorkspaceActionMenus();
@@ -231,6 +246,10 @@ export function createDelegation(rootElement, actions) {
   // Input delegation (#board-search-input)
   // ---------------------------------------------------------------------------
   function handleInput(event) {
+    if (event.target.matches?.("[data-conversation-draft]")) {
+      actions.thread.input(event.target.value);
+      return;
+    }
     if (event.target.id === "board-search-input") {
       actions.updateSearch(event.target.value);
     }
@@ -261,6 +280,11 @@ export function createDelegation(rootElement, actions) {
   function handleSubmit(event) {
     const form = event.target;
 
+    if (form.closest("[data-conversation-form]")) {
+      event.preventDefault();
+      actions.thread.submit();
+      return;
+    }
     if (form.closest("[data-pilot-steer]")) {
       event.preventDefault();
       if (form.dataset.draftRevision !== form.dataset.revision) return;

@@ -66,6 +66,10 @@ A later acceptance names the corrected submission. Ask the user before
 changing an agreed outcome. The [pilot command guide](commands.md#pilot)
 covers the assignment and review commands.
 
+## Respond to board questions
+
+At an ordinary epic check-in, read `data.boardInbox` from `session --epic <id>` as the lead or add `--owner <name>` for your own questions. In a pilot, read the same field from `pilot resume` with your assigned role. Use its `replyCommand`, question ID and a stable request ID for retries.
+
 ## Install the skill
 
 ```bash

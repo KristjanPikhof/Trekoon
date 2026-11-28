@@ -1,0 +1,294 @@
+import { renderConversationFeed } from "./ConversationFeed.js";
+
+const EPIC_LEAD = { kind: "lead", name: "lead" };
+
+function readDraft(key) {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(key)); } catch { /* Storage may be unavailable. */ }
+  const text = typeof saved?.text === "string" ? saved.text : "";
+  const mode = saved?.mode === "question" ? "question" : "comment";
+  const attempt = saved?.attempt?.post?.text === text.trim() && saved.attempt.post.kind === mode ? saved.attempt : null;
+  return {
+    text, mode, attempt,
+    feedback: attempt ? "Delivery unconfirmed. Retry to check or send this message." : "",
+    sending: false,
+  };
+}
+
+function saveDraft(key, draft) {
+  try {
+    if (!draft.text && draft.mode === "comment" && !draft.attempt) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify({ text: draft.text, mode: draft.mode, attempt: draft.attempt }));
+  } catch { /* The in-memory draft remains available. */ }
+}
+
+function entrySelector(element) {
+  const entry = element?.closest("[data-message-id], [data-event-id]");
+  if (entry?.dataset.messageId) return `[data-message-id="${CSS.escape(entry.dataset.messageId)}"]`;
+  if (entry?.dataset.eventId) return `[data-event-id="${CSS.escape(entry.dataset.eventId)}"]`;
+  return "";
+}
+
+export function restoreEntryFocus(target) {
+  if (!target) return;
+  const history = target.closest("details");
+  if (history) history.open = true;
+  target.focus({ preventScroll: true });
+}
+
+export function composerSubmitLabel(draft, person) {
+  if (draft.sending) return "Sending…";
+  if (draft.attempt) return "Retry";
+  return draft.mode === "question" ? `Ask ${person}` : "Post comment";
+}
+
+export function createConversationThread({ api, model }) {
+  let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
+  let scope = null;
+  let scopeKey = "";
+  let version = "";
+  let request = 0;
+  let data = null;
+  let markup = "";
+  let newestId = "";
+  let lastConnection = "";
+  const drafts = new Map();
+
+  function address() {
+    return scope.task ? scope.epic.progress.tasks[scope.task.id].questionRecipient : EPIC_LEAD;
+  }
+
+  function paintComposer() {
+    if (!scope) return;
+    const draft = drafts.get(scopeKey);
+    const question = draft.mode === "question";
+    const recipient = question ? address() : null;
+    const person = recipient?.kind === "lead" ? "the epic lead" : recipient?.name;
+    const scopeTitle = scope.task?.title || "the epic conversation";
+    for (const button of form.querySelectorAll("[data-conversation-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.conversationMode === draft.mode));
+    }
+    editor.placeholder = question ? `Ask ${person} a question…` : "Add a comment (optional)…";
+    route.textContent = question ? `To ${person} at their next check-in. ${scope.task ? "On " + scopeTitle + "." : "Epic question."}`
+      : scope.task ? `On ${scopeTitle}` : "To the epic conversation";
+    if (question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner) {
+      route.textContent += " This task has no owner.";
+    }
+    send.textContent = composerSubmitLabel(draft, person);
+    send.disabled = draft.sending || !draft.text.trim();
+    feedback.textContent = draft.feedback;
+    form.hidden = scope.epic.progress?.phase === "completed";
+  }
+
+  function paintFeed() {
+    if (!data || !scope) return;
+    const html = renderConversationFeed(scope, data);
+    if (html === markup) return;
+    const active = document.activeElement;
+    const focusSelector = feed.contains(active) ? entrySelector(active) : "";
+    const taskLink = active?.dataset.scopeTask;
+    const summaryFocused = feed.contains(active) && active.tagName === "SUMMARY";
+    const historyOpen = feed.querySelector("details")?.open;
+    const rect = feed.getBoundingClientRect();
+    const middle = window.innerHeight / 2;
+    const readingPoint = document.elementFromPoint(rect.left + Math.min(rect.width / 2, 100), middle);
+    const anchor = readingPoint?.closest("[data-message-id], [data-event-id]") ||
+      Array.from(feed.querySelectorAll("[data-message-id], [data-event-id]")).find(el => {
+        const box = el.getBoundingClientRect();
+        return box.top >= 0 && box.top < window.innerHeight;
+      });
+    const anchorSelector = entrySelector(anchor);
+    // When the composer is in view it can be the only reading anchor.
+    const before = (anchor || form).getBoundingClientRect();
+    const anchored = before.bottom > 0 && before.top < window.innerHeight && markup !== "";
+    feed.innerHTML = html;
+    markup = html;
+    if (historyOpen && feed.querySelector("details")) feed.querySelector("details").open = true;
+    if (focusSelector) {
+      const entry = feed.querySelector(focusSelector);
+      const target = taskLink !== undefined ? entry?.querySelector(`[data-scope-task="${CSS.escape(taskLink)}"]`) : entry;
+      restoreEntryFocus(target);
+    } else if (summaryFocused) feed.querySelector("summary")?.focus({ preventScroll: true });
+    if (anchored) {
+      const after = anchorSelector ? feed.querySelector(anchorSelector) : form;
+      if (after) window.scrollBy({ top: after.getBoundingClientRect().top - before.top, behavior: "instant" });
+    }
+  }
+
+  function showLoadError(error) {
+    loadStatus.firstChild.textContent = error?.status === 401 ? "Board access expired." : "Couldn’t load the conversation.";
+    loadStatus.querySelector("button").hidden = false;
+    loadStatus.hidden = false;
+  }
+
+  async function refresh() {
+    if (!scope) return;
+    const id = ++request;
+    try {
+      const next = await api.readConversation(scope.epic.id);
+      if (id !== request) return;
+      const seen = data && new Set(data.messages.map(item => item.id));
+      const incoming = seen && next.messages.filter(item => !seen.has(item.id) && (!scope.task || item.taskId === scope.task.id));
+      data = next;
+      loadStatus.hidden = true;
+      paintFeed();
+      if (incoming?.length) {
+        const newest = incoming.at(-1);
+        const newId = newest.id;
+        announcement.textContent = `New ${newest.kind} from ${newest.author}.`;
+        const rect = feed.querySelector(`[data-message-id="${CSS.escape(newId)}"]`)?.getBoundingClientRect();
+        if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
+          newestId = newId;
+          latest.hidden = false;
+        }
+      }
+    } catch (error) {
+      if (id === request) showLoadError(error);
+    }
+  }
+
+  function updateConnection() {
+    const state = navigator.onLine === false ? "offline" : model.store.liveConnection || "connected";
+    connection.textContent = ({
+      offline: "You’re offline. You can keep writing.",
+      reconnecting: "Reconnecting. You can keep writing.",
+      disabled: "Live updates stopped. Refresh the board to reconnect.",
+    })[state] || "";
+    connection.hidden = !connection.textContent;
+    if (scope && state === "connected" && lastConnection && lastConnection !== state) void refresh();
+    lastConnection = state;
+  }
+
+  function edit(text, mode) {
+    const draft = drafts.get(scopeKey);
+    if (!draft) return;
+    draft.text = text;
+    draft.mode = mode;
+    if (!draft.sending) {
+      if (draft.attempt && (draft.attempt.post.text !== text.trim() || draft.attempt.post.kind !== mode)) draft.attempt = null;
+      draft.feedback = "";
+    }
+    saveDraft(scopeKey, draft);
+    paintComposer();
+  }
+
+  function submit() {
+    const key = scopeKey;
+    const draft = drafts.get(key);
+    if (!scope || !draft || form.hidden || draft.sending || !draft.text.trim()) return;
+    const epicId = scope.epic.id;
+    const attempt = draft.attempt || {
+      id: crypto.randomUUID(),
+      post: { kind: draft.mode, text: draft.text.trim(), taskId: scope.task?.id || null,
+        ...(draft.mode === "question" ? { expectedRecipient: address() } : {}) },
+    };
+    const submittedText = draft.text;
+    draft.attempt = attempt;
+    draft.sending = true;
+    draft.feedback = "";
+    saveDraft(key, draft);
+    paintComposer();
+    function finish(message, success, retryable) {
+      draft.sending = false;
+      draft.feedback = message;
+      if (success && draft.text === submittedText && draft.mode === attempt.post.kind) draft.text = "";
+      if (!retryable || draft.text.trim() !== attempt.post.text || draft.mode !== attempt.post.kind) draft.attempt = null;
+      saveDraft(key, draft);
+      if (scopeKey !== key) return;
+      if (editor.value !== draft.text) editor.value = draft.text;
+      paintComposer();
+    }
+    api.postConversation(epicId, attempt.post, {
+      requestId: attempt.id,
+      onSuccess() {
+        finish(attempt.post.kind === "question" ? "Question saved for the next check-in." : "Comment saved.", true, false);
+      },
+      onError(error) {
+        const changed = error?.code === "precondition_failed";
+        const forbidden = error?.status === 401 || error?.status === 403;
+        finish(changed ? "The recipient changed. Review the recipient before sending again."
+          : forbidden ? "Board access denied. Reopen the authenticated board to send."
+          : "Send failed. Your draft is here. Retry when you’re ready.", false, !changed && !forbidden);
+      },
+    });
+  }
+
+  return {
+    mount(element) {
+      host = element;
+      host.innerHTML = `<p class="thread-connection" role="status" hidden></p>
+        <span class="sr-only" data-thread-announcement role="status"></span>
+        <div class="thread-new"><button type="button" data-thread-latest hidden>View new messages</button></div>
+        <p class="thread-load" role="status"><span>Loading conversation…</span> <button data-thread-reload hidden type="button">Try again</button></p>
+        <section class="thread-feed" aria-label="Messages"></section>
+        <form class="thread-compose" data-conversation-form aria-label="Compose a message">
+          <div class="thread-mode" role="group" aria-label="Message type">
+            <button type="button" data-conversation-mode="comment">Comment</button>
+            <button type="button" data-conversation-mode="question">Ask a question</button></div>
+          <textarea data-conversation-draft aria-label="Message" aria-describedby="thread-route" rows="2"></textarea>
+          <div class="thread-foot"><p class="thread-route" id="thread-route"></p>
+            <button type="submit" class="thread-send" data-conversation-send>Post comment</button></div>
+          <p class="thread-feedback" role="status" aria-live="polite"></p></form>`;
+      feed = host.querySelector(".thread-feed");
+      form = host.querySelector("form");
+      editor = form.querySelector("textarea");
+      latest = host.querySelector("[data-thread-latest]");
+      announcement = host.querySelector("[data-thread-announcement]");
+      loadStatus = host.querySelector(".thread-load");
+      route = form.querySelector(".thread-route");
+      feedback = form.querySelector(".thread-feedback");
+      send = form.querySelector("[type=submit]");
+      connection = host.querySelector(".thread-connection");
+      window.addEventListener("online", updateConnection);
+      window.addEventListener("offline", updateConnection);
+      return this;
+    },
+    update(next) {
+      const key = next ? "trekoon-thread:" + next.epic.id + ":" + (next.task?.id || "epic") : "";
+      scope = next;
+      host.hidden = !next;
+      if (scopeKey !== key) {
+        ++request;
+        scopeKey = key;
+        data = null;
+        markup = "";
+        version = "";
+        feed.replaceChildren();
+        announcement.textContent = "";
+        latest.hidden = true;
+        loadStatus.firstChild.textContent = "Loading conversation…";
+        loadStatus.querySelector("button").hidden = true;
+        loadStatus.hidden = false;
+        if (!next) return;
+        if (!drafts.has(key)) drafts.set(key, readDraft(key));
+        editor.value = drafts.get(key).text;
+      }
+      if (!scope) return;
+      updateConnection();
+      paintComposer();
+      const { epic, snapshot } = scope;
+      const taskVersions = snapshot.tasks.filter(task => task.epicId === epic.id).map(task => [task.id, task.version]);
+      const nextVersion = JSON.stringify([epic.version, epic.conversationVersion, epic.pilot?.version, taskVersions]);
+      if (version === nextVersion) return;
+      version = nextVersion;
+      return refresh();
+    },
+    input(value) { edit(value, drafts.get(scopeKey)?.mode); },
+    mode(value) { edit(editor.value, value); },
+    submit,
+    refresh,
+    showLatest() {
+      const entry = feed.querySelector(`[data-message-id="${CSS.escape(newestId)}"]`);
+      if (!entry) return;
+      latest.hidden = true;
+      entry.focus({ preventScroll: true });
+      entry.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    },
+    unmount() {
+      ++request;
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+      host.replaceChildren();
+    },
+  };
+}

@@ -9,8 +9,8 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
-- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export>`
-- `trekoon session [--epic <epic-id>] [--item <id>]`
+- `trekoon epic <create|expand|list|show|search|replace|update|delete|waves|export|reply>`
+- `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
 - `trekoon task <create|create-many|list|show|brief|ready|done|search|replace|update|delete|claim>`
 - `trekoon subtask <create|create-many|list|show|search|replace|update|delete|claim>`
 - `trekoon dep <add|add-many|remove|list|reverse>`
@@ -50,8 +50,11 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 `trekoon board open` starts a loopback-only server on `127.0.0.1` with a
 random port, opens the browser, and returns the board URL plus a manual
-fallback URL. When tracker data exists, the startup URL opens the epic with
-the latest epic, task, or subtask activity.
+fallback URL. An epic, task, or subtask link opens the linked item. On a
+fresh visit the board opens the only current epic. If several are current,
+it reopens your last active selection or asks you to choose. With no current
+work it shows planned epics and recent completions. Search Archive to find
+older work.
 
 Board code (HTML, JS, CSS, fonts) comes from the running Trekoon install —
 a global install serves the global package assets; a project-local install
@@ -78,12 +81,14 @@ and correction console for active agent work, not the execution surface agents
 should drive. Agents should continue to use Trekoon CLI commands and workflow
 prompts for planning, claiming, status changes, and completion.
 
-The board presents active work first: epics and per-epic tasks are grouped as
-Todo, In Progress, and Blocked, then Recently Done appears below with four
-items by default and Load more. Search includes active and completed matches.
-UUID copy remains one-click but quiet, task details open as read-first work
-briefs, and status correction is per item. Bulk workflow changes remain
-CLI-first.
+An epic opens with its goal, progress and conversation. The plan shows each
+task’s owner and any unfinished prerequisite. Select a task to read its brief
+and messages. On a phone, open Plan to choose a task, then use Back to plan
+to return to its row. Board tools provide the list, Kanban and editing views.
+
+You can read without posting. **Post comment** adds a note. Select **Ask a
+question** to see who will receive it. The recipient sees the question at
+their next check-in and can reply in the same conversation.
 
 Board API endpoints (all require token authentication):
 
@@ -91,6 +96,8 @@ Board API endpoints (all require token authentication):
 | --- | --- | --- |
 | `GET` | `/api/snapshot` | Full board state (epics, tasks, subtasks, deps, counts) |
 | `GET` | `/api/snapshot/stream` | Server-sent events stream of `snapshot` and `snapshotDelta` events for live updates |
+| `GET` | `/api/epics/{id}/conversation` | Read board-visible messages and recorded status changes |
+| `POST` | `/api/epics/{id}/conversation` | Add a comment or ask a question about the epic or one of its tasks |
 | `PATCH` | `/api/epics/{id}` | Update epic title, description, or status |
 | `PATCH` | `/api/epics/{id}/cascade` | Atomically cascade an epic status update through descendants |
 | `PATCH` | `/api/tasks/{id}` | Update task title, description, status, or owner |
@@ -99,6 +106,12 @@ Board API endpoints (all require token authentication):
 | `DELETE` | `/api/subtasks/{id}` | Delete subtask |
 | `POST` | `/api/dependencies` | Add dependency edge (sourceId, dependsOnId) |
 | `DELETE` | `/api/dependencies?sourceId=...&dependsOnId=...` | Remove dependency |
+
+To post, send `kind` (either `comment` or `question`), `text`, and an
+optional `taskId`. Use the same `x-trekoon-idempotency-key` when retrying
+a post. For a question, send the displayed `expectedRecipient`, for
+example `{"kind":"owner","name":"Mira"}`. If the owner changes before the
+post arrives, the server returns `409` so the sender can check the new recipient.
 
 Board mutations from any source — board UI, CLI in another shell, or another
 worktree — propagate to every connected client through the SSE stream. The CLI
@@ -469,7 +482,23 @@ output.
 trekoon session --epic <epic-id>
 ```
 
-Scopes session readiness to a specific epic instead of the full tracker.
+Scopes readiness and opens the lead inbox for an ordinary epic. Add
+`--owner <name>` to read that owner’s questions. `task brief <task-id> --owner <name>`
+shows questions for just that assignment. In a pilot, use `pilot resume` or
+`pilot brief` with your current role file.
+
+## Reply to a board question
+
+```sh
+trekoon epic reply "$epic" --ref "$question" --text "The guide is ready." --request-id guide-ready --owner Ada
+```
+
+An ordinary epic trusts the local caller to supply their owner name or choose
+`--lead`. Pilot replies use the current `TREKOON_ROLE_FILE` and take neither
+option. Use the question ID from your inbox and reuse the same request ID
+when retrying. The board shows the reply under the question. If ownership
+changed, the lead inbox identifies the original addressee. Reading or
+answering a board question leaves the task’s execution status alone.
 
 ## Session item resolve
 

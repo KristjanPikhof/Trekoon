@@ -123,7 +123,7 @@ export async function runBoard(context: CliContext): Promise<CliResult> {
           `Open manually if needed: ${server.fallbackUrl}`,
         ];
         if (server.initialEpicId !== null) {
-          humanLines.push(`Opening latest edited epic: ${server.initialEpicId}`);
+          humanLines.push(`Opening epic: ${server.initialEpicId}`);
         }
         if (revealToken) {
           humanLines.push(

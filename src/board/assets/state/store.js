@@ -55,7 +55,8 @@ export function readThemePreference() {
     }
 
     const storedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-    return storedTheme === "light" || storedTheme === "dark" ? storedTheme : "dark";
+    if (storedTheme === "light" || storedTheme === "dark") return storedTheme;
+    return globalThis.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
   } catch {
     return "dark";
   }
@@ -385,8 +386,11 @@ function createBoardStateMemo(compute) {
  * @returns {BoardState}
  */
 function deriveBoardState(state) {
-  const requestedTask = state.selectedTaskId
-    ? state.snapshot?.tasks?.find((task) => task.id === state.selectedTaskId) ?? null
+  const linkedSubtask = state.selectedSubtaskId && !state.selectedTaskId
+    ? state.snapshot?.subtasks.find(item => item.id === state.selectedSubtaskId) : null;
+  const taskId = state.selectedTaskId || linkedSubtask?.taskId;
+  const requestedTask = taskId
+    ? state.snapshot?.tasks?.find((task) => task.id === taskId) ?? null
     : null;
   const requestedEpicId = requestedTask?.epicId ?? state.selectedEpicId ?? null;
   const selectedEpic = requestedEpicId
@@ -398,8 +402,8 @@ function deriveBoardState(state) {
       ? "tasks"
       : "epics";
   const normalizedSelectedEpicId = selectedEpic?.id ?? null;
-  const stateWithScreen = state.screen !== screen || state.selectedEpicId !== normalizedSelectedEpicId
-    ? { ...state, screen, selectedEpicId: normalizedSelectedEpicId }
+  const stateWithScreen = state.screen !== screen || state.selectedEpicId !== normalizedSelectedEpicId || linkedSubtask
+    ? { ...state, screen, selectedEpicId: normalizedSelectedEpicId, selectedTaskId: taskId }
     : state;
 
   const visibleTasks = selectVisibleTasks(stateWithScreen);
@@ -417,6 +421,8 @@ function deriveBoardState(state) {
 
   return {
     screen,
+    pane: state.pane,
+    focusTaskId: state.snapshot?.tasks.find(t => t.id === state.focusTaskId && t.epicId === selectedEpic?.id)?.id ?? null,
     selectedEpicId: selectedEpic?.id ?? null,
     selectedEpic,
     selectedTaskId,
@@ -443,6 +449,8 @@ function reconcileBoardState(state) {
   const derived = deriveBoardState(state);
   return {
     screen: derived.screen,
+    pane: ["plan", "tools", "archive"].includes(state.pane) ? state.pane : "conversation",
+    focusTaskId: derived.focusTaskId,
     selectedEpicId: derived.selectedEpicId,
     search: derived.search,
     view: VIEW_MODES.includes(state.view) ? state.view : "kanban",
@@ -482,17 +490,23 @@ export function createStore(initialSnapshot, options = {}) {
     ? normalize(initialSnapshot)
     : normalize({ epics: [], tasks: [], subtasks: [], dependencies: [] });
 
-  const search = normalizeSearch(storedState.search);
+  const current = snapshot.epics.filter(epic => epic.progress?.phase === "current");
+  const lastCurrent = current.find(epic => epic.id === (storedState.lastCurrentEpicId ?? storedState.selectedEpicId));
+  const openingEpic = lastCurrent ?? (current.length === 1 ? current[0] : null);
+  const search = "";
 
   /** @type {object} Internal mutable state */
   const state = {
     snapshot,
-    screen: storedState.screen === "tasks" ? "tasks" : "epics",
-    selectedEpicId: typeof storedState.selectedEpicId === "string" ? storedState.selectedEpicId : null,
+    screen: openingEpic ? "tasks" : "epics",
+    selectedEpicId: openingEpic?.id ?? null,
+    lastCurrentEpicId: lastCurrent?.id ?? null,
+    focusTaskId: null,
+    pane: "conversation",
     search,
     searchQuery: search.trim().toLowerCase(),
     view: VIEW_MODES.includes(storedState.view) ? storedState.view : "kanban",
-    selectedTaskId: typeof storedState.selectedTaskId === "string" ? storedState.selectedTaskId : null,
+    selectedTaskId: null,
     selectedSubtaskId: null,
     taskModalOpen: false,
     subtaskModalOpen: false,
@@ -526,6 +540,7 @@ export function createStore(initialSnapshot, options = {}) {
 
   function persist() {
     return writeStoredState({
+      lastCurrentEpicId: state.lastCurrentEpicId,
       screen: state.screen,
       selectedEpicId: state.selectedEpicId,
       search: state.search,
@@ -546,7 +561,9 @@ export function createStore(initialSnapshot, options = {}) {
     }
     const reconciled = reconcileBoardState(merged);
     const changed =
-      state.screen !== reconciled.screen
+      state.pane !== reconciled.pane
+      || state.focusTaskId !== reconciled.focusTaskId
+      || state.screen !== reconciled.screen
       || state.selectedEpicId !== reconciled.selectedEpicId
       || state.search !== reconciled.search
       || state.view !== reconciled.view
@@ -557,7 +574,12 @@ export function createStore(initialSnapshot, options = {}) {
       || state.doneEpicLimit !== reconciled.doneEpicLimit
       || state.doneTaskLimit !== reconciled.doneTaskLimit;
 
+    state.pane = reconciled.pane;
+    state.focusTaskId = reconciled.focusTaskId;
     state.screen = reconciled.screen;
+    if (state.screen === "tasks" && merged.snapshot.epics.find(e => e.id === reconciled.selectedEpicId)?.progress?.phase === "current") {
+      state.lastCurrentEpicId = reconciled.selectedEpicId;
+    }
     state.selectedEpicId = reconciled.selectedEpicId;
     state.search = reconciled.search;
     state.searchQuery = normalizeSearch(reconciled.search).trim().toLowerCase();

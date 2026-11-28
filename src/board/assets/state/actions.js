@@ -274,20 +274,28 @@ export function createBoardActions(options) {
     },
     cancelPendingSearch,
     openEpic(epicId) {
+      cancelPendingSearch({ syncInput: false });
       closeNotesPanel();
       transition({
         screen: "tasks",
         selectedEpicId: epicId || null,
+        pane: "conversation",
+        focusTaskId: null,
+        search: "",
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
       });
     },
     selectEpic(epicId) {
+      cancelPendingSearch({ syncInput: false });
       closeNotesPanel();
       transition({
         screen: "tasks",
         selectedEpicId: epicId || null,
+        pane: "conversation",
+        focusTaskId: null,
+        search: "",
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
@@ -296,6 +304,9 @@ export function createBoardActions(options) {
     showEpics() {
       transition({
         screen: "epics",
+        pane: "conversation",
+        focusTaskId: null,
+        search: "",
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
@@ -311,6 +322,7 @@ export function createBoardActions(options) {
         return;
       }
 
+      cancelPendingSearch({ syncInput: false });
       closeNotesPanel();
       transition({
         screen: "tasks",
@@ -318,6 +330,19 @@ export function createBoardActions(options) {
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
+      });
+    },
+    setPane(pane) {
+      cancelPendingSearch({ syncInput: false });
+      transition({ pane, search: "" });
+    },
+    scopeTask(id) {
+      const task = id ? getTaskById(id) : null;
+      transition({
+        focusTaskId: task?.id ?? null,
+        selectedEpicId: task?.epicId ?? store.selectedEpicId,
+        selectedTaskId: null, selectedSubtaskId: null, taskModalOpen: false, subtaskModalOpen: false,
+        pane: "conversation", screen: "tasks",
       });
     },
     setView(view) {
@@ -611,6 +636,7 @@ export function createBoardActions(options) {
         return;
       }
 
+      if (boardState.pane && boardState.pane !== "tools") return;
       if (boardState.screen !== "tasks" || isTypingTarget || visibleTasks.length === 0) {
         return;
       }

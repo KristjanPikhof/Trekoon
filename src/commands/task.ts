@@ -35,6 +35,8 @@ import {
 import { formatPilotBrief } from "../pilot/presentation";
 import { readPilotBrief } from "../pilot/workflow";
 import { MutationService } from "../domain/mutation-service";
+import { boardInbox } from "../domain/conversation";
+import { formatBoardInbox } from "../io/board-inbox";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { VALID_STATUSES, type CompactBatchResultContract, type CompactTaskSpec, type SearchEntityMatch, type StatusCascadePlan, type TaskRecord } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
@@ -1028,6 +1030,9 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           owner: task.owner,
         };
         const briefEpic = { id: epic.id, title: epic.title };
+        const inbox = rawOwner?.trim() && !process.env.TREKOON_ROLE_FILE
+          ? boardInbox(database.db, epic.id, { kind: "owner", name: owner, taskId })
+          : undefined;
 
         return okResult({
           command: "task.brief",
@@ -1038,8 +1043,9 @@ export async function runTask(context: CliContext): Promise<CliResult> {
             commands,
             standards,
             owner,
-          }),
+          }) + formatBoardInbox(inbox),
           data: {
+            ...(inbox ? { boardInbox: inbox } : {}),
             task: briefTask,
             epic: briefEpic,
             blockedBy,

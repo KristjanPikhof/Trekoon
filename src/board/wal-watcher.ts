@@ -118,6 +118,8 @@ function derivedRecordFingerprint(value: unknown): string {
       taskIds: record.taskIds,
       pilotVersion: (record.pilot as { version?: number } | undefined)?.version,
       counts: record.counts,
+      progress: record.progress,
+      conversationVersion: record.conversationVersion,
       searchText: record.searchText,
     });
   }
@@ -435,6 +437,11 @@ function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain)
     const fields = (parsedPayload as { fields?: Record<string, unknown> })?.fields ?? {};
 
     switch (event.entity_kind) {
+      case "conversation": {
+        if (event.operation !== "conversation.created" || typeof fields.epicId !== "string") return null;
+        epicIds.add(fields.epicId);
+        break;
+      }
       case "epic": {
         if (event.operation === "epic.created" || event.operation === "epic.updated") {
           epicIds.add(event.entity_id);

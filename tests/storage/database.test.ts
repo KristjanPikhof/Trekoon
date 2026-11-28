@@ -661,6 +661,7 @@ describe("storage lifecycle", (): void => {
       expect(summary.toVersion).toBe(6);
       expect(summary.rolledBack).toBe(LATEST_MIGRATION_VERSION - 6);
       expect(summary.rolledBackMigrations).toEqual([
+        "0015_epic_conversation",
         "0014_pilot_epics",
         "0013_task_ordered_scan_indexes",
         "0012_dependency_kind_indexes",
