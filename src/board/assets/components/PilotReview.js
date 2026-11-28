@@ -50,3 +50,37 @@ export function renderPilotWorkspace(epic, epics, search) {
     </section>
   </section>`;
 }
+
+function proofReference(value) {
+  const text = escapeHtml(value);
+  if (!URL.canParse(value)) return text;
+  const url = new URL(value);
+  return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+    ? `<a href="${text}" target="_blank" rel="noopener noreferrer">${text}</a>`
+    : text;
+}
+
+export function renderPilotTask(task, epicId) {
+  const submission = task.submission;
+  return `<div class="board-pilot">
+    <p>${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · Revision ${escapeHtml(task.revision)}</p>
+    ${submission ? `<section><h3>Latest submission</h3><p>${escapeHtml(submission.summary)}</p>
+      <p>Artifact · ${proofReference(submission.artifact)}</p>
+      ${submission.commits.length ? `<details data-pilot-focus="commits"><summary>Submitted commits (${submission.commits.length})</summary>${textList(submission.commits)}</details>` : ""}
+    </section>` : ""}
+    <section><h3>Acceptance criteria</h3>
+      <dl class="board-pilot-criteria">${task.criteria.map(criterion => {
+        const evidence = submission?.evidence[criterion.id];
+        return `<div><dt>${escapeHtml(criterion.outcome)}</dt>
+          <dd>Expected proof · ${escapeHtml(criterion.proof)}</dd>
+          <dd>${evidence ? `Submitted proof · ${proofReference(evidence)}` : "No evidence submitted"}</dd>
+        </div>`;
+      }).join("")}</dl>
+    </section>
+    ${submission?.gaps.length ? `<section><h3>Outstanding gaps</h3>${textList(submission.gaps)}</section>` : ""}
+    ${task.blockers.length ? `<section><h3>Blocking this task</h3>${textList(task.blockers)}</section>` : ""}
+    <details data-pilot-focus="feedback"><summary>Previous feedback (${task.feedback.length})</summary>
+      ${task.feedback.length ? textList(task.feedback) : "<p>No feedback yet.</p>"}
+    </details>
+  </div>`;
+}

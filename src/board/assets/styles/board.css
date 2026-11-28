@@ -2779,3 +2779,7 @@ textarea,
 .board-pilot-row button, .board-pilot summary { min-height: 44px; }
 .board-pilot-list { list-style: disc; padding-inline-start: 1.25rem; }
 .board-pilot-row .board-pilot-list { flex-basis: 100%; }
+.board-pilot-criteria > div { padding: .75rem 0; border-bottom: 1px solid var(--board-border); }
+.board-pilot-criteria dt { font-weight: 600; }
+.board-pilot-criteria dd { color: var(--board-text-muted); }
+.board-pilot a { color: var(--board-accent); text-decoration: underline; }

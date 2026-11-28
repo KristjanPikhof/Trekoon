@@ -1,3 +1,4 @@
+import { renderPilotTask } from "./PilotReview.js";
 import { preserveFormState, preserveDetailsState } from "./Component.js";
 import {
   buttonClasses,
@@ -210,6 +211,7 @@ function renderIdReference(task) {
 export function renderTaskSurface(props) {
   const { task, epics, snapshot, isMutating = false, options = {} } = props;
   const epic = epics.find((c) => c.id === task.epicId) ?? null;
+  const pilotTask = epic?.pilot?.tasks.find(item => item.id === task.id);
   const {
     titleId = "",
     closeLabel = "Close",
@@ -231,7 +233,7 @@ export function renderTaskSurface(props) {
           </div>
           <div class="board-detail-surface__meta flex flex-wrap gap-2">
             <span class="${neutralChipClasses()}">Epic ${escapeHtml(epic?.title ?? "Unknown")}</span>
-            ${renderStatusBadge(task.status)}
+            ${pilotTask ? "" : renderStatusBadge(task.status)}
             <span class="${neutralChipClasses()}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</span>
             <span class="${neutralChipClasses()}">${task.blockedBy.length} blocker${task.blockedBy.length === 1 ? "" : "s"}</span>
           </div>
@@ -239,7 +241,7 @@ export function renderTaskSurface(props) {
       </header>
       <div class="board-detail-surface__body board-drawer__body min-h-0 overflow-y-auto overscroll-contain pt-5 pr-1" data-scroll-surface="${escapeHtml(scrollSurface)}">
         <div class="board-detail-surface__stack space-y-4">
-          <section class="${secondaryPanelClasses("board-detail-card p-4")}">
+          ${pilotTask ? renderPilotTask(pilotTask, epic.id) : `<section class="${secondaryPanelClasses("board-detail-card p-4")}">
             <div class="board-detail-summary-grid grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div>
                 <p class="${sectionLabelClasses()}">Status</p>
@@ -288,7 +290,7 @@ export function renderTaskSurface(props) {
                 <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Save task</button>
               </div>
             </form>
-          </details>
+          </details>`}
         </div>
       </div>
     </div>
