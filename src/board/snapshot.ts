@@ -214,13 +214,14 @@ function mapSnapshotEpic(
   epic: EpicRecord,
   epicTasks: readonly BoardSnapshotTask[],
   prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
+  previouslyStarted: ReadonlySet<string>,
   conversationVersion: number,
 ): BoardSnapshotEpic {
   const pilot = domain.readPilotOverview(epic.id);
   return {
     ...(pilot ? { pilot } : {}),
     conversationVersion,
-    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot),
+    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted),
     id: epic.id,
     title: epic.title,
     description: epic.description,
@@ -296,9 +297,12 @@ function mapSnapshotRecords(
   }
 
   const conversationVersions = domain.conversationVersions();
+  const previouslyStarted = domain.previouslyStartedNodes(
+    [...tasks, ...subtasks].filter(node => node.status === "blocked").map(node => node.id),
+  );
   const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, conversationVersions.get(epic.id) ?? 0)),
+    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversationVersions.get(epic.id) ?? 0)),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,

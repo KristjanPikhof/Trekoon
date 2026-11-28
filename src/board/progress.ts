@@ -9,7 +9,7 @@ interface Task {
   readonly id: string;
   readonly status: string;
   readonly owner: string | null;
-  readonly subtasks: readonly { status: string }[];
+  readonly subtasks: readonly { id: string; status: string }[];
 }
 
 interface TaskProgress {
@@ -60,6 +60,7 @@ export function epicProgress(
   tasks: readonly Task[],
   prerequisites: Prerequisites,
   pilot: PilotOverview | null,
+  previouslyStarted: ReadonlySet<string>,
 ): EpicProgress {
   const pilotTasks = new Map(pilot?.tasks.map(task => [task.id, task]));
   const work: Record<string, TaskProgress> = {};
@@ -72,8 +73,11 @@ export function epicProgress(
     work[task.id] = progress;
     if (progress.state === unit) completed++;
     // Merely assigning future work or holding an unstarted plan isn't execution.
-    if (task.status !== "todo" || task.subtasks.some(child => child.status !== "todo") ||
-        ["review", "returned", "accepted", "in_progress"].includes(progress.state)) current = true;
+    const started = (node: { id: string; status: string }) =>
+      node.status === "in_progress" || node.status === "done" || previouslyStarted.has(node.id);
+    if (started(task) || task.subtasks.some(started) || ["review", "returned", "accepted", "in_progress"].includes(progress.state)) {
+      current = true;
+    }
   }
 
   return {

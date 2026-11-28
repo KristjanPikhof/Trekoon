@@ -76,6 +76,12 @@ test("ordinary progress matches CLI readiness, preserves siblings in deltas and 
     expect(done.tasks[downstream.id]).toMatchObject({ state: "done", isReady: false, completedPrerequisiteIds: [upstream.id], unfinishedPrerequisiteIds: [] });
     await compareCli(f.cwd, epic.id, done);
 
+    const paused = mutations.createTask({ epicId: empty.id, title: "Needs approval", description: "Wait for approval.", status: "blocked" });
+    expect(buildBoardSnapshot(domain).epics.find(row => row.id === empty.id)!.progress.phase).toBe("planned");
+    mutations.updateTask(paused.id, { status: "in_progress" });
+    mutations.updateTask(paused.id, { status: "blocked" });
+    expect(buildBoardSnapshot(domain).epics.find(row => row.id === empty.id)!.progress.phase).toBe("current");
+
     const child = mutations.createSubtask({ taskId: plan.id, title: "First inspection", description: "Finish the queue repair." });
     mutations.updateSubtask(child.id, { status: "in_progress" });
     expect(buildBoardSnapshot(domain).epics.find(row => row.id === planned.id)!.progress.phase).toBe("current");

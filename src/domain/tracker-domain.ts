@@ -94,6 +94,12 @@ interface UnresolvedDependencyBlocker {
   readonly status: string;
 }
 
+interface ResolvedPrerequisites {
+  totalDependencies: number;
+  completedIds: string[];
+  blockers: UnresolvedDependencyBlocker[];
+}
+
 interface ValidatedTaskBatchSpec {
   readonly tempKey: string;
   readonly title: string;
@@ -1421,7 +1427,7 @@ export class TrackerDomain {
    */
   batchResolveDependencyStatuses(
     taskIds: readonly string[],
-  ): Map<string, { totalDependencies: number; completedIds: string[]; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }> {
+  ): Map<string, ResolvedPrerequisites> {
     type DepStatusRow = {
       source_id: string;
       depends_on_id: string;
@@ -1429,7 +1435,7 @@ export class TrackerDomain {
       dep_status: string | null;
     };
 
-    const result = new Map<string, { totalDependencies: number; completedIds: string[]; blockers: Array<{ id: string; kind: "task" | "subtask"; status: string }> }>();
+    const result = new Map<string, ResolvedPrerequisites>();
 
     if (taskIds.length === 0) {
       return result;
@@ -1484,6 +1490,24 @@ export class TrackerDomain {
     }
 
     return result;
+  }
+
+  /** A blocked planning item may never have been claimed. Read its recorded execution states. */
+  previouslyStartedNodes(ids: readonly string[]): Set<string> {
+    const started = new Set<string>();
+    for (const chunk of chunkValues(ids, SQLITE_MAX_VARIABLES)) {
+      const placeholders = chunk.map(() => "?").join(",");
+      for (const table of ["events", "event_archive"] as const) {
+        const rows = this.#db.query<{ entity_id: string }, string[]>(`
+          SELECT DISTINCT entity_id FROM ${table}
+          WHERE entity_kind IN ('task', 'subtask') AND entity_id IN (${placeholders})
+            AND operation IN ('task.created', 'task.updated', 'subtask.created', 'subtask.updated')
+            AND json_valid(payload) AND json_extract(payload, '$.fields.status') IN ('in_progress', 'done')
+        `).all(...chunk);
+        for (const row of rows) started.add(row.entity_id);
+      }
+    }
+    return started;
   }
 
   listReverseDependencies(nodeId: string): readonly ReverseDependencyNode[] {
