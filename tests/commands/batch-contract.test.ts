@@ -664,6 +664,11 @@ describe("batch grammar contracts", (): void => {
       powerUserCommands: string[];
       machineExamples: string[];
     };
+    for (const action of ["claim", "submit", "accept", "close"]) {
+      expect(data.machineExamples.some((line) => line.includes(`pilot ${action} `))).toBeTrue();
+      expect(quickstart.human).toContain(`pilot ${action} `);
+    }
+    expect(JSON.stringify(quickstart.data)).not.toMatch(/trekoon --toon task (claim|done) /u);
     expect(data.powerUserCommands.some((line) => aliasPattern.test(line))).toBeFalse();
     expect(data.machineExamples.some((line) => aliasPattern.test(line))).toBeFalse();
 
