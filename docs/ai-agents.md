@@ -1,241 +1,47 @@
-# AI agents and the Trekoon skill
+# Using Trekoon with an agent
 
-How to wire an AI agent into Trekoon so it can plan work, execute it, and keep
-task state current as it goes.
-
-## What the skill does
-
-The bundled `trekoon` skill creates lead-reviewed epics by default. The
-lead coordinates assignments and reviews the exact revision each worker
-submits. Trekoon stores the plan, questions, handoffs, evidence and verdicts.
-
-| Agent request | Skill instructions |
-| --- | --- |
-| `/trekoon brainstorm: <topic>` | [Explore a design](../.agents/skills/trekoon/reference/brainstorming.md) until the user accepts it and requests a plan. |
-| `/trekoon plan <goal>` | [Create the plan](../.agents/skills/trekoon/reference/planning.md) and return the epic ID. |
-| `/trekoon <id>` or `analyze` | [Inspect the saved plan and progress](../.agents/skills/trekoon/SKILL.md). |
-| `/trekoon <id> execute` | Follow [role handoffs](../.agents/skills/trekoon/reference/harness-primitives.md) and [execution](../.agents/skills/trekoon/reference/execution.md) through lead acceptance. |
-
-## Lead and worker roles
-
-Pass each worker its epic ID, task ID and the path of
-its private role file through `TREKOON_ROLE_FILE`. Run `pilot claim` to
-receive its brief. Follow the host project's commit rules and include the
-exact commits or versioned artifacts in the submission. A worker who loses
-context can run `pilot resume` with the same role. A new assignee receives
-a new role and can retrieve earlier feedback with `pilot history`.
-
-The lead checks the specific submission and returns any unmet criterion.
-A later acceptance names the corrected submission. Ask the user before
-changing an agreed outcome. The [pilot command guide](commands.md#pilot)
-covers the assignment and review commands.
-
-## Respond to board questions
-
-Read `data.boardInbox` from `pilot resume` with your assigned role. Use the
-supplied reply command and question ID. Reuse the request ID when retrying.
+The agent running the epic acts as lead. It owns the plan, assigns ready work, reviews the exact revision submitted, and verifies the feature before closure. Workers can take independent assignments when the host supports delegation. The lead can also do a task itself.
 
 ## Install the skill
 
-```bash
-trekoon skills install
-```
+Run `trekoon skills install` in the project. It writes the instructions under `.agents/skills/trekoon/`. If your editor needs a link, choose its name, for example:
 
-Create a project-local editor link when your agent environment supports it:
-
-```bash
-trekoon skills install --link --editor opencode
-trekoon skills install --link --editor claude
+```sh
 trekoon skills install --link --editor codex
-trekoon skills install --link --editor pi
-trekoon skills install --link --editor opencode --to ./.custom-editor/skills
-trekoon skills update
 ```
 
-Path behavior:
+Supported editor names are `codex`, `claude`, `opencode`, and `pi`. Use `--to <path>` to change the editor link root. For a global install use `trekoon skills install -g`. After a CLI upgrade, refresh the installed skill with `trekoon skills update`.
 
-- Canonical install: `.agents/skills/trekoon/SKILL.md`
-- OpenCode link: `.opencode/skills/trekoon`
-- Claude link: `.claude/skills/trekoon`
-- Codex link: `.codex/skills/trekoon`
-- Pi link: `.pi/skills/trekoon`
-- `--to <path>` changes only the editor link root
-- `--allow-outside-repo` is for intentional external links
+## Ask in chat
 
-## Using the skill with arguments
-
-The skill accepts an optional entity ID and action text:
-
-```
-/trekoon                              -> loads the skill normally
-/trekoon brainstorm: <topic>          -> explores design only; creates no Trekoon items
-/trekoon <id>                         -> resolves the entity, shows status and next steps
-/trekoon <id> analyze                 -> reports accepted work and holds from the saved plan
-/trekoon <id> execute                 -> starts the execution loop for the entity's epic
-/trekoon <id> plan the implementation -> decomposes into tasks/subtasks/deps
-```
-
-The skill resolves the ID as an epic, task, or subtask. For tasks and subtasks,
-it resolves the parent epic before inspecting the plan.
-
-## Companion skills
-
-The `trekoon` skill handles the full plan-to-completion workflow on its own.
-These optional companions add value for specialized needs:
-
-| Job | Skill | When to use |
-| --- | --- | --- |
-| Clarify architecture before planning | `architecting-systems` | Boundaries or ownership are still fuzzy |
-| Structured code review | `code-review-expert` | Want review before closing an epic |
-
-Typical flow:
-
-1. `/trekoon` to load the skill
-2. Brainstorm if the design is unclear (reads `reference/brainstorming.md`)
-3. Plan the accepted work (see `reference/planning.md`)
-4. Create the Trekoon graph
-5. Execute the plan (reads `reference/execution.md` internally)
-6. Update progress, blockers, and completion state as you go
-
-## Default execution loop
-
-Create the epic from the [plan example](../.agents/skills/trekoon/reference/planning.md)
-and inspect the readiness report. The lead resumes the epic, assigns ready
-work, and gives each worker its own role file. Independent tasks can run in
-parallel. The assigned worker claims the task, verifies the result, and
-submits evidence for each criterion. A returned task goes back to the worker.
-When every task is accepted, the lead closes the epic with feature-level proof.
-
-## Tell the agent exactly what to do
-
-These prompts work well because they're explicit about the expected workflow.
-
-### Plan first, then create the backlog
-
-```text
-/trekoon -- plan this feature as one epic with tasks, subtasks, and dependencies,
-then create the graph in Trekoon.
-```
-
-### Execute an existing backlog
-
-```text
-/trekoon <epic-id> execute
-```
-
-### Execute with subagents where useful
-
-```text
-/trekoon <epic-id> execute -- use subagents by default for meaningful work that
-can run independently, keep Trekoon as the source of truth, and use local task
-tools to show live progress.
-```
-
-Short form for harnesses that require explicit delegation wording:
-
-```text
-/trekoon <epic-id> execute with subagents
-```
-
-### Plan and execute end to end
-
-```text
-/trekoon -- plan this feature, create the backlog, then execute the tasks in
-dependency order until the epic is complete.
-```
-
-## Keep reads small and mutations safe
-
-Use the narrowest command that answers the question:
-
-| Need | Command |
+| Request | Result |
 | --- | --- |
-| Saved plan and readiness | `trekoon --toon epic show <epic-id>` |
-| Lead or worker check-in | `trekoon --toon pilot resume <epic-id>` |
-| Assignment, evidence, or requested corrections | `trekoon --toon pilot brief <epic-id> --task <task>` |
-| One task with subtasks | `trekoon --toon task show <task-id> --all` |
-| One subtask with its parent | `trekoon --toon subtask show <subtask-id>` |
-| One epic tree | `trekoon --toon epic show <epic-id> --all` |
-| Export epic to Markdown | `trekoon --toon epic export <epic-id>` |
-| Snapshot the DB before manual recovery | `trekoon --toon migrate backup [--retain <n>]` |
-| Repeated text in one scope | `trekoon --toon epic|task|subtask search ...` |
+| `/trekoon brainstorm: <topic>` | Discuss alternatives and settle the design. Ask for planning when ready. |
+| `/trekoon plan <goal>` | Save the outcome, task criteria, dependencies, and open questions. Return the epic ID. |
+| `/trekoon <id>` | Inspect progress. A task or subtask ID resolves to its epic. |
+| `/trekoon <epic-id> execute` | Start or resume execution. The lead returns when the epic is accepted or needs input. |
+| `/trekoon code-review: <scope>` | Review the code and report findings. |
 
-For repeated text changes, use the safe replace loop:
+If the plan requires an independent review, say so during planning. The reviewer then records a verdict against a particular submission before the lead accepts it.
 
-1. Search the narrowest valid scope
-2. Preview replace
-3. Run `--apply` only after the preview matches the intended scope
+## Hand off work and resume it
 
-```bash
-trekoon --toon epic search <epic-id> "path/to/somewhere"
-trekoon --toon epic replace <epic-id> --search "path/to/somewhere" --replace "path/to/new-path"
-trekoon --toon epic replace <epic-id> --search "path/to/somewhere" --replace "path/to/new-path" --apply
-```
+Agents pass `--toon` on CLI calls. Inspect the saved plan with `epic show <epic-id>`. Its `data.pilot` identifies a lead-reviewed epic and `data.readiness` reports planning holds. For an older epic without this field, report its state and ask before creating a replacement plan.
 
-For planning commands, keep examples canonical: use `--description` and `--dep`.
-Trekoon accepts `--desc` and common dependency aliases (`--deps`,
-`--dependency`, `--dependencies`, `--dependancy`, `--dependancies`) as
-forgiving input, but agents should not teach those spellings in reusable
-prompts.
+| Participant | At the start of work | After implementation |
+| --- | --- | --- |
+| Lead | Issue the lead role once. Resume with that role and assign a ready task. To take the task yourself, use `pilot self` and then `pilot claim`. | Inspect the submitted artifact and evidence. Return a specific criterion or accept the exact submission. Deliver its result to dependent workers. |
+| Worker | Receive the epic ID, task ID and path to your private role file. Claim the assignment to read its brief. | Verify planned subtasks and submit the artifact, current criteria revision, and evidence for each criterion. Address returns in a new submission. |
+| Independent reviewer | Receive a reviewer role scoped to the task. | Inspect the submitted revision and record the review against its submission ID. |
 
-## Shared-database model
+Set `TREKOON_ROLE_FILE` to the participant’s own file outside Git. Keep role contents out of chat and logs. After an interruption, use `pilot resume <epic-id>` with the same role. For one task, use `pilot brief <epic-id> --task <task>`. A replacement participant needs a new grant. A local operator can recover a lost lead role in an interactive terminal.
 
-Trekoon uses one live SQLite database per repository at
-`<repoRoot>/.trekoon/trekoon.db`. In worktree setups, storage resolves from the
-shared repository root, so all linked worktrees read and write the same database.
+The lead closes the epic when all tasks have been accepted and every feature criterion has proof. The [command reference](commands.md#pilot) gives the commands and file formats. The installed skill has the [planning example](../.agents/skills/trekoon/reference/planning.md) and [execution instructions](../.agents/skills/trekoon/reference/execution.md).
 
-What this means for agents:
+## Answer a board question
 
-- **Worktrees share state.** A task marked `done` in one worktree is `done`
-  everywhere immediately.
-- **Branch checkout doesn't switch tracker state.** The database lives outside
-  the git object store. `git checkout feature-branch` doesn't roll back the
-  task graph.
-- **Sync moves events, not database snapshots.** Use `sync pull --from main`
-  to import events, not file copies.
+At check-in, read `data.boardInbox` from `pilot resume` or the task’s `pilot brief`. Use the supplied reply command and the question ID with the same role. Reuse the request ID if you retry. The answer appears under the question on the board.
 
-## Worktree and sync rules
+## Working in linked Git worktrees
 
-- `meta.storageRootDiagnostics` is the source of truth for storage location.
-- In linked worktrees, `sharedStorageRoot` may differ from `worktreeRoot`.
-  That's expected.
-- Don't commit `.trekoon/trekoon.db` as a recovery fix.
-- Run `trekoon sync status` at session start and before merge.
-- Resolve sync conflicts explicitly when they appear.
-
-### Ours vs theirs
-
-Conflicts are field-level, not whole-record. Each conflict targets a single
-field (`status`, `title`, `description`, etc.) on one entity.
-
-- `--use ours` keeps the current DB value. The entity isn't written, but the
-  conflict is marked resolved and a resolution event is appended.
-- `--use theirs` overwrites the DB field with the source-branch value.
-
-Always inspect conflicts before resolving. Choosing `theirs` without looking
-can overwrite in-progress work. Use `--dry-run` to preview first:
-
-```bash
-trekoon --toon sync resolve <conflict-id> --use theirs --dry-run
-```
-
-In human mode (no `--toon`), `--use theirs` shows a confirmation prompt with a
-30-second timeout that defaults to rejection. Toon mode skips the prompt.
-
-Quick reference:
-
-```bash
-trekoon --toon sync status
-trekoon --toon sync pull --from main
-trekoon --toon sync conflicts list
-trekoon --toon sync conflicts show <conflict-id>
-trekoon --toon sync resolve <conflict-id> --use theirs --dry-run
-trekoon --toon sync resolve <conflict-id> --use ours
-```
-
-## Related docs
-
-- [Quickstart](quickstart.md)
-- [Command reference](commands.md)
-- [Machine contracts](machine-contracts.md)
-- [Installed skill source](../.agents/skills/trekoon/SKILL.md)
+Worktrees share `.trekoon/trekoon.db`. Switching branches preserves assignments and verdicts. Follow the host repository’s Git rules and include the implementation revisions in each submission. Use `trekoon --toon sync status` to inspect tracker sync. If diagnostics report `recoveryRequired`, follow the [sync and recovery guide](../.agents/skills/trekoon/reference/sync.md).
