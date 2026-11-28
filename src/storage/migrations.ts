@@ -601,6 +601,25 @@ const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 14,
+    name: "0014_pilot_epics",
+    up(db: Database): void {
+      db.exec(`CREATE TABLE IF NOT EXISTS pilot_epics (
+        epic_id TEXT PRIMARY KEY REFERENCES epics(id) ON DELETE CASCADE,
+        plan TEXT NOT NULL,
+        workflow TEXT,
+        lead_name TEXT,
+        lead_hash TEXT
+      );`);
+    },
+    down(db: Database): void {
+      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
+        throw migrationDownUnsupported("0014_pilot_epics", 14);
+      }
+      db.exec("DROP TABLE pilot_epics;");
+    },
+  },
 ];
 
 function migrationTableExists(db: Database): boolean {
