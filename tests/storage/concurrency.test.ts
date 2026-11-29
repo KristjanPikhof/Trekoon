@@ -100,7 +100,6 @@ interface ScenarioResult {
   readonly totalOtherErrors: number;
   readonly busyErrorRate: number;
   readonly elapsedMs: number;
-  readonly writerResults: readonly WriterResult[];
 }
 
 function isSqliteBusyError(error: unknown): boolean {
@@ -278,7 +277,6 @@ function runScenario(
   // because Bun's Database is synchronous and WAL allows concurrent reads.
   // To get true parallelism we'd need worker threads, but even interleaved
   // synchronous access from separate connections exposes lock contention.
-  const writerResults: WriterResult[] = [];
 
   // We run writers "concurrently" by opening separate connections and
   // executing them. In a single-threaded runtime, we rely on the fact that
@@ -378,7 +376,6 @@ function runScenario(
     totalOtherErrors,
     busyErrorRate,
     elapsedMs,
-    writerResults: results,
   };
 }
 
@@ -418,7 +415,6 @@ async function runParallelScenario(
     totalOtherErrors,
     busyErrorRate,
     elapsedMs,
-    writerResults: results,
   };
 }
 
@@ -589,43 +585,6 @@ describe("SQLite concurrent write stress tests", () => {
 
       const SESSION_COUNT = 5;
       const CALLS_PER_SESSION = 10;
-
-      // Each "session" opens its own Database connection (matching how separate
-      // process invocations behave) and fires CALLS_PER_SESSION writes.
-      function runSession(sessionId: number): { busyErrors: number; otherErrors: number; successes: number } {
-        const conn = new Database(dbFile);
-        conn.exec("PRAGMA busy_timeout = 15000;");
-        conn.exec("PRAGMA journal_mode = WAL;");
-
-        let busyErrors = 0;
-        let otherErrors = 0;
-        let successes = 0;
-
-        for (let i = 0; i < CALLS_PER_SESSION; i++) {
-          try {
-            persistGitContext(conn, {
-              worktreePath: workspace,
-              branchName: `session-${sessionId}`,
-              headSha: `deadbeef${sessionId.toString().padStart(2, "0")}${i.toString().padStart(2, "0")}`,
-            });
-            successes++;
-          } catch (err) {
-            if (err instanceof Error) {
-              const msg = err.message.toLowerCase();
-              if (msg.includes("database is locked") || msg.includes("sqlite_busy")) {
-                busyErrors++;
-              } else {
-                otherErrors++;
-              }
-            } else {
-              otherErrors++;
-            }
-          }
-        }
-
-        conn.close(false);
-        return { busyErrors, otherErrors, successes };
-      }
 
       // Interleave all sessions round-robin to maximise lock contention.
       // Each session gets its own connection; we iterate seq × session in
