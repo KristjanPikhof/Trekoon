@@ -379,31 +379,6 @@ export function createDelegation(rootElement, actions) {
     actions.handleKeydown(event);
   }
 
-  function handleDelegatedKeydown(event) {
-    if (event.defaultPrevented) {
-      return;
-    }
-
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-
-    if (target.closest("[data-copy-epic-id]")) {
-      return;
-    }
-
-    const openEpicEl = target.closest("[data-open-epic]");
-    if (!openEpicEl) {
-      return;
-    }
-
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      actions.openEpic(openEpicEl.dataset.openEpic || null);
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Drag-and-drop delegation
   // ---------------------------------------------------------------------------
@@ -500,7 +475,6 @@ export function createDelegation(rootElement, actions) {
   rootElement.addEventListener("dragleave", handleDragleave);
   rootElement.addEventListener("drop", handleDrop);
   rootElement.addEventListener("dragend", handleDragend);
-  rootElement.addEventListener("keydown", handleDelegatedKeydown);
   window.addEventListener("keydown", handleKeydown);
 
   // ---------------------------------------------------------------------------
@@ -516,7 +490,6 @@ export function createDelegation(rootElement, actions) {
     rootElement.removeEventListener("dragleave", handleDragleave);
     rootElement.removeEventListener("drop", handleDrop);
     rootElement.removeEventListener("dragend", handleDragend);
-    rootElement.removeEventListener("keydown", handleDelegatedKeydown);
     window.removeEventListener("keydown", handleKeydown);
   };
 }
