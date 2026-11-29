@@ -134,33 +134,15 @@ export function createDelegation(rootElement, actions) {
     }
 
     // -- Status filter pills ---------------------------------------------------
-    const epicFilterEl = target.closest("[data-toggle-epic-status-filter]");
-    if (epicFilterEl) {
-      actions.toggleEpicStatusFilter(epicFilterEl.dataset.toggleEpicStatusFilter);
-      return;
-    }
-
     const taskFilterEl = target.closest("[data-toggle-task-status-filter]");
     if (taskFilterEl) {
       actions.toggleTaskStatusFilter(taskFilterEl.dataset.toggleTaskStatusFilter);
       return;
     }
 
-    const resetEpicFilterEl = target.closest("[data-reset-epic-filter]");
-    if (resetEpicFilterEl) {
-      actions.resetEpicFilter();
-      return;
-    }
-
     const resetTaskFilterEl = target.closest("[data-reset-task-filter]");
     if (resetTaskFilterEl) {
       actions.resetTaskFilter();
-      return;
-    }
-
-    const loadMoreDoneEpicsEl = target.closest("[data-load-more-done-epics]");
-    if (loadMoreDoneEpicsEl) {
-      actions.loadMoreDoneEpics();
       return;
     }
 

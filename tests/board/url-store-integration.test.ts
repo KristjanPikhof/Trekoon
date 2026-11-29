@@ -316,7 +316,6 @@ describe("board URL/store integration", () => {
       search: "archived",
     });
     expect(model.getBoardState().visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-done"]);
-    expect(model.getBoardState().searchScope.detail).toBe("No active task matches. 1 completed match shown below.");
 
     cleanup();
   });
@@ -472,50 +471,6 @@ describe("board URL/store integration", () => {
     });
   });
 
-  test("load more done epics expands and persists the overview history", () => {
-    const storage = createMockStorage();
-    globalThis.document = createMockDocument();
-    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
-    globalThis.localStorage = storage as Storage;
-
-    const snapshot = {
-      epics: Array.from({ length: 6 }, (_, index) => ({
-        id: `epic-done-${index + 1}`,
-        title: `Done epic ${index + 1}`,
-        status: "done",
-        createdAt: index + 1,
-        updatedAt: index + 1,
-      })),
-      tasks: [],
-      subtasks: [],
-      dependencies: [],
-    };
-    const model = createStore(snapshot);
-    const actions = createActions(model, {
-      closeActiveOverlay() {},
-    });
-
-    actions.loadMoreDoneEpics();
-
-    expect(model.getBoardState().recentlyDoneEpics).toMatchObject({
-      totalCount: 6,
-      visibleCount: 6,
-      hiddenCount: 0,
-      limit: 8,
-      hasMore: false,
-    });
-
-    const restored = createStore(snapshot);
-
-    expect(restored.getBoardState().recentlyDoneEpics).toMatchObject({
-      totalCount: 6,
-      visibleCount: 6,
-      hiddenCount: 0,
-      limit: 8,
-      hasMore: false,
-    });
-  });
-
   test("task-only deep links canonicalize to the owning epic board state", () => {
     globalThis.document = createMockDocument();
     globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
@@ -552,7 +507,7 @@ describe("board URL/store integration", () => {
     // Acceptance: booting with #task=task-1 must render the TaskModal,
     // i.e. boardState.taskModalOpen MUST be true.
     expect(model.getBoardState().taskModalOpen).toBe(true);
-    expect(model.getState().taskModalOpen).toBe(true);
+    expect(model.store.taskModalOpen).toBe(true);
   });
 
   test("deep-linking with #subtask= opens the subtask modal on boot", () => {

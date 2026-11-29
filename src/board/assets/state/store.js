@@ -1,4 +1,4 @@
-import { applySnapshotDelta, normalizeSnapshot, STATUS_ORDER, VIEW_MODES } from "./utils.js";
+import { applySnapshotDelta, normalizeSnapshot, VIEW_MODES } from "./utils.js";
 
 export const THEME_STORAGE_KEY = "trekoon-board-theme";
 export const STATE_STORAGE_KEY = "trekoon-board-state";
@@ -11,7 +11,7 @@ function normalizeSearch(value) {
 
 export const DEFAULT_STATUS_FILTER = { todo: true, blocked: true, in_progress: true, done: false };
 export const DEFAULT_DONE_REVIEW_LIMIT = 4;
-const ACTIVE_STATUS_ORDER = STATUS_ORDER.filter((status) => status !== "done");
+export const ACTIVE_STATUS_ORDER = ["todo", "in_progress", "blocked"];
 
 function readStatusFilter(raw) {
   if (typeof raw !== "object" || raw === null) return { ...DEFAULT_STATUS_FILTER };
@@ -160,40 +160,6 @@ export function orderEpicsNewestFirst(epics) {
 
 // --- Derived state selectors ---
 
-/** Recently-done epics stay visible for 24h even when the "done" filter is off. */
-const DONE_GRACE_PERIOD_MS = 86400000;
-/**
- * Bucket Date.now() into hour-aligned chunks so the memoized epic selector
- * re-evaluates the 24h grace cutoff at most once per hour on a long-open page.
- */
-const GRACE_BUCKET_MS = 3600000;
-
-const selectVisibleEpics = createSelector(
-  (s) => [
-    s.snapshot?.epics,
-    s.searchQuery,
-    s.epicStatusFilter,
-    Math.floor(Date.now() / GRACE_BUCKET_MS),
-  ],
-  (epics, searchQuery, epicStatusFilter) => {
-    if (!epics) return [];
-    const now = Date.now();
-    const filtered = epics.filter((epic) => {
-      const matches = matchesSearch(epic, searchQuery);
-      if (searchQuery.length > 0) {
-        return matches;
-      }
-      if (epic.status === "done") {
-        if (!epicStatusFilter.done && (now - epic.updatedAt) > DONE_GRACE_PERIOD_MS) return false;
-      } else if (!epicStatusFilter[epic.status]) {
-        return false;
-      }
-      return matches;
-    });
-    return orderEpicsNewestFirst(filtered);
-  },
-);
-
 const selectTasksInScope = createSelector(
   (s) => [s.snapshot?.tasks, s.screen, s.selectedEpicId],
   (tasks, screen, selectedEpicId) => {
@@ -218,26 +184,6 @@ const selectVisibleTasks = createSelector(
   },
 );
 
-const selectActiveEpics = createSelector(
-  (s) => [s.snapshot?.epics, s.searchQuery],
-  (epics, searchQuery) => {
-    if (!epics) return [];
-    return orderEpicsNewestFirst(epics.filter((epic) => epic.status !== "done" && matchesSearch(epic, searchQuery)));
-  },
-);
-
-const selectRecentlyDoneEpics = createSelector(
-  (s) => [s.snapshot?.epics, s.searchQuery, s.doneEpicLimit],
-  (epics, searchQuery, doneEpicLimit) => {
-    if (!epics) return createDoneReviewState([], doneEpicLimit);
-    return createDoneReviewState(
-      epics.filter((epic) => epic.status === "done" && matchesSearch(epic, searchQuery)),
-      doneEpicLimit,
-      searchQuery.length > 0,
-    );
-  },
-);
-
 const selectActiveTasks = createSelector(
   (s) => [selectTasksInScope(s), s.searchQuery],
   (tasksInScope, searchQuery) => tasksInScope.filter((task) => task.status !== "done" && matchesSearch(task, searchQuery)),
@@ -252,24 +198,6 @@ const selectRecentlyDoneTasks = createSelector(
   ),
 );
 
-const selectSelectedEpic = createSelector(
-  (s) => [s.snapshot?.epics, s.selectedEpicId],
-  (epics, selectedEpicId) => {
-    if (!epics || !selectedEpicId) return null;
-    return epics.find((epic) => epic.id === selectedEpicId) ?? null;
-  },
-);
-
-const selectSelectedTask = createSelector(
-  (s) => [s.screen, selectVisibleTasks(s), selectTasksInScope(s), s.selectedTaskId],
-  (screen, visibleTasks, tasksInScope, selectedTaskId) => {
-    if (screen !== "tasks" || !selectedTaskId) return null;
-    const fromVisible = visibleTasks.find((task) => task.id === selectedTaskId);
-    if (fromVisible) return fromVisible;
-    return tasksInScope.find((task) => task.id === selectedTaskId) ?? null;
-  },
-);
-
 const selectSelectedSubtask = createSelector(
   (s) => [s.snapshot?.subtasks, s.selectedTaskId, s.selectedSubtaskId],
   (subtasks, selectedTaskId, selectedSubtaskId) => {
@@ -279,50 +207,6 @@ const selectSelectedSubtask = createSelector(
     ) ?? null;
   },
 );
-
-function selectSearchScope(state) {
-  const selectedEpic = selectSelectedEpic(state);
-  const tasksInScope = selectTasksInScope(state);
-  const activeEpics = selectActiveEpics(state);
-  const activeTasks = selectActiveTasks(state);
-  const recentlyDoneEpics = selectRecentlyDoneEpics(state);
-  const recentlyDoneTasks = selectRecentlyDoneTasks(state);
-  const searchQuery = state.searchQuery;
-  const screen = state.screen;
-
-  if (screen === "tasks" && selectedEpic) {
-    const activeCount = activeTasks.length;
-    const completedCount = recentlyDoneTasks.totalCount;
-    const searchDetail = activeCount === 0 && completedCount > 0
-      ? `No active task matches. ${completedCount} completed match${completedCount === 1 ? "" : "es"} shown below.`
-      : `${activeCount} active and ${completedCount} completed task match${activeCount + completedCount === 1 ? "" : "es"} in this epic.`;
-    return {
-      kind: searchQuery.length > 0 ? "epic_search" : "epic",
-      label: selectedEpic.title,
-      summary: searchQuery.length > 0 ? `Searching ${selectedEpic.title}` : `Epic ${selectedEpic.title}`,
-      placeholder: `Search tasks in ${selectedEpic.title}\u2026`,
-      detail: searchQuery.length > 0
-        ? searchDetail
-        : `${tasksInScope.length} task${tasksInScope.length === 1 ? "" : "s"} in this epic`,
-    };
-  }
-
-  const activeCount = activeEpics.length;
-  const completedCount = recentlyDoneEpics.totalCount;
-  const searchDetail = activeCount === 0 && completedCount > 0
-    ? `No active epic matches. ${completedCount} completed match${completedCount === 1 ? "" : "es"} shown below.`
-    : `${activeCount} active and ${completedCount} completed epic match${activeCount + completedCount === 1 ? "" : "es"} across the board.`;
-
-  return {
-    kind: searchQuery.length > 0 ? "overview_search" : "overview",
-    label: "All epics",
-    summary: searchQuery.length > 0 ? "Searching all epics" : "Epic overview",
-    placeholder: "Search epics, tasks, subtasks, descriptions, UUIDs\u2026",
-    detail: searchQuery.length > 0
-      ? searchDetail
-      : `${state.snapshot?.epics?.length ?? 0} epic${(state.snapshot?.epics?.length ?? 0) === 1 ? "" : "s"} total`,
-  };
-}
 
 /**
  * @typedef {object} BoardState
@@ -336,38 +220,28 @@ function selectSearchScope(state) {
  * @property {boolean} taskModalOpen
  * @property {boolean} subtaskModalOpen
  * @property {string} search
- * @property {string} searchQuery
- * @property {object} searchScope
- * @property {object[]} visibleEpics
  * @property {object[]} visibleTasks
- * @property {object[]} activeEpics
  * @property {object[]} activeTasks
- * @property {{status: string, items: object[], count: number}[]} activeEpicGroups
  * @property {{status: string, items: object[], count: number}[]} activeTaskGroups
- * @property {{items: object[], totalCount: number, visibleCount: number, hiddenCount: number, limit: number, hasMore: boolean}} recentlyDoneEpics
  * @property {{items: object[], totalCount: number, visibleCount: number, hiddenCount: number, limit: number, hasMore: boolean}} recentlyDoneTasks
  */
 
 /**
  * Create a memoizer for deriveBoardState that returns the same reference until
- * invalidate() is called or the hour bucket changes (so time-sensitive
- * selectors like selectVisibleEpics can re-evaluate the 24h grace cutoff).
+ * invalidate() is called.
  * Designed to be invalidated by the store's notify().
  * @param {(state: object) => BoardState} compute
  */
 function createBoardStateMemo(compute) {
   let cachedState = null;
-  let cachedBucket = null;
   let cachedResult = null;
   let dirty = true;
 
   function get(state) {
-    const bucket = Math.floor(Date.now() / GRACE_BUCKET_MS);
-    if (!dirty && cachedState === state && cachedBucket === bucket) {
+    if (!dirty && cachedState === state) {
       return cachedResult;
     }
     cachedState = state;
-    cachedBucket = bucket;
     cachedResult = compute(state);
     dirty = false;
     return cachedResult;
@@ -407,9 +281,8 @@ function deriveBoardState(state) {
     : state;
 
   const visibleTasks = selectVisibleTasks(stateWithScreen);
-  const activeEpics = selectActiveEpics(stateWithScreen);
   const activeTasks = selectActiveTasks(stateWithScreen);
-  const selectedTask = selectSelectedTask(stateWithScreen);
+  const selectedTask = screen === "tasks" && requestedTask?.epicId === selectedEpic?.id ? requestedTask : null;
   const selectedTaskId = selectedTask ? selectedTask.id : null;
   const stateWithTaskSelection = stateWithScreen.selectedTaskId !== selectedTaskId
     ? { ...stateWithScreen, selectedTaskId }
@@ -432,15 +305,9 @@ function deriveBoardState(state) {
     taskModalOpen,
     subtaskModalOpen,
     search: stateWithScreen.search,
-    searchQuery: stateWithScreen.searchQuery,
-    searchScope: selectSearchScope(stateWithScreen),
-    visibleEpics: selectVisibleEpics(stateWithScreen),
     visibleTasks,
-    activeEpics,
     activeTasks,
-    activeEpicGroups: groupByStatus(activeEpics),
     activeTaskGroups: groupByStatus(activeTasks),
-    recentlyDoneEpics: selectRecentlyDoneEpics(stateWithScreen),
     recentlyDoneTasks: selectRecentlyDoneTasks(stateWithScreen),
   };
 }
@@ -458,7 +325,6 @@ function reconcileBoardState(state) {
     selectedSubtaskId: derived.selectedSubtaskId,
     taskModalOpen: derived.taskModalOpen,
     subtaskModalOpen: derived.subtaskModalOpen,
-    doneEpicLimit: normalizeDoneReviewLimit(state.doneEpicLimit),
     doneTaskLimit: normalizeDoneReviewLimit(state.doneTaskLimit),
   };
 }
@@ -507,15 +373,12 @@ export function createStore(initialSnapshot) {
     taskModalOpen: false,
     subtaskModalOpen: false,
     theme: readThemePreference(),
-    focusedEpicIndex: 0,
     copyFeedback: null,
     notice: null,
     isMutating: false,
     dragFeedback: null,
     notesPanelOpen: storedState.notesPanelOpen === true,
-    epicStatusFilter: readStatusFilter(storedState.epicStatusFilter),
     taskStatusFilter: readStatusFilter(storedState.taskStatusFilter),
-    doneEpicLimit: normalizeDoneReviewLimit(storedState.doneEpicLimit),
     doneTaskLimit: normalizeDoneReviewLimit(storedState.doneTaskLimit),
   };
 
@@ -567,7 +430,6 @@ export function createStore(initialSnapshot) {
       || state.selectedSubtaskId !== reconciled.selectedSubtaskId
       || state.taskModalOpen !== reconciled.taskModalOpen
       || state.subtaskModalOpen !== reconciled.subtaskModalOpen
-      || state.doneEpicLimit !== reconciled.doneEpicLimit
       || state.doneTaskLimit !== reconciled.doneTaskLimit;
 
     state.pane = reconciled.pane;
@@ -584,7 +446,6 @@ export function createStore(initialSnapshot) {
     state.selectedSubtaskId = reconciled.selectedSubtaskId;
     state.taskModalOpen = reconciled.taskModalOpen;
     state.subtaskModalOpen = reconciled.subtaskModalOpen;
-    state.doneEpicLimit = reconciled.doneEpicLimit;
     state.doneTaskLimit = reconciled.doneTaskLimit;
     if (changed) {
       notify();
@@ -702,40 +563,8 @@ export function createStore(initialSnapshot) {
     syncState,
 
     /**
-     * Get visible epics from memoized selector.
-     * @returns {object[]}
-     */
-    getVisibleEpics() {
-      return selectVisibleEpics(state);
-    },
-
-    /**
-     * Get visible tasks from memoized selector.
-     * @returns {object[]}
-     */
-    getVisibleTasks() {
-      return selectVisibleTasks(state);
-    },
-
-    /**
-     * Get selected epic from memoized selector.
-     * @returns {object|null}
-     */
-    getSelectedEpic() {
-      return selectSelectedEpic(state);
-    },
-
-    /**
-     * Get selected task from memoized selector.
-     * @returns {object|null}
-     */
-    getSelectedTask() {
-      return boardStateMemo.get(state).selectedTask;
-    },
-
-    /**
      * Invalidate the memoized board state. Call after a direct mutation of
-     * `model.store` that didn't go through `setState`/`syncState`/`notify`,
+     * `model.store` that didn't go through `syncState`/`notify`,
      * before triggering a rerender, so `getBoardState()` recomputes.
      */
     invalidateBoardStateMemo() {

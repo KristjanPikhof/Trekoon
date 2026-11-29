@@ -446,13 +446,6 @@ export function createBoardActions(options) {
         },
       );
     },
-    toggleEpicStatusFilter(status) {
-      const current = store.epicStatusFilter || { ...DEFAULT_STATUS_FILTER };
-      store.epicStatusFilter = { ...current, [status]: !current[status] };
-      invalidateMemo();
-      persist();
-      rerender();
-    },
     toggleTaskStatusFilter(status) {
       const current = store.taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
       store.taskStatusFilter = { ...current, [status]: !current[status] };
@@ -460,20 +453,8 @@ export function createBoardActions(options) {
       persist();
       rerender();
     },
-    resetEpicFilter() {
-      store.epicStatusFilter = { ...DEFAULT_STATUS_FILTER };
-      invalidateMemo();
-      persist();
-      rerender();
-    },
     resetTaskFilter() {
       store.taskStatusFilter = { ...DEFAULT_STATUS_FILTER };
-      invalidateMemo();
-      persist();
-      rerender();
-    },
-    loadMoreDoneEpics() {
-      store.doneEpicLimit = (store.doneEpicLimit || DEFAULT_DONE_REVIEW_LIMIT) + DEFAULT_DONE_REVIEW_LIMIT;
       invalidateMemo();
       persist();
       rerender();

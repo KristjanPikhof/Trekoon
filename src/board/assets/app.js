@@ -411,7 +411,6 @@ export async function bootBoard(appElement) {
         if (pane === "tools") workspace.update({
           selectedEpic: boardState.selectedEpic,
           selectedTask,
-          searchScope: boardState.searchScope,
           snapshotEpics: store.snapshot.epics,
           store,
           activeTaskGroups: boardState.activeTaskGroups,
@@ -610,11 +609,8 @@ export async function bootBoard(appElement) {
       getTaskStatus: (id) => actions.getTaskStatus(id),
       setDragFeedback: (feedback) => actions.setDragFeedback(feedback),
       changeEpicStatus: (epicId, status) => actions.changeEpicStatus(epicId, status),
-      toggleEpicStatusFilter: (status) => actions.toggleEpicStatusFilter(status),
       toggleTaskStatusFilter: (status) => actions.toggleTaskStatusFilter(status),
-      resetEpicFilter: () => actions.resetEpicFilter(),
       resetTaskFilter: () => actions.resetTaskFilter(),
-      loadMoreDoneEpics: () => actions.loadMoreDoneEpics(),
       loadMoreDoneTasks: () => actions.loadMoreDoneTasks(),
       handleKeydown: (event) => actions.handleKeydown(event),
     });
