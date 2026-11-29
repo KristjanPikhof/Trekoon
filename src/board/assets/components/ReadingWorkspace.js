@@ -1,4 +1,5 @@
 import { escapeHtml, renderReadingBrief } from "./helpers.js";
+import { createReviewedDetail } from "./ReviewedDetail.js";
 import { preserveDetailsState } from "./Component.js";
 
 const STATES = [
@@ -18,7 +19,7 @@ function hero(epic) {
   const count = Math.min(progress?.total ?? 0, 12);
   const filled = count ? Math.round(count * progress.completed / progress.total) : 0;
   const bars = Array.from({length: count}, (_, i) => `<i${i < filled ? ' class="filled"' : ""}></i>`).join("");
-  return `<h1>${escapeHtml(epic.title)}</h1>${renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief")}
+  return `<h1 tabindex="-1">${escapeHtml(epic.title)}</h1>${renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief")}
     <p class="reader-progress"><span aria-hidden="true" class="reader-bars">${bars}</span>${progressLabel(progress)}</p>`;
 }
 
@@ -67,7 +68,8 @@ export function renderTaskReadingSummary(epic, task, nodes) {
     <small>${escapeHtml(label)} · ${ownerLabel(progress?.owner)}</small>
     ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
     ${reason ? `<p class="reader-reason">${escapeHtml(reason)}</p>` : ""}
-    <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button></section>`;
+    <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${!pilot && task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button>
+    ${pilot ? `<button class="reader-link" data-review-subtasks="${escapeHtml(task.id)}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</button>` : ""}</section>`;
 }
 
 function replaceMarkup(el, html) {
@@ -80,9 +82,9 @@ function replaceMarkup(el, html) {
 
 export function createReadingWorkspace(container) {
   container.innerHTML = `<section class="reader-hero"></section><div class="reader-layout">
-    <section class="reader-reading" aria-label="Conversation"><div class="reader-inner">
+    <section class="reader-reading" aria-label="Reading pane"><div class="reader-inner"><div data-reader-conversation>
       <div class="reader-sectionhead"><h2 id="reader-conversation" tabindex="-1">Conversation</h2><button class="reader-phone reader-link" data-pane="plan">Plan ›</button></div>
-      <div class="reader-scope"></div><div data-conversation-thread></div></div></section>
+      <div class="reader-scope"></div><div data-conversation-thread></div></div><article data-reviewed-detail hidden aria-labelledby="reader-review-title"></article></div></section>
     <aside class="reader-plan" aria-label="Epic plan"><div class="reader-plan-inner"><button class="reader-phone reader-link" data-pane="conversation">‹ Conversation</button>
     <h2 tabindex="-1">Plan</h2><div class="reader-rows"></div></div></aside></div>`;
   const get = selector => container.querySelector(selector);
@@ -90,15 +92,20 @@ export function createReadingWorkspace(container) {
   const header = get(".reader-hero");
   const scope = get(".reader-scope");
   const rows = get(".reader-rows");
+  const detail = createReviewedDetail(get("[data-reviewed-detail]"));
   const planPositions = new Map();
   return {
     threadHost: get("[data-conversation-thread]"),
-    update(epic, task, snapshot, pane) {
+    detail,
+    update(epic, task, snapshot, pane, review, options) {
       const nodes = new Map([...snapshot.tasks, ...snapshot.subtasks].map(node => [node.id, node]));
       replaceMarkup(header, hero(epic));
       replaceMarkup(scope, renderTaskReadingSummary(epic, task, nodes));
-      replaceMarkup(rows, renderPlan(epic, task, nodes));
-      layout.dataset.pane = pane;
+      replaceMarkup(rows, renderPlan(epic, review || task, nodes));
+      get("[data-reader-conversation]").hidden = Boolean(review);
+      detail.update(review, epic.id, pane === "tools" ? "board tools" : pane === "plan" ? "plan" :
+        task ? "task conversation" : "epic conversation", options);
+      layout.dataset.pane = review && pane !== "plan" ? "review" : pane;
       layout.dataset.task = String(Boolean(task));
     },
     rememberPlanPosition(epicId) {

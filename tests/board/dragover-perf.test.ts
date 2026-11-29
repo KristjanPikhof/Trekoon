@@ -70,82 +70,23 @@ function makeActions(model: ReturnType<typeof createStore>, rerender: () => void
   });
 }
 
-describe("setDragFeedback memoizes by primitive key", () => {
-  test("same column dragover does not retrigger rerender", () => {
+describe("drag feedback", () => {
+  test("changing lanes preserves the browser drag source and caches the hint for later renders", () => {
     const model = createStore(createSnapshot());
     let renderCount = 0;
-    const actions = makeActions(model, () => {
-      renderCount += 1;
-    });
+    const actions = makeActions(model, () => { renderCount++; });
 
-    // First call sets feedback, invalidates the board-state memo, and rerenders.
-    const before = model.getBoardState();
     actions.setDragFeedback({ targetStatus: "in_progress", kind: "valid" });
-    expect(renderCount).toBe(1);
-    expect(model.getBoardState()).not.toBe(before);
-
-    // Subsequent dragover events allocate fresh objects with the same content.
-    // These must NOT cause additional rerenders.
-    for (let i = 0; i < 25; i += 1) {
+    const first = model.getBoardState();
+    for (let i = 0; i < 25; i++) {
       actions.setDragFeedback({ targetStatus: "in_progress", kind: "valid" });
     }
-    expect(renderCount).toBe(1);
-  });
-
-  test("changing target status rerenders", () => {
-    const model = createStore(createSnapshot());
-    let renderCount = 0;
-    const actions = makeActions(model, () => {
-      renderCount += 1;
-    });
-
-    actions.setDragFeedback({ targetStatus: "todo", kind: "valid" });
-    expect(renderCount).toBe(1);
-
-    actions.setDragFeedback({ targetStatus: "in_progress", kind: "valid" });
-    expect(renderCount).toBe(2);
-  });
-
-  test("changing kind rerenders", () => {
-    const model = createStore(createSnapshot());
-    let renderCount = 0;
-    const actions = makeActions(model, () => {
-      renderCount += 1;
-    });
-
-    actions.setDragFeedback({ targetStatus: "todo", kind: "valid" });
-    expect(renderCount).toBe(1);
-
+    expect(model.getBoardState()).toBe(first);
     actions.setDragFeedback({ targetStatus: "todo", kind: "invalid" });
-    expect(renderCount).toBe(2);
-  });
-
-  test("clearing feedback from null is a no-op", () => {
-    const model = createStore(createSnapshot());
-    let renderCount = 0;
-    const actions = makeActions(model, () => {
-      renderCount += 1;
-    });
-
+    expect(model.getBoardState()).not.toBe(first);
+    expect(model.store.dragFeedback).toEqual({ targetStatus: "todo", kind: "invalid" });
     actions.setDragFeedback(null);
+    expect(model.store.dragFeedback).toBeNull();
     expect(renderCount).toBe(0);
-  });
-
-  test("clearing feedback after a value rerenders once", () => {
-    const model = createStore(createSnapshot());
-    let renderCount = 0;
-    const actions = makeActions(model, () => {
-      renderCount += 1;
-    });
-
-    actions.setDragFeedback({ targetStatus: "todo", kind: "valid" });
-    expect(renderCount).toBe(1);
-
-    actions.setDragFeedback(null);
-    expect(renderCount).toBe(2);
-
-    // Re-clearing is a no-op.
-    actions.setDragFeedback(null);
-    expect(renderCount).toBe(2);
   });
 });

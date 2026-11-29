@@ -9,7 +9,11 @@
 const DEFAULT_VIEW = "kanban";
 
 function toHistoryState(state) {
+  const reviewed = state.selectedTaskId && state.snapshot?.epics?.find(epic => epic.id === state.selectedEpicId)
+    ?.pilot?.tasks.some(task => task.id === state.selectedTaskId);
   return {
+    reviewTask: reviewed ? state.selectedTaskId : null,
+    reviewSubtask: reviewed ? state.selectedSubtaskId : null,
     screen: state.screen || "epics",
     selectedEpicId: state.selectedEpicId || null,
     view: state.view || DEFAULT_VIEW,
@@ -24,6 +28,8 @@ function shouldPushHistoryEntry(previousState, nextState) {
   }
 
   return previousState.selectedEpicId !== nextState.selectedEpicId
+    || previousState.reviewTask !== nextState.reviewTask
+    || previousState.reviewSubtask !== nextState.reviewSubtask
     || previousState.screen !== nextState.screen
     || previousState.view !== nextState.view
     || previousState.pane !== nextState.pane
@@ -157,7 +163,7 @@ export function syncUrlHash(store, options = {}) {
       return;
     }
 
-    window.history.replaceState({ boardHash: hash }, "", nextUrl);
+    window.history.replaceState({ ...window.history.state, boardHash: hash }, "", nextUrl);
   }
 
   function restoreFromLocation() {

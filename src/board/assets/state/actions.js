@@ -194,16 +194,6 @@ export function createBoardActions(options) {
     }
   };
 
-  const focusSearchInput = () => {
-    const input = document.querySelector("#board-search-input");
-    if (input instanceof HTMLInputElement) {
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(input.value.length, input.value.length);
-    }
-  };
-
-  const shouldRefocusSearchInput = () => document.activeElement?.id === "board-search-input";
-
   const clearCopyFeedback = ({ rerenderBoard = true } = {}) => {
     if (copyFeedbackTimer !== null) {
       clearTimeout(copyFeedbackTimer);
@@ -236,15 +226,11 @@ export function createBoardActions(options) {
     }, 1800);
   };
 
-  const commitSearch = (nextSearch, options = {}) => {
-    const { focusInput = false } = options;
+  const commitSearch = (nextSearch) => {
     cancelPendingSearch({ syncInput: false });
     syncState({ search: nextSearch });
     persist();
     rerender({ preserveFocus: false });
-    if (focusInput) {
-      focusSearchInput();
-    }
   };
 
   return {
@@ -266,7 +252,7 @@ export function createBoardActions(options) {
         if (pendingSearchValue !== nextSearch) {
           return;
         }
-        commitSearch(nextSearch, { focusInput: shouldRefocusSearchInput() });
+        commitSearch(nextSearch);
       }, 180);
     },
     clearSearch() {
@@ -274,7 +260,7 @@ export function createBoardActions(options) {
     },
     cancelPendingSearch,
     openEpic(epicId) {
-      cancelPendingSearch({ syncInput: false });
+      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
       closeNotesPanel();
       transition({
         screen: "tasks",
@@ -302,6 +288,7 @@ export function createBoardActions(options) {
       });
     },
     showEpics() {
+      cancelPendingSearch({ syncInput: false });
       transition({
         screen: "epics",
         pane: "conversation",
@@ -332,9 +319,9 @@ export function createBoardActions(options) {
         taskModalOpen: false,
       });
     },
-    setPane(pane) {
+    setPane(pane, selection = {}) {
       cancelPendingSearch({ syncInput: false });
-      transition({ pane, search: "" });
+      transition({ pane, search: "", ...selection });
     },
     scopeTask(id) {
       const task = id ? getTaskById(id) : null;
@@ -379,7 +366,7 @@ export function createBoardActions(options) {
 
       rerender();
     },
-    selectTask(taskId) {
+    selectTask(taskId, subtaskId = null, pane = store.pane) {
       const task = getTaskById(taskId);
       if (!task) {
         return;
@@ -387,7 +374,7 @@ export function createBoardActions(options) {
       transition({
         screen: "tasks",
         selectedEpicId: task.epicId,
-        selectedTaskId: taskId,
+        pane, selectedTaskId: taskId, selectedSubtaskId: subtaskId, subtaskModalOpen: Boolean(subtaskId),
         taskModalOpen: true,
       });
     },
@@ -499,7 +486,7 @@ export function createBoardActions(options) {
       if (typeof model.invalidateBoardStateMemo === "function") {
         model.invalidateBoardStateMemo();
       }
-      rerender();
+      // Delegation paints the live lane. Replacing the dragged node cancels a native browser drag.
     },
     dropTaskStatus(taskId, nextStatus) {
       const task = getTaskById(taskId);
@@ -601,14 +588,14 @@ export function createBoardActions(options) {
           return;
         }
 
-        if (dismissSearch?.(boardState, activeElement)) {
-          event.preventDefault();
-          return;
-        }
-
         if (hasOpenOverlay?.()) {
           event.preventDefault();
           closeActiveOverlay?.();
+          return;
+        }
+
+        if (dismissSearch?.(boardState, activeElement)) {
+          event.preventDefault();
           return;
         }
 

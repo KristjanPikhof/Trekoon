@@ -26,11 +26,29 @@ export function createDelegation(rootElement, actions) {
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
+    if (target.closest("[data-skip-content]")) {
+      event.preventDefault();
+      actions.skipContent();
+      return;
+    }
+
+    if (target.closest("[data-action='dismiss-notice']")) {
+      actions.dismissNotice();
+      return;
+    }
+
     const mode = target.closest("[data-conversation-mode]");
     if (mode) { actions.thread.mode(mode.dataset.conversationMode); return; }
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }
     if (target.closest("[data-thread-reload]")) { actions.thread.refresh(); return; }
 
+    if (target.closest("[data-return-review]")) { actions.returnReview(); return; }
+    const child = target.closest("[data-review-subtask]");
+    if (child) { actions.reviewSubtask(child.dataset.reviewSubtask); return; }
+    const count = target.closest("[data-review-subtasks]");
+    if (count) { actions.selectTask(count.dataset.reviewSubtasks, count, true); return; }
+    const proof = target.closest("[data-copy-proof]");
+    if (proof) { actions.copyProof(proof); return; }
     const reviewRevisionButton = target.closest("[data-use-pilot-revision]");
     if (reviewRevisionButton) {
       const form = reviewRevisionButton.closest("[data-pilot-steer]");
@@ -287,7 +305,7 @@ export function createDelegation(rootElement, actions) {
     }
     if (form.closest("[data-pilot-steer]")) {
       event.preventDefault();
-      if (form.dataset.draftRevision !== form.dataset.revision) return;
+      if (actions.isMutating() || form.dataset.draftRevision !== form.dataset.revision) return;
       const instruction = String(new FormData(form).get("instruction") ?? "").trim();
       if (instruction) actions.steerPilot(form.dataset.epicId, form.dataset.pilotSteer, Number(form.dataset.revision), instruction);
       return;

@@ -431,11 +431,14 @@ export function createMutationQueue(model, rerender) {
             message: "Updated by another session — refresh to load the latest version.",
           };
         } else {
-          const message = error instanceof Error ? error.message : String(error);
+          const blockedIds = error?.code === "dependency_blocked" && error.details?.unresolvedDependencyIds;
+          const blockers = Array.isArray(blockedIds) ? blockedIds.map(id =>
+            model.getTaskById(id)?.title || model.getSubtaskById(id)?.title || id) : [];
           model.store.notice = {
             type: "error",
-            title: "Action failed",
-            message,
+            title: blockers.length ? "Status unchanged" : "Action failed",
+            message: blockers.length ? `Complete these prerequisites first: ${blockers.join(", ")}.`
+              : error instanceof Error ? error.message : String(error),
             retryLabel: "Retry",
             retryMutationId: mutation.mutationId,
           };

@@ -1,11 +1,12 @@
 import {
+  buttonClasses,
   escapeHtml,
   renderCheckIcon,
   renderIcon,
 } from "./helpers.js";
 
 /**
- * Notice component — auto-dismiss after 4 s, aria-live polite.
+ * Successful writes are transient. Keep retryable errors available until handled.
  */
 export function createNotice() {
   let container = null;
@@ -51,23 +52,23 @@ export function createNotice() {
         return;
       }
 
+      const tone = ["error", "warning"].includes(notice.type) ? notice.type : "success";
+      const defaultTitle = { error: "Action blocked", warning: "Warning", success: "Saved" };
       const noticeTitle = typeof notice.title === "string" && notice.title.trim().length > 0
         ? notice.title.trim()
-        : notice.type === "error"
-          ? "Action blocked"
-          : "Saved";
+        : defaultTitle[tone];
 
       container.innerHTML = `
         <div class="board-toast-region" role="presentation">
-          <section class="board-toast board-toast--${notice.type === "error" ? "error" : "success"}" role="${notice.type === "error" ? "alert" : "status"}" aria-live="${notice.type === "error" ? "assertive" : "polite"}" aria-atomic="true">
-            <div class="board-toast__icon ${notice.type === "error" ? "board-toast__icon--error" : "board-toast__icon--success"}">
-              ${notice.type === "error" ? renderIcon("warning") : renderCheckIcon()}
+          <section class="board-toast board-toast--${tone}" role="${notice.type === "error" ? "alert" : "status"}" aria-live="${notice.type === "error" ? "assertive" : "polite"}" aria-atomic="true">
+            <div class="board-toast__icon board-toast__icon--${tone}">
+              ${tone === "success" ? renderCheckIcon() : renderIcon("warning")}
             </div>
             <div class="board-toast__content">
               <p class="board-toast__title" id="board-notice-title">${escapeHtml(noticeTitle)}</p>
               <p class="board-toast__message">${escapeHtml(notice.message)}</p>
               ${typeof notice.retryLabel === "string" && notice.retryLabel.trim().length > 0
-    ? `<button type="button" class="mt-3 inline-flex items-center gap-2 rounded-lg border border-[var(--board-border-strong)] bg-[var(--board-surface-2)] px-3 py-2 text-sm font-medium text-[var(--board-text)] transition hover:border-[var(--board-accent)] hover:text-[var(--board-accent)]" data-board-notice-retry>${escapeHtml(notice.retryLabel.trim())}</button>`
+    ? `<button type="button" class="${buttonClasses()}" data-board-notice-retry>${escapeHtml(notice.retryLabel.trim())}</button> <button type="button" class="${buttonClasses()}" data-action="dismiss-notice">Dismiss</button>`
     : ""}
             </div>
           </section>
@@ -75,7 +76,7 @@ export function createNotice() {
       `;
       lastNotice = { type: notice.type, message: notice.message, retryMutationId: notice.retryMutationId };
 
-      // Auto-dismiss after 4 s
+      // Keep actionable notices until Retry or Dismiss. Other notices expire after four seconds.
       clearTimer();
       const retryButton = typeof container.querySelector === "function"
         ? container.querySelector("[data-board-notice-retry]")
@@ -83,7 +84,7 @@ export function createNotice() {
       if (retryButton && typeof retryButton.addEventListener === "function" && typeof onRetry === "function") {
         retryButton.addEventListener("click", onRetry);
       }
-      if (typeof onDismiss === "function") {
+      if (!retryButton && typeof onDismiss === "function") {
         dismissTimer = setTimeout(() => {
           onDismiss();
           dismissTimer = null;

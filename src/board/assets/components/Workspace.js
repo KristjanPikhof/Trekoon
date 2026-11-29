@@ -1,3 +1,4 @@
+import { rememberControl } from "../runtime/control-focus.js";
 import { preserveDetailsState } from "./Component.js";
 import { renderPilotWorkspace } from "./PilotReview.js";
 import { renderTaskCard } from "./TaskCard.js";
@@ -13,13 +14,14 @@ import {
   renderCheckIcon,
   renderCopyIcon,
   renderEmptyState,
+  renderEpicSwitcher,
   renderIcon,
   renderStatusBadge,
   renderTaskMeta,
   sectionLabelClasses,
   STATUS_LABELS,
 } from "./helpers.js";
-import { DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "../state/store.js";
+import { DEFAULT_STATUS_FILTER } from "../state/store.js";
 import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
 
 const ACTIVE_LANE_ORDER = ["todo", "in_progress", "blocked"];
@@ -94,15 +96,13 @@ function renderWorkspaceHeader(props) {
   const isTaskFilterNonDefault = ACTIVE_LANE_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
 
   const description = selectedEpic.description?.trim() || "";
-  const inlineSelect = `${fieldClasses()} !py-1 !px-2 !text-xs !min-h-0 !rounded-xl`;
+  const inlineSelect = fieldClasses();
   const epicStatusTooltip = "Change this epic's overall status.";
-  const epicSelectTooltip = "Switch the workspace to a different epic.";
   const notesTooltip = "Show or hide this epic's description.";
   const copyTooltip = "Copy this epic's UUID.";
   const copyLabel = `Copy epic UUID for ${selectedEpic.title}`;
   const isCopied = store.copyFeedback?.epicId === selectedEpic.id;
   const notesPanelId = `board-notes-panel-${selectedEpic.id}`;
-  const orderedEpics = orderEpicsNewestFirst(snapshotEpics);
 
   return `
     <header class="board-workspace-header">
@@ -118,16 +118,7 @@ function renderWorkspaceHeader(props) {
             </label>
           </form>
           <span class="board-wh__sep" aria-hidden="true"></span>
-          <label class="board-wh__control-label board-wh__inline-label" for="board-epic-select">
-            <span class="board-wh__control-text">Epic</span>
-            <select class="${inlineSelect}" id="board-epic-select" title="${escapeHtml(epicSelectTooltip)}" aria-label="Choose epic" ${store.isMutating ? "disabled" : ""}>
-              ${orderedEpics.map((epic) => `
-                <option value="${escapeHtml(epic.id)}" ${store.selectedEpicId === epic.id ? "selected" : ""}>
-                  ${escapeHtml(epic.title)}
-                </option>
-              `).join("")}
-            </select>
-          </label>
+          ${renderEpicSwitcher(selectedEpic.id, snapshotEpics, store.isMutating)}
         </div>
       </div>
 
@@ -204,16 +195,10 @@ function renderKanbanColumns(props) {
     return `
       <section class="board-column board-column--dense flex min-h-[12rem] min-w-0 flex-col" aria-labelledby="column-${status}">
         <header class="board-column__header flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="${sectionLabelClasses()}">${escapeHtml(columnTitle)}</p>
-            <div class="board-column__meta">
-              ${renderStatusBadge(status)}
-              <span>${columnTasks.length} item${columnTasks.length === 1 ? "" : "s"}</span>
-            </div>
-          </div>
-          ${columnTasks.length > 0 ? `<span class="board-column__count text-xs font-medium text-[var(--board-text-soft)]">${columnTasks.length === 1 ? "1 task" : `${columnTasks.length} tasks`}</span>` : ""}
+          <h3 id="column-${status}">${escapeHtml(columnTitle)}</h3>
+          <span class="board-column__count">${columnTasks.length}</span>
         </header>
-        <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" id="column-${status}" data-drop-status="${escapeHtml(status)}">${content}</div>
+        <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" data-drop-status="${escapeHtml(status)}">${content}</div>
       </section>
     `;
   }).join("");
@@ -357,7 +342,7 @@ function render(props) {
   const viewModes = VIEW_MODES.map((view) => ({
     active: store.view === view,
     id: view,
-    label: view === "kanban" ? "Kanban" : "Rows",
+    label: view === "kanban" ? "Board" : "List",
   }));
 
   const headerMarkup = renderWorkspaceHeader({
@@ -383,8 +368,9 @@ function render(props) {
     : mainMarkup;
 
   return `
-    <section class="board-workspace ${panelClasses("grid min-h-0 min-w-0 grid-rows-[auto_1fr] overflow-hidden p-5 sm:p-6")}" aria-label="Workspace">
+    <section class="board-workspace ${panelClasses("grid min-h-0 min-w-0 overflow-hidden p-5 sm:p-6")}" aria-label="Workspace">
       ${headerMarkup}
+      <div data-search-host></div>
       <div class="board-content mt-4 min-h-0 min-w-0 overflow-hidden">
         ${contentMarkup}
       </div>
@@ -398,6 +384,8 @@ function render(props) {
 export function createWorkspace() {
   let container = null;
   let lastHtml = null;
+  let lastEpicId = null;
+  let pendingFocus = null;
 
   return {
     mount(el) {
@@ -408,16 +396,25 @@ export function createWorkspace() {
       if (!container) return;
       const html = render(props);
       if (html !== lastHtml) {
-        preserveDetailsState(container, () => {
-          container.innerHTML = html;
-        });
+        const active = globalThis.document?.activeElement;
+        if (active && container.contains(active)) pendingFocus = rememberControl(active);
+        else if (active && active !== document.body) pendingFocus = null;
+        const write = () => { container.innerHTML = html; };
+        if (props.selectedEpic.id === lastEpicId) preserveDetailsState(container, write);
+        else write();
+        const control = pendingFocus?.();
+        if (control && !control.disabled) control.focus({ preventScroll: true });
+        if (!control?.disabled) pendingFocus = null;
         lastHtml = html;
+        lastEpicId = props.selectedEpic.id;
       }
     },
     unmount() {
       if (container) container.innerHTML = "";
       container = null;
       lastHtml = null;
+      lastEpicId = null;
+      pendingFocus = null;
     },
   };
 }

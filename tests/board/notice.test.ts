@@ -79,6 +79,15 @@ describe("board notice", () => {
     expect(html).toContain("Task saved.");
   });
 
+  test("shows a warning indicator when live updates disconnect", () => {
+    const { container, getHtml } = createMockContainer();
+    const notice = createNotice().mount(container);
+    notice.update({ notice: { type: "warning", message: "Reconnecting to the server." } });
+    expect(getHtml()).toContain("board-toast--warning");
+    expect(getHtml()).toContain(">warning</span>");
+    expect(getHtml()).toContain(">Warning</p>");
+  });
+
   test("rebinds retry handlers for repeated identical notices", () => {
     const { container, clickRetry } = createMockContainer();
     const notice = createNotice().mount(container);

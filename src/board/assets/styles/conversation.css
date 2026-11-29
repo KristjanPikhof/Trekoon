@@ -20,15 +20,11 @@
 .thread-history summary {width: fit-content}
 .thread-compose {border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 8px 12px 10px; margin-top: 22px}
 .thread-compose:focus-within {border-color: var(--accent)}
-.thread-mode, .thread-foot {display: flex; align-items: center; gap: 4px; flex-wrap: wrap}
-.thread-mode button {font-size: .8rem; padding: 7px 10px}
-.thread-mode [aria-pressed=true] {color: var(--accent); background: var(--picked)}
-.thread-compose textarea {display: block; width: 100%; min-height: 56px; resize: vertical; color: var(--ink); border: 0; padding: 12px 5px 4px; background: transparent; line-height: 1.5}
+.thread-foot {display: flex; align-items: center; flex-wrap: wrap}
+.thread-compose textarea {display: block; width: 100%; min-height: 56px; resize: vertical; margin-block: .5rem; line-height: 1.5}
 .thread-compose textarea::placeholder {color: var(--mute)}
 .thread-foot {justify-content: space-between; gap: 8px; margin-top: 6px}
 .thread-route {flex: 1 1 11rem; line-height: 1.4}
-.thread-send, .thread-send:hover {background: var(--accent); color: var(--canvas); padding: 8px 16px}
-.thread-compose button:disabled {opacity: .55; cursor: default}
 .thread-feedback:not(:empty) {margin-top: 10px}
 .thread-new {position: sticky; top: 8px; z-index: 2; height: 0; display: flex; justify-content: center; align-items: flex-start}
 .thread-new button {background: var(--picked); border: 1px solid var(--fill); color: var(--accent); box-shadow: 0 2px 6px #0002}

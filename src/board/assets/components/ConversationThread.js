@@ -64,13 +64,14 @@ export function createConversationThread({ api, model }) {
     const question = draft.mode === "question";
     const recipient = question ? address() : null;
     const person = recipient?.kind === "lead" ? "the epic lead" : recipient?.name;
-    const scopeTitle = scope.task?.title || "the epic conversation";
+    const destination = scope.task ? `task “${scope.task.title}”` : `epic “${scope.epic.title}”`;
     for (const button of form.querySelectorAll("[data-conversation-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.conversationMode === draft.mode));
     }
-    editor.placeholder = question ? `Ask ${person} a question…` : "Add a comment (optional)…";
-    route.textContent = question ? `To ${person} at their next check-in. ${scope.task ? "On " + scopeTitle + "." : "Epic question."}`
-      : scope.task ? `On ${scopeTitle}` : "To the epic conversation";
+    editor.placeholder = question ? `Ask ${person} a question…` : "Write a comment…";
+    editor.setAttribute("aria-label", question ? `Question for ${person}` : `Comment on ${destination}`);
+    route.textContent = question ? `To ${person} at their next check-in, on ${destination}.`
+      : `Posting to the ${scope.task ? "task" : "epic"} conversation for “${scope.task?.title || scope.epic.title}”.`;
     if (question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner) {
       route.textContent += " This task has no owner.";
     }
