@@ -333,13 +333,8 @@ function reconcileBoardState(state) {
  * Create an observable store with memoized derived state.
  *
  * @param {object} initialSnapshot - Raw board snapshot from server
- * @param {object} [options]
- * @param {function} [options.normalizeSnapshot] - Custom normalizer (defaults to utils.normalizeSnapshot)
  * @returns {{
- *   getState: () => object,
- *   setState: (patch: object) => void,
  *   subscribe: (listener: (state: object) => void) => () => void,
- *   getSnapshot: () => object,
  *   getBoardState: () => BoardState,
  *   getTaskById: (id: string) => object|null,
  *   getSubtaskById: (id: string) => object|null,
@@ -452,36 +447,8 @@ export function createStore(initialSnapshot) {
   syncState();
 
   return {
-    /** Direct reference to internal state (legacy compatibility). */
+    /** Live state used by rendering, URL history and the mutation queue. */
     store: state,
-
-    /**
-     * Get a shallow copy of the current state.
-     * @returns {object}
-     */
-    getState() {
-      return { ...state };
-    },
-
-    /**
-     * Merge a patch into state, notifying subscribers only if a value actually changed.
-     * @param {object} patch
-     */
-    setState(patch) {
-      let changed = false;
-      for (const key of Object.keys(patch)) {
-        if (state[key] !== patch[key]) {
-          state[key] = patch[key];
-          changed = true;
-        }
-      }
-      if (patch.search !== undefined) {
-        state.searchQuery = normalizeSearch(state.search).trim().toLowerCase();
-      }
-      if (changed) {
-        notify();
-      }
-    },
 
     /**
      * Register a listener that fires on state changes.
@@ -493,14 +460,6 @@ export function createStore(initialSnapshot) {
       return () => {
         listeners.delete(listener);
       };
-    },
-
-    /**
-     * Get the current normalized snapshot.
-     * @returns {object}
-     */
-    getSnapshot() {
-      return state.snapshot;
     },
 
     /**
@@ -566,10 +525,5 @@ export function createStore(initialSnapshot) {
       boardStateMemo.invalidate();
     },
 
-    /**
-     * Notify subscribers (and invalidate the memo). Use after a direct
-     * mutation of `model.store` that needs to be reflected in derived state.
-     */
-    notify,
   };
 }

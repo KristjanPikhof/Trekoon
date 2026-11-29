@@ -380,7 +380,7 @@ export function createMutationQueue(model, rerender) {
           const optimisticSnapshot = mutation.optimistic(cloneSnapshot(previousSnapshot));
           inverseDelta = computeInverseDelta(previousSnapshot, optimisticSnapshot);
           model.store.snapshot = optimisticSnapshot;
-          // Direct snapshot mutation bypasses setState/syncState; invalidate
+          // Direct snapshot mutation bypasses syncState; invalidate
           // the memo so the next getBoardState() reflects the optimistic write.
           if (typeof model.invalidateBoardStateMemo === "function") {
             model.invalidateBoardStateMemo();

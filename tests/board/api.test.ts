@@ -398,7 +398,7 @@ describe("mutation queue", () => {
 
     await waitForQueueTurn();
 
-    const snapshot = store.getSnapshot();
+    const snapshot = store.store.snapshot;
     expect(snapshot.subtasks).toHaveLength(1);
     expect(snapshot.subtasks[0]).toEqual(expect.objectContaining({
       id: "subtask-server-1",
@@ -447,7 +447,7 @@ describe("mutation queue", () => {
 
     await waitForQueueTurn();
 
-    const snapshot = store.getSnapshot();
+    const snapshot = store.store.snapshot;
     expect(snapshot.dependencies).toHaveLength(1);
     expect(snapshot.dependencies[0]).toEqual(expect.objectContaining({
       id: "dep-server-1",

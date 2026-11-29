@@ -180,8 +180,8 @@ describe("board state store reconciliation", () => {
     expect(reconciled.selectedTaskId).toBeNull();
     expect(reconciled.selectedSubtaskId).toBeNull();
     expect(reconciled.selectedSubtask).toBeNull();
-    expect(store.getState().selectedTaskId).toBeNull();
-    expect(store.getState().selectedSubtaskId).toBeNull();
+    expect(store.store.selectedTaskId).toBeNull();
+    expect(store.store.selectedSubtaskId).toBeNull();
   });
 
   test("canonicalizes conflicting selectedEpicId to the selected task owner", () => {
@@ -211,7 +211,7 @@ describe("board state store reconciliation", () => {
       id: "task-1",
       epicId: "epic-1",
     });
-    expect(store.getState()).toMatchObject({
+    expect(store.store).toMatchObject({
       screen: "tasks",
       selectedEpicId: "epic-1",
       selectedTaskId: "task-1",
@@ -272,7 +272,7 @@ describe("board state store reconciliation", () => {
     });
 
     expect(() => store.persist()).not.toThrow();
-    expect(store.getState().theme).toBe("dark");
+    expect(store.store.theme).toBe("dark");
     expect(setItem).toHaveBeenCalled();
   });
 
@@ -334,7 +334,7 @@ describe("board state store reconciliation", () => {
       deletedDependencyIds: ["dep-1"],
     });
 
-    const snapshot = store.getSnapshot();
+    const snapshot = store.store.snapshot;
     expect(snapshot.subtasks[0]).toEqual(expect.objectContaining({
       id: "subtask-1",
       title: "Fresh title",
@@ -377,7 +377,7 @@ describe("board state store reconciliation", () => {
       ],
     });
 
-    const snapshot = store.getSnapshot();
+    const snapshot = store.store.snapshot;
 
     expect(snapshot.epics.map((epic: { id: string }) => epic.id)).toEqual(["epic-1"]);
     expect(snapshot.tasks).toEqual([
@@ -408,7 +408,7 @@ describe("board state store reconciliation", () => {
       dependencies: [],
     });
 
-    expect(store.getState().taskModalOpen).toBe(false);
+    expect(store.store.taskModalOpen).toBe(false);
     expect(store.getBoardState().taskModalOpen).toBe(false);
   });
 
@@ -458,7 +458,7 @@ describe("board state store reconciliation", () => {
     const result = store.syncState({ taskModalOpen: true });
 
     expect(result.taskModalOpen).toBe(true);
-    expect(store.getState().taskModalOpen).toBe(true);
+    expect(store.store.taskModalOpen).toBe(true);
     expect(listener).toHaveBeenCalled();
   });
 
@@ -657,7 +657,7 @@ describe("board state store reconciliation", () => {
       ],
     });
 
-    const snapshot = store.getSnapshot();
+    const snapshot = store.store.snapshot;
 
     expect(snapshot.tasks).toEqual([
       expect.objectContaining({ id: "task-1", owner: "zoe", status: "in_progress" }),

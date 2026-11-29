@@ -96,7 +96,7 @@ export function createBoardActions(options) {
   } = options;
   const { store, persist, getBoardState, getTaskById, syncState } = model;
   // Direct mutations of `store.*` (filter toggles, notice changes, drag
-  // feedback) bypass setState/syncState, so `getBoardState()`'s memo would
+  // feedback) bypass syncState, so `getBoardState()`'s memo would
   // otherwise return a stale reference until the next syncState/notify.
   // Route these through invalidateBoardStateMemo() before rerender.
   const invalidateMemo = typeof model.invalidateBoardStateMemo === "function"
