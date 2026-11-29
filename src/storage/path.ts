@@ -5,12 +5,8 @@ import { resolve } from "node:path";
 export const TREKOON_STORAGE_DIRNAME = ".trekoon";
 export const TREKOON_DATABASE_FILENAME = "trekoon.db";
 
-export function resolveLegacyWorktreeStorageDir(worktreeRoot: string): string {
-  return resolve(worktreeRoot, TREKOON_STORAGE_DIRNAME);
-}
-
 export function resolveLegacyWorktreeDatabaseFile(worktreeRoot: string): string {
-  return resolve(resolveLegacyWorktreeStorageDir(worktreeRoot), TREKOON_DATABASE_FILENAME);
+  return resolve(worktreeRoot, TREKOON_STORAGE_DIRNAME, TREKOON_DATABASE_FILENAME);
 }
 
 export type StorageMode = "cwd" | "git_common_dir";
