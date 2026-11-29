@@ -603,7 +603,6 @@ function lookupOursFieldValue(
 function entityFieldConflict(
   localDb: Database,
   currentBranch: string | null,
-  sourceBranch: string,
   event: StoredEvent,
   fieldName: string,
   incomingValue: unknown,
@@ -1135,30 +1134,6 @@ function hasLocalDependencyEditsTouchingNodes(db: Database, nodeIds: readonly st
   return false;
 }
 
-function hasLocalDependencyEditsForIdentity(
-  db: Database,
-  currentBranch: string,
-  identity: DependencyEventIdentity,
-): boolean {
-  const row = db
-    .query(
-      `
-      SELECT 1
-      FROM events
-      WHERE entity_kind = 'dependency'
-        AND git_branch = ?
-        AND json_extract(payload, '$.fields.source_id') = ?
-        AND json_extract(payload, '$.fields.source_kind') = ?
-        AND json_extract(payload, '$.fields.depends_on_id') = ?
-        AND json_extract(payload, '$.fields.depends_on_kind') = ?
-      LIMIT 1;
-      `,
-    )
-    .get(currentBranch, identity.sourceId, identity.sourceKind, identity.dependsOnId, identity.dependsOnKind);
-
-  return row !== null;
-}
-
 function dependencyRowExistsForIdentity(db: Database, identity: DependencyEventIdentity): boolean {
   const row = db
     .query(
@@ -1204,37 +1179,6 @@ function latestLocalDependencyOperationForIdentity(
   return row?.operation ?? null;
 }
 
-function hasLocalDependencyRemovalForIdentity(
-  db: Database,
-  currentBranch: string,
-  identity: DependencyEventIdentity,
-): boolean {
-  const row = db
-    .query(
-      `
-      SELECT 1
-      FROM events
-      WHERE entity_kind = 'dependency'
-        AND operation = 'dependency.removed'
-        AND git_branch = ?
-        AND json_extract(payload, '$.fields.source_id') = ?
-        AND json_extract(payload, '$.fields.depends_on_id') = ?
-        AND (
-          json_extract(payload, '$.fields.source_kind') IS NULL
-          OR json_extract(payload, '$.fields.source_kind') = ?
-        )
-        AND (
-          json_extract(payload, '$.fields.depends_on_kind') IS NULL
-          OR json_extract(payload, '$.fields.depends_on_kind') = ?
-        )
-      LIMIT 1;
-      `,
-    )
-    .get(currentBranch, identity.sourceId, identity.dependsOnId, identity.sourceKind, identity.dependsOnKind);
-
-  return row !== null;
-}
-
 function hasLocalDependencyDeleteConflict(db: Database, event: StoredEvent, currentBranch: string | null): boolean {
   // Detached HEAD has no named branch — no local-branch events can conflict.
   if (currentBranch === null) {
@@ -1251,11 +1195,7 @@ function hasLocalDependencyDeleteConflict(db: Database, event: StoredEvent, curr
   }
 
   const latestOperation = latestLocalDependencyOperationForIdentity(db, currentBranch, identity);
-  if (latestOperation === ENTITY_OPERATIONS.dependency.removed) {
-    return false;
-  }
-
-  return hasLocalDependencyEditsForIdentity(db, currentBranch, identity);
+  return latestOperation !== null && latestOperation !== ENTITY_OPERATIONS.dependency.removed;
 }
 
 function hasLocalDeleteCascadeEdits(db: Database, event: StoredEvent, currentBranch: string | null): boolean {
@@ -1889,7 +1829,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
             const conflict = entityFieldConflict(
               storage.db,
               git.branchName,
-              sourceBranch,
               incoming,
               fieldName,
               value,
