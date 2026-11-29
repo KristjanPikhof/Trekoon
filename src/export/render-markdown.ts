@@ -1,5 +1,5 @@
 import { pilotSections } from "../pilot/presentation";
-import type { ExportBundle, ExportExternalNode, ExportStatusCounts, ExportWarning } from "./types";
+import type { ExportBundle, ExportStatusCounts } from "./types";
 import type { SubtaskRecord, TaskRecord } from "../domain/types";
 
 export function renderMarkdown(bundle: ExportBundle): string {
