@@ -42,16 +42,12 @@ function buildCreateSubtaskFingerprint(body: Record<string, unknown>): string {
   });
 }
 
-function buildCreateDependencyFingerprint(sourceId: string, dependsOnId: string): string {
+function buildDependencyFingerprint(sourceId: string, dependsOnId: string): string {
   return JSON.stringify({ sourceId, dependsOnId });
 }
 
 function buildDeleteSubtaskFingerprint(subtaskId: string): string {
   return JSON.stringify({ subtaskId });
-}
-
-function buildDeleteDependencyFingerprint(sourceId: string, dependsOnId: string): string {
-  return JSON.stringify({ sourceId, dependsOnId });
 }
 
 function compactIds(ids: readonly string[]): string[] {
@@ -964,12 +960,12 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         const sourceId = readRequiredString(body, "sourceId");
         const dependsOnId = readRequiredString(body, "dependsOnId");
         const idempotencyKey = readIdempotencyKey(request, body);
-        const requestFingerprint = buildCreateDependencyFingerprint(sourceId, dependsOnId);
+        const requestFingerprint = buildDependencyFingerprint(sourceId, dependsOnId);
         if (!idempotencyKey) {
           const dependency = mutations.addDependency(sourceId, dependsOnId);
           const responseData = {
             dependency,
-            snapshotDelta: buildSnapshotDelta(domain, {
+            snapshotDelta: buildBoardSnapshotDelta(domain, {
               taskIds: compactIds([dependency.sourceKind === "task" ? dependency.sourceId : "", dependency.dependsOnKind === "task" ? dependency.dependsOnId : ""]),
               subtaskIds: compactIds([dependency.sourceKind === "subtask" ? dependency.sourceId : "", dependency.dependsOnKind === "subtask" ? dependency.dependsOnId : ""]),
               dependencyIds: [dependency.id],
@@ -1028,7 +1024,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         const sourceId = url.searchParams.get("sourceId") ?? "";
         const dependsOnId = url.searchParams.get("dependsOnId") ?? "";
         const idempotencyKey = request.headers.get("x-trekoon-idempotency-key")?.trim() || null;
-        const requestFingerprint = buildDeleteDependencyFingerprint(sourceId, dependsOnId);
+        const requestFingerprint = buildDependencyFingerprint(sourceId, dependsOnId);
         if (!idempotencyKey) {
           const existingDependencyIds = domain.listDependencies(sourceId)
             .filter((dependency) => dependency.dependsOnId === dependsOnId)
