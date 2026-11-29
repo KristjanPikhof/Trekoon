@@ -128,15 +128,7 @@ function createBoardShell(appElement) {
 // Boot
 // ---------------------------------------------------------------------------
 
-export async function bootLegacyBoard(options = {}) {
-  const appElement = options.mountElement instanceof HTMLElement
-    ? options.mountElement
-    : document.querySelector("#app");
-
-  if (!(appElement instanceof HTMLElement)) {
-    throw new Error("Board runtime could not find its mount element.");
-  }
-
+export async function bootBoard(appElement) {
   try {
     applyTheme(readThemePreference());
     const runtimeSession = resolveRuntimeSession();
@@ -680,8 +672,4 @@ export async function bootLegacyBoard(options = {}) {
       </section>
     `;
   }
-}
-
-if (window.__TREKOON_BOARD_BOOTSTRAP__ !== "main") {
-  void bootLegacyBoard();
 }
