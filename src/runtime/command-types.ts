@@ -33,7 +33,3 @@ export interface CliResult {
   readonly error?: ToonError;
   readonly meta?: Record<string, unknown>;
 }
-
-export interface CommandHandler {
-  run(context: CliContext): Promise<CliResult>;
-}

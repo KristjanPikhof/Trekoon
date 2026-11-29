@@ -18,7 +18,6 @@ import {
   type EpicTreeDetailed,
   type EpicRecord,
   type EpicTree,
-  type NodeKind,
   type ReverseDependencyNode,
   type SearchEntityMatch,
   type SearchField,
@@ -34,19 +33,18 @@ import {
   type ValidStatus,
 } from "./types";
 import { conversationVersions } from "./conversation";
+import { assertNonEmpty, normalizeOwner } from "./validation";
 import { collectSearchMatches, summarizeMatches } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
 import {
   type BatchValidationReader,
-  type DependencyBatchResolution,
-  type DependencyBatchValidationIssue,
-  type ResolvedDependencyBatchSpec,
-  buildDependencyAdjacency as buildDependencyAdjacencyFn,
-  collectDependencyBatchIssues as collectDependencyBatchIssuesFn,
-  resolveDependencyBatchSpec as resolveDependencyBatchSpecFn,
-  resolveEpicExpandDependencySpecs as resolveEpicExpandDependencySpecsFn,
-  resolveEpicExpandSubtaskSpecs as resolveEpicExpandSubtaskSpecsFn,
+  resolveDependencyNodeKind,
+  buildDependencyAdjacency,
+  collectDependencyBatchIssues,
+  resolveDependencyBatchSpec,
+  resolveEpicExpandDependencySpecs,
+  resolveEpicExpandSubtaskSpecs,
 } from "./batch-validation";
 
 const DEFAULT_STATUS = "todo";
@@ -129,19 +127,6 @@ function chunkValues<T>(values: readonly T[], chunkSize: number): T[][] {
   return chunks;
 }
 
-function assertNonEmpty(field: string, value: string | undefined | null): string {
-  const normalized: string = (value ?? "").trim();
-  if (!normalized) {
-    throw new DomainError({
-      code: "invalid_input",
-      message: `${field} must be a non-empty string`,
-      details: { field },
-    });
-  }
-
-  return normalized;
-}
-
 function normalizeStatus(value: string | undefined): string {
   if (value === undefined) {
     return DEFAULT_STATUS;
@@ -156,20 +141,6 @@ function normalizeSubtaskDescription(value: string | undefined): string {
   }
 
   return value.trim();
-}
-
-function normalizeOwner(value: string | null | undefined): string | null | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  if (value === null) {
-    return null;
-  }
-
-  const normalized = value.trim()
-  ;
-  return normalized.length > 0 ? normalized : null;
 }
 
 function isValidStatus(status: string): status is ValidStatus {
@@ -303,7 +274,7 @@ export class TrackerDomain {
         const rows = this.#db
           .query("SELECT source_id, depends_on_id FROM dependencies ORDER BY source_id ASC, depends_on_id ASC;")
           .all() as Array<{ source_id: string; depends_on_id: string }>;
-        return buildDependencyAdjacencyFn(rows);
+        return buildDependencyAdjacency(rows);
       },
     };
   }
@@ -727,7 +698,8 @@ export class TrackerDomain {
       specs: input.taskSpecs,
     });
 
-    const resolvedSubtaskSpecs = this.#resolveEpicExpandSubtaskSpecs(input.subtaskSpecs, createdTasks.result.mappings);
+    const reader = this.#makeBatchValidationReader();
+    const resolvedSubtaskSpecs = resolveEpicExpandSubtaskSpecs(input.subtaskSpecs, createdTasks.result.mappings, reader);
     const createdSubtasks = resolvedSubtaskSpecs.length === 0
       ? { subtasks: [], result: { mappings: [] } }
       : this.createSubtaskBatch({
@@ -736,7 +708,7 @@ export class TrackerDomain {
         });
 
     const mappings = [...createdTasks.result.mappings, ...createdSubtasks.result.mappings];
-    const resolvedDependencySpecs = this.#resolveEpicExpandDependencySpecs(input.dependencySpecs, mappings);
+    const resolvedDependencySpecs = resolveEpicExpandDependencySpecs(input.dependencySpecs, mappings, reader);
     const createdDependencies = resolvedDependencySpecs.length === 0
       ? { dependencies: [], result: { mappings: [] } }
       : this.addDependencyBatch({ specs: resolvedDependencySpecs });
@@ -1070,7 +1042,7 @@ export class TrackerDomain {
   }
 
   searchEpicScope(epicId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = this.collectSearchMatches(this.collectEpicSearchScope(epicId), searchText, fields);
+    const matches = collectSearchMatches(this.collectEpicSearchScope(epicId), searchText, fields);
     return {
       matches,
       summary: summarizeMatches(matches),
@@ -1078,7 +1050,7 @@ export class TrackerDomain {
   }
 
   searchTaskScope(taskId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = this.collectSearchMatches(this.collectTaskSearchScope(taskId), searchText, fields);
+    const matches = collectSearchMatches(this.collectTaskSearchScope(taskId), searchText, fields);
     return {
       matches,
       summary: summarizeMatches(matches),
@@ -1086,7 +1058,7 @@ export class TrackerDomain {
   }
 
   searchSubtaskScope(subtaskId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = this.collectSearchMatches(this.collectSubtaskSearchScope(subtaskId), searchText, fields);
+    const matches = collectSearchMatches(this.collectSubtaskSearchScope(subtaskId), searchText, fields);
     return {
       matches,
       summary: summarizeMatches(matches),
@@ -1094,21 +1066,7 @@ export class TrackerDomain {
   }
 
   resolveNodeKind(id: string): "task" | "subtask" {
-    const task = this.getTask(id);
-    if (task) {
-      return "task";
-    }
-
-    const subtask = this.getSubtask(id);
-    if (subtask) {
-      return "subtask";
-    }
-
-    throw new DomainError({
-      code: "not_found",
-      message: `node not found: ${id}`,
-      details: { id, expectedKinds: ["task", "subtask"] },
-    });
+    return resolveDependencyNodeKind(id, this);
   }
 
   addDependency(sourceId: string, dependsOnId: string): DependencyRecord {
@@ -1159,9 +1117,10 @@ export class TrackerDomain {
 
   addDependencyBatch(input: { specs: readonly CompactDependencySpec[] }): CompactDependencyBatchAddResult {
     this.#assertInTransaction("addDependencyBatch");
-    const resolutions = input.specs.map((spec, index) => this.#resolveDependencyBatchSpec(index, spec));
+    const reader = this.#makeBatchValidationReader();
+    const resolutions = input.specs.map((spec, index) => resolveDependencyBatchSpec(index, spec, reader));
     const resolvedSpecs = resolutions.flatMap((resolution) => (resolution.spec === undefined ? [] : [resolution.spec]));
-    const issues = resolutions.flatMap((resolution) => resolution.issues).concat(this.#collectDependencyBatchIssues(resolvedSpecs));
+    const issues = resolutions.flatMap((resolution) => resolution.issues).concat(collectDependencyBatchIssues(resolvedSpecs, reader));
     if (issues.length > 0) {
       const orderedIssues = issues.sort((left, right) => left.index - right.index || left.type.localeCompare(right.type));
       const firstIssue = orderedIssues[0] ?? null;
@@ -1284,15 +1243,6 @@ export class TrackerDomain {
     return result.changes;
   }
 
-  getDependency(id: string): DependencyRecord | null {
-    const row = this.#db
-      .query(
-        "SELECT id, source_id, source_kind, depends_on_id, depends_on_kind, created_at, updated_at FROM dependencies WHERE id = ?;",
-      )
-      .get(id) as DependencyRow | null;
-    return row ? mapDependency(row) : null;
-  }
-
   listDependencies(sourceId: string): readonly DependencyRecord[] {
     const normalizedSourceId: string = assertNonEmpty("sourceId", sourceId);
     this.resolveNodeKind(normalizedSourceId);
@@ -1378,8 +1328,7 @@ export class TrackerDomain {
 
   /**
    * Resolves dependency statuses for multiple tasks using chunked
-   * WHERE source_id IN (?...) queries — the same pattern as
-   * #collectStatusCascadeBlockers.  This reduces N queries to
+   * WHERE source_id IN (?...) queries. This reduces N queries to
    * ceil(N/999), eliminating the previous per-ID N+1 loop.
    */
   batchResolveDependencyStatuses(
@@ -1528,36 +1477,6 @@ export class TrackerDomain {
     return row ? mapDependency(row) : null;
   }
 
-  #resolveDependencyBatchSpec(index: number, spec: CompactDependencySpec): DependencyBatchResolution {
-    return resolveDependencyBatchSpecFn(index, spec, this.#makeBatchValidationReader());
-  }
-
-  #resolveEpicExpandSubtaskSpecs(
-    specs: readonly CompactSubtaskSpec[],
-    mappings: readonly { tempKey: string; id: string; kind: "task" | "subtask" }[],
-  ): CompactSubtaskSpec[] {
-    return resolveEpicExpandSubtaskSpecsFn(specs, mappings, this.#makeBatchValidationReader());
-  }
-
-  #resolveEpicExpandDependencySpecs(
-    specs: readonly CompactDependencySpec[],
-    mappings: readonly { tempKey: string; id: string; kind: "task" | "subtask" }[],
-  ): CompactDependencySpec[] {
-    return resolveEpicExpandDependencySpecsFn(specs, mappings, this.#makeBatchValidationReader());
-  }
-
-  #collectDependencyBatchIssues(specs: readonly ResolvedDependencyBatchSpec[]): DependencyBatchValidationIssue[] {
-    return collectDependencyBatchIssuesFn(specs, this.#makeBatchValidationReader());
-  }
-
-  private collectSearchMatches(
-    nodes: readonly SearchNode[],
-    searchText: string,
-    fields: readonly SearchField[],
-  ): readonly SearchEntityMatch[] {
-    return collectSearchMatches(nodes, searchText, fields);
-  }
-
   private wouldCreateCycle(sourceId: string, dependsOnId: string): boolean {
     const row = this.#db
       .query(
@@ -1645,16 +1564,4 @@ export class TrackerDomain {
 
     return unresolved;
   }
-}
-
-export function parseNodeKind(kind: string): NodeKind {
-  if (kind === "epic" || kind === "task" || kind === "subtask") {
-    return kind;
-  }
-
-  throw new DomainError({
-    code: "invalid_input",
-    message: `unsupported node kind: ${kind}`,
-    details: { kind },
-  });
 }

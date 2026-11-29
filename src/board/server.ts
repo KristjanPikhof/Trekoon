@@ -4,11 +4,10 @@ import { basename, dirname, extname, resolve } from "node:path";
 
 import { resolveBoardAssetRoot, type BoardAssetRoot } from "./asset-root";
 import { createBoardEventBus, type BoardEventBus } from "./event-bus";
-import { createBoardApiHandler } from "./routes";
+import { createBoardApiHandler, readBoardSessionCookie } from "./routes";
 import { startWalWatcher, type WalWatcher } from "./wal-watcher";
 
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
-import { resolveStoragePaths } from "../storage/path";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
@@ -31,7 +30,7 @@ export interface BoardServerInfo {
   readonly url: string;
   readonly fallbackUrl: string;
   readonly token: string;
-  readonly initialEpicId: string | null;
+  readonly initialEpicId: null;
   readonly hostname: "127.0.0.1";
   readonly port: number;
   stop(): void;
@@ -103,25 +102,6 @@ function buildBoardSessionCookie(token: string): string {
   return `trekoon_board_session=${encodeURIComponent(token)}; Path=/; Max-Age=86400; SameSite=Strict; HttpOnly`;
 }
 
-function readBoardSessionCookie(request: Request): string | null {
-  const rawCookie = request.headers.get("cookie");
-  if (!rawCookie) {
-    return null;
-  }
-
-  for (const part of rawCookie.split(";")) {
-    const [name, ...valueParts] = part.split("=");
-    if (name?.trim() !== "trekoon_board_session") {
-      continue;
-    }
-
-    const value = valueParts.join("=").trim();
-    return value.length > 0 ? decodeURIComponent(value) : null;
-  }
-
-  return null;
-}
-
 function isAuthenticatedBoardRequest(request: Request, url: URL, token: string): boolean {
   const queryToken = url.searchParams.get("token");
   if (queryToken && queryToken === token) {
@@ -183,8 +163,7 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   );
   const boardRoot: string = assetRoot.assetRoot;
   const database: TrekoonDatabase = openTrekoonDatabase(cwd);
-  const paths = resolveStoragePaths(cwd);
-  const stateFile: string = resolve(paths.storageDir, BOARD_SERVER_STATE_FILENAME);
+  const stateFile: string = resolve(database.paths.storageDir, BOARD_SERVER_STATE_FILENAME);
   const token: string = options.token ?? randomBytes(32).toString("hex");
   const eventBus: BoardEventBus = createBoardEventBus();
   const walWatcher: WalWatcher = startWalWatcher({
@@ -236,36 +215,19 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
           // Preserve a single-slash relative location so the redirect works
           // regardless of how the client reached us, without creating a
           // scheme-relative `//host` Location for odd incoming paths.
-          const location = buildTokenStrippedLocation(url);
           return new Response(null, {
             status: 302,
             headers: {
               ...responseHeaders,
               "referrer-policy": "no-referrer",
-              location: location.length > 0 ? location : "/",
+              location: buildTokenStrippedLocation(url),
             },
           });
         }
 
-        const assetPath = readAssetPath(boardRoot, url.pathname === "/" ? "/index.html" : url.pathname);
+        const assetPath = readAssetPath(boardRoot, url.pathname) ?? readAssetPath(boardRoot, "/index.html");
         if (assetPath === null) {
-          const fallbackPath = readAssetPath(boardRoot, "/index.html");
-          if (fallbackPath === null) {
-            return new Response("Board assets are not installed", { status: 500 });
-          }
-
-          const rawHtml = readFileSync(fallbackPath, "utf8");
-          const html = isAuthenticated
-            ? injectBoardBootstrap(rawHtml, buildBoardBootstrapPayload(database, token))
-            : rawHtml;
-
-          return new Response(html, {
-            status: isAuthenticated ? 200 : 401,
-            headers: {
-              ...responseHeaders,
-              "content-type": "text/html; charset=utf-8",
-            },
-          });
+          return new Response("Board assets are not installed", { status: 500 });
         }
 
         if (assetPath.endsWith("/index.html")) {
@@ -329,12 +291,11 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
 
   const origin: string = `http://127.0.0.1:${port}`;
   const url: string = `${origin}/?token=${encodeURIComponent(token)}`;
-  const fallbackUrl: string = origin;
 
   return {
     origin,
     url,
-    fallbackUrl,
+    fallbackUrl: origin,
     token,
     initialEpicId: null,
     hostname: "127.0.0.1",

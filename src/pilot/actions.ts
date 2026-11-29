@@ -7,7 +7,7 @@ import { amendPlan } from "./amend";
 import { reviewAction } from "./review";
 import { issueRole, pilotInboxActor, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
-import { meaningful, publicSubmission } from "./submission";
+import { requiredText, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
 import { briefFor, loadPilot, type Pilot, readPilotOverview, taskFor, taskHolds } from "./workflow";
 
@@ -23,10 +23,6 @@ export interface PilotArgs {
   input?: unknown;
   requestId?: string;
   humanRecovery?: boolean;
-}
-export function required(value: string | undefined, label: string): string {
-  if (!meaningful(value)) throw Error("Supply " + label + ".");
-  return value.trim();
 }
 function actor(p: Pilot, args: PilotArgs) {
   return requireActor(p.row.epic_id, args.role, p.row.lead_hash, p.row.lead_name, p.state);
@@ -49,11 +45,11 @@ function getPilot(db: Database, id: string) {
   return p;
 }
 function grant(db: Database, cwd: string, epicId: string, action: string, args: PilotArgs) {
-  const name = required(args.name, "--name");
+  const name = requiredText(args.name, "--name");
   const kind = action === "reviewer" ? "reviewer" : action === "assign" ? "worker" : "lead";
   const taskId = kind === "lead" ? null : taskFor(getPilot(db, epicId), args.task).spec.id;
   return issueRole(
-    required(args.roleOut, "a new --role-out path outside Git"),
+    requiredText(args.roleOut, "a new --role-out path outside Git"),
     { epicId, taskId, name, kind },
     (hash) =>
       changePilot(db, cwd, epicId, (p, mutations) => {
@@ -241,22 +237,22 @@ function perform(
         who,
         args.target,
         args.criterion ?? "question",
-        required(args.text, "--text"),
-        required(args.requestId, "--request-id"),
+        requiredText(args.text, "--text"),
+        requiredText(args.requestId, "--request-id"),
       ),
       next: "resume",
     };
   }
   if (action === "answer" || action === "ack") {
-    return reply(db, p, who, required(args.ref, "--ref"), args.text ?? "", action === "ack");
+    return reply(db, p, who, requiredText(args.ref, "--ref"), args.text ?? "", action === "ack");
   }
   if (action === "resolve") {
     requireLead(who);
-    const index = required(args.ref, "the planning question index");
+    const index = requiredText(args.ref, "the planning question index");
     if (!/^(0|[1-9]\d*)$/.test(index) || !p.plan.questions[Number(index)]) {
       throw Error("Choose a planning question from resume.");
     }
-    const answer = required(args.text, "the decision");
+    const answer = requiredText(args.text, "the decision");
     if (Object.hasOwn(p.state.answers, index)) {
       if (p.state.answers[index] === answer) return { decision: answer, next: "resume" };
       throw Error("The lead already resolved this question. Amend the agreed plan to record a changed decision.");

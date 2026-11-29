@@ -2,7 +2,7 @@
  * Board event bus.
  *
  * Per-server-instance pub/sub used to broadcast snapshot deltas to SSE
- * subscribers (browser tabs). Publishers (board route handlers, future WAL
+ * subscribers (browser tabs). Publishers (board route handlers, WAL
  * watcher) call publish; subscribers receive the JSON-serializable payload.
  */
 
@@ -12,9 +12,7 @@ export interface BoardDeltaEvent {
   readonly snapshotDelta: Record<string, unknown>;
 }
 
-export type BoardEvent = BoardDeltaEvent;
-
-export type BoardEventListener = (event: BoardEvent) => void;
+export type BoardEventListener = (event: BoardDeltaEvent) => void;
 
 export interface BoardEventBus {
   publishSnapshotDelta(snapshotDelta: Record<string, unknown>): BoardDeltaEvent;

@@ -54,15 +54,11 @@ export function assertValidSourceRef(workingDirectory: string, sourceRef: string
   });
 }
 
-export function queryBranchEventsSince(db: Database, branch: string, cursorToken: string): BranchEventRow[] {
-  return queryBranchEventsSinceBatch(db, branch, cursorToken);
-}
-
 export function queryBranchEventsSinceBatch(
   db: Database,
   branch: string,
   cursorToken: string,
-  limit: number = 250,
+  limit: number,
 ): BranchEventRow[] {
   const cursor = parseCursorToken(cursorToken);
 

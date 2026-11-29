@@ -380,7 +380,7 @@ export function createMutationQueue(model, rerender) {
           const optimisticSnapshot = mutation.optimistic(cloneSnapshot(previousSnapshot));
           inverseDelta = computeInverseDelta(previousSnapshot, optimisticSnapshot);
           model.store.snapshot = optimisticSnapshot;
-          // Direct snapshot mutation bypasses setState/syncState; invalidate
+          // Direct snapshot mutation bypasses syncState; invalidate
           // the memo so the next getBoardState() reflects the optimistic write.
           if (typeof model.invalidateBoardStateMemo === "function") {
             model.invalidateBoardStateMemo();
@@ -486,12 +486,11 @@ export function createMutationQueue(model, rerender) {
  *
  * @param {object} model - Store model from createStore
  * @param {object} options
- * @param {string} options.sessionToken - Auth token for API requests
  * @param {function} options.rerender - Trigger a UI rerender
  * @returns {object} API methods: patchTask, patchSubtask, createSubtask, deleteSubtask, addDependency, removeDependency
  */
 export function createApi(model, options) {
-  const { sessionToken, rerender, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = options;
+  const { rerender, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = options;
   let lastFailedMutation = null;
 
   function enqueueMutation(definition) {
@@ -537,9 +536,6 @@ export function createApi(model, options) {
     const timeoutMs = Number.isFinite(requestOptions.timeoutMs) && requestOptions.timeoutMs > 0
       ? requestOptions.timeoutMs
       : requestTimeoutMs;
-    if (sessionToken.length > 0) {
-      headers.set("authorization", `Bearer ${sessionToken}`);
-    }
     if (requestOptions.body && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
@@ -573,6 +569,22 @@ export function createApi(model, options) {
     }
 
     return payload.data;
+  }
+
+  function patchEntity(kind, id, updates, optimistic, successMessage) {
+    enqueueMutation({
+      optimistic,
+      successMessage,
+      resolveIfMatch: () => getCurrentVersion(model.store, kind, id),
+      request: ({ ifMatchVersion }) => {
+        const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
+        return request(`/api/${ENTITY_KIND_COLLECTION[kind]}/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
+          body: JSON.stringify(updates),
+        });
+      },
+    });
   }
 
   const queue = createMutationQueue(model, rerender);
@@ -629,95 +641,16 @@ export function createApi(model, options) {
       });
     },
 
-    patchEpic(epicId, updates, optimistic, options) {
-      // Per-call override wins; otherwise read the live store at fire-time so
-      // queued back-to-back edits on the same entity carry the post-success
-      // version rather than a stale enqueue-time snapshot.
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "epic", epicId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Epic saved.",
-        entityKind: "epic",
-        entityId: epicId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/epics/${encodeURIComponent(epicId)}`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify(updates),
-          });
-        },
-      });
+    patchEpic(epicId, updates, optimistic) {
+      patchEntity("epic", epicId, updates, optimistic, "Epic saved.");
     },
 
-    patchTask(taskId, updates, optimistic, options) {
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "task", taskId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Task saved.",
-        entityKind: "task",
-        entityId: taskId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/tasks/${encodeURIComponent(taskId)}`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify(updates),
-          });
-        },
-      });
+    patchTask(taskId, updates, optimistic) {
+      patchEntity("task", taskId, updates, optimistic, "Task saved.");
     },
 
-    patchSubtask(subtaskId, updates, optimistic, options) {
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "subtask", subtaskId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Subtask saved.",
-        entityKind: "subtask",
-        entityId: subtaskId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/subtasks/${encodeURIComponent(subtaskId)}`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify(updates),
-          });
-        },
-      });
-    },
-
-    cascadeEpicStatus(epicId, status, optimistic, options) {
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "epic", epicId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Epic cascade status updated.",
-        entityKind: "epic",
-        entityId: epicId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/epics/${encodeURIComponent(epicId)}/cascade`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify({ status }),
-          });
-        },
-      });
+    patchSubtask(subtaskId, updates, optimistic) {
+      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.");
     },
 
     createSubtask(input, optimistic) {
@@ -815,7 +748,6 @@ export function createApi(model, options) {
  *
  * @param {object} model - Store with `applySnapshotDelta` method
  * @param {object} options
- * @param {string} options.sessionToken - Auth token for API parity; EventSource uses the same-origin HttpOnly cookie.
  * @param {function} options.rerender - Trigger UI rerender after applying deltas
  * @param {typeof EventSource} [options.EventSourceCtor] - Constructor override for tests
  * @param {string} [options.path] - Override stream path; default /api/snapshot/stream

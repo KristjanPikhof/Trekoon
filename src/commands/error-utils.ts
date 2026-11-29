@@ -1,6 +1,7 @@
 import { DomainError } from "../domain/types";
 import { failResult } from "../io/output";
 import { type CliResult } from "../runtime/command-types";
+import { suggestOptions } from "./arg-parser";
 
 interface UnexpectedFailureOptions {
   readonly command: string;
@@ -148,17 +149,45 @@ export function safeErrorMessage(error: unknown, fallback: string): string {
   return message === null ? fallback : sanitizeErrorMessage(message);
 }
 
-/**
- * Redact a stack trace before logging. Routes the input through
- * `redactSensitive` (the canonical secret-stripping pass) so absolute paths
- * and any inline credentials are scrubbed. The function is intentionally
- * shallow — additional heuristics (e.g. JWT shape detection) live in
- * `redactSensitive` itself so future contributors only need to extend that
- * single regex pipeline.
- */
-export function redactStack(stack: string | undefined): string {
-  if (typeof stack !== "string" || stack.length === 0) {
-    return "";
-  }
-  return redactSensitive(stack);
+export function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
+  const suggestions = suggestOptions(option, allowedOptions).map((suggestion) => `--${suggestion}`);
+  const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
+  return failResult({
+    command,
+    human: `Unknown option --${option}.${suggestionMessage}`,
+    data: {
+      option: `--${option}`,
+      allowedOptions: allowedOptions.map((option) => `--${option}`),
+      suggestions,
+    },
+    error: {
+      code: "unknown_option",
+      message: `Unknown option --${option}`,
+    },
+  });
+}
+
+export function failMissingOptionValue(command: string, option: string): CliResult {
+  return failResult({
+    command,
+    human: `Option --${option} requires a value.`,
+    data: {
+      code: "invalid_input",
+      option,
+    },
+    error: {
+      code: "invalid_input",
+      message: `Option --${option} requires a value`,
+    },
+  });
+}
+
+export function failUnexpectedPositionals(command: string, unexpected: readonly string[]): CliResult {
+  const message = `Unexpected positional arguments: ${unexpected.join(", ")}.`;
+  return failResult({
+    command,
+    human: message,
+    data: { unexpectedPositionals: unexpected },
+    error: { code: "invalid_input", message },
+  });
 }

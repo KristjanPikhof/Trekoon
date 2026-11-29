@@ -13,6 +13,7 @@ import {
   type StatusCascadeScopeNode,
   type TaskTreeDetailed,
 } from "./types";
+import { assertNonEmpty } from "./validation";
 
 const CASCADE_BLOCKER_SQLITE_MAX_VARIABLES = 999;
 
@@ -46,19 +47,6 @@ export interface CascadePlannerReader {
   buildTaskTreeDetailed(taskId: string): TaskTreeDetailed;
   listDependenciesBySourceIds(sourceIds: readonly string[]): Map<string, readonly DependencyRecord[]>;
   loadDependencyTargetStatuses(sourceIds: readonly string[]): readonly CascadeDependencyTargetStatusRow[];
-}
-
-function assertNonEmpty(field: string, value: string | undefined | null): string {
-  const normalized: string = (value ?? "").trim();
-  if (!normalized) {
-    throw new DomainError({
-      code: "invalid_input",
-      message: `${field} must be a non-empty string`,
-      details: { field },
-    });
-  }
-
-  return normalized;
 }
 
 /**

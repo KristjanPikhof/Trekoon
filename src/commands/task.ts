@@ -2,25 +2,24 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  SEARCH_FIELDS,
   findUnknownOption,
   hasFlag,
   parseArgs,
-  parseCsvEnumOption,
+  parseCsvOption,
   parseStrictNonNegativeInt,
   parseStrictPositiveInt,
   readEnumOption,
   readMissingOptionValue,
   readOption,
   readUnexpectedPositionals,
-  suggestOptions,
 } from "./arg-parser";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
-import { unexpectedFailureResult } from "./error-utils";
+import { searchScope } from "./search";
+import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
 import {
   buildTaskReadiness,
   DEFAULT_OPEN_TASK_STATUSES,
-  taskStatusPriority,
+  statusPriority,
   type TaskReadinessResult,
   type TaskReadyCandidate,
 } from "./task-readiness";
@@ -30,7 +29,7 @@ import { readPilotBrief } from "../pilot/workflow";
 import { boardInbox } from "../domain/conversation";
 import { formatBoardInbox } from "../io/board-inbox";
 import { TrackerDomain } from "../domain/tracker-domain";
-import { type SearchEntityMatch, type TaskRecord } from "../domain/types";
+import { type TaskRecord } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
@@ -46,70 +45,8 @@ const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_TASK_LIST_LIMIT = 10;
 const LIST_OPTIONS = ["epic", "e", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
-const SEARCH_OPTIONS = ["fields", "preview"] as const;
 const BRIEF_OPTIONS = ["owner"] as const;
 const STANDARDS_FILENAME = "standards.md";
-
-function prefixedOptions(options: readonly string[]): string[] {
-  return options.map((option) => `--${option}`);
-}
-
-function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
-  const suggestions = suggestOptions(option, allowedOptions).map((suggestion) => `--${suggestion}`);
-  const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
-  return failResult({
-    command,
-    human: `Unknown option --${option}.${suggestionMessage}`,
-    data: {
-      option: `--${option}`,
-      allowedOptions: prefixedOptions(allowedOptions),
-      suggestions,
-    },
-    error: {
-      code: "unknown_option",
-      message: `Unknown option --${option}`,
-    },
-  });
-}
-
-function invalidSearchInput(command: string, human: string, message: string, data: Record<string, unknown>): CliResult {
-  return failResult({
-    command,
-    human,
-    data,
-    error: {
-      code: "invalid_input",
-      message,
-    },
-  });
-}
-
-function formatSearchHuman(matches: readonly SearchEntityMatch[], emptyMessage: string): string {
-  if (matches.length === 0) {
-    return emptyMessage;
-  }
-
-  return matches
-    .map(
-      (match) =>
-        `${match.kind} ${match.id}: ${match.fields
-          .map((field) => `${field.field}(${field.count}) "${field.snippet}"`)
-          .join(", ")}`,
-    )
-    .join("\n");
-}
-
-function parseStatusCsv(rawStatuses: string | undefined): string[] | undefined {
-  if (rawStatuses === undefined) {
-    return undefined;
-  }
-
-  return rawStatuses
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-}
-
 
 function formatTaskReadyCandidateLine(candidate: TaskReadyCandidate): string {
   return `${candidate.ranking.rank}. ${formatTask(candidate.task)} | reason=${candidate.readiness.reason} | blockers=${candidate.blockerSummary.blockedByCount}/${candidate.blockerSummary.totalDependencies}`;
@@ -138,7 +75,7 @@ function filterSortAndLimitTasks(
   const allowedStatuses = statuses === undefined ? undefined : new Set(statuses);
   const filtered = allowedStatuses === undefined ? [...tasks] : tasks.filter((task) => allowedStatuses.has(task.status));
   const sorted = [...filtered].sort((left, right) => {
-    const byStatus = taskStatusPriority(left.status) - taskStatusPriority(right.status);
+    const byStatus = statusPriority(left.status) - statusPriority(right.status);
     if (byStatus !== 0) {
       return byStatus;
     }
@@ -299,31 +236,6 @@ function failFromError(error: unknown): CliResult {
   });
 }
 
-function failMissingOptionValue(command: string, option: string): CliResult {
-  return failResult({
-    command,
-    human: `Option --${option} requires a value.`,
-    data: {
-      code: "invalid_input",
-      option,
-    },
-    error: {
-      code: "invalid_input",
-      message: `Option --${option} requires a value`,
-    },
-  });
-}
-
-function failUnexpectedPositionals(command: string, unexpected: readonly string[]): CliResult {
-  const message = `Unexpected positional arguments: ${unexpected.join(", ")}.`;
-  return failResult({
-    command,
-    human: message,
-    data: { unexpectedPositionals: unexpected },
-    error: { code: "invalid_input", message },
-  });
-}
-
 export async function runTask(context: CliContext): Promise<CliResult> {
   let database: TrekoonDatabase | undefined;
 
@@ -422,7 +334,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const statuses = parseStatusCsv(rawStatuses);
+        const statuses = parseCsvOption(rawStatuses);
         if (rawStatuses !== undefined && statuses !== undefined && statuses.length === 0) {
           return failResult({
             command: "task.list",
@@ -741,59 +653,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           },
         });
       }
-      case "search": {
-        const searchUnknownOption = findUnknownOption(parsed, SEARCH_OPTIONS);
-        if (searchUnknownOption !== undefined) {
-          return unknownOption("task.search", searchUnknownOption, SEARCH_OPTIONS);
-        }
-
-        const missingSearchOption = readMissingOptionValue(parsed.missingOptionValues, "fields");
-        if (missingSearchOption !== undefined) {
-          return failMissingOptionValue("task.search", missingSearchOption);
-        }
-
-        const taskId: string = parsed.positional[1] ?? "";
-        const searchText: string = parsed.positional[2] ?? "";
-        if (taskId.length === 0 || searchText.trim().length === 0) {
-          return invalidSearchInput(
-            "task.search",
-            "Usage: trekoon task search <task-id> \"search text\" [--fields <csv>] [--preview]",
-            "Missing search target",
-            {
-              taskId,
-            },
-          );
-        }
-
-        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_FIELDS);
-        if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
-          return invalidSearchInput("task.search", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
-            fields: readOption(parsed.options, "fields"),
-            invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_FIELDS],
-          });
-        }
-
-        const { matches, summary } = domain.searchTaskScope(taskId, searchText, parsedFields.values);
-
-        return okResult({
-          command: "task.search",
-          human: formatSearchHuman(matches, "No matches found."),
-          data: {
-            scope: {
-              kind: "task",
-              id: taskId,
-            },
-            query: {
-              search: searchText,
-              fields: parsedFields.values,
-              mode: "preview",
-            },
-            summary,
-            matches,
-          },
-        });
-      }
+      case "search":
+        return searchScope("task", parsed, domain.searchTaskScope.bind(domain));
       default:
         return failResult({
           command: "task",

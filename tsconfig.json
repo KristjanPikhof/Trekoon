@@ -16,5 +16,5 @@
     "rootDir": "."
   },
   "include": ["src", "tests"],
-  "exclude": ["dist", "trekker", "node_modules"]
+  "exclude": ["dist", "node_modules"]
 }

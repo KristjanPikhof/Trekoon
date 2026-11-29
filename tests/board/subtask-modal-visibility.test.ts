@@ -55,7 +55,6 @@ function buildHarness() {
     patchTask: mock(() => {}),
     patchSubtask: mock(() => {}),
     patchEpic: mock(() => {}),
-    cascadeEpicStatus: mock(() => {}),
     createSubtask: mock(() => {}),
     deleteSubtask: mock(() => {}),
     addDependency: mock(() => {}),
@@ -84,7 +83,7 @@ function buildHarness() {
 describe("subtask modal visibility actions", () => {
   test("createStore initializes subtaskModalOpen to false", () => {
     const { model } = buildHarness();
-    expect(model.getState().subtaskModalOpen).toBe(false);
+    expect(model.store.subtaskModalOpen).toBe(false);
     expect(model.getBoardState().subtaskModalOpen).toBe(false);
   });
 
@@ -94,7 +93,7 @@ describe("subtask modal visibility actions", () => {
 
     actions.openSubtask("subtask-1");
 
-    const state = model.getState();
+    const state = model.store;
     expect(state.selectedSubtaskId).toBe("subtask-1");
     expect(state.subtaskModalOpen).toBe(true);
     expect(model.getBoardState().subtaskModalOpen).toBe(true);
@@ -107,7 +106,7 @@ describe("subtask modal visibility actions", () => {
 
     actions.closeSubtask();
 
-    const state = model.getState();
+    const state = model.store;
     expect(state.selectedSubtaskId).toBeNull();
     expect(state.subtaskModalOpen).toBe(false);
     expect(model.getBoardState().subtaskModalOpen).toBe(false);
@@ -119,21 +118,21 @@ describe("subtask modal visibility actions", () => {
 
     actions.openSubtask(null);
 
-    expect(model.getState().selectedSubtaskId).toBeNull();
-    expect(model.getState().subtaskModalOpen).toBe(false);
+    expect(model.store.selectedSubtaskId).toBeNull();
+    expect(model.store.subtaskModalOpen).toBe(false);
   });
 
   test("closeTask also clears subtaskModalOpen", () => {
     const { model, actions } = buildHarness();
     actions.selectTask("task-1");
     actions.openSubtask("subtask-1");
-    expect(model.getState().subtaskModalOpen).toBe(true);
+    expect(model.store.subtaskModalOpen).toBe(true);
 
     actions.closeTask();
 
-    expect(model.getState().subtaskModalOpen).toBe(false);
-    expect(model.getState().selectedSubtaskId).toBeNull();
-    expect(model.getState().taskModalOpen).toBe(false);
+    expect(model.store.subtaskModalOpen).toBe(false);
+    expect(model.store.selectedSubtaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
   });
 
   test("subtask selection without modal does not render dialog (subtaskModalOpen forced false when subtask missing)", () => {

@@ -2,6 +2,13 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 9.1.0
+
+### Changed
+
+- Removed the old board drawer, overview filters and styles left behind by the epic chooser and reviewed-task pane. The board now uses the system font stack without bundling Inter.
+- Epic, task and subtask commands now share search and option handling. Existing databases, saved board links and older sync events remain supported.
+
 ## 0.9.0
 
 ### Added

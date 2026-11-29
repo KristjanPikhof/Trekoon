@@ -107,34 +107,6 @@ function openRawConnection(dbFile: string): Database {
 }
 
 // ---------------------------------------------------------------------------
-// Test helpers: low-level event writer (bypasses MutationService git mock)
-// ---------------------------------------------------------------------------
-
-/**
- * Insert a single event using withTransactionEventContext inside a
- * writeTransaction on `conn`.  Uses `cwd` only as a context key (no real
- * git resolution needed — git-context is mocked in tests that need isolation).
- */
-function insertEventViaContext(
-  conn: Database,
-  cwd: string,
-  entityId: string,
-  operation: string,
-): void {
-  writeTransaction(conn, (): void => {
-    withTransactionEventContext(conn, fakeGitContext(cwd), (): void => {
-      conn
-        .query(
-          `INSERT INTO events
-             (id, entity_kind, entity_id, operation, payload, git_branch, git_head, created_at, updated_at, version)
-           VALUES (?, 'epic', ?, ?, '{}', 'main', NULL, ?, ?, 1);`,
-        )
-        .run(randomUUID(), entityId, operation, /* created_at filled by context below */ 0, 0);
-    });
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Helpers using MutationService (higher-level, integration)
 // ---------------------------------------------------------------------------
 
@@ -474,7 +446,7 @@ describe("syncPull chunked transactions", () => {
         d: Database,
         branch: string,
         cursorToken: string,
-        limit?: number,
+        limit: number,
       ) => {
         callCount += 1;
         if (callCount === 2) {

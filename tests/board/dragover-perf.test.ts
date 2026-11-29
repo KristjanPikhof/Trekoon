@@ -38,7 +38,6 @@ function makeActions(model: ReturnType<typeof createStore>, rerender: () => void
     model,
     api: {
       addDependency() {},
-      cascadeEpicStatus() {},
       createSubtask() {},
       deleteSubtask() {},
       patchEpic() {},

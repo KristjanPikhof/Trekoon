@@ -55,7 +55,6 @@ function buildHarness() {
     patchTask: mock(() => {}),
     patchSubtask: mock(() => {}),
     patchEpic: mock(() => {}),
-    cascadeEpicStatus: mock(() => {}),
     createSubtask: mock(() => {}),
     deleteSubtask: mock(() => {}),
     addDependency: mock(() => {}),
@@ -87,7 +86,7 @@ describe("task modal visibility actions", () => {
 
     actions.selectTask("task-1");
 
-    const state = model.getState();
+    const state = model.store;
     expect(state.selectedTaskId).toBe("task-1");
     expect(state.taskModalOpen).toBe(true);
     expect(model.getBoardState().taskModalOpen).toBe(true);
@@ -99,7 +98,7 @@ describe("task modal visibility actions", () => {
 
     actions.closeTask();
 
-    const state = model.getState();
+    const state = model.store;
     expect(state.selectedTaskId).toBeNull();
     expect(state.selectedSubtaskId).toBeNull();
     expect(state.taskModalOpen).toBe(false);
@@ -109,28 +108,28 @@ describe("task modal visibility actions", () => {
     const { model, actions, api } = buildHarness();
     actions.selectTask("task-1");
     actions.closeTask();
-    expect(model.getState().taskModalOpen).toBe(false);
-    expect(model.getState().selectedTaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
+    expect(model.store.selectedTaskId).toBeNull();
 
     actions.dropTaskStatus("task-2", "done");
 
     // Drag is a status change only; do not hijack selection.
-    expect(model.getState().selectedTaskId).toBeNull();
-    expect(model.getState().taskModalOpen).toBe(false);
+    expect(model.store.selectedTaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
     expect(api.patchTask).toHaveBeenCalled();
   });
 
   test("dropTaskStatus does not close or change selection when another task modal is open", () => {
     const { model, actions } = buildHarness();
     actions.selectTask("task-1");
-    expect(model.getState().taskModalOpen).toBe(true);
-    expect(model.getState().selectedTaskId).toBe("task-1");
+    expect(model.store.taskModalOpen).toBe(true);
+    expect(model.store.selectedTaskId).toBe("task-1");
 
     actions.dropTaskStatus("task-2", "done");
 
     // The currently-open modal MUST NOT be hijacked by an unrelated drag.
-    expect(model.getState().selectedTaskId).toBe("task-1");
-    expect(model.getState().taskModalOpen).toBe(true);
+    expect(model.store.selectedTaskId).toBe("task-1");
+    expect(model.store.taskModalOpen).toBe(true);
   });
 
   test("openEpic clears taskModalOpen", () => {
@@ -139,8 +138,8 @@ describe("task modal visibility actions", () => {
 
     actions.openEpic("epic-2");
 
-    expect(model.getState().taskModalOpen).toBe(false);
-    expect(model.getState().selectedTaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
+    expect(model.store.selectedTaskId).toBeNull();
   });
 
   test("selectEpic clears taskModalOpen", () => {
@@ -149,8 +148,8 @@ describe("task modal visibility actions", () => {
 
     actions.selectEpic("epic-2");
 
-    expect(model.getState().taskModalOpen).toBe(false);
-    expect(model.getState().selectedTaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
+    expect(model.store.selectedTaskId).toBeNull();
   });
 
   test("showEpics clears taskModalOpen", () => {
@@ -159,19 +158,10 @@ describe("task modal visibility actions", () => {
 
     actions.showEpics();
 
-    expect(model.getState().taskModalOpen).toBe(false);
-    expect(model.getState().screen).toBe("epics");
+    expect(model.store.taskModalOpen).toBe(false);
+    expect(model.store.screen).toBe("epics");
   });
 
-  test("showBoard clears taskModalOpen", () => {
-    const { model, actions } = buildHarness();
-    actions.selectTask("task-1");
-
-    actions.showBoard();
-
-    expect(model.getState().taskModalOpen).toBe(false);
-    expect(model.getState().selectedTaskId).toBeNull();
-  });
 });
 
 describe("shouldUseTaskModal predicate", () => {

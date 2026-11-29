@@ -74,6 +74,7 @@ describe("board command", (): void => {
   });
 
   test("opens board server and reports fallback URL", async (): Promise<void> => {
+    const launchedUrls: string[] = [];
     setBoardCommandHooksForTests({
       resolveAssetRoot: () => mockAssetRoot(),
       startBoardServer: () => ({
@@ -88,13 +89,10 @@ describe("board command", (): void => {
           // no-op in tests
         },
       }),
-      openBoardInBrowser: async (url) => ({
-        launched: true,
-        url,
-        command: "open",
-        args: [url],
-        errorMessage: null,
-      }),
+      openBoardInBrowser: async (url) => {
+        launchedUrls.push(url);
+        return { launched: true, url, command: "open", args: [url], errorMessage: null };
+      },
     });
 
     const result = await runBoard({
@@ -105,6 +103,7 @@ describe("board command", (): void => {
 
     expect(result.ok).toBeTrue();
     expect(result.command).toBe("board.open");
+    expect(launchedUrls).toEqual(["http://127.0.0.1:4321/?token=secret-token"]);
     expect(result.human).toContain("Board ready at http://127.0.0.1:4321");
     expect(result.human).toContain("Open manually if needed: http://127.0.0.1:4321");
     expect(result.human).not.toContain("secret-token");
@@ -128,56 +127,6 @@ describe("board command", (): void => {
       },
     });
     expect(JSON.stringify(result.data)).not.toContain("secret-token");
-  });
-
-  test("opens an explicit epic deep link when the server provides one", async (): Promise<void> => {
-    const launchedUrls: string[] = [];
-
-    setBoardCommandHooksForTests({
-      resolveAssetRoot: () => mockAssetRoot(),
-      startBoardServer: () => ({
-        origin: "http://127.0.0.1:4321",
-        url: "http://127.0.0.1:4321/?token=secret-token#epic=epic-latest",
-        fallbackUrl: "http://127.0.0.1:4321/#epic=epic-latest",
-        hostname: "127.0.0.1",
-        initialEpicId: "epic-latest",
-        port: 4321,
-        token: "secret-token",
-        stop(): void {
-          // no-op in tests
-        },
-      }),
-      openBoardInBrowser: async (url) => {
-        launchedUrls.push(url);
-        return {
-          launched: true,
-          url,
-          command: "open",
-          args: [url],
-          errorMessage: null,
-        };
-      },
-    });
-
-    const result = await runBoard({
-      cwd: "/tmp/workspace",
-      mode: "toon",
-      args: ["open"],
-    });
-
-    expect(result.ok).toBeTrue();
-    expect(launchedUrls).toEqual(["http://127.0.0.1:4321/?token=secret-token#epic=epic-latest"]);
-    expect(result.human).toContain("Board ready at http://127.0.0.1:4321/#epic=epic-latest");
-    expect(result.human).toContain("Opening epic: epic-latest");
-    expect(result.human).not.toContain("secret-token");
-    const data = result.data as { server: unknown };
-    expect(data.server).toEqual({
-      origin: "http://127.0.0.1:4321",
-      fallbackUrl: "http://127.0.0.1:4321/#epic=epic-latest",
-      hostname: "127.0.0.1",
-      initialEpicId: "epic-latest",
-      port: 4321,
-    });
   });
 
   test("reports fallback URL when browser launch fails", async (): Promise<void> => {

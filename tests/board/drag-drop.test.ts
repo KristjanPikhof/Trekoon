@@ -51,7 +51,6 @@ function buildHarness() {
     patchTask: mock(() => {}),
     patchSubtask: mock(() => {}),
     patchEpic: mock(() => {}),
-    cascadeEpicStatus: mock(() => {}),
     createSubtask: mock(() => {}),
     deleteSubtask: mock(() => {}),
     addDependency: mock(() => {}),
@@ -83,13 +82,13 @@ describe("dropTaskStatus selection invariants", () => {
   test("does not change selection or modal state with no prior selection", () => {
     const { model, actions, api } = buildHarness();
 
-    expect(model.getState().selectedTaskId).toBeNull();
-    expect(model.getState().taskModalOpen).toBe(false);
+    expect(model.store.selectedTaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
 
     actions.dropTaskStatus("task-1", "in_progress");
 
-    expect(model.getState().selectedTaskId).toBeNull();
-    expect(model.getState().taskModalOpen).toBe(false);
+    expect(model.store.selectedTaskId).toBeNull();
+    expect(model.store.taskModalOpen).toBe(false);
     expect(api.patchTask).toHaveBeenCalledTimes(1);
     expect((api.patchTask.mock.calls[0] as unknown[])?.[1]).toEqual({ status: "in_progress" });
   });
@@ -98,14 +97,14 @@ describe("dropTaskStatus selection invariants", () => {
     const { model, actions, api } = buildHarness();
     actions.selectTask("task-1");
 
-    expect(model.getState().selectedTaskId).toBe("task-1");
-    expect(model.getState().taskModalOpen).toBe(true);
+    expect(model.store.selectedTaskId).toBe("task-1");
+    expect(model.store.taskModalOpen).toBe(true);
 
     actions.dropTaskStatus("task-2", "done");
 
     // Acceptance: drag must not mutate selection.
-    expect(model.getState().selectedTaskId).toBe("task-1");
-    expect(model.getState().taskModalOpen).toBe(true);
+    expect(model.store.selectedTaskId).toBe("task-1");
+    expect(model.store.taskModalOpen).toBe(true);
     expect(api.patchTask).toHaveBeenCalledTimes(1);
   });
 
@@ -115,21 +114,21 @@ describe("dropTaskStatus selection invariants", () => {
 
     actions.dropTaskStatus("task-1", "in_progress");
 
-    expect(model.getState().selectedTaskId).toBe("task-1");
-    expect(model.getState().taskModalOpen).toBe(true);
+    expect(model.store.selectedTaskId).toBe("task-1");
+    expect(model.store.taskModalOpen).toBe(true);
     expect(api.patchTask).toHaveBeenCalledTimes(1);
   });
 
   test("noop drop (same status / unknown task) does not call api or change state", () => {
     const { model, actions, api } = buildHarness();
     actions.selectTask("task-2");
-    const before = model.getState();
+    const before = { ...model.store };
 
     actions.dropTaskStatus("task-2", "in_progress"); // same status
     actions.dropTaskStatus("missing-task", "done");
     actions.dropTaskStatus("task-1", "");
 
-    const after = model.getState();
+    const after = model.store;
     expect(after.selectedTaskId).toBe(before.selectedTaskId);
     expect(after.taskModalOpen).toBe(before.taskModalOpen);
     expect(api.patchTask).not.toHaveBeenCalled();

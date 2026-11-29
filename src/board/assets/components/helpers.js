@@ -1,7 +1,7 @@
 import { orderEpicsNewestFirst } from "../state/store.js";
-import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus, STATUS_ORDER } from "../state/utils.js";
+import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus } from "../state/utils.js";
 
-export { escapeHtml, formatDate, normalizeStatus, STATUS_ORDER };
+export { escapeHtml, formatDate };
 
 // ---------------------------------------------------------------------------
 // Status labels & styles
@@ -19,7 +19,6 @@ const STATUS_BADGE_STYLES = {
   blocked: "board-status-badge--blocked",
   in_progress: "board-status-badge--in-progress",
   done: "board-status-badge--done",
-  default: "board-status-badge--default",
 };
 
 // ---------------------------------------------------------------------------
@@ -49,11 +48,11 @@ export function sectionLabelClasses() {
 }
 
 export function neutralChipClasses() {
-  return "inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.035] px-2.5 py-0.5 text-[11px] font-medium text-[var(--board-text-muted)]";
+  return "inline-flex items-center rounded-full border border-white/10 px-2.5 text-[11px] font-medium text-[var(--board-text-muted)]";
 }
 
 export function buttonClasses(options = {}) {
-  return cx("board-button", options.kind === "primary" && "board-button--primary", options.iconOnly && "board-button--icon");
+  return cx("board-button", options.kind === "primary" && "board-button--primary");
 }
 
 export function fieldClasses() {
@@ -62,8 +61,8 @@ export function fieldClasses() {
 
 function statusBadgeClasses(status) {
   return cx(
-    "board-status-badge inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
-    STATUS_BADGE_STYLES[normalizeStatus(status)] ?? STATUS_BADGE_STYLES.default,
+    "board-status-badge inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
+    STATUS_BADGE_STYLES[normalizeStatus(status)],
   );
 }
 
@@ -97,12 +96,7 @@ export function readStatusLabel(rawStatus) {
     return "Unknown";
   }
 
-  const normalized = normalizeStatus(rawStatus);
-  if (STATUS_LABELS[normalized]) {
-    return STATUS_LABELS[normalized];
-  }
-
-  return rawStatus.replaceAll("_", " ").replaceAll("-", " ");
+  return STATUS_LABELS[normalizeStatus(rawStatus)];
 }
 
 export function renderStatusBadge(rawStatus, label = readStatusLabel(rawStatus)) {
@@ -130,9 +124,9 @@ export function renderStatusSelect(name, selectedStatus, disabled = false) {
 
 export function renderEmptyState(title, description, shortcut) {
   return `
-    <div class="board-empty-state rounded-xl border border-dashed border-[var(--board-border)] bg-white/[0.018] px-4 py-4 text-center">
+    <div class="board-empty-state rounded-xl border border-dashed border-[var(--board-border)] px-4 py-4 text-center">
       <strong class="board-empty-state__title block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-      <p class="board-empty-state__description mt-1.5 text-xs leading-5 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
+      <p class="board-empty-state__description text-xs leading-5 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
       ${shortcut
         ? `<p class="mt-3 text-xs text-[var(--board-text-soft)]">Try <span class="inline-flex items-center rounded-lg border border-[var(--board-border)] bg-white/[0.04] px-2 py-1 font-medium text-[var(--board-text-muted)]">${escapeHtml(shortcut)}</span></p>`
         : ""}
@@ -159,65 +153,6 @@ export function renderReadingBrief(text, heading) {
     <details><summary>${escapeHtml(heading)}</summary><p class="reader-brief">${escapeHtml(full)}</p></details></div>`;
 }
 
-export function renderDescriptionBody(description, className = "text-sm leading-7 text-[var(--board-text-muted)]") {
-  if (!description || description.trim().length === 0) {
-    return `<p class="${escapeHtml(className)}">No description provided.</p>`;
-  }
-  return `<div class="${escapeHtml(className)}" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(description)}</div>`;
-}
-
-export function shouldCollapseDescription(description) {
-  if (!description) return false;
-  const trimmed = description.trim();
-  return trimmed.length > 260 || trimmed.split("\n").length > 5;
-}
-
-export function renderDescriptionSection(title, description, options = {}) {
-  const {
-    open = false,
-    compact = false,
-    emptyText = "Add context so collaborators know what done looks like.",
-  } = options;
-
-  if (!description || description.trim().length === 0) {
-    return `
-      <section class="${secondaryPanelClasses("board-detail-card p-4")}">
-        <div class="board-section__header flex items-center justify-between gap-3">
-          <strong class="text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-          <span class="${neutralChipClasses()}">Empty</span>
-        </div>
-        <p class="mt-3 text-sm leading-6 text-[var(--board-text-muted)]">${escapeHtml(emptyText)}</p>
-      </section>
-    `;
-  }
-
-  if (!shouldCollapseDescription(description)) {
-    return `
-      <section class="${secondaryPanelClasses("board-detail-card p-4")}">
-        <div class="board-section__header flex items-center justify-between gap-3">
-          <strong class="text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-          <span class="${neutralChipClasses()}">${escapeHtml(`${description.trim().length} chars`)}</span>
-        </div>
-        <div class="mt-3 ${compact ? "board-detail-copy board-detail-copy--compact" : "board-detail-copy"}">
-          ${renderDescriptionBody(description)}
-        </div>
-      </section>
-    `;
-  }
-
-  return `
-    <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${open ? "open" : ""}>
-      <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
-        <span>${escapeHtml(title)}</span>
-        <span class="${neutralChipClasses()}">Long</span>
-      </summary>
-      <div class="mt-3 board-detail-copy ${compact ? "board-detail-copy--compact" : ""}">
-        ${renderDescriptionBody(description)}
-      </div>
-    </details>
-  `;
-}
-
 // ---------------------------------------------------------------------------
 // Misc shared helpers
 // ---------------------------------------------------------------------------
@@ -228,19 +163,8 @@ export function readNodeLabel(kind, title) {
   return title;
 }
 
-export function renderEpicCountSummary(epic) {
-  const totalTasks = Array.isArray(epic.taskIds) ? epic.taskIds.length : 0;
-  const counts = epic.counts || { todo: 0, blocked: 0, in_progress: 0, done: 0 };
+export function renderTaskMeta(task) {
   return `
-    <span class="${neutralChipClasses()}">${totalTasks} task${totalTasks === 1 ? "" : "s"}</span>
-    <span class="${neutralChipClasses()}">${counts.in_progress ?? 0} doing</span>
-    <span class="${neutralChipClasses()}">${counts.done ?? 0} done</span>
-  `;
-}
-
-export function renderTaskMeta(task, includeStatus = false) {
-  return `
-    ${includeStatus ? renderStatusBadge(task.status) : ""}
     <span class="${neutralChipClasses()}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</span>
     ${task.blockedBy.length > 0 ? `<span class="${neutralChipClasses()}">${task.blockedBy.length} prerequisite${task.blockedBy.length === 1 ? "" : "s"}</span>` : ""}
   `;
@@ -252,11 +176,7 @@ export function hasLongTaskTitle(title) {
   return trimmed.length > 72 || trimmed.split("\n").length > 2;
 }
 
-export function isCompactViewport() {
-  return typeof window !== "undefined" && window.matchMedia?.("(max-width: 900px)")?.matches;
-}
-
-export function shouldUseTaskModal(boardState, store) {
+export function shouldUseTaskModal(boardState) {
   return Boolean(boardState?.taskModalOpen && boardState?.selectedTask);
 }
 

@@ -91,7 +91,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     const actions = createBoardActions({
       model,
@@ -126,7 +126,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     const actions = createBoardActions({
       model,
@@ -161,7 +161,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
     const actions = createBoardActions({
       model,
       api,
@@ -172,12 +172,12 @@ describe("lazy If-Match resolution via normalized store", () => {
     });
 
     actions.toggleNotesPanel();
-    expect(model.getState().notesPanelOpen).toBe(true);
+    expect(model.store.notesPanelOpen).toBe(true);
 
     actions.selectEpic("epic-2");
 
-    expect(model.getState().selectedEpicId).toBe("epic-2");
-    expect(model.getState().notesPanelOpen).toBe(false);
+    expect(model.store.selectedEpicId).toBe("epic-2");
+    expect(model.store.notesPanelOpen).toBe(false);
   });
 
   test("rapid double-edit on the same task does NOT 409 on the second request", async () => {
@@ -207,7 +207,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     const actions = createBoardActions({
       model,
@@ -237,7 +237,7 @@ describe("lazy If-Match resolution via normalized store", () => {
     await waitForQueueTurn();
 
     // Debug: snapshot state after queue drain
-    const task = model.getSnapshot().tasks.find((t: { id: string }) => t.id === "task-1");
+    const task = model.store.snapshot.tasks.find((t: { id: string }) => t.id === "task-1");
     expect(task?.version).toBeDefined();
 
     expect(fetchMock).toHaveBeenCalledTimes(2);

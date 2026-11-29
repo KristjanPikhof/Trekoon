@@ -12,12 +12,6 @@ import { isValidTransition } from "../state/utils.js";
  * @returns {() => void} Teardown function that removes every listener.
  */
 export function createDelegation(rootElement, actions) {
-  function closeWorkspaceActionMenus() {
-    for (const menu of rootElement.querySelectorAll("details.board-wh__actions-menu[open]")) {
-      menu.open = false;
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Click delegation
   // ---------------------------------------------------------------------------
@@ -140,44 +134,20 @@ export function createDelegation(rootElement, actions) {
     }
 
     // -- Status filter pills ---------------------------------------------------
-    const epicFilterEl = target.closest("[data-toggle-epic-status-filter]");
-    if (epicFilterEl) {
-      closeWorkspaceActionMenus();
-      actions.toggleEpicStatusFilter(epicFilterEl.dataset.toggleEpicStatusFilter);
-      return;
-    }
-
     const taskFilterEl = target.closest("[data-toggle-task-status-filter]");
     if (taskFilterEl) {
-      closeWorkspaceActionMenus();
       actions.toggleTaskStatusFilter(taskFilterEl.dataset.toggleTaskStatusFilter);
-      return;
-    }
-
-    const resetEpicFilterEl = target.closest("[data-reset-epic-filter]");
-    if (resetEpicFilterEl) {
-      closeWorkspaceActionMenus();
-      actions.resetEpicFilter();
       return;
     }
 
     const resetTaskFilterEl = target.closest("[data-reset-task-filter]");
     if (resetTaskFilterEl) {
-      closeWorkspaceActionMenus();
       actions.resetTaskFilter();
-      return;
-    }
-
-    const loadMoreDoneEpicsEl = target.closest("[data-load-more-done-epics]");
-    if (loadMoreDoneEpicsEl) {
-      closeWorkspaceActionMenus();
-      actions.loadMoreDoneEpics();
       return;
     }
 
     const loadMoreDoneTasksEl = target.closest("[data-load-more-done-tasks]");
     if (loadMoreDoneTasksEl) {
-      closeWorkspaceActionMenus();
       actions.loadMoreDoneTasks();
       return;
     }
@@ -196,21 +166,7 @@ export function createDelegation(rootElement, actions) {
     }
     const navEl = target.closest("[data-nav]");
     if (navEl) {
-      closeWorkspaceActionMenus();
       if (navEl.dataset.nav === "epics") actions.showEpics();
-      return;
-    }
-
-    const navBoardEl = target.closest("[data-nav-board]");
-    if (navBoardEl) {
-      closeWorkspaceActionMenus();
-      actions.showBoard();
-      return;
-    }
-
-    const navDetailEl = target.closest("[data-nav-detail]");
-    if (navDetailEl) {
-      actions.scrollToDetail();
       return;
     }
 
@@ -226,19 +182,12 @@ export function createDelegation(rootElement, actions) {
 
     const viewEl = target.closest("[data-view]");
     if (viewEl) {
-      closeWorkspaceActionMenus();
       actions.setView(viewEl.dataset.view);
       return;
     }
 
-    // -- Generic actions (toggle-theme, confirm-delete, cancel-delete) --------
-
-    const actionEl = target.closest("[data-action]");
-    if (actionEl) {
-      const action = actionEl.dataset.action;
-      if (action === "toggle-theme") actions.toggleTheme();
-      if (action === "confirm-delete") actions.confirmDelete();
-      if (action === "cancel-delete") actions.cancelDelete();
+    if (target.closest('[data-action="toggle-theme"]')) {
+      actions.toggleTheme();
       return;
     }
 
@@ -246,7 +195,6 @@ export function createDelegation(rootElement, actions) {
 
     const openEpicEl = target.closest("[data-open-epic]");
     if (openEpicEl) {
-      closeWorkspaceActionMenus();
       actions.openEpic(openEpicEl.dataset.openEpic || null);
       return;
     }
@@ -278,7 +226,6 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleChange(event) {
     if (event.target.id === "board-epic-select") {
-      closeWorkspaceActionMenus();
       actions.selectEpic(event.target.value || null);
       return;
     }
@@ -318,20 +265,6 @@ export function createDelegation(rootElement, actions) {
       const formData = new FormData(taskForm);
       formData.set("__form_id", taskForm.dataset.formId || "");
       actions.submitTaskForm(taskForm.dataset.taskForm, formData);
-      return;
-    }
-
-    const bulkStatusForm = form.closest("[data-bulk-status-form]");
-    if (bulkStatusForm) {
-      event.preventDefault();
-      if (actions.isMutating()) return;
-      const formData = new FormData(bulkStatusForm);
-      const newStatus = String(formData.get("status") || "");
-      const confirmed = formData.get("confirmBulkStatus") === "yes";
-      if (newStatus && confirmed) {
-        actions.bulkSetStatus(bulkStatusForm.dataset.bulkStatusForm, newStatus);
-        bulkStatusForm.reset();
-      }
       return;
     }
 
@@ -377,31 +310,6 @@ export function createDelegation(rootElement, actions) {
       return;
     }
     actions.handleKeydown(event);
-  }
-
-  function handleDelegatedKeydown(event) {
-    if (event.defaultPrevented) {
-      return;
-    }
-
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-
-    if (target.closest("[data-copy-epic-id]")) {
-      return;
-    }
-
-    const openEpicEl = target.closest("[data-open-epic]");
-    if (!openEpicEl) {
-      return;
-    }
-
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      actions.openEpic(openEpicEl.dataset.openEpic || null);
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -500,7 +408,6 @@ export function createDelegation(rootElement, actions) {
   rootElement.addEventListener("dragleave", handleDragleave);
   rootElement.addEventListener("drop", handleDrop);
   rootElement.addEventListener("dragend", handleDragend);
-  rootElement.addEventListener("keydown", handleDelegatedKeydown);
   window.addEventListener("keydown", handleKeydown);
 
   // ---------------------------------------------------------------------------
@@ -516,7 +423,6 @@ export function createDelegation(rootElement, actions) {
     rootElement.removeEventListener("dragleave", handleDragleave);
     rootElement.removeEventListener("drop", handleDrop);
     rootElement.removeEventListener("dragend", handleDragend);
-    rootElement.removeEventListener("keydown", handleDelegatedKeydown);
     window.removeEventListener("keydown", handleKeydown);
   };
 }

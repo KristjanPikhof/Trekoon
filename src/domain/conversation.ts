@@ -141,10 +141,6 @@ export function boardInbox(db: Database, epicId: string, actor: ConversationActo
   };
 }
 
-export function pendingConversationQuestions(db: Database, epicId: string, actor: ConversationActor): ConversationMessage[] {
-  return boardInbox(db, epicId, actor).questions.map(({ delivery, ...message }) => message);
-}
-
 function validateWrite(text: string, author: string, requestId: string): void {
   if (![text, author, requestId].every(value => typeof value === "string" && value.trim().length > 0)) {
     fail("invalid_input", "Supply a message, author and stable request ID.");

@@ -324,7 +324,6 @@ describe("task detail review surface", () => {
       epics: [{ id: "epic-1", title: "Board polish" }],
       snapshot,
       isMutating: false,
-      options: { containerClassName: "board-detail-surface board-detail-surface--modal" },
     });
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
     const relatedRule =
@@ -360,7 +359,6 @@ describe("task detail review surface", () => {
 
     expect(html).toContain("rounded-full");
     expect(html).toContain("border-white/10");
-    expect(html).toContain("bg-white/[0.035]");
     expect(html).not.toContain("rounded-md border border-[var(--board-border)] bg-white/[0.025]");
   });
 
@@ -377,6 +375,6 @@ describe("task detail review surface", () => {
     expect(html).toContain(">Epic UUID</dt>");
     expect(html).toContain("task-1");
     expect(html).toContain("epic-1");
-    expect(html).not.toContain("<details class=\"board-disclosure board-detail-nested mt-4 border-t border-[var(--board-border)] pt-4\" open>");
+    expect(html).toMatch(/<details\b(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>IDs<\/summary>/);
   });
 });

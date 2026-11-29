@@ -16,7 +16,7 @@ import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicsOverview } from "./components/EpicsOverview.js";
-import { panelClasses, renderIcon, sectionLabelClasses, escapeHtml } from "./components/helpers.js";
+import { panelClasses, renderIcon, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
 const SEARCH_FOCUS_KEYS = new Set(["/", "s"]);
 const FOCUSABLE_SELECTOR = [
@@ -37,17 +37,6 @@ const FOCUSABLE_SELECTOR = [
 // ---------------------------------------------------------------------------
 // Session token management
 // ---------------------------------------------------------------------------
-
-function resolveRuntimeSession() {
-  const url = new URL(window.location.href);
-  const queryToken = (url.searchParams.get("token") || "").trim();
-  if (queryToken.length > 0) {
-    return { token: queryToken, shouldScrubAddressBar: true };
-  }
-  const bootstrap = readJsonScript("trekoon-board-bootstrap") ?? {};
-  const bootstrapToken = typeof bootstrap?.token === "string" ? bootstrap.token.trim() : "";
-  return { token: bootstrapToken, shouldScrubAddressBar: false };
-}
 
 function scrubTokenFromAddressBar() {
   const url = new URL(window.location.href);
@@ -128,19 +117,10 @@ function createBoardShell(appElement) {
 // Boot
 // ---------------------------------------------------------------------------
 
-export async function bootLegacyBoard(options = {}) {
-  const appElement = options.mountElement instanceof HTMLElement
-    ? options.mountElement
-    : document.querySelector("#app");
-
-  if (!(appElement instanceof HTMLElement)) {
-    throw new Error("Board runtime could not find its mount element.");
-  }
-
+export async function bootBoard(appElement) {
   try {
     applyTheme(readThemePreference());
-    const runtimeSession = resolveRuntimeSession();
-    if (runtimeSession.shouldScrubAddressBar) scrubTokenFromAddressBar();
+    scrubTokenFromAddressBar();
 
     // Always fetch snapshot client-side. The bootstrap script in index.html
     // carries the workspace name and auth token; the snapshot is fetched via /api/snapshot
@@ -153,10 +133,7 @@ export async function bootLegacyBoard(options = {}) {
     if (!payload?.ok) throw new Error(payload?.error?.message || "Board request failed");
     const snapshotPayload = payload?.data?.snapshot ?? {};
 
-    const snapshot = normalizeSnapshot(snapshotPayload);
-
-    // Create store and API
-    const model = createStore(snapshot, { normalizeSnapshot });
+    const model = createStore(snapshotPayload);
     const slots = createBoardShell(appElement);
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName;
     const reader = createReadingWorkspace(slots.reader);
@@ -179,7 +156,6 @@ export async function bootLegacyBoard(options = {}) {
     let mutationOpener = null;
     let previousBodyOverflow = "";
     let previousBodyPaddingRight = "";
-    let scrollLockDepth = 0;
 
     const backgroundSlots = [
       slots.topbar,
@@ -200,10 +176,6 @@ export async function bootLegacyBoard(options = {}) {
     }
 
     function lockBackgroundScroll() {
-      if (scrollLockDepth > 0) {
-        scrollLockDepth += 1;
-        return;
-      }
       previousBodyOverflow = document.body.style.overflow;
       previousBodyPaddingRight = document.body.style.paddingRight;
       const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
@@ -211,13 +183,9 @@ export async function bootLegacyBoard(options = {}) {
       document.body.classList.add("board-scroll-locked");
       document.body.style.overflow = "hidden";
       if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
-      scrollLockDepth = 1;
     }
 
     function unlockBackgroundScroll() {
-      if (scrollLockDepth === 0) return;
-      scrollLockDepth -= 1;
-      if (scrollLockDepth > 0) return;
       document.documentElement.classList.remove("board-scroll-locked");
       document.body.classList.remove("board-scroll-locked");
       document.body.style.overflow = previousBodyOverflow;
@@ -389,8 +357,8 @@ export async function bootLegacyBoard(options = {}) {
       const selectedTask = boardState.selectedTask;
       const selectedSubtask = boardState.selectedSubtask;
       const review = boardState.taskModalOpen && boardState.selectedEpic?.pilot?.tasks.find(task => task.id === selectedTask?.id);
-      const taskModalOpen = Boolean(boardState.taskModalOpen && selectedTask && !review);
-      const subtaskModalOpen = Boolean(boardState.subtaskModalOpen && selectedSubtask);
+      const taskModalOpen = shouldUseTaskModal(boardState) && !review;
+      const subtaskModalOpen = shouldUseSubtaskModal(boardState);
       const pane = boardState.pane;
       const focusTask = model.getTaskById(boardState.focusTaskId || (!review && boardState.selectedTaskId));
 
@@ -443,18 +411,15 @@ export async function bootLegacyBoard(options = {}) {
         if (pane === "tools") workspace.update({
           selectedEpic: boardState.selectedEpic,
           selectedTask,
-          searchScope: boardState.searchScope,
           snapshotEpics: store.snapshot.epics,
           store,
           activeTaskGroups: boardState.activeTaskGroups,
           activeTasks: boardState.activeTasks,
           recentlyDoneTasks: boardState.recentlyDoneTasks,
-          visibleTasks: boardState.visibleTasks,
         });
 
         taskModal.update(taskModalOpen ? {
           task: selectedTask,
-          notice: store.notice,
           epics: store.snapshot.epics,
           snapshot: store.snapshot,
           isMutating: store.isMutating,
@@ -482,7 +447,7 @@ export async function bootLegacyBoard(options = {}) {
       }
     }
 
-    const api = createApi(model, { sessionToken: runtimeSession.token, rerender });
+    const api = createApi(model, { rerender });
 
     const thread = createConversationThread({ api, model }).mount(reader.threadHost);
 
@@ -493,7 +458,6 @@ export async function bootLegacyBoard(options = {}) {
     // Capture the handle so we can tear it down on page unload (and so tests
     // and future teardown paths can dispose the EventSource).
     const snapshotSubscription = subscribeSnapshotStream(model, {
-      sessionToken: runtimeSession.token,
       rerender,
     });
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -536,7 +500,7 @@ export async function bootLegacyBoard(options = {}) {
         }
       },
       focusSearch: () => document.querySelector("#board-search-input")?.focus({ preventScroll: true }),
-      focusTaskDetail: () => document.querySelector(".board-drawer, .board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
+      focusTaskDetail: () => document.querySelector(".board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       searchFocusKeys: SEARCH_FOCUS_KEYS,
     });
 
@@ -589,8 +553,6 @@ export async function bootLegacyBoard(options = {}) {
         else if (pane === "tools") slots.tools.querySelector("button")?.focus();
         else reader.focus(pane, model.store.focusTaskId, model.store.selectedEpicId);
       },
-      showBoard: () => actions.showBoard(),
-      scrollToDetail: () => document.querySelector(".board-drawer, .board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       setView: (view) => actions.setView(view),
       copyEpicId: (id) => actions.copyEpicId(id),
       toggleTheme: () => {
@@ -645,12 +607,8 @@ export async function bootLegacyBoard(options = {}) {
       getTaskStatus: (id) => actions.getTaskStatus(id),
       setDragFeedback: (feedback) => actions.setDragFeedback(feedback),
       changeEpicStatus: (epicId, status) => actions.changeEpicStatus(epicId, status),
-      bulkSetStatus: (epicId, status) => actions.bulkSetStatus(epicId, status),
-      toggleEpicStatusFilter: (status) => actions.toggleEpicStatusFilter(status),
       toggleTaskStatusFilter: (status) => actions.toggleTaskStatusFilter(status),
-      resetEpicFilter: () => actions.resetEpicFilter(),
       resetTaskFilter: () => actions.resetTaskFilter(),
-      loadMoreDoneEpics: () => actions.loadMoreDoneEpics(),
       loadMoreDoneTasks: () => actions.loadMoreDoneTasks(),
       handleKeydown: (event) => actions.handleKeydown(event),
     });
@@ -673,7 +631,6 @@ export async function bootLegacyBoard(options = {}) {
     });
 
     // Initial render
-    applyTheme(model.store.theme);
     rerender();
   } catch (error) {
     appElement.innerHTML = `
@@ -689,8 +646,4 @@ export async function bootLegacyBoard(options = {}) {
       </section>
     `;
   }
-}
-
-if (window.__TREKOON_BOARD_BOOTSTRAP__ !== "main") {
-  void bootLegacyBoard();
 }
