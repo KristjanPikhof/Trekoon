@@ -1043,7 +1043,7 @@ export class TrackerDomain {
   }
 
   searchEpicScope(epicId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = this.collectSearchMatches(this.collectEpicSearchScope(epicId), searchText, fields);
+    const matches = collectSearchMatches(this.collectEpicSearchScope(epicId), searchText, fields);
     return {
       matches,
       summary: summarizeMatches(matches),
@@ -1051,7 +1051,7 @@ export class TrackerDomain {
   }
 
   searchTaskScope(taskId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = this.collectSearchMatches(this.collectTaskSearchScope(taskId), searchText, fields);
+    const matches = collectSearchMatches(this.collectTaskSearchScope(taskId), searchText, fields);
     return {
       matches,
       summary: summarizeMatches(matches),
@@ -1059,7 +1059,7 @@ export class TrackerDomain {
   }
 
   searchSubtaskScope(subtaskId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = this.collectSearchMatches(this.collectSubtaskSearchScope(subtaskId), searchText, fields);
+    const matches = collectSearchMatches(this.collectSubtaskSearchScope(subtaskId), searchText, fields);
     return {
       matches,
       summary: summarizeMatches(matches),
@@ -1485,14 +1485,6 @@ export class TrackerDomain {
       .get(sourceId, dependsOnId) as DependencyRow | null;
 
     return row ? mapDependency(row) : null;
-  }
-
-  private collectSearchMatches(
-    nodes: readonly SearchNode[],
-    searchText: string,
-    fields: readonly SearchField[],
-  ): readonly SearchEntityMatch[] {
-    return collectSearchMatches(nodes, searchText, fields);
   }
 
   private wouldCreateCycle(sourceId: string, dependsOnId: string): boolean {
