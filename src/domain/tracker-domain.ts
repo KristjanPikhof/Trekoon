@@ -18,7 +18,6 @@ import {
   type EpicTreeDetailed,
   type EpicRecord,
   type EpicTree,
-  type NodeKind,
   type ReverseDependencyNode,
   type SearchEntityMatch,
   type SearchField,
@@ -1244,15 +1243,6 @@ export class TrackerDomain {
     return result.changes;
   }
 
-  getDependency(id: string): DependencyRecord | null {
-    const row = this.#db
-      .query(
-        "SELECT id, source_id, source_kind, depends_on_id, depends_on_kind, created_at, updated_at FROM dependencies WHERE id = ?;",
-      )
-      .get(id) as DependencyRow | null;
-    return row ? mapDependency(row) : null;
-  }
-
   listDependencies(sourceId: string): readonly DependencyRecord[] {
     const normalizedSourceId: string = assertNonEmpty("sourceId", sourceId);
     this.resolveNodeKind(normalizedSourceId);
@@ -1574,16 +1564,4 @@ export class TrackerDomain {
 
     return unresolved;
   }
-}
-
-export function parseNodeKind(kind: string): NodeKind {
-  if (kind === "epic" || kind === "task" || kind === "subtask") {
-    return kind;
-  }
-
-  throw new DomainError({
-    code: "invalid_input",
-    message: `unsupported node kind: ${kind}`,
-    details: { kind },
-  });
 }
