@@ -66,17 +66,13 @@ describe("board app delegated action wiring", () => {
     expect(cancelDelete).toHaveBeenCalledTimes(1);
   });
 
-  test("closes transient workspace action menus when switching views", () => {
+  test("routes the workspace view switch", () => {
     const listeners = new Map<string, EventListener>();
-    const openMenu = { open: true };
     const root = {
       addEventListener(type: string, listener: EventListener) {
         listeners.set(type, listener);
       },
       removeEventListener() {},
-      querySelectorAll(selector: string) {
-        return selector === "details.board-wh__actions-menu[open]" ? [openMenu] : [];
-      },
     } as unknown as HTMLElement;
 
     globalThis.window = {
@@ -99,7 +95,6 @@ describe("board app delegated action wiring", () => {
 
     listeners.get("click")?.({ target: rowsButton } as unknown as Event);
 
-    expect(openMenu.open).toBe(false);
     expect(setView).toHaveBeenCalledWith("list");
   });
 

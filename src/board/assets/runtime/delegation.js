@@ -12,12 +12,6 @@ import { isValidTransition } from "../state/utils.js";
  * @returns {() => void} Teardown function that removes every listener.
  */
 export function createDelegation(rootElement, actions) {
-  function closeWorkspaceActionMenus() {
-    for (const menu of rootElement.querySelectorAll("details.board-wh__actions-menu[open]")) {
-      menu.open = false;
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Click delegation
   // ---------------------------------------------------------------------------
@@ -142,42 +136,36 @@ export function createDelegation(rootElement, actions) {
     // -- Status filter pills ---------------------------------------------------
     const epicFilterEl = target.closest("[data-toggle-epic-status-filter]");
     if (epicFilterEl) {
-      closeWorkspaceActionMenus();
       actions.toggleEpicStatusFilter(epicFilterEl.dataset.toggleEpicStatusFilter);
       return;
     }
 
     const taskFilterEl = target.closest("[data-toggle-task-status-filter]");
     if (taskFilterEl) {
-      closeWorkspaceActionMenus();
       actions.toggleTaskStatusFilter(taskFilterEl.dataset.toggleTaskStatusFilter);
       return;
     }
 
     const resetEpicFilterEl = target.closest("[data-reset-epic-filter]");
     if (resetEpicFilterEl) {
-      closeWorkspaceActionMenus();
       actions.resetEpicFilter();
       return;
     }
 
     const resetTaskFilterEl = target.closest("[data-reset-task-filter]");
     if (resetTaskFilterEl) {
-      closeWorkspaceActionMenus();
       actions.resetTaskFilter();
       return;
     }
 
     const loadMoreDoneEpicsEl = target.closest("[data-load-more-done-epics]");
     if (loadMoreDoneEpicsEl) {
-      closeWorkspaceActionMenus();
       actions.loadMoreDoneEpics();
       return;
     }
 
     const loadMoreDoneTasksEl = target.closest("[data-load-more-done-tasks]");
     if (loadMoreDoneTasksEl) {
-      closeWorkspaceActionMenus();
       actions.loadMoreDoneTasks();
       return;
     }
@@ -196,14 +184,12 @@ export function createDelegation(rootElement, actions) {
     }
     const navEl = target.closest("[data-nav]");
     if (navEl) {
-      closeWorkspaceActionMenus();
       if (navEl.dataset.nav === "epics") actions.showEpics();
       return;
     }
 
     const navBoardEl = target.closest("[data-nav-board]");
     if (navBoardEl) {
-      closeWorkspaceActionMenus();
       actions.showBoard();
       return;
     }
@@ -226,19 +212,12 @@ export function createDelegation(rootElement, actions) {
 
     const viewEl = target.closest("[data-view]");
     if (viewEl) {
-      closeWorkspaceActionMenus();
       actions.setView(viewEl.dataset.view);
       return;
     }
 
-    // -- Generic actions (toggle-theme, confirm-delete, cancel-delete) --------
-
-    const actionEl = target.closest("[data-action]");
-    if (actionEl) {
-      const action = actionEl.dataset.action;
-      if (action === "toggle-theme") actions.toggleTheme();
-      if (action === "confirm-delete") actions.confirmDelete();
-      if (action === "cancel-delete") actions.cancelDelete();
+    if (target.closest('[data-action="toggle-theme"]')) {
+      actions.toggleTheme();
       return;
     }
 
@@ -246,7 +225,6 @@ export function createDelegation(rootElement, actions) {
 
     const openEpicEl = target.closest("[data-open-epic]");
     if (openEpicEl) {
-      closeWorkspaceActionMenus();
       actions.openEpic(openEpicEl.dataset.openEpic || null);
       return;
     }
@@ -278,7 +256,6 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleChange(event) {
     if (event.target.id === "board-epic-select") {
-      closeWorkspaceActionMenus();
       actions.selectEpic(event.target.value || null);
       return;
     }
