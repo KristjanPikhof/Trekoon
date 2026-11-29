@@ -19,24 +19,24 @@ import { type CliContext, type CliResult, type OutputMode } from "./command-type
 import { CLI_VERSION } from "./version";
 import { resolveStoragePaths } from "../storage/path";
 
-const SUPPORTED_ROOT_COMMANDS: readonly string[] = [
-  "help",
-  "board",
-  "init",
-  "quickstart",
-  "session",
-  "epic",
-  "pilot",
-  "task",
-  "subtask",
-  "dep",
-  "events",
-  "migrate",
-  "sync",
-  "skills",
-  "update",
-  "wipe",
-];
+const COMMANDS = new Map<string, (context: CliContext) => Promise<CliResult>>([
+  ["help", runHelp],
+  ["board", runBoard],
+  ["init", runInit],
+  ["quickstart", runQuickstart],
+  ["session", runSession],
+  ["epic", runEpic],
+  ["pilot", runPilot],
+  ["task", runTask],
+  ["subtask", runSubtask],
+  ["dep", runDep],
+  ["events", runEvents],
+  ["migrate", runMigrate],
+  ["sync", runSync],
+  ["skills", runSkills],
+  ["update", (context) => runSkills({ ...context, args: ["update", ...context.args] })],
+  ["wipe", runWipe],
+]);
 
 // A role-bearing child can inspect context and can write through the pilot domain.
 function isScopedCommand(command:string,args:readonly string[]):boolean {
@@ -246,14 +246,15 @@ export async function executeShell(parsed: ParsedInvocation, cwd: string = proce
     );
   }
 
-  if (!SUPPORTED_ROOT_COMMANDS.includes(parsed.command)) {
+  const runCommand = COMMANDS.get(parsed.command);
+  if (!runCommand) {
     return withStorageRootDiagnostics(
       failResult({
       command: "shell",
       human: `Unknown command: ${parsed.command}\nRun 'trekoon --help' for usage.`,
       data: {
         command: parsed.command,
-        supportedCommands: SUPPORTED_ROOT_COMMANDS,
+        supportedCommands: [...COMMANDS.keys()],
       },
       error: {
         code: "unknown_command",
@@ -278,70 +279,6 @@ export async function executeShell(parsed: ParsedInvocation, cwd: string = proce
     cwd,
   };
 
-  let result: CliResult;
-
-  switch (parsed.command) {
-    case "help":
-      result = await runHelp(context);
-      break;
-    case "board":
-      result = await runBoard(context);
-      break;
-    case "init":
-      result = await runInit(context);
-      break;
-    case "quickstart":
-      result = await runQuickstart(context);
-      break;
-    case "wipe":
-      result = await runWipe(context);
-      break;
-    case "pilot":
-      result = await runPilot(context);
-      break;
-    case "epic":
-      result = await runEpic(context);
-      break;
-    case "task":
-      result = await runTask(context);
-      break;
-    case "subtask":
-      result = await runSubtask(context);
-      break;
-    case "dep":
-      result = await runDep(context);
-      break;
-    case "events":
-      result = await runEvents(context);
-      break;
-    case "migrate":
-      result = await runMigrate(context);
-      break;
-    case "sync":
-      result = await runSync(context);
-      break;
-    case "session":
-      result = await runSession(context);
-      break;
-    case "skills":
-      result = await runSkills(context);
-      break;
-    case "update":
-      // Route `trekoon update` to `trekoon skills update` internally.
-      result = await runSkills({ ...context, args: ["update", ...context.args] });
-      break;
-    default:
-      result = failResult({
-        command: "shell",
-        human: `Unhandled command: ${parsed.command}`,
-        data: { command: parsed.command },
-        error: {
-          code: "unhandled_command",
-          message: `No shell handler for '${parsed.command}'`,
-        },
-      });
-      break;
-  }
-
+  const result = await runCommand(context);
   return withStorageRootDiagnostics(result, cwd);
 }

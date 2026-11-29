@@ -499,7 +499,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `sync_failed` | Sync pull or push operation failed. |
 | `tracked_ignored_mismatch` | Worktree is tracked by Trekoon but its path is in `.gitignore`, or vice-versa. |
 | `unauthorized` | Request lacks valid authentication credentials. |
-| `unhandled_command` | Command matched a known group but no case handled the subcommand. |
+| `unhandled_command` | Reserved for compatibility with earlier CLI versions. |
 | `unknown_command` | Top-level command token is not recognised. |
 | `unknown_option` | An option flag passed to the command is not recognised. |
 | `unsupported_entity_kind` | Sync resolve encountered an entity kind that the writer does not handle. |
