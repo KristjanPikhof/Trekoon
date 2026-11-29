@@ -38,17 +38,6 @@ const FOCUSABLE_SELECTOR = [
 // Session token management
 // ---------------------------------------------------------------------------
 
-function resolveRuntimeSession() {
-  const url = new URL(window.location.href);
-  const queryToken = (url.searchParams.get("token") || "").trim();
-  if (queryToken.length > 0) {
-    return { token: queryToken, shouldScrubAddressBar: true };
-  }
-  const bootstrap = readJsonScript("trekoon-board-bootstrap") ?? {};
-  const bootstrapToken = typeof bootstrap?.token === "string" ? bootstrap.token.trim() : "";
-  return { token: bootstrapToken, shouldScrubAddressBar: false };
-}
-
 function scrubTokenFromAddressBar() {
   const url = new URL(window.location.href);
   if (!url.searchParams.has("token") || typeof window.history?.replaceState !== "function") return;
@@ -131,8 +120,7 @@ function createBoardShell(appElement) {
 export async function bootBoard(appElement) {
   try {
     applyTheme(readThemePreference());
-    const runtimeSession = resolveRuntimeSession();
-    if (runtimeSession.shouldScrubAddressBar) scrubTokenFromAddressBar();
+    scrubTokenFromAddressBar();
 
     // Always fetch snapshot client-side. The bootstrap script in index.html
     // carries the workspace name and auth token; the snapshot is fetched via /api/snapshot
@@ -465,7 +453,7 @@ export async function bootBoard(appElement) {
       }
     }
 
-    const api = createApi(model, { sessionToken: runtimeSession.token, rerender });
+    const api = createApi(model, { rerender });
 
     const thread = createConversationThread({ api, model }).mount(reader.threadHost);
 
@@ -476,7 +464,6 @@ export async function bootBoard(appElement) {
     // Capture the handle so we can tear it down on page unload (and so tests
     // and future teardown paths can dispose the EventSource).
     const snapshotSubscription = subscribeSnapshotStream(model, {
-      sessionToken: runtimeSession.token,
       rerender,
     });
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {

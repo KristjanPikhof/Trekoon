@@ -208,7 +208,7 @@ describe("mutation queue", () => {
         this.store.snapshot = { ...this.store.snapshot, ...delta };
       },
     };
-    const api = createApi(model, { sessionToken: "", rerender: () => {}, requestTimeoutMs: 10 });
+    const api = createApi(model, { rerender: () => {}, requestTimeoutMs: 10 });
 
     api.patchTask("task-1", { title: "Retry me" }, (snapshot: Snapshot) => snapshot);
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -254,7 +254,7 @@ describe("mutation queue", () => {
         this.store.snapshot = { ...this.store.snapshot, ...delta };
       },
     };
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.createSubtask({ taskId: "task-1", title: "Write tests", description: "", status: "todo" }, (snapshot: Snapshot) => snapshot);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -301,7 +301,7 @@ describe("mutation queue", () => {
         this.store.snapshot = { ...this.store.snapshot, ...delta };
       },
     };
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.deleteSubtask("subtask-1", (snapshot: Snapshot) => snapshot);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -338,7 +338,7 @@ describe("mutation queue", () => {
         this.store.snapshot = { ...this.store.snapshot, ...delta };
       },
     };
-    const api = createApi(model, { sessionToken: "", rerender: () => {}, requestTimeoutMs: 10 });
+    const api = createApi(model, { rerender: () => {}, requestTimeoutMs: 10 });
 
     api.addDependency("task-1", "task-2", (snapshot: Snapshot) => snapshot);
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -389,7 +389,7 @@ describe("mutation queue", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(store, { sessionToken: "", rerender: () => {} });
+    const api = createApi(store, { rerender: () => {} });
     const input = { taskId: "task-1", title: "Write tests", description: "Regression coverage", status: "todo" };
 
     api.createSubtask(input, (snapshot: Snapshot, optimisticId?: string) => (
@@ -439,7 +439,7 @@ describe("mutation queue", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(store, { sessionToken: "", rerender: () => {} });
+    const api = createApi(store, { rerender: () => {} });
 
     api.addDependency("task-1", "task-2", (snapshot: Snapshot, optimisticId?: string) => (
       addDependencyInSnapshot(snapshot, "task-1", "task-2", normalizeSnapshot, optimisticId ?? null)

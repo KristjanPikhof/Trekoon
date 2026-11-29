@@ -486,12 +486,11 @@ export function createMutationQueue(model, rerender) {
  *
  * @param {object} model - Store model from createStore
  * @param {object} options
- * @param {string} options.sessionToken - Auth token for API requests
  * @param {function} options.rerender - Trigger a UI rerender
  * @returns {object} API methods: patchTask, patchSubtask, createSubtask, deleteSubtask, addDependency, removeDependency
  */
 export function createApi(model, options) {
-  const { sessionToken, rerender, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = options;
+  const { rerender, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = options;
   let lastFailedMutation = null;
 
   function enqueueMutation(definition) {
@@ -537,9 +536,6 @@ export function createApi(model, options) {
     const timeoutMs = Number.isFinite(requestOptions.timeoutMs) && requestOptions.timeoutMs > 0
       ? requestOptions.timeoutMs
       : requestTimeoutMs;
-    if (sessionToken.length > 0) {
-      headers.set("authorization", `Bearer ${sessionToken}`);
-    }
     if (requestOptions.body && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
@@ -815,7 +811,6 @@ export function createApi(model, options) {
  *
  * @param {object} model - Store with `applySnapshotDelta` method
  * @param {object} options
- * @param {string} options.sessionToken - Auth token for API parity; EventSource uses the same-origin HttpOnly cookie.
  * @param {function} options.rerender - Trigger UI rerender after applying deltas
  * @param {typeof EventSource} [options.EventSourceCtor] - Constructor override for tests
  * @param {string} [options.path] - Override stream path; default /api/snapshot/stream

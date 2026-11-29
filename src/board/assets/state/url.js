@@ -3,7 +3,7 @@
  *
  * Serializes epic, task, search, and view into the URL hash so that
  * browser back/forward and refresh preserve board navigation.
- * Theme stays in localStorage; token stays in sessionStorage.
+ * The theme stays in localStorage. The server authenticates the board with a cookie.
  */
 
 const DEFAULT_VIEW = "kanban";

@@ -91,7 +91,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     const actions = createBoardActions({
       model,
@@ -126,7 +126,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     const actions = createBoardActions({
       model,
@@ -161,7 +161,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
     const actions = createBoardActions({
       model,
       api,
@@ -207,7 +207,7 @@ describe("lazy If-Match resolution via normalized store", () => {
       subtasks: [],
       dependencies: [],
     });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     const actions = createBoardActions({
       model,

@@ -64,7 +64,7 @@ describe("client If-Match header", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const model = createTestModel({ ...emptySnapshot(), tasks: [{ id: "task-1", title: "T", status: "todo", version: 7 }] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.patchTask("task-1", { title: "Renamed" }, (snap: Snapshot) => snap, { ifMatchVersion: 7 });
     await waitForQueueTurn();
@@ -80,7 +80,7 @@ describe("client If-Match header", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const model = createTestModel(emptySnapshot());
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.patchEpic("epic-1", { status: "todo" }, (snap: Snapshot) => snap, { ifMatchVersion: 1 });
     await waitForQueueTurn();
@@ -107,7 +107,7 @@ describe("client If-Match header", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const model = createTestModel({ ...emptySnapshot(), tasks: [{ id: "task-1", title: "T", status: "todo" }] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.patchTask("task-1", { title: "Renamed" }, (snap: Snapshot) => snap);
     await waitForQueueTurn();
@@ -123,7 +123,7 @@ describe("client If-Match header", () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const model = createTestModel({ ...emptySnapshot(), tasks: [{ id: "task-1", title: "T", status: "todo" }] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.patchTask("task-1", { title: "Renamed" }, (snap: Snapshot) => snap, { ifMatchVersion: -1 });
     await waitForQueueTurn();
@@ -153,7 +153,7 @@ describe("409 precondition_failed rollback", () => {
 
     const original = { id: "task-1", title: "Original", status: "todo", description: "", epicId: "epic-1", version: 7 };
     const model = createTestModel({ ...emptySnapshot(), tasks: [original] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     // Optimistic mutation: rename the task.
     api.patchTask(
@@ -195,7 +195,7 @@ describe("409 precondition_failed rollback", () => {
     const task = { id: "task-1", title: "Original", status: "todo", description: "", epicId: "epic-1", version: 3 };
     const otherTask = { id: "task-2", title: "Other", status: "todo", description: "", epicId: "epic-1", version: 1 };
     const model = createTestModel({ ...emptySnapshot(), tasks: [task, otherTask] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     // Optimistic rename of task-1.
     api.patchTask(
@@ -243,7 +243,7 @@ describe("409 precondition_failed rollback", () => {
 
     const task = { id: "task-1", title: "Original", status: "todo", description: "", epicId: "epic-1", version: 3 };
     const model = createTestModel({ ...emptySnapshot(), tasks: [task] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.patchTask(
       "task-1",
@@ -292,7 +292,7 @@ describe("409 precondition_failed rollback", () => {
 
     const original = { id: "task-1", title: "Original", status: "todo", description: "", epicId: "epic-1", version: 7 };
     const model = createTestModel({ ...emptySnapshot(), tasks: [original] });
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
 
     api.patchTask(
       "task-1",
@@ -329,7 +329,7 @@ test("steering pins the reviewed revision and reuses its request key after a dro
   });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
   const model = createTestModel(emptySnapshot());
-  const api = createApi(model, { sessionToken: "", rerender() {} });
+  const api = createApi(model, { rerender() {} });
   api.steerPilot("e", "t", 3, "Check the denial journey.");
   await waitForQueueTurn();
   expect(api.retryLastFailedMutation()).toBeTrue();

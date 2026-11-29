@@ -48,7 +48,7 @@ describe("stable mutationId for retry compare", () => {
   test("lastFailedMutation is cleared when the same mutation succeeds", async () => {
     const model = makeModel();
     stubFetch([{ ok: false }, { ok: true }]);
-    const api = createApi(model, { sessionToken: "", rerender: () => {} });
+    const api = createApi(model, { rerender: () => {} });
     api.postConversation("epic-1", { kind: "comment", text: "Ready" }, { requestId: crypto.randomUUID() });
     await waitForQueue();
 
@@ -67,7 +67,6 @@ describe("stable mutationId for retry compare", () => {
     stubFetch([{ ok: false }, { ok: false }]);
 
     const api = createApi(model, {
-      sessionToken: "test-token",
       rerender: () => {},
       requestTimeoutMs: 2000,
     });
@@ -102,7 +101,6 @@ describe("stable mutationId for retry compare", () => {
     stubFetch([{ ok: false }]);
 
     const api = createApi(model, {
-      sessionToken: "test-token",
       rerender: () => {},
       requestTimeoutMs: 2000,
     });
@@ -137,7 +135,6 @@ describe("stable mutationId for retry compare", () => {
     }) as unknown as typeof fetch;
 
     const api = createApi(model, {
-      sessionToken: "tok",
       rerender: () => {},
       requestTimeoutMs: 2000,
     });

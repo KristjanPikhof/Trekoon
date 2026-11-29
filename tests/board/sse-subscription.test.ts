@@ -98,40 +98,11 @@ describe("subscribeSnapshotStream", () => {
     const model = createMockModel();
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "secret-token",
       rerender: () => {},
       EventSourceCtor: Ctor,
     });
 
     expect(instances).toHaveLength(1);
-    expect(instances[0]?.url).toBe("/api/snapshot/stream");
-    handle.dispose();
-  });
-
-  test("uses the stream path unchanged even when the session token contains URL-sensitive characters", () => {
-    const { Ctor, instances } = createMockEventSourceCtor();
-    const model = createMockModel();
-
-    const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok with spaces & symbols",
-      rerender: () => {},
-      EventSourceCtor: Ctor,
-    });
-
-    expect(instances[0]?.url).toBe("/api/snapshot/stream");
-    handle.dispose();
-  });
-
-  test("omits token query parameter when sessionToken is empty", () => {
-    const { Ctor, instances } = createMockEventSourceCtor();
-    const model = createMockModel();
-
-    const handle = subscribeSnapshotStream(model, {
-      sessionToken: "",
-      rerender: () => {},
-      EventSourceCtor: Ctor,
-    });
-
     expect(instances[0]?.url).toBe("/api/snapshot/stream");
     handle.dispose();
   });
@@ -142,7 +113,6 @@ describe("subscribeSnapshotStream", () => {
     let rerenderCount = 0;
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {
         rerenderCount += 1;
       },
@@ -168,7 +138,6 @@ describe("subscribeSnapshotStream", () => {
     let rerenderCount = 0;
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {
         rerenderCount += 1;
       },
@@ -194,7 +163,6 @@ describe("subscribeSnapshotStream", () => {
 
     try {
       const handle = subscribeSnapshotStream(model, {
-        sessionToken: "tok",
         rerender: () => {
           rerenderCount += 1;
         },
@@ -216,7 +184,6 @@ describe("subscribeSnapshotStream", () => {
     const model = createMockModel();
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {},
       EventSourceCtor: Ctor,
     });
@@ -231,7 +198,6 @@ describe("subscribeSnapshotStream", () => {
     const model = createMockModel();
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {},
       EventSourceCtor: Ctor,
     });
@@ -246,7 +212,6 @@ describe("subscribeSnapshotStream", () => {
     const model = createMockModel();
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {},
       EventSourceCtor: Ctor,
     });
@@ -262,7 +227,6 @@ describe("subscribeSnapshotStream", () => {
     const model = createMockModel();
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {},
       EventSourceCtor: Ctor,
     });
@@ -285,7 +249,6 @@ describe("subscribeSnapshotStream", () => {
     let rerenderCount = 0;
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {
         rerenderCount += 1;
       },
@@ -305,7 +268,6 @@ describe("subscribeSnapshotStream", () => {
     let rerenderCount = 0;
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {
         rerenderCount += 1;
       },
@@ -336,7 +298,6 @@ describe("subscribeSnapshotStream", () => {
     let rerenderCount = 0;
 
     subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {
         rerenderCount += 1;
       },
@@ -360,7 +321,6 @@ describe("subscribeSnapshotStream", () => {
     const model = createMockModel();
 
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {},
       EventSourceCtor: Ctor,
     });
@@ -373,7 +333,6 @@ describe("subscribeSnapshotStream", () => {
   test("returns a no-op disposer when EventSource is unavailable", () => {
     const model = createMockModel();
     const handle = subscribeSnapshotStream(model, {
-      sessionToken: "tok",
       rerender: () => {},
       EventSourceCtor: undefined,
     });
