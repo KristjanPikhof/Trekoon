@@ -15,6 +15,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Fixed
 
+- The Epics list, archive and reviewed plan now use the same page width as the conversation. Long titles have room to wrap, and progress and task status line up at the right edge on desktop.
 - Expanding a brief no longer repeats its opening text. Disconnect and stale-update notices now show a warning icon.
 - The subtask editor keeps its heading and Close button visible at tablet widths and 200% zoom. On touchscreens, a proof link and its Copy button each have their own tap target.
 
