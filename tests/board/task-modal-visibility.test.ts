@@ -163,15 +163,7 @@ describe("task modal visibility actions", () => {
     expect(model.getState().screen).toBe("epics");
   });
 
-  test("showBoard clears taskModalOpen", () => {
-    const { model, actions } = buildHarness();
-    actions.selectTask("task-1");
 
-    actions.showBoard();
-
-    expect(model.getState().taskModalOpen).toBe(false);
-    expect(model.getState().selectedTaskId).toBeNull();
-  });
 });
 
 describe("shouldUseTaskModal predicate", () => {

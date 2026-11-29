@@ -1,5 +1,5 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
-import { DEFAULT_DONE_REVIEW_LIMIT, DEFAULT_STATUS_FILTER, orderEpicsNewestFirst } from "./store.js";
+import { DEFAULT_DONE_REVIEW_LIMIT, DEFAULT_STATUS_FILTER } from "./store.js";
 import { isValidTransition } from "./utils.js";
 
 function cloneSnapshot(snapshot) {
@@ -294,26 +294,6 @@ export function createBoardActions(options) {
         pane: "conversation",
         focusTaskId: null,
         search: "",
-        selectedTaskId: null,
-        selectedSubtaskId: null,
-        taskModalOpen: false,
-      });
-    },
-    showBoard() {
-      const boardState = getBoardState();
-      const fallbackEpicId = boardState.selectedEpicId
-        || boardState.visibleEpics[0]?.id
-        || orderEpicsNewestFirst(store.snapshot.epics)[0]?.id
-        || null;
-      if (!fallbackEpicId) {
-        return;
-      }
-
-      cancelPendingSearch({ syncInput: false });
-      closeNotesPanel();
-      transition({
-        screen: "tasks",
-        selectedEpicId: fallbackEpicId,
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,

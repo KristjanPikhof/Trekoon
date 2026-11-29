@@ -188,18 +188,6 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
-    const navBoardEl = target.closest("[data-nav-board]");
-    if (navBoardEl) {
-      actions.showBoard();
-      return;
-    }
-
-    const navDetailEl = target.closest("[data-nav-detail]");
-    if (navDetailEl) {
-      actions.scrollToDetail();
-      return;
-    }
-
     // -- Notes panel toggle ---------------------------------------------------
 
     const toggleNotesEl = target.closest("[data-toggle-notes]");

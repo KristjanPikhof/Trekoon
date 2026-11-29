@@ -556,8 +556,6 @@ export async function bootBoard(appElement) {
         else if (pane === "tools") slots.tools.querySelector("button")?.focus();
         else reader.focus(pane, model.store.focusTaskId, model.store.selectedEpicId);
       },
-      showBoard: () => actions.showBoard(),
-      scrollToDetail: () => document.querySelector(".board-drawer, .board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       setView: (view) => actions.setView(view),
       copyEpicId: (id) => actions.copyEpicId(id),
       toggleTheme: () => {
