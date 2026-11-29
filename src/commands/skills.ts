@@ -735,11 +735,7 @@ function probeSymlink(linkPath: string, expectedTarget: string): ProbeResult {
       return { path: linkPath, expectedTarget: resolvedExpected, status: "stale", currentTarget: resolvedCurrent };
     }
 
-    if (stat.isDirectory()) {
-      return { path: linkPath, expectedTarget: resolvedExpected, status: "legacy", currentTarget: null };
-    }
-
-    // Unexpected file type — treat as legacy.
+    // Old directories and other non-symlink entries are migrated by update.
     return { path: linkPath, expectedTarget: resolvedExpected, status: "legacy", currentTarget: null };
   } catch {
     return { path: linkPath, expectedTarget: resolvedExpected, status: "not_installed", currentTarget: null };
@@ -778,15 +774,6 @@ function repairSymlink(probe: ProbeResult): RepairResult {
     case "not_installed":
       return { probe, action: "skipped" };
   }
-}
-
-/** Probe and repair, but skip (don't create) when not already installed. */
-function probeAndRepairIfInstalled(linkPath: string, expectedTarget: string): RepairResult {
-  const probe = probeSymlink(linkPath, expectedTarget);
-  if (probe.status === "not_installed") {
-    return { probe, action: "skipped" };
-  }
-  return repairSymlink(probe);
 }
 
 /** Probe and repair local anchor using directory copy instead of symlinks. */
@@ -930,13 +917,13 @@ function runSkillsUpdate(context: CliContext): CliResult {
   try {
     // Global anchor: ~/.agents/skills/trekoon → bundled package dir.
     const globalAnchorPath: string = join(home, ".agents", "skills", "trekoon");
-    entries.push({ scope: "global", label: "anchor", repair: probeAndRepairIfInstalled(globalAnchorPath, sourceDir) });
+    entries.push({ scope: "global", label: "anchor", repair: repairSymlink(probeSymlink(globalAnchorPath, sourceDir)) });
 
     // Global editor links: <editor-global-skills>/trekoon → global anchor.
     for (const editor of EDITOR_NAMES) {
       const editorSkillsDir: string = resolveGlobalEditorSkillsDir(editor);
       const linkPath: string = join(editorSkillsDir, "trekoon");
-      entries.push({ scope: "global", label: editor, repair: probeAndRepairIfInstalled(linkPath, globalAnchorPath) });
+      entries.push({ scope: "global", label: editor, repair: repairSymlink(probeSymlink(linkPath, globalAnchorPath)) });
     }
 
     // Local anchor: <cwd>/.agents/skills/trekoon — directory copy of bundled source.
