@@ -7,42 +7,6 @@
  * - unmount()        cleans up and removes content.
  */
 
-/**
- * Save and restore the value + cursor of an input or textarea across a DOM write.
- *
- * @param {HTMLElement} container
- * @param {string}      selector  CSS selector for the input element
- * @param {() => void}  writeFn   Function that mutates the DOM
- */
-export function preserveInput(container, selector, writeFn) {
-  const input = container.querySelector(selector);
-  const state = input
-    ? {
-        value: input.value,
-        selectionStart: input.selectionStart,
-        selectionEnd: input.selectionEnd,
-        focused: document.activeElement === input,
-      }
-    : null;
-
-  writeFn();
-
-  if (state) {
-    const restored = container.querySelector(selector);
-    if (restored) {
-      restored.value = state.value;
-      if (state.focused) {
-        restored.focus({ preventScroll: true });
-        try {
-          restored.setSelectionRange(state.selectionStart, state.selectionEnd);
-        } catch {
-          // setSelectionRange not supported on all input types
-        }
-      }
-    }
-  }
-}
-
 const FORM_ROOT_SELECTOR = [
   "form",
   "[data-form-id]",
