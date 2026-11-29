@@ -252,11 +252,7 @@ export function hasLongTaskTitle(title) {
   return trimmed.length > 72 || trimmed.split("\n").length > 2;
 }
 
-export function isCompactViewport() {
-  return typeof window !== "undefined" && window.matchMedia?.("(max-width: 900px)")?.matches;
-}
-
-export function shouldUseTaskModal(boardState, store) {
+export function shouldUseTaskModal(boardState) {
   return Boolean(boardState?.taskModalOpen && boardState?.selectedTask);
 }
 

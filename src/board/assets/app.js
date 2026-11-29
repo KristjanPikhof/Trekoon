@@ -16,7 +16,7 @@ import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicsOverview } from "./components/EpicsOverview.js";
-import { panelClasses, renderIcon, sectionLabelClasses, escapeHtml } from "./components/helpers.js";
+import { panelClasses, renderIcon, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
 const SEARCH_FOCUS_KEYS = new Set(["/", "s"]);
 const FOCUSABLE_SELECTOR = [
@@ -389,8 +389,8 @@ export async function bootLegacyBoard(options = {}) {
       const selectedTask = boardState.selectedTask;
       const selectedSubtask = boardState.selectedSubtask;
       const review = boardState.taskModalOpen && boardState.selectedEpic?.pilot?.tasks.find(task => task.id === selectedTask?.id);
-      const taskModalOpen = Boolean(boardState.taskModalOpen && selectedTask && !review);
-      const subtaskModalOpen = Boolean(boardState.subtaskModalOpen && selectedSubtask);
+      const taskModalOpen = shouldUseTaskModal(boardState) && !review;
+      const subtaskModalOpen = shouldUseSubtaskModal(boardState);
       const pane = boardState.pane;
       const focusTask = model.getTaskById(boardState.focusTaskId || (!review && boardState.selectedTaskId));
 
