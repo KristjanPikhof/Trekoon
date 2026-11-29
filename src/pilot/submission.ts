@@ -29,6 +29,11 @@ export interface Verdict {
   reason: string;
   at: number;
 }
+export function requiredText(value: unknown, label: string): string {
+  if (!meaningful(value)) throw Error("Supply " + label + ".");
+  return value.trim();
+}
+
 export function meaningful(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 &&
     !/^(?:tbd|todo|tbc|n\/a|\.\.\.|pending)[.!]?$/i.test(value.trim());

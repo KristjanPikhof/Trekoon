@@ -14,25 +14,21 @@ import {
   checkSubmittedFiles,
   type Criterion,
   makeSubmission,
-  meaningful,
+  requiredText,
   objectInput,
   proofMap,
 } from "./submission";
 import { effectivePlan, type Pilot, taskFor, taskHolds } from "./workflow";
 
-function text(value: unknown, label: string): string {
-  if (!meaningful(value)) throw Error("Supply " + label + ".");
-  return value.trim();
-}
 function revisedCriteria(value: unknown): Criterion[] {
   if (!Array.isArray(value) || !value.length) throw Error("Supply a non-empty list of criteria.");
   const ids = new Set<string>();
   return value.map((entry) => {
     const c = objectInput(entry);
-    const id = text(c.id, "a criterion ID");
+    const id = requiredText(c.id, "a criterion ID");
     if (!/^[a-zA-Z0-9._-]+$/.test(id) || ids.has(id)) throw Error("Each criterion needs a unique stable ID.");
     ids.add(id);
-    return { id, outcome: text(c.outcome, "an observable outcome"), proof: text(c.proof, "expected proof") };
+    return { id, outcome: requiredText(c.outcome, "an observable outcome"), proof: requiredText(c.proof, "expected proof") };
   });
 }
 function flagConsumers(p: Pilot, source: string, actor: string, visited = new Set<string>()): void {
@@ -84,7 +80,7 @@ export function reviewAction(
   const last = currentSubmission(work);
   if (action === "reopen" || action === "criteria") {
     requireLead(who);
-    const reason = text(args.text, "the reason for this change");
+    const reason = requiredText(args.text, "the reason for this change");
     if (action === "criteria") {
       work.criteria = revisedCriteria(args.input);
       work.criteriaRevision++;
@@ -110,7 +106,7 @@ export function reviewAction(
   }
   if (action === "continue") {
     requireLead(who);
-    const reason = text(args.text, "the lead's disposition");
+    const reason = requiredText(args.text, "the lead's disposition");
     if (args.ref) {
       const source = taskFor(p, args.ref);
       if (!work.rechecks || !Object.hasOwn(work.rechecks, source.spec.id)) {
@@ -134,7 +130,7 @@ export function reviewAction(
     }
     checkCommits(cwd, last.commits);
     checkSubmittedFiles(last);
-    const target = text(args.target, "the consumer-accessible commit or fixture location");
+    const target = requiredText(args.target, "the consumer-accessible commit or fixture location");
     work.delivery = verifyDelivery(cwd, target, last, args.input);
     work.availableAt = target;
     work.revision++;
@@ -149,12 +145,12 @@ export function reviewAction(
       throw Error("Claim the assigned task before working on it.");
     }
     if (action === "subtask") {
-      const id = text(args.ref, "a subtask ID");
+      const id = requiredText(args.ref, "a subtask ID");
       const child = db.query<{ status: string }, [string, string]>(
         "SELECT status FROM subtasks WHERE task_id=? AND id=?",
       ).get(spec.id, id);
       if (!child) throw Error("Choose an ordinary subtask from this assignment.");
-      const evidence = text(args.text, "the subtask verification");
+      const evidence = requiredText(args.text, "the subtask verification");
       if (child.status === "done") return { id, state: "done" };
       if (child.status !== "in_progress") mutations.updateSubtask(id, { status: "in_progress" });
       mutations.updateSubtask(id, { status: "done" });
@@ -192,7 +188,7 @@ export function reviewAction(
     return { state: "accepted", submission: last.id, next: "resume" };
   }
   if (work.state !== "review") throw Error("This submission is no longer awaiting review.");
-  const reason = text(args.text, "the review finding");
+  const reason = requiredText(args.text, "the review finding");
   if (action === "review") {
     if (who.kind !== "reviewer" || who.taskId !== spec.id || who.name === last.author) {
       throw Error("This review requires the assigned independent reviewer.");
