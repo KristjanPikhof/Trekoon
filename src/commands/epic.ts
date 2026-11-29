@@ -2,18 +2,16 @@ import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
-  SEARCH_FIELDS,
   findUnknownOption,
   hasFlag,
   parseArgs,
-  parseCsvEnumOption,
+  parseCsvOption,
   parseStrictNonNegativeInt,
   parseStrictPositiveInt,
   readEnumOption,
   readMissingOptionValue,
   readOption,
   readUnexpectedPositionals,
-  suggestOptions,
 } from "./arg-parser";
 import { pilotReadiness } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
@@ -21,12 +19,13 @@ import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
-import { unexpectedFailureResult } from "./error-utils";
-import { buildTaskReadiness } from "./task-readiness";
+import { searchScope } from "./search";
+import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
+import { buildTaskReadiness, statusPriority } from "./task-readiness";
 
 import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
-import { type EpicRecord, type SearchEntityMatch } from "../domain/types";
+import { type EpicRecord } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import {
@@ -56,84 +55,11 @@ const CREATE_OPTIONS = ["from-file", "dry-run", "quality"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
-const SEARCH_OPTIONS = ["fields", "preview"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
-
-function parseStatusCsv(rawStatuses: string | undefined): string[] | undefined {
-  if (rawStatuses === undefined) {
-    return undefined;
-  }
-
-  return rawStatuses
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-}
-
-function prefixedOptions(options: readonly string[]): string[] {
-  return options.map((option) => `--${option}`);
-}
-
-function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
-  const suggestions = suggestOptions(option, allowedOptions).map((suggestion) => `--${suggestion}`);
-  const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
-  return failResult({
-    command,
-    human: `Unknown option --${option}.${suggestionMessage}`,
-    data: {
-      option: `--${option}`,
-      allowedOptions: prefixedOptions(allowedOptions),
-      suggestions,
-    },
-    error: {
-      code: "unknown_option",
-      message: `Unknown option --${option}`,
-    },
-  });
-}
-
-function invalidSearchInput(command: string, human: string, message: string, data: Record<string, unknown>): CliResult {
-  return failResult({
-    command,
-    human,
-    data,
-    error: {
-      code: "invalid_input",
-      message,
-    },
-  });
-}
-
-function formatSearchHuman(matches: readonly SearchEntityMatch[], emptyMessage: string): string {
-  if (matches.length === 0) {
-    return emptyMessage;
-  }
-
-  return matches
-    .map(
-      (match) =>
-        `${match.kind} ${match.id}: ${match.fields
-          .map((field) => `${field.field}(${field.count}) "${field.snippet}"`)
-          .join(", ")}`,
-    )
-    .join("\n");
-}
-
-function getStatusPriority(status: string): number {
-  if (status === "in_progress") {
-    return 0;
-  }
-
-  if (status === "todo") {
-    return 1;
-  }
-
-  return 2;
-}
 
 function sortByStatusPriority(epics: readonly EpicRecord[]): EpicRecord[] {
   return [...epics].sort((left, right) => {
-    const byStatus = getStatusPriority(left.status) - getStatusPriority(right.status);
+    const byStatus = statusPriority(left.status) - statusPriority(right.status);
     if (byStatus !== 0) {
       return byStatus;
     }
@@ -194,21 +120,6 @@ function invalidEpicListInput(human: string, message: string, data: Record<strin
     error: {
       code: "invalid_input",
       message,
-    },
-  });
-}
-
-function failMissingOptionValue(command: string, option: string): CliResult {
-  return failResult({
-    command,
-    human: `Option --${option} requires a value.`,
-    data: {
-      code: "invalid_input",
-      option,
-    },
-    error: {
-      code: "invalid_input",
-      message: `Option --${option} requires a value`,
     },
   });
 }
@@ -357,12 +268,6 @@ function withPlanQualityFailure(result: CliResult, report: PlanQualityReport): C
       quality: report,
     },
   };
-}
-
-function failUnexpectedPositionals(command: string, unexpected: readonly string[]): CliResult {
-  return failBatchSpec(command, `Unexpected positional arguments: ${unexpected.join(", ")}.`, {
-    unexpectedPositionals: unexpected,
-  });
 }
 
 class EpicPlanInputError extends Error {
@@ -685,7 +590,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const statuses = parseStatusCsv(rawStatuses);
+        const statuses = parseCsvOption(rawStatuses);
         if (rawStatuses !== undefined && statuses !== undefined && statuses.length === 0) {
           return invalidEpicListInput("Invalid --status value. Provide at least one status.", "Invalid --status value", {
             code: "invalid_input",
@@ -831,59 +736,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           data: { tree, ...pilotData },
         });
       }
-      case "search": {
-        const searchUnknownOption = findUnknownOption(parsed, SEARCH_OPTIONS);
-        if (searchUnknownOption !== undefined) {
-          return unknownOption("epic.search", searchUnknownOption, SEARCH_OPTIONS);
-        }
-
-        const missingSearchOption = readMissingOptionValue(parsed.missingOptionValues, "fields");
-        if (missingSearchOption !== undefined) {
-          return failMissingOptionValue("epic.search", missingSearchOption);
-        }
-
-        const epicId: string = parsed.positional[1] ?? "";
-        const searchText: string = parsed.positional[2] ?? "";
-        if (epicId.length === 0 || searchText.trim().length === 0) {
-          return invalidSearchInput(
-            "epic.search",
-            "Usage: trekoon epic search <epic-id> \"search text\" [--fields <csv>] [--preview]",
-            "Missing search target",
-            {
-              epicId,
-            },
-          );
-        }
-
-        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_FIELDS);
-        if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
-          return invalidSearchInput("epic.search", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
-            fields: readOption(parsed.options, "fields"),
-            invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_FIELDS],
-          });
-        }
-
-        const { matches, summary } = domain.searchEpicScope(epicId, searchText, parsedFields.values);
-
-        return okResult({
-          command: "epic.search",
-          human: formatSearchHuman(matches, "No matches found."),
-          data: {
-            scope: {
-              kind: "epic",
-              id: epicId,
-            },
-            query: {
-              search: searchText,
-              fields: parsedFields.values,
-              mode: "preview",
-            },
-            summary,
-            matches,
-          },
-        });
-      }
+      case "search":
+        return searchScope("epic", parsed, domain.searchEpicScope.bind(domain));
       case "waves": {
         const epicId: string = parsed.positional[1] ?? "";
         const summaryOnly: boolean = hasFlag(parsed.flags, "summary");
