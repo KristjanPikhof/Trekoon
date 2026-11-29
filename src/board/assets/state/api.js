@@ -694,28 +694,6 @@ export function createApi(model, options) {
       });
     },
 
-    cascadeEpicStatus(epicId, status, optimistic, options) {
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "epic", epicId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Epic cascade status updated.",
-        entityKind: "epic",
-        entityId: epicId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/epics/${encodeURIComponent(epicId)}/cascade`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify({ status }),
-          });
-        },
-      });
-    },
-
     createSubtask(input, optimistic) {
       const clientRequestId = createClientRequestId();
       const optimisticId = createOptimisticId("subtask", clientRequestId);

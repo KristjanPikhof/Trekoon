@@ -55,7 +55,6 @@ function buildHarness() {
     patchTask: mock(() => {}),
     patchSubtask: mock(() => {}),
     patchEpic: mock(() => {}),
-    cascadeEpicStatus: mock(() => {}),
     createSubtask: mock(() => {}),
     deleteSubtask: mock(() => {}),
     addDependency: mock(() => {}),

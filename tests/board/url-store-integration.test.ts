@@ -172,7 +172,6 @@ function createActions(model: ReturnType<typeof createStore>, overrides: Partial
     model,
     api: {
       addDependency() {},
-      cascadeEpicStatus() {},
       createSubtask() {},
       deleteSubtask() {},
       patchEpic() {},

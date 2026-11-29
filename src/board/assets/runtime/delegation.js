@@ -286,20 +286,6 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
-    const bulkStatusForm = form.closest("[data-bulk-status-form]");
-    if (bulkStatusForm) {
-      event.preventDefault();
-      if (actions.isMutating()) return;
-      const formData = new FormData(bulkStatusForm);
-      const newStatus = String(formData.get("status") || "");
-      const confirmed = formData.get("confirmBulkStatus") === "yes";
-      if (newStatus && confirmed) {
-        actions.bulkSetStatus(bulkStatusForm.dataset.bulkStatusForm, newStatus);
-        bulkStatusForm.reset();
-      }
-      return;
-    }
-
     const subtaskForm = form.closest("[data-subtask-form]");
     if (subtaskForm) {
       event.preventDefault();

@@ -610,7 +610,6 @@ export async function bootBoard(appElement) {
       getTaskStatus: (id) => actions.getTaskStatus(id),
       setDragFeedback: (feedback) => actions.setDragFeedback(feedback),
       changeEpicStatus: (epicId, status) => actions.changeEpicStatus(epicId, status),
-      bulkSetStatus: (epicId, status) => actions.bulkSetStatus(epicId, status),
       toggleEpicStatusFilter: (status) => actions.toggleEpicStatusFilter(status),
       toggleTaskStatusFilter: (status) => actions.toggleTaskStatusFilter(status),
       resetEpicFilter: () => actions.resetEpicFilter(),

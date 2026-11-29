@@ -42,40 +42,6 @@ export function updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeS
   return normalizeSnapshot(nextSnapshot);
 }
 
-export function cascadeEpicStatusInSnapshot(snapshot, epicId, status, normalizeSnapshot) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  const epic = nextSnapshot.epics.find((candidate) => candidate.id === epicId);
-  if (!epic) {
-    return snapshot;
-  }
-
-  const updatedAt = Date.now();
-  epic.status = status;
-  epic.updatedAt = updatedAt;
-
-  const taskIds = new Set();
-  for (const task of nextSnapshot.tasks) {
-    if (task.epicId !== epicId) {
-      continue;
-    }
-
-    task.status = status;
-    task.updatedAt = updatedAt;
-    taskIds.add(task.id);
-  }
-
-  for (const subtask of nextSnapshot.subtasks) {
-    if (!taskIds.has(subtask.taskId)) {
-      continue;
-    }
-
-    subtask.status = status;
-    subtask.updatedAt = updatedAt;
-  }
-
-  return normalizeSnapshot(nextSnapshot);
-}
-
 export function addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot, optimisticId = null) {
   const nextSnapshot = cloneSnapshot(snapshot);
   const duplicate = normalizeArray(nextSnapshot.dependencies).some(
@@ -492,14 +458,6 @@ export function createBoardActions(options) {
           if (epic) epic.status = normalizedStatus;
           return snapshot;
         },
-      );
-    },
-    bulkSetStatus(epicId, newStatus) {
-      const normalizedStatus = normalizeStatus(newStatus);
-      api.cascadeEpicStatus(
-        epicId,
-        normalizedStatus,
-        (snapshot) => cascadeEpicStatusInSnapshot(snapshot, epicId, normalizedStatus, normalizeSnapshot),
       );
     },
     toggleEpicStatusFilter(status) {

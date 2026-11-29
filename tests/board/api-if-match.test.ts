@@ -75,31 +75,26 @@ describe("client If-Match header", () => {
     expect(headers.get("if-match")).toBe("7");
   });
 
-  test("patchEpic, patchSubtask, and cascadeEpicStatus all emit the If-Match header", async () => {
+  test("patchEpic and patchSubtask emit the If-Match header", async () => {
     const fetchMock = mock(() => Promise.resolve(jsonResponse(200, { ok: true, data: { snapshotDelta: {} } })));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const model = createTestModel(emptySnapshot());
+    const model = createTestModel({ ...emptySnapshot(), epics: [{ id: "epic-1", version: 1 }], subtasks: [{ id: "sub-1", version: 3 }] });
     const api = createApi(model, { rerender: () => {} });
 
-    api.patchEpic("epic-1", { status: "todo" }, (snap: Snapshot) => snap, { ifMatchVersion: 1 });
+    api.patchEpic("epic-1", { status: "todo" }, (snap: Snapshot) => snap);
     await waitForQueueTurn();
-    api.patchSubtask("sub-1", { status: "done" }, (snap: Snapshot) => snap, { ifMatchVersion: 3 });
+    api.patchSubtask("sub-1", { status: "done" }, (snap: Snapshot) => snap);
     await waitForQueueTurn();
-    api.cascadeEpicStatus("epic-1", "done", (snap: Snapshot) => snap, { ifMatchVersion: 12 });
-    await waitForQueueTurn();
-
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
     const first = calls[0];
     const second = calls[1];
-    const third = calls[2];
-    if (!first || !second || !third) {
-      throw new Error("Expected three captured fetch calls");
+    if (!first || !second) {
+      throw new Error("Expected two captured fetch calls");
     }
     expect(new Headers(first[1].headers).get("if-match")).toBe("1");
     expect(new Headers(second[1].headers).get("if-match")).toBe("3");
-    expect(new Headers(third[1].headers).get("if-match")).toBe("12");
   });
 
   test("omits If-Match when version is undefined (server back-compat path)", async () => {
