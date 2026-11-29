@@ -527,7 +527,7 @@ export async function bootLegacyBoard(options = {}) {
         }
       },
       focusSearch: () => document.querySelector("#board-search-input")?.focus({ preventScroll: true }),
-      focusTaskDetail: () => document.querySelector(".board-drawer, .board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
+      focusTaskDetail: () => document.querySelector(".board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       searchFocusKeys: SEARCH_FOCUS_KEYS,
     });
 
