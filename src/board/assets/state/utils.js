@@ -111,8 +111,6 @@ export function normalizeSnapshot(rawSnapshot) {
       version: normalizeVersion(task.version),
       blockedBy: [],
       blocks: [],
-      dependencyIds: [],
-      dependentIds: [],
       subtasks: [],
       searchText: "",
     };
@@ -141,8 +139,6 @@ export function normalizeSnapshot(rawSnapshot) {
       version: normalizeVersion(subtask.version),
       blockedBy: [],
       blocks: [],
-      dependencyIds: [],
-      dependentIds: [],
       searchText: "",
     };
 
@@ -186,11 +182,9 @@ export function normalizeSnapshot(rawSnapshot) {
     const target = lookupNode(dependency.dependsOnKind, dependency.dependsOnId);
     if (source) {
       source.blockedBy.push(dependency.dependsOnId);
-      source.dependencyIds.push(dependency.id);
     }
     if (target) {
       target.blocks.push(dependency.sourceId);
-      target.dependentIds.push(dependency.id);
     }
   }
 
@@ -218,7 +212,6 @@ export function normalizeSnapshot(rawSnapshot) {
       searchText: "",
     };
 
-    normalizedEpic.searchText = normalizeSearchText([normalizedEpic.id, normalizedEpic.title, normalizedEpic.description, ...epicTasks.map((task) => task.title)]);
     return [normalizedEpic];
   });
 

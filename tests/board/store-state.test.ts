@@ -326,7 +326,6 @@ describe("board state store reconciliation", () => {
           updatedAt: 200,
           blockedBy: [],
           blocks: [],
-          dependencyIds: [],
           dependentIds: [],
           searchText: "stale search text",
         },
@@ -339,7 +338,6 @@ describe("board state store reconciliation", () => {
       id: "subtask-1",
       title: "Fresh title",
       blockedBy: [],
-      dependencyIds: [],
       searchText: expect.stringContaining("fresh title updated notes in_progress"),
     }));
     expect(snapshot.tasks[0]).toEqual(expect.objectContaining({
