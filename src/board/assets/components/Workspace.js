@@ -263,7 +263,7 @@ function renderListRow(task, selected) {
       type="button"
       class="board-list-row ${cx(
         "w-full text-left grid gap-3 rounded-xl border px-3.5 py-3 transition duration-200 lg:grid-cols-[minmax(0,2fr)_150px_minmax(0,210px)_150px] lg:items-start",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--board-surface)]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-[var(--board-surface)]",
         selected
           ? "border-[var(--board-border-strong)] bg-[var(--board-accent-soft)] shadow-focus"
           : "border-[var(--board-border)] bg-white/[0.02] hover:border-[var(--board-border-strong)] hover:bg-white/[0.04]",

@@ -209,8 +209,7 @@ body.board-scroll-locked {
   color: var(--board-status-text, var(--board-text-muted));
 }
 
-.board-status-badge--todo,
-.board-status-badge--default {
+.board-status-badge--todo {
   --board-status-border: color-mix(in srgb, var(--board-border) 86%, transparent);
   --board-status-bg: rgba(255, 255, 255, 0.045);
   --board-status-text: var(--board-text-muted);

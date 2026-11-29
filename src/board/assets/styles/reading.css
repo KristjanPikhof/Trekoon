@@ -148,7 +148,6 @@ button, input, textarea, select, summary {font-family: inherit}
   font-weight: 570;
   line-height: 1.35;
 }
-.reader-shell .board-button--icon {width: 40px; padding-inline: 0}
 .reader-shell :is(.board-button--primary, .thread-send) {
   background: var(--accent);
   border-color: var(--accent);

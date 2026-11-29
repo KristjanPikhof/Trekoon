@@ -19,7 +19,6 @@ const STATUS_BADGE_STYLES = {
   blocked: "board-status-badge--blocked",
   in_progress: "board-status-badge--in-progress",
   done: "board-status-badge--done",
-  default: "board-status-badge--default",
 };
 
 // ---------------------------------------------------------------------------
@@ -49,11 +48,11 @@ export function sectionLabelClasses() {
 }
 
 export function neutralChipClasses() {
-  return "inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.035] px-2.5 py-0.5 text-[11px] font-medium text-[var(--board-text-muted)]";
+  return "inline-flex items-center rounded-full border border-white/10 px-2.5 text-[11px] font-medium text-[var(--board-text-muted)]";
 }
 
 export function buttonClasses(options = {}) {
-  return cx("board-button", options.kind === "primary" && "board-button--primary", options.iconOnly && "board-button--icon");
+  return cx("board-button", options.kind === "primary" && "board-button--primary");
 }
 
 export function fieldClasses() {
@@ -62,8 +61,8 @@ export function fieldClasses() {
 
 function statusBadgeClasses(status) {
   return cx(
-    "board-status-badge inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
-    STATUS_BADGE_STYLES[normalizeStatus(status)] ?? STATUS_BADGE_STYLES.default,
+    "board-status-badge inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]",
+    STATUS_BADGE_STYLES[normalizeStatus(status)],
   );
 }
 
@@ -97,12 +96,7 @@ export function readStatusLabel(rawStatus) {
     return "Unknown";
   }
 
-  const normalized = normalizeStatus(rawStatus);
-  if (STATUS_LABELS[normalized]) {
-    return STATUS_LABELS[normalized];
-  }
-
-  return rawStatus.replaceAll("_", " ").replaceAll("-", " ");
+  return STATUS_LABELS[normalizeStatus(rawStatus)];
 }
 
 export function renderStatusBadge(rawStatus, label = readStatusLabel(rawStatus)) {
@@ -130,9 +124,9 @@ export function renderStatusSelect(name, selectedStatus, disabled = false) {
 
 export function renderEmptyState(title, description, shortcut) {
   return `
-    <div class="board-empty-state rounded-xl border border-dashed border-[var(--board-border)] bg-white/[0.018] px-4 py-4 text-center">
+    <div class="board-empty-state rounded-xl border border-dashed border-[var(--board-border)] px-4 py-4 text-center">
       <strong class="board-empty-state__title block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-      <p class="board-empty-state__description mt-1.5 text-xs leading-5 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
+      <p class="board-empty-state__description text-xs leading-5 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
       ${shortcut
         ? `<p class="mt-3 text-xs text-[var(--board-text-soft)]">Try <span class="inline-flex items-center rounded-lg border border-[var(--board-border)] bg-white/[0.04] px-2 py-1 font-medium text-[var(--board-text-muted)]">${escapeHtml(shortcut)}</span></p>`
         : ""}

@@ -22,8 +22,8 @@ export function renderTaskCard(props) {
     <button
       type="button"
       class="board-task-card ${cx(
-        "w-full text-left rounded-xl border p-3 transition duration-200 lg:p-3.5",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--board-surface)]",
+        "w-full text-left rounded-xl border p-3 transition duration-200",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-[var(--board-surface)]",
         selected
           ? "border-[var(--board-border-strong)] bg-[var(--board-accent-soft)] shadow-focus"
           : "border-[var(--board-border)] bg-[var(--board-surface-2)] hover:border-[var(--board-border-strong)] hover:bg-white/[0.04]",

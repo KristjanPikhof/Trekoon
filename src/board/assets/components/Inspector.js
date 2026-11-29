@@ -166,7 +166,7 @@ function renderSubtaskSection(task, isMutating) {
 
 function renderTaskStatusCorrection(task, isMutating) {
   return `
-    <form class="board-status-correction grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end" data-form-id="task-status:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
+    <form class="board-status-correction grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]" data-form-id="task-status:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
       <input type="hidden" name="title" value="${escapeHtml(task.title)}" />
       <input type="hidden" name="description" value="${escapeHtml(task.description)}" />
       <label class="grid gap-2">
@@ -180,16 +180,16 @@ function renderTaskStatusCorrection(task, isMutating) {
 
 function renderIdReference(task) {
   return `
-    <details class="board-disclosure board-detail-nested mt-4 border-t border-[var(--board-border)] pt-4">
+    <details class="board-disclosure board-detail-nested mt-4 border-[var(--board-border)]">
       <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">IDs</summary>
       <dl class="mt-3 grid gap-3 text-sm">
-        <div class="grid gap-1">
+        <div class="grid">
           <dt class="${sectionLabelClasses()}">Task UUID</dt>
-          <dd class="break-all font-mono text-[var(--board-text-muted)]">${escapeHtml(task.id)}</dd>
+          <dd class="text-[var(--board-text-muted)]">${escapeHtml(task.id)}</dd>
         </div>
-        <div class="grid gap-1">
+        <div class="grid">
           <dt class="${sectionLabelClasses()}">Epic UUID</dt>
-          <dd class="break-all font-mono text-[var(--board-text-muted)]">${escapeHtml(task.epicId)}</dd>
+          <dd class="text-[var(--board-text-muted)]">${escapeHtml(task.epicId)}</dd>
         </div>
       </dl>
     </details>
