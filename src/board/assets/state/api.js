@@ -571,6 +571,22 @@ export function createApi(model, options) {
     return payload.data;
   }
 
+  function patchEntity(kind, id, updates, optimistic, successMessage) {
+    enqueueMutation({
+      optimistic,
+      successMessage,
+      resolveIfMatch: () => getCurrentVersion(model.store, kind, id),
+      request: ({ ifMatchVersion }) => {
+        const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
+        return request(`/api/${ENTITY_KIND_COLLECTION[kind]}/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
+          body: JSON.stringify(updates),
+        });
+      },
+    });
+  }
+
   const queue = createMutationQueue(model, rerender);
 
   return {
@@ -625,73 +641,16 @@ export function createApi(model, options) {
       });
     },
 
-    patchEpic(epicId, updates, optimistic, options) {
-      // Per-call override wins; otherwise read the live store at fire-time so
-      // queued back-to-back edits on the same entity carry the post-success
-      // version rather than a stale enqueue-time snapshot.
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "epic", epicId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Epic saved.",
-        entityKind: "epic",
-        entityId: epicId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/epics/${encodeURIComponent(epicId)}`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify(updates),
-          });
-        },
-      });
+    patchEpic(epicId, updates, optimistic) {
+      patchEntity("epic", epicId, updates, optimistic, "Epic saved.");
     },
 
-    patchTask(taskId, updates, optimistic, options) {
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "task", taskId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Task saved.",
-        entityKind: "task",
-        entityId: taskId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/tasks/${encodeURIComponent(taskId)}`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify(updates),
-          });
-        },
-      });
+    patchTask(taskId, updates, optimistic) {
+      patchEntity("task", taskId, updates, optimistic, "Task saved.");
     },
 
-    patchSubtask(subtaskId, updates, optimistic, options) {
-      const explicitVersion = options?.ifMatchVersion;
-      const resolveIfMatch = explicitVersion !== undefined
-        ? () => explicitVersion
-        : () => getCurrentVersion(model.store, "subtask", subtaskId);
-      enqueueMutation({
-        optimistic,
-        successMessage: "Subtask saved.",
-        entityKind: "subtask",
-        entityId: subtaskId,
-        resolveIfMatch,
-        request: ({ ifMatchVersion } = {}) => {
-          const ifMatch = normalizeIfMatchVersion(ifMatchVersion);
-          return request(`/api/subtasks/${encodeURIComponent(subtaskId)}`, {
-            method: "PATCH",
-            headers: ifMatch !== null ? { "if-match": ifMatch } : undefined,
-            body: JSON.stringify(updates),
-          });
-        },
-      });
+    patchSubtask(subtaskId, updates, optimistic) {
+      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.");
     },
 
     createSubtask(input, optimistic) {
