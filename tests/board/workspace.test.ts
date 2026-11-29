@@ -257,7 +257,6 @@ describe("workspace active lanes and recently done tasks", () => {
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
 
     expect(cssSource).toContain(".board-wh__row-2 {\n    order: 2;");
-    expect(cssSource).toContain(".board-layout--workspace .board-content {\n    order: 4;");
     expect(cssSource).toContain(".board-view-switch__tab {\n    min-height: 40px;");
     expect(cssSource).toContain(".board-wh__row-2 .board-copy-btn");
     expect(cssSource).toContain("min-height: 40px;");

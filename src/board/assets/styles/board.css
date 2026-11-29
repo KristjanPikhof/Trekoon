@@ -78,110 +78,14 @@ body.board-scroll-locked {
   overflow: hidden;
 }
 
-.board-shell-v2 {
-  display: grid;
-  min-height: 100vh;
-  min-height: 100dvh;
-  padding: 12px;
-}
-
-.board-shell-v2__frame {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 12px;
-  width: min(1600px, 100%);
-  min-width: 0;
-  min-height: calc(100vh - 24px);
-  min-height: calc(100dvh - 24px);
-  margin: 0 auto;
-}
-
-.board-shell-v2__runtime {
-  min-width: 0;
-  min-height: 0;
-}
-
-.board-shell-v2__runtime-shell {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-}
-
-.board-layout--workspace {
-  align-content: start;
-  min-width: 0;
-  min-height: 0;
-}
-
-.board-layout [data-scroll-surface] {
-  min-height: 0;
-}
-
-.board-layout[data-scroll-owner="inspector"] [data-scroll-surface="inspector"],
-.board-layout[data-scroll-owner="task-modal"] [data-scroll-surface="task-modal"],
-.board-layout[data-scroll-owner="subtask-modal"] [data-scroll-surface="subtask-modal"] {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
 .board-modal [data-scroll-surface="subtask-modal"] {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
-.board-layout[data-scroll-owner="inspector"] [data-scroll-surface="workspace"],
-.board-layout[data-scroll-owner="task-modal"] [data-scroll-surface="workspace"],
-.board-layout[data-scroll-owner="subtask-modal"] [data-scroll-surface="workspace"] {
-  overflow: hidden;
-}
-
-.board-layout--workspace .board-root--tasks {
-  min-height: 0;
-}
-
-.board-layout--workspace .board-workspace {
-  min-height: 0;
-}
-
-.board-layout--workspace .board-drawer__body,
-.board-layout--workspace .board-modal__body {
-  overscroll-behavior: contain;
-}
-
-.board-layout .board-workspace,
-.board-layout .board-content,
-.board-layout .board-kanban,
-.board-layout .board-column__tasks,
-.board-layout .board-list__rows {
-  overflow: visible;
-  overscroll-behavior: auto;
-}
-
-.board-layout--workspace .board-content {
-  display: grid;
-  align-content: start;
-  margin-top: 14px;
-}
-
 .board-list--dense {
   grid-template-rows: auto auto auto;
-}
-
-.board-layout--workspace .board-kanban {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.board-layout--workspace .board-drawer {
-  position: static;
-  inset: auto;
-  width: auto;
-  max-height: none;
-}
-
-.board-detail-surface-frame {
-  min-width: 0;
 }
 
 .board-root {
@@ -1643,31 +1547,12 @@ body.board-scroll-locked {
     width: min(88vw, 820px);
   }
 
-  .board-shell-topbar__context {
-    display: none;
-  }
-
-  .board-layout--workspace .board-kanban {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .board-recent-done__tasks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 900px) {
-  .board-layout {
-    gap: 12px;
-  }
-
-  .board-shell-v2 {
-    padding: 10px;
-  }
-
-  .board-shell-topbar__tools {
-    flex-wrap: wrap;
-  }
 
   .board-workspace {
     padding: 16px;
@@ -1685,14 +1570,6 @@ body.board-scroll-locked {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-
-  .board-layout--workspace {
-    max-height: none;
-  }
-
-  .board-layout--workspace .board-root--tasks {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .board-task-modal {
@@ -1739,11 +1616,6 @@ body.board-scroll-locked {
     border-radius: 20px;
   }
 
-
-  .board-layout--workspace .board-kanban {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .board-recent-done__tasks {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1757,51 +1629,18 @@ body.board-scroll-locked {
   .board-list-row__updated {
     white-space: normal;
   }
-
-  .board-table__header--epics,
-  .board-epic-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .board-epic-row {
-    gap: 8px;
-    padding: 12px;
-  }
-
-  .board-overview-section__header,
-  .board-overview-empty {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .board-epic-row__status,
-  .board-epic-row__action-wrap {
-    justify-content: flex-start;
-  }
-
-  .board-epic-row__counts {
-    grid-template-columns: repeat(2, minmax(0, max-content));
-  }
 }
 
 @media (max-width: 1100px) {
-  .board-table__header--epics,
   .board-list__header {
     display: none !important;
   }
 
-  .board-epic-row,
   .board-list-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .board-epic-row__status,
-  .board-epic-row__action-wrap {
-    justify-content: flex-start;
-  }
-
   .board-column__count,
-  .board-task-card__cue,
   .board-list-row__cue,
   .board-list-row__updated {
     white-space: normal;
@@ -1809,124 +1648,6 @@ body.board-scroll-locked {
 }
 
 @media (max-width: 640px) {
-  .board-shell-v2 {
-    padding: 6px;
-  }
-
-  .board-shell-v2__frame {
-    gap: 8px;
-    min-height: calc(100dvh - 12px);
-  }
-
-  .board-layout {
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  .board-epic-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "summary summary action"
-      "status counts updated";
-    align-items: start;
-    gap: 6px 10px;
-    padding: 8px 10px;
-  }
-
-  .board-epic-row__summary {
-    grid-area: summary;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      "copy title"
-      "description description";
-    align-items: center;
-    gap: 2px 6px;
-  }
-
-  .board-epic-row__meta-row {
-    grid-area: copy;
-    flex-wrap: nowrap;
-    gap: 0;
-  }
-
-  .board-epic-row__meta-copy-label {
-    display: none;
-  }
-
-  .board-copy-btn--epic-row {
-    min-height: 34px;
-    width: 34px;
-  }
-
-  .board-epic-row__title {
-    grid-area: title;
-    display: -webkit-box;
-    overflow: hidden;
-    font-size: 0.84rem;
-    line-height: 1.2;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .board-epic-row__description {
-    grid-area: description;
-    display: -webkit-box;
-    overflow: hidden;
-    max-height: 1.25em;
-    font-size: 0.74rem;
-    line-height: 1.25;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-  }
-
-  .board-epic-row__status {
-    grid-area: status;
-    min-width: 0;
-    align-items: center;
-  }
-
-  .board-epic-row__counts {
-    grid-area: counts;
-    align-items: center;
-    align-content: center;
-    justify-content: start;
-    gap: 2px 6px;
-    font-size: 0.72rem;
-    line-height: 1.2;
-  }
-
-  .board-epic-row__updated {
-    grid-area: updated;
-    align-items: center;
-    align-content: center;
-    justify-content: end;
-    gap: 2px 4px;
-    min-width: 0;
-    font-size: 0.72rem;
-    line-height: 1.2;
-    text-align: right;
-  }
-
-  .board-epic-row__updated .board-epic-row__label {
-    display: none;
-  }
-
-  .board-epic-row__action-wrap {
-    grid-area: action;
-    justify-content: end;
-  }
-
-  .board-epic-row__action {
-    min-height: 28px;
-    padding: 0 8px;
-    font-size: 0.78rem;
-  }
-
-  .board-layout--workspace .board-workspace {
-    display: grid;
-    grid-template-rows: auto auto auto;
-    padding: 10px;
-  }
 
   .board-workspace-header {
     display: contents;
@@ -1936,11 +1657,6 @@ body.board-scroll-locked {
     order: 1;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--board-border);
-  }
-
-  .board-layout--workspace .board-content {
-    order: 4;
-    margin-top: 10px;
   }
 
   .board-wh__row-2 {
@@ -2020,46 +1736,6 @@ body.board-scroll-locked {
     width: 100%;
   }
 
-  .board-shell-topbar {
-    top: 6px;
-    padding: 6px 8px;
-    border-radius: 10px;
-  }
-
-  .board-shell-topbar {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .board-shell-topbar__identity {
-    min-width: 0;
-  }
-
-  .board-shell-topbar__nav {
-    grid-column: 1 / -1;
-    order: 3;
-  }
-
-  .board-shell-topbar__tools {
-    grid-column: 1 / -1;
-    order: 1;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .board-shell-topbar__identity,
-  .board-shell-topbar__actions {
-    order: 2;
-  }
-
-  .board-shell-topbar__search {
-    max-width: none;
-  }
-
   .board-detail-surface__title-row,
   .board-detail-summary-row {
     flex-direction: column;
@@ -2099,20 +1775,6 @@ body.board-scroll-locked {
     margin-top: 10px;
   }
 
-
-  .board-layout--workspace {
-    height: 100%;
-    min-height: 0;
-  }
-
-  .board-layout--workspace .board-content {
-    margin-top: 12px;
-  }
-
-  .board-layout--workspace .board-kanban {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .board-task-card__header,
   .board-task-card__footer,
   .board-list-row__meta {
@@ -2128,18 +1790,6 @@ body.board-scroll-locked {
   .board-recent-done__header {
     align-items: flex-start;
     flex-direction: column;
-  }
-}
-
-@media (min-width: 1440px) {
-  .board-layout--workspace .board-kanban {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1100px) and (max-width: 1439px) {
-  .board-layout--workspace .board-kanban {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
