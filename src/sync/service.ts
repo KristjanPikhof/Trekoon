@@ -313,7 +313,7 @@ function cursorIdForWorktree(worktreePath: string, sourceBranch: string): string
   return `${worktreePath}::${sourceBranch}`;
 }
 
-function loadCursor(db: Database, worktreePath: string, sourceBranch: string): CursorRow | null {
+export function loadCursor(db: Database, worktreePath: string, sourceBranch: string): CursorRow | null {
   return db
     .query(
       `
@@ -395,7 +395,7 @@ function countPendingConflicts(db: Database, scope: ConflictScope): number {
   return row?.count ?? 0;
 }
 
-function countAhead(localDb: Database, currentBranch: string | null, sourceBranch: string): number {
+export function countAhead(localDb: Database, currentBranch: string | null, sourceBranch: string): number {
   if (!currentBranch || currentBranch === sourceBranch) {
     return 0;
   }
