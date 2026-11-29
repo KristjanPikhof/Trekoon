@@ -8,16 +8,7 @@ import { DomainError } from "../domain/types";
 import { PilotConflict, steerPilot } from "../pilot/messages";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
-import { buildBoardSnapshot, buildBoardSnapshotDelta } from "./snapshot";
-
-interface SnapshotDeltaSelection {
-  readonly epicIds?: readonly string[];
-  readonly taskIds?: readonly string[];
-  readonly subtaskIds?: readonly string[];
-  readonly dependencyIds?: readonly string[];
-  readonly deletedSubtaskIds?: readonly string[];
-  readonly deletedDependencyIds?: readonly string[];
-}
+import { buildBoardSnapshot, buildBoardSnapshotDelta, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
 
 interface BoardRouteContext {
   readonly db: Database;
@@ -419,36 +410,6 @@ function openSnapshotStream(
   });
 }
 
-function buildMutationResponse(_domain: TrackerDomain, data: Record<string, unknown>, status = 200): Response {
-  return jsonResponse(status, {
-    ok: true,
-    data,
-  });
-}
-
-const buildSnapshotDelta = buildBoardSnapshotDelta;
-
-function buildMutationDeltaResponse(
-  domain: TrackerDomain,
-  data: Record<string, unknown>,
-  selection: SnapshotDeltaSelection,
-  status = 200,
-): Response {
-  return buildMutationResponse(domain, {
-    ...data,
-    snapshotDelta: buildSnapshotDelta(domain, selection),
-  }, status);
-}
-
-function readRecordId(value: unknown): string | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-
-  const id = (value as { id?: unknown }).id;
-  return typeof id === "string" && id.length > 0 ? id : null;
-}
-
 function withFreshReplaySnapshotDelta(
   domain: TrackerDomain,
   responseData: Record<string, unknown>,
@@ -456,7 +417,7 @@ function withFreshReplaySnapshotDelta(
 ): Record<string, unknown> {
   return {
     ...responseData,
-    snapshotDelta: buildSnapshotDelta(domain, selection),
+    snapshotDelta: buildBoardSnapshotDelta(domain, selection),
   };
 }
 
@@ -685,23 +646,19 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
     const eventBus = context.eventBus;
 
     const respondWithMutation = (
-      domainArg: TrackerDomain,
       data: Record<string, unknown>,
       status = 200,
     ): Response => {
       publishSnapshotDeltaIfPresent(eventBus, data);
-      return buildMutationResponse(domainArg, data, status);
+      return jsonResponse(status, { ok: true, data });
     };
 
     const respondWithMutationDelta = (
-      domainArg: TrackerDomain,
       data: Record<string, unknown>,
       selection: SnapshotDeltaSelection,
       status = 200,
     ): Response => {
-      const enrichedData = { ...data, snapshotDelta: buildSnapshotDelta(domainArg, selection) };
-      publishSnapshotDeltaIfPresent(eventBus, enrichedData);
-      return buildMutationResponse(domainArg, enrichedData, status);
+      return respondWithMutation({ ...data, snapshotDelta: buildBoardSnapshotDelta(domain, selection) }, status);
     };
 
     try {
@@ -739,7 +696,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             kind, text: readRequiredString(body, "text"), requestId,
             ...(expectedRecipient && { expectedRecipient }),
           });
-          return respondWithMutationDelta(domain, { message }, { epicIds: [epicId] });
+          return respondWithMutationDelta({ message }, { epicIds: [epicId] });
         }
       }
 
@@ -762,12 +719,12 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             return jsonResponse(409, { ok: false, error: {
               code: "precondition_failed", message: "The task changed. Review its latest revision.",
               details: { entityKind: "task", entityId: taskId, providedVersion: error.providedVersion,
-                currentVersion: error.currentVersion, snapshotDelta: buildSnapshotDelta(domain, { epicIds: [epicId], taskIds: [taskId] }) },
+                currentVersion: error.currentVersion, snapshotDelta: buildBoardSnapshotDelta(domain, { epicIds: [epicId], taskIds: [taskId] }) },
             } });
           }
           throw error;
         }
-        return respondWithMutationDelta(domain, {}, { epicIds: [epicId], taskIds: [taskId] });
+        return respondWithMutationDelta({}, { epicIds: [epicId], taskIds: [taskId] });
       }
 
         const epicCascadeMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/epics\/([^/]+)\/cascade$/u) : null;
@@ -782,7 +739,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           // CAS path: precondition is enforced inside the write transaction
           // (see PreconditionFailedError catch below).
           const plan = mutations.updateEpicStatusCascadeWithIfMatch(epicId, ifMatch, status);
-          return respondWithMutationDelta(domain, {
+          return respondWithMutationDelta({
             plan,
           }, {
             epicIds: [epicId],
@@ -805,7 +762,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           status: readOptionalString(body, "status"),
         };
         const epic = mutations.updateEpicWithIfMatch(epicId, ifMatch, epicInput);
-          return respondWithMutationDelta(domain, { epic }, { epicIds: [epic.id] });
+          return respondWithMutationDelta({ epic }, { epicIds: [epic.id] });
         }
 
       const taskMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/tasks\/([^/]+)$/u) : null;
@@ -823,7 +780,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           owner: readOptionalNullableString(body, "owner"),
         };
         const task = mutations.updateTaskWithIfMatch(taskId, ifMatch, taskInput);
-          return respondWithMutationDelta(domain, { task }, { epicIds: [task.epicId], taskIds: [task.id] });
+          return respondWithMutationDelta({ task }, { epicIds: [task.epicId], taskIds: [task.id] });
         }
 
       const subtaskMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/subtasks\/([^/]+)$/u) : null;
@@ -842,7 +799,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         };
         const subtask = mutations.updateSubtaskWithIfMatch(subtaskId, ifMatch, subtaskInput);
           const task = domain.getTaskOrThrow(subtask.taskId);
-          return respondWithMutationDelta(domain, { subtask }, { epicIds: [task.epicId], taskIds: [task.id], subtaskIds: [subtask.id] });
+          return respondWithMutationDelta({ subtask }, { epicIds: [task.epicId], taskIds: [task.id], subtaskIds: [subtask.id] });
         }
 
       if (request.method === "POST" && url.pathname === "/api/subtasks") {
@@ -859,13 +816,13 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           const task = domain.getTaskOrThrow(subtask.taskId);
           const responseData = {
             subtask,
-            snapshotDelta: buildSnapshotDelta(domain, {
+            snapshotDelta: buildBoardSnapshotDelta(domain, {
               epicIds: [task.epicId],
               taskIds: [task.id],
               subtaskIds: [subtask.id],
             }),
           };
-          return respondWithMutation(domain, responseData, 201);
+          return respondWithMutation(responseData, 201);
         }
 
         const result = mutations.createSubtaskAtomicallyWithIdempotency({
@@ -883,7 +840,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             const task = transactionDomain.getTaskOrThrow(subtask.taskId);
             return {
               subtask,
-              snapshotDelta: buildSnapshotDelta(transactionDomain, {
+              snapshotDelta: buildBoardSnapshotDelta(transactionDomain, {
                 epicIds: [task.epicId],
                 taskIds: [task.id],
                 subtaskIds: [subtask.id],
@@ -894,7 +851,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         const replaySubtaskId = readRecordId(result.responseData.subtask);
         const replayTaskId = replaySubtaskId ? domain.getSubtask(replaySubtaskId)?.taskId ?? null : null;
         const replayEpicId = replayTaskId ? domain.getTask(replayTaskId)?.epicId ?? null : null;
-        return respondWithMutation(domain, result.state === "replay"
+        return respondWithMutation(result.state === "replay"
           ? withFreshReplaySnapshotDelta(domain, result.responseData, {
             epicIds: replayEpicId ? [replayEpicId] : [],
             taskIds: replayTaskId ? [replayTaskId] : [],
@@ -915,14 +872,14 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             const responseData = {
               subtaskId,
               deleted: true,
-              snapshotDelta: buildSnapshotDelta(domain, {
+              snapshotDelta: buildBoardSnapshotDelta(domain, {
                 epicIds: [task.epicId],
                 taskIds: [task.id],
                 deletedSubtaskIds: [subtaskId],
                 deletedDependencyIds,
               }),
             };
-            return respondWithMutation(domain, responseData, 200);
+            return respondWithMutation(responseData, 200);
           }
 
           const result = mutations.deleteSubtaskAtomicallyWithIdempotency({
@@ -936,7 +893,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             buildResponseData: ({ subtaskId: deletedSubtaskId, deletedDependencyIds, domain: transactionDomain, taskId, epicId }) => ({
               subtaskId: deletedSubtaskId,
               deleted: true,
-              snapshotDelta: buildSnapshotDelta(transactionDomain, {
+              snapshotDelta: buildBoardSnapshotDelta(transactionDomain, {
                 epicIds: [epicId],
                 taskIds: [taskId],
                 deletedSubtaskIds: [deletedSubtaskId],
@@ -945,7 +902,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             }),
           });
           const replaySnapshotDelta = readSnapshotDelta(result.responseData);
-          return respondWithMutation(domain, result.state === "replay"
+          return respondWithMutation(result.state === "replay"
             ? withFreshReplaySnapshotDelta(domain, result.responseData, {
               epicIds: readRecordIds(replaySnapshotDelta?.epics),
               taskIds: readRecordIds(replaySnapshotDelta?.tasks),
@@ -971,7 +928,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
               dependencyIds: [dependency.id],
             }),
           };
-          return respondWithMutation(domain, responseData, 201);
+          return respondWithMutation(responseData, 201);
         }
 
         const result = mutations.addDependencyAtomicallyWithIdempotency({
@@ -985,7 +942,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           },
           buildResponseData: ({ dependency, domain: transactionDomain }) => ({
             dependency,
-            snapshotDelta: buildSnapshotDelta(transactionDomain, {
+            snapshotDelta: buildBoardSnapshotDelta(transactionDomain, {
               taskIds: compactIds([dependency.sourceKind === "task" ? dependency.sourceId : "", dependency.dependsOnKind === "task" ? dependency.dependsOnId : ""]),
               subtaskIds: compactIds([dependency.sourceKind === "subtask" ? dependency.sourceId : "", dependency.dependsOnKind === "subtask" ? dependency.dependsOnId : ""]),
               dependencyIds: [dependency.id],
@@ -1015,7 +972,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             dependencyIds: replayDependencyId ? [replayDependencyId] : [],
           }
           : { dependencyIds: [] };
-        return respondWithMutation(domain, result.state === "replay"
+        return respondWithMutation(result.state === "replay"
           ? withFreshReplaySnapshotDelta(domain, result.responseData, replaySelection)
           : result.responseData, result.status);
       }
@@ -1044,13 +1001,13 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             sourceId,
             dependsOnId,
             removed,
-            snapshotDelta: buildSnapshotDelta(domain, {
+            snapshotDelta: buildBoardSnapshotDelta(domain, {
               taskIds: compactIds([domain.getTask(sourceId)?.id ?? "", domain.getTask(dependsOnId)?.id ?? ""]),
               subtaskIds: compactIds([domain.getSubtask(sourceId)?.id ?? "", domain.getSubtask(dependsOnId)?.id ?? ""]),
               deletedDependencyIds: existingDependencyIds,
             }),
           };
-          return respondWithMutation(domain, responseData, 200);
+          return respondWithMutation(responseData, 200);
         }
 
         const result = mutations.removeDependencyAtomicallyWithIdempotency({
@@ -1066,7 +1023,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             sourceId: deletedSourceId,
             dependsOnId: deletedDependsOnId,
             removed,
-            snapshotDelta: buildSnapshotDelta(transactionDomain, {
+            snapshotDelta: buildBoardSnapshotDelta(transactionDomain, {
               taskIds: compactIds([transactionDomain.getTask(deletedSourceId)?.id ?? "", transactionDomain.getTask(deletedDependsOnId)?.id ?? ""]),
               subtaskIds: compactIds([transactionDomain.getSubtask(deletedSourceId)?.id ?? "", transactionDomain.getSubtask(deletedDependsOnId)?.id ?? ""]),
               deletedDependencyIds: existingDependencyIds,
@@ -1074,7 +1031,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           }),
         });
         const replaySnapshotDelta = readSnapshotDelta(result.responseData);
-        return respondWithMutation(domain, result.state === "replay"
+        return respondWithMutation(result.state === "replay"
           ? withFreshReplaySnapshotDelta(domain, result.responseData, {
             taskIds: compactIds([domain.getTask(sourceId)?.id ?? "", domain.getTask(dependsOnId)?.id ?? ""]),
             subtaskIds: compactIds([domain.getSubtask(sourceId)?.id ?? "", domain.getSubtask(dependsOnId)?.id ?? ""]),
