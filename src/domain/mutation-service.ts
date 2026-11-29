@@ -215,11 +215,7 @@ export class MutationService {
   }
 
   createEpic(input: { title: string; description: string; status?: string | undefined }): EpicRecord {
-    return this.#writeTransaction((): EpicRecord => {
-      const epic = this.#domain.createEpic(input);
-      this.#emitEpicCreated(epic);
-      return epic;
-    });
+    return this.createEpicGraph({ ...input, taskSpecs: [], subtaskSpecs: [], dependencySpecs: [] }).epic;
   }
 
   #writeEpicGraph(input: EpicGraphInput, write: () => CreatedEpicGraph): CreatedEpicGraph {
