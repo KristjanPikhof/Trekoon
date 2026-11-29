@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
 
-import { findUnknownOption, hasFlag, parseArgs, readMissingOptionValue, readOption, suggestOptions } from "./arg-parser";
-import { safeErrorMessage, sqliteBusyFailure } from "./error-utils";
+import { findUnknownOption, hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
+import { safeErrorMessage, sqliteBusyFailure, unknownOption } from "./error-utils";
 
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
@@ -53,28 +53,6 @@ function usage(message: string, command = "sync"): CliResult {
     error: {
       code: "invalid_args",
       message,
-    },
-  });
-}
-
-function prefixedOptions(options: readonly string[]): string[] {
-  return options.map((option) => `--${option}`);
-}
-
-function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
-  const suggestions = suggestOptions(option, allowedOptions).map((suggestion) => `--${suggestion}`);
-  const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
-  return failResult({
-    command,
-    human: `Unknown option --${option}.${suggestionMessage}`,
-    data: {
-      option: `--${option}`,
-      allowedOptions: prefixedOptions(allowedOptions),
-      suggestions,
-    },
-    error: {
-      code: "unknown_option",
-      message: `Unknown option --${option}`,
     },
   });
 }
