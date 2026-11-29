@@ -93,7 +93,15 @@ export interface BoardSnapshot {
   };
 }
 
-interface SnapshotDeltaSelection {
+export function readRecordId(value: unknown): string | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const id = (value as { id?: unknown }).id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+export interface SnapshotDeltaSelection {
   readonly epicIds?: readonly string[];
   readonly taskIds?: readonly string[];
   readonly subtaskIds?: readonly string[];

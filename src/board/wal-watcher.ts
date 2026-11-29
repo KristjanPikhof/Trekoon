@@ -20,21 +20,13 @@ import { type Database } from "bun:sqlite";
 
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type BoardEventBus } from "./event-bus";
-import { buildBoardSnapshot, buildBoardSnapshotDelta, type BoardSnapshot } from "./snapshot";
+import { buildBoardSnapshot, buildBoardSnapshotDelta, readRecordId, type BoardSnapshot } from "./snapshot";
 
 const IN_PROCESS_WAL_SUPPRESS_MS = 500;
 
 interface CollectionDiff {
   readonly upserted: unknown[];
   readonly deletedIds: string[];
-}
-
-function recordId(value: unknown): string | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-  const id = (value as { id?: unknown }).id;
-  return typeof id === "string" && id.length > 0 ? id : null;
 }
 
 /**
@@ -186,7 +178,7 @@ function diffById(
 ): CollectionDiff {
   const previousIndex = new Map<string, unknown>();
   for (const record of previous ?? []) {
-    const id = recordId(record);
+    const id = readRecordId(record);
     if (id !== null) {
       previousIndex.set(id, record);
     }
@@ -195,7 +187,7 @@ function diffById(
   const upserted: unknown[] = [];
   const seen = new Set<string>();
   for (const record of current ?? []) {
-    const id = recordId(record);
+    const id = readRecordId(record);
     if (id === null) {
       continue;
     }
@@ -229,7 +221,7 @@ function recordsByIdFromDelta(delta: Record<string, unknown> | null, key: string
   }
 
   for (const record of records) {
-    const id = recordId(record);
+    const id = readRecordId(record);
     if (id !== null) {
       index.set(id, record);
     }
@@ -255,7 +247,7 @@ function suppressAlreadyPublishedDiff(
 ): CollectionDiff {
   return {
     upserted: diff.upserted.filter((record) => {
-      const id = recordId(record);
+      const id = readRecordId(record);
       if (id === null) {
         return true;
       }
