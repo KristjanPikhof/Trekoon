@@ -21,6 +21,7 @@ import {
   type TaskRecord,
   DomainError,
 } from "./types";
+import { assertNonEmpty, normalizeOwner } from "./validation";
 
 interface EpicGraphInput {
   pilot?: PilotPlanInput | undefined;
@@ -34,41 +35,6 @@ interface EpicGraphInput {
 
 interface CreatedEpicGraph extends CompactEpicCreateResult {
   readonly pilot?: PilotPlan;
-}
-
-/**
- * Local mirror of `assertNonEmpty` from tracker-domain (which is
- * file-local). Used by the *WithIfMatch CAS variants which build their
- * UPDATE row directly rather than going through `domain.updateX`, so they
- * must enforce the same non-empty-string contract on caller-provided
- * fields.
- */
-function assertNonEmptyField(field: string, value: string): string {
-  const normalized = value.trim();
-  if (!normalized) {
-    throw new DomainError({
-      code: "invalid_input",
-      message: `${field} must be a non-empty string`,
-      details: { field },
-    });
-  }
-  return normalized;
-}
-
-/**
- * Local mirror of `normalizeOwner` from tracker-domain. `undefined`
- * preserves the existing owner; `null` or blank-after-trim clears it;
- * any other string is trimmed and stored.
- */
-function normalizeOwnerInput(owner: string | null | undefined): string | null | undefined {
-  if (owner === undefined) {
-    return undefined;
-  }
-  if (owner === null) {
-    return null;
-  }
-  const trimmed = owner.trim();
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 /**
@@ -381,13 +347,13 @@ export class MutationService {
       const existing = this.#domain.getEpicOrThrow(id);
 
       const nextTitle = input.title !== undefined
-        ? assertNonEmptyField("title", input.title)
+        ? assertNonEmpty("title", input.title)
         : existing.title;
       const nextDescription = input.description !== undefined
-        ? assertNonEmptyField("description", input.description)
+        ? assertNonEmpty("description", input.description)
         : existing.description;
       const nextStatus = input.status !== undefined
-        ? assertNonEmptyField("status", input.status)
+        ? assertNonEmpty("status", input.status)
         : existing.status;
 
       if (input.status !== undefined) {
@@ -494,15 +460,15 @@ export class MutationService {
       const existing = this.#domain.getTaskOrThrow(id);
 
       const nextTitle = input.title !== undefined
-        ? assertNonEmptyField("title", input.title)
+        ? assertNonEmpty("title", input.title)
         : existing.title;
       const nextDescription = input.description !== undefined
-        ? assertNonEmptyField("description", input.description)
+        ? assertNonEmpty("description", input.description)
         : existing.description;
       const nextStatus = input.status !== undefined
-        ? assertNonEmptyField("status", input.status)
+        ? assertNonEmpty("status", input.status)
         : existing.status;
-      const normalizedOwner = normalizeOwnerInput(input.owner);
+      const normalizedOwner = normalizeOwner(input.owner);
       const nextOwner = normalizedOwner === undefined ? existing.owner : normalizedOwner;
 
       if (input.status !== undefined) {
@@ -636,7 +602,7 @@ export class MutationService {
       const existing = this.#domain.getSubtaskOrThrow(id);
 
       const nextTitle = input.title !== undefined
-        ? assertNonEmptyField("title", input.title)
+        ? assertNonEmpty("title", input.title)
         : existing.title;
       // Subtask description allows empty strings — mirror
       // normalizeSubtaskDescription rather than asserting non-empty.
@@ -644,9 +610,9 @@ export class MutationService {
         ? input.description.trim()
         : existing.description;
       const nextStatus = input.status !== undefined
-        ? assertNonEmptyField("status", input.status)
+        ? assertNonEmpty("status", input.status)
         : existing.status;
-      const normalizedOwner = normalizeOwnerInput(input.owner);
+      const normalizedOwner = normalizeOwner(input.owner);
       const nextOwner = normalizedOwner === undefined ? existing.owner : normalizedOwner;
 
       if (input.status !== undefined) {

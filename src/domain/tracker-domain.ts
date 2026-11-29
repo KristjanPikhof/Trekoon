@@ -34,6 +34,7 @@ import {
   type ValidStatus,
 } from "./types";
 import { conversationVersions } from "./conversation";
+import { assertNonEmpty, normalizeOwner } from "./validation";
 import { collectSearchMatches, summarizeMatches } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
@@ -129,19 +130,6 @@ function chunkValues<T>(values: readonly T[], chunkSize: number): T[][] {
   return chunks;
 }
 
-function assertNonEmpty(field: string, value: string | undefined | null): string {
-  const normalized: string = (value ?? "").trim();
-  if (!normalized) {
-    throw new DomainError({
-      code: "invalid_input",
-      message: `${field} must be a non-empty string`,
-      details: { field },
-    });
-  }
-
-  return normalized;
-}
-
 function normalizeStatus(value: string | undefined): string {
   if (value === undefined) {
     return DEFAULT_STATUS;
@@ -156,20 +144,6 @@ function normalizeSubtaskDescription(value: string | undefined): string {
   }
 
   return value.trim();
-}
-
-function normalizeOwner(value: string | null | undefined): string | null | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  if (value === null) {
-    return null;
-  }
-
-  const normalized = value.trim()
-  ;
-  return normalized.length > 0 ? normalized : null;
 }
 
 function isValidStatus(status: string): status is ValidStatus {
