@@ -179,7 +179,6 @@ export async function bootLegacyBoard(options = {}) {
     let mutationOpener = null;
     let previousBodyOverflow = "";
     let previousBodyPaddingRight = "";
-    let scrollLockDepth = 0;
 
     const backgroundSlots = [
       slots.topbar,
@@ -200,10 +199,6 @@ export async function bootLegacyBoard(options = {}) {
     }
 
     function lockBackgroundScroll() {
-      if (scrollLockDepth > 0) {
-        scrollLockDepth += 1;
-        return;
-      }
       previousBodyOverflow = document.body.style.overflow;
       previousBodyPaddingRight = document.body.style.paddingRight;
       const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
@@ -211,13 +206,9 @@ export async function bootLegacyBoard(options = {}) {
       document.body.classList.add("board-scroll-locked");
       document.body.style.overflow = "hidden";
       if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
-      scrollLockDepth = 1;
     }
 
     function unlockBackgroundScroll() {
-      if (scrollLockDepth === 0) return;
-      scrollLockDepth -= 1;
-      if (scrollLockDepth > 0) return;
       document.documentElement.classList.remove("board-scroll-locked");
       document.body.classList.remove("board-scroll-locked");
       document.body.style.overflow = previousBodyOverflow;
