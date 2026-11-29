@@ -284,21 +284,19 @@ function installCanonicalSkill(cwd: string): CliResult | { sourcePath: string; i
     mkdirSync(parentDir, { recursive: true });
 
     // Check what currently occupies the install path (lstat does not follow symlinks).
-    let existingIsSymlink = false;
     let existingIsDir = false;
     let pathOccupied = false;
 
     try {
       const stat = lstatSync(installedDir);
       pathOccupied = true;
-      existingIsSymlink = stat.isSymbolicLink();
       existingIsDir = stat.isDirectory();
     } catch {
       // Nothing at the path — proceed to create.
     }
 
     if (pathOccupied) {
-      if (existingIsDir && !existingIsSymlink) {
+      if (existingIsDir) {
         // Real directory — check whether contents are already up to date.
         try {
           const sourceContents = readFileSync(sourcePath, "utf8");
@@ -312,11 +310,8 @@ function installCanonicalSkill(cwd: string): CliResult | { sourcePath: string; i
         }
         // Stale copy — remove and recopy.
         rmSync(installedDir, { recursive: true, force: true });
-      } else if (existingIsSymlink) {
-        // Legacy symlink (pre-copy era) — remove and replace with copy.
-        rmSync(installedDir, { force: true });
       } else {
-        // Unexpected file — remove.
+        // Replace older symlink installs and unexpected files with a directory copy.
         rmSync(installedDir, { force: true });
       }
     }
