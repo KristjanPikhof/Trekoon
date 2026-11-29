@@ -7,7 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { buildBoardSnapshot } from "../../src/board/snapshot";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
-import { conversationVersions, listConversation, pendingConversationQuestions, postConversation, replyToConversation } from "../../src/domain/conversation";
+import { conversationVersions, listConversation, boardInbox, postConversation, replyToConversation } from "../../src/domain/conversation";
 import { MutationService } from "../../src/domain/mutation-service";
 import { steerPilot } from "../../src/pilot/messages";
 import { createMigrationBackup } from "../../src/storage/backup";
@@ -50,7 +50,7 @@ test("reopens legacy briefs verbatim; durable posts, retries and answers survive
   expect(replyToConversation(db, cwd, replyInput, actor)).toEqual(reply);
   expect(() => postConversation(db, cwd, { ...input, text: "Different" })).toThrow("different message");
   expect(() => replyToConversation(db, cwd, { ...replyInput, requestId: "answer-2" }, actor)).toThrow("already has a reply");
-  expect(pendingConversationQuestions(db, epicId, actor)).toEqual([]);
+  expect(boardInbox(db, epicId, actor).questions).toEqual([]);
   expect(reply).toMatchObject({ author: "Alice", replyTo: question.id, taskId });
   expect(reply.createdAt).toBeGreaterThan(question.createdAt);
   expect(listConversation(reopened.db, epicId, taskId)).toEqual([question, reply]);
@@ -73,20 +73,20 @@ test("an assigned owner, unassigned lead and fallback see only addressed unanswe
     expectedRecipient: { kind: "owner" as const, name: "Alice" } };
   const q = postConversation(db, cwd, input);
   const reply = { epicId, replyTo: q.id, text: "soon", requestId: "r" };
-  expect(pendingConversationQuestions(db, epicId, actor)).toEqual([q]);
-  expect(pendingConversationQuestions(db, epicId, lead)).toEqual([]);
+  expect(boardInbox(db, epicId, actor).questions).toEqual([{ ...q, delivery: "addressed" }]);
+  expect(boardInbox(db, epicId, lead).questions).toEqual([]);
   expect(() => replyToConversation(db, cwd, reply, { ...actor, taskId: "other" })).toThrow("own assignment");
   mutations.updateTask(taskId, { owner: "Bob" });
   expect(postConversation(db, cwd, input)).toEqual(q);
   expect(() => postConversation(db, cwd, { ...input, requestId: "new" })).toThrow("recipient changed");
-  expect(pendingConversationQuestions(db, epicId, { ...actor, name: "Bob" })).toEqual([]);
-  expect(pendingConversationQuestions(db, epicId, lead)).toEqual([q]);
+  expect(boardInbox(db, epicId, { ...actor, name: "Bob" }).questions).toEqual([]);
+  expect(boardInbox(db, epicId, lead).questions).toEqual([{ ...q, delivery: "lead_fallback" }]);
   expect(() => replyToConversation(db, cwd, reply, actor)).toThrow("another recipient");
   expect(replyToConversation(db, cwd, reply, lead).author).toBe("Coordinator");
   const general = postConversation(db, cwd, { ...input, taskId: null, requestId: "general", expectedRecipient: { kind: "lead", name: "lead" } });
   const noOwner = mutations.createTask({ epicId, title: "Unassigned", description: "A brief." });
   const fallback = postConversation(db, cwd, { ...input, taskId: noOwner.id, requestId: "fallback", expectedRecipient: { kind: "lead", name: "lead" } });
-  expect(pendingConversationQuestions(db, epicId, lead)).toEqual([general, fallback]);
+  expect(boardInbox(db, epicId, lead).questions).toEqual([{ ...general, delivery: "addressed" }, { ...fallback, delivery: "addressed" }]);
   const otherEpic = mutations.createEpic({ title: "Other epic", description: "A brief." });
   expect(() => postConversation(db, cwd, { ...input, epicId: otherEpic.id })).toThrow("Task not found in this epic");
   expect(() => replyToConversation(db, cwd, { ...reply, epicId: otherEpic.id }, lead)).toThrow("Question not found");
@@ -129,8 +129,8 @@ test("a pilot plan owner needs a worker assignment to receive and answer board q
   expect(() => postConversation(f.db, f.cwd, { ...post, expectedRecipient: { kind: "owner", name: "Planner" } })).toThrow("recipient changed");
   const before = postConversation(f.db, f.cwd, { ...post, expectedRecipient: { kind: "lead", name: "lead" } });
   expect(before).toMatchObject({ recipientKind: "lead", recipient: "lead" });
-  expect(pendingConversationQuestions(f.db, f.id, planned)).toEqual([]);
-  expect(pendingConversationQuestions(f.db, f.id, lead)).toEqual([before]);
+  expect(boardInbox(f.db, f.id, planned).questions).toEqual([]);
+  expect(boardInbox(f.db, f.id, lead).questions).toEqual([{ ...before, delivery: "addressed" }]);
   expect(() => replyToConversation(f.db, f.cwd, { ...answer, replyTo: before.id }, planned)).toThrow("another recipient");
 
   f.worker(taskId, "Sofia");
@@ -138,20 +138,20 @@ test("a pilot plan owner needs a worker assignment to receive and answer board q
   const toSofia = { ...post, requestId: "assigned", expectedRecipient: { kind: "owner" as const, name: "Sofia" } };
   const during = postConversation(f.db, f.cwd, toSofia);
   expect(during.recipient).toBe("Sofia");
-  expect(pendingConversationQuestions(f.db, f.id, assigned)).toEqual([during]);
+  expect(boardInbox(f.db, f.id, assigned).questions).toEqual([{ ...during, delivery: "addressed" }]);
   expect(replyToConversation(f.db, f.cwd, { ...answer, replyTo: before.id }, lead).replyTo).toBe(before.id);
 
   const current = f.call(f.lead, "brief", { task: taskId });
   f.call(f.lead, "assign", { task: taskId, name: "Morgan", roleOut: join(f.cwd, "morgan.role"), ref: String(current.revision) });
   expect(postConversation(f.db, f.cwd, toSofia)).toEqual(during);
   expect(() => postConversation(f.db, f.cwd, { ...toSofia, requestId: "stale-preview" })).toThrow("recipient changed");
-  expect(pendingConversationQuestions(f.db, f.id, assigned)).toEqual([]);
-  expect(pendingConversationQuestions(f.db, f.id, lead)).toEqual([during]);
+  expect(boardInbox(f.db, f.id, assigned).questions).toEqual([]);
+  expect(boardInbox(f.db, f.id, lead).questions).toEqual([{ ...during, delivery: "lead_fallback" }]);
   expect(() => replyToConversation(f.db, f.cwd, { ...answer, replyTo: during.id }, assigned)).toThrow("another recipient");
   expect(replyToConversation(f.db, f.cwd, { ...answer, requestId: "fallback", replyTo: during.id }, lead).author).toBe(f.lead.name);
   const after = postConversation(f.db, f.cwd, { ...post, requestId: "reassigned", expectedRecipient: { kind: "owner", name: "Morgan" } });
   const newOwner = { ...assigned, name: "Morgan" };
-  expect(pendingConversationQuestions(f.db, f.id, newOwner)).toEqual([after]);
+  expect(boardInbox(f.db, f.id, newOwner).questions).toEqual([{ ...after, delivery: "addressed" }]);
   expect(replyToConversation(f.db, f.cwd, { ...answer, replyTo: after.id }, newOwner).author).toBe("Morgan");
 });
 
@@ -179,8 +179,8 @@ test("lead transfer routes questions on accepted self-work to the successor and 
   const selfBefore = ask(selfId, "self before transfer");
   const normalBefore = ask(normalId, "normal before transfer");
   expect(selfBefore).toMatchObject({ recipient: formerLead.name, recipientKind: "owner" });
-  expect(pendingConversationQuestions(f.db, f.id, formerLead)).toEqual([selfBefore]);
-  expect(pendingConversationQuestions(f.db, f.id, worker)).toEqual([normalBefore]);
+  expect(boardInbox(f.db, f.id, formerLead).questions).toEqual([{ ...selfBefore, delivery: "addressed" }]);
+  expect(boardInbox(f.db, f.id, worker).questions).toEqual([{ ...normalBefore, delivery: "addressed" }]);
   f.call(f.lead, "transfer", { name: "Successor", roleOut: join(f.cwd, "successor.role") });
   const successor = { kind: "lead" as const, name: "Successor" };
   const afterTransfer = progress();
@@ -189,9 +189,9 @@ test("lead transfer routes questions on accepted self-work to the successor and 
   const selfAfter = ask(selfId, "self after transfer");
   const normalAfter = ask(normalId, "normal after transfer");
   expect(selfAfter).toMatchObject({ recipientKind: "lead", recipient: "lead" });
-  expect(pendingConversationQuestions(f.db, f.id, successor)).toEqual([selfBefore, selfAfter]);
-  expect(pendingConversationQuestions(f.db, f.id, formerLead)).toEqual([]);
-  expect(pendingConversationQuestions(f.db, f.id, worker)).toEqual([normalBefore, normalAfter]);
+  expect(boardInbox(f.db, f.id, successor).questions).toEqual([{ ...selfBefore, delivery: "lead_fallback" }, { ...selfAfter, delivery: "addressed" }]);
+  expect(boardInbox(f.db, f.id, formerLead).questions).toEqual([]);
+  expect(boardInbox(f.db, f.id, worker).questions).toEqual([{ ...normalBefore, delivery: "addressed" }, { ...normalAfter, delivery: "addressed" }]);
   const answer = { epicId: f.id, requestId: "r1", replyTo: selfBefore.id, text: "Reviewed again." };
   expect(() => replyToConversation(f.db, f.cwd, answer, formerLead)).toThrow("another recipient");
   expect(replyToConversation(f.db, f.cwd, answer, successor).author).toBe(successor.name);
