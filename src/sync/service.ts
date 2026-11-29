@@ -8,6 +8,7 @@ import { countBranchEventsSince, queryBranchEventsSinceBatch } from "./branch-db
 import { nextEventTimestamp } from "./event-writes";
 import { persistGitContext, resolveGitContext } from "./git-context";
 import { DomainError } from "../domain/types";
+import { isObjectRecord } from "../domain/validation";
 import {
   type PullSummary,
   type ResolveAllOptions,
@@ -238,10 +239,6 @@ interface PayloadValidation {
   readonly ok: boolean;
   readonly fields: Record<string, unknown>;
   readonly reason?: string;
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJsonObject(rawPayload: string): Record<string, unknown> | null {

@@ -21,3 +21,7 @@ export function normalizeOwner(value: string | null | undefined): string | null 
   const normalized = value.trim();
   return normalized.length > 0 ? normalized : null;
 }
+
+export function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

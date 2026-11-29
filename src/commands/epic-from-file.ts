@@ -7,6 +7,7 @@ import {
   type CompactSubtaskSpec,
   type CompactTaskSpec,
 } from "../domain/types";
+import { isObjectRecord } from "../domain/validation";
 
 /**
  * Structured (JSON) input for `epic create --from-file`. Field values are
@@ -39,10 +40,6 @@ const TOP_LEVEL_KEYS = new Set(["title", "description", "status", "tasks", "subt
 const TASK_KEYS = new Set(["key", "title", "description", "status", "owner"]);
 const SUBTASK_KEYS = new Set(["parent", "key", "title", "description", "status"]);
 const DEP_KEYS = new Set(["source", "dependsOn"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function unknownKeyIssues(record: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): EpicFilePlanIssue[] {
   return Object.keys(record)
@@ -106,7 +103,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
     return { ok: false, issues: [{ path: "$", message: `Invalid JSON: ${message}` }] };
   }
 
-  if (!isRecord(parsed)) {
+  if (!isObjectRecord(parsed)) {
     return { ok: false, issues: [{ path: "$", message: "Plan must be a JSON object." }] };
   }
 
@@ -128,7 +125,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
   } else {
     for (const [index, rawTask] of rawTasks.entries()) {
       const path = `$.tasks[${index}]`;
-      if (!isRecord(rawTask)) {
+      if (!isObjectRecord(rawTask)) {
         issues.push({ path, message: "Task entries must be objects." });
         continue;
       }
@@ -158,7 +155,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
   } else {
     for (const [index, rawSubtask] of rawSubtasks.entries()) {
       const path = `$.subtasks[${index}]`;
-      if (!isRecord(rawSubtask)) {
+      if (!isObjectRecord(rawSubtask)) {
         issues.push({ path, message: "Subtask entries must be objects." });
         continue;
       }
@@ -188,7 +185,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
   } else {
     for (const [index, rawDep] of rawDeps.entries()) {
       const path = `$.deps[${index}]`;
-      if (!isRecord(rawDep)) {
+      if (!isObjectRecord(rawDep)) {
         issues.push({ path, message: "Dependency entries must be objects." });
         continue;
       }
