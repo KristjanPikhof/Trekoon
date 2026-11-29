@@ -8,7 +8,6 @@ import { createBoardApiHandler, readBoardSessionCookie } from "./routes";
 import { startWalWatcher, type WalWatcher } from "./wal-watcher";
 
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
-import { resolveStoragePaths } from "../storage/path";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
@@ -164,8 +163,7 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
   );
   const boardRoot: string = assetRoot.assetRoot;
   const database: TrekoonDatabase = openTrekoonDatabase(cwd);
-  const paths = resolveStoragePaths(cwd);
-  const stateFile: string = resolve(paths.storageDir, BOARD_SERVER_STATE_FILENAME);
+  const stateFile: string = resolve(database.paths.storageDir, BOARD_SERVER_STATE_FILENAME);
   const token: string = options.token ?? randomBytes(32).toString("hex");
   const eventBus: BoardEventBus = createBoardEventBus();
   const walWatcher: WalWatcher = startWalWatcher({
@@ -310,12 +308,11 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
 
   const origin: string = `http://127.0.0.1:${port}`;
   const url: string = `${origin}/?token=${encodeURIComponent(token)}`;
-  const fallbackUrl: string = origin;
 
   return {
     origin,
     url,
-    fallbackUrl,
+    fallbackUrl: origin,
     token,
     initialEpicId: null,
     hostname: "127.0.0.1",
