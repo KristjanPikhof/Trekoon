@@ -885,37 +885,6 @@ body.board-scroll-locked {
   -webkit-line-clamp: 2;
 }
 
-.board-clamped-text__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--board-accent);
-}
-
-.board-clamped-text__toggle-less,
-.board-clamped-text__body,
-.board-clamped-text[open] .board-clamped-text__toggle-more {
-  display: none;
-}
-
-.board-clamped-text[open] .board-clamped-text__toggle-less,
-.board-clamped-text[open] .board-clamped-text__body {
-  display: block;
-}
-
-.board-clamped-text[open] .board-clamped-text__preview {
-  display: none;
-}
-
-.board-clamped-text__body {
-  margin-top: 6px;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--board-text-muted);
-}
-
 .board-kanban--dense {
   display: grid;
   align-content: start;

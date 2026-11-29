@@ -191,7 +191,7 @@ button, input, textarea, select, summary {font-family: inherit}
   font-weight: 570;
   line-height: 1.4;
 }
-.reader-shell details:not(.board-clamped-text) > summary {
+.reader-shell details > summary {
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -199,7 +199,7 @@ button, input, textarea, select, summary {font-family: inherit}
   list-style: none;
 }
 .reader-shell summary::-webkit-details-marker {display: none}
-.reader-shell details:not(.board-clamped-text) > summary::before {
+.reader-shell details > summary::before {
   content: "";
   flex: 0 0 14px;
   height: 14px;
@@ -280,7 +280,7 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 @media (forced-colors: active) {
   .reader-shell select.board-field:not([multiple], [size]) {appearance: auto; background-image: none}
-  .reader-shell details:not(.board-clamped-text) > summary::before {forced-color-adjust: none; background-color: ButtonText}
+  .reader-shell details > summary::before {forced-color-adjust: none; background-color: ButtonText}
   .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {border: 2px solid Highlight}
   .reader-shell :focus-visible {outline-color: Highlight}
 }
