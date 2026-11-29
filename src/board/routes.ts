@@ -68,7 +68,7 @@ function jsonResponse(status: number, data: unknown): Response {
   });
 }
 
-function readCookieToken(request: Request): string | null {
+export function readBoardSessionCookie(request: Request): string | null {
   const rawCookie = request.headers.get("cookie");
   if (!rawCookie) {
     return null;
@@ -98,7 +98,7 @@ function extractHeaderOrCookieToken(request: Request): string | null {
     return headerToken.trim();
   }
 
-  return readCookieToken(request);
+  return readBoardSessionCookie(request);
 }
 
 function isSqliteBusyMessage(message: string): boolean {
@@ -663,7 +663,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
       });
     }
     const requestToken = url.pathname === "/api/snapshot/stream"
-      ? readCookieToken(request)
+      ? readBoardSessionCookie(request)
       : extractHeaderOrCookieToken(request);
     // Plain `!==` instead of a constant-time compare is a deliberate choice
     // (System Hardening 0.4.2, finding 32). The board server only binds to

@@ -4,7 +4,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 
 import { resolveBoardAssetRoot, type BoardAssetRoot } from "./asset-root";
 import { createBoardEventBus, type BoardEventBus } from "./event-bus";
-import { createBoardApiHandler } from "./routes";
+import { createBoardApiHandler, readBoardSessionCookie } from "./routes";
 import { startWalWatcher, type WalWatcher } from "./wal-watcher";
 
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
@@ -101,25 +101,6 @@ function isUnavailablePortError(error: unknown): boolean {
 
 function buildBoardSessionCookie(token: string): string {
   return `trekoon_board_session=${encodeURIComponent(token)}; Path=/; Max-Age=86400; SameSite=Strict; HttpOnly`;
-}
-
-function readBoardSessionCookie(request: Request): string | null {
-  const rawCookie = request.headers.get("cookie");
-  if (!rawCookie) {
-    return null;
-  }
-
-  for (const part of rawCookie.split(";")) {
-    const [name, ...valueParts] = part.split("=");
-    if (name?.trim() !== "trekoon_board_session") {
-      continue;
-    }
-
-    const value = valueParts.join("=").trim();
-    return value.length > 0 ? decodeURIComponent(value) : null;
-  }
-
-  return null;
 }
 
 function isAuthenticatedBoardRequest(request: Request, url: URL, token: string): boolean {
