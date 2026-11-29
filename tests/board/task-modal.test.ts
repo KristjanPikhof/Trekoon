@@ -324,7 +324,6 @@ describe("task detail review surface", () => {
       epics: [{ id: "epic-1", title: "Board polish" }],
       snapshot,
       isMutating: false,
-      options: { containerClassName: "board-detail-surface board-detail-surface--modal" },
     });
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
     const relatedRule =

@@ -1,4 +1,3 @@
-import { renderPilotTask } from "./PilotReview.js";
 import {
   buttonClasses,
   escapeHtml,
@@ -198,11 +197,11 @@ function renderIdReference(task) {
 }
 
 // ---------------------------------------------------------------------------
-// Task surface (shared between Inspector drawer and TaskModal)
+// Task detail shown in the modal
 // ---------------------------------------------------------------------------
 
 export function renderTaskSurface(props) {
-  const { task, epics, snapshot, isMutating = false, options = {} } = props;
+  const { task, epics, snapshot, isMutating = false } = props;
   const epic = epics.find((c) => c.id === task.epicId) ?? null;
   const progress = epic?.progress?.tasks[task.id];
   const waiting = progress?.unfinishedPrerequisiteIds ?? task.blockedBy.filter(id => lookupNode(snapshot, id)?.status !== "done");
@@ -210,34 +209,25 @@ export function renderTaskSurface(props) {
   const owner = progress ? progress.owner : task.owner;
   const state = progress?.state ?? task.status;
   const stateLabel = { blocked: "Waiting", ready: "Ready", done: "Completed" }[state] ?? readStatusLabel(state);
-  const pilotTask = epic?.pilot?.tasks.find(item => item.id === task.id);
-  const {
-    titleId = "",
-    closeLabel = "Close",
-    containerClassName = "board-detail-surface",
-    scrollSurface = "inspector",
-  } = options;
-
   return `
-    <div class="${containerClassName} grid h-full min-h-0 grid-rows-[auto_1fr] overflow-hidden">
+    <div class="board-detail-surface board-detail-surface--modal grid h-full min-h-0 grid-rows-[auto_1fr] overflow-hidden">
       <header class="board-detail-surface__header board-drawer__header border-b border-[var(--board-border)] pb-5">
         <div class="board-detail-surface__hero flex flex-col gap-4">
           <div class="board-detail-surface__title-row flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0">
               ${epic?.title ? `<p class="task-detail-epic">${escapeHtml(epic.title)}</p>` : ""}
-              <h3 ${titleId ? `id="${escapeHtml(titleId)}"` : ""} class="mt-2 text-2xl font-semibold tracking-tight text-[var(--board-text)]">${escapeHtml(task.title)}</h3>
+              <h3 id="board-task-modal-title" class="mt-2 text-2xl font-semibold tracking-tight text-[var(--board-text)]">${escapeHtml(task.title)}</h3>
             </div>
-            <button type="button" class="${buttonClasses()} shrink-0" data-close-task aria-label="${escapeHtml(closeLabel)}">${escapeHtml(closeLabel)}</button>
+            <button type="button" class="${buttonClasses()} shrink-0" data-close-task aria-label="Close">Close</button>
           </div>
           <div class="board-detail-surface__meta flex flex-wrap gap-2">
-            ${pilotTask ? "" : renderStatusBadge(state, stateLabel)}
+            ${renderStatusBadge(state, stateLabel)}
             <span class="task-detail-owner">${owner ? "Owner · " + escapeHtml(owner) : "Unassigned"}</span>
           </div>
         </div>
       </header>
-      <div class="board-detail-surface__body board-drawer__body min-h-0 overflow-y-auto overscroll-contain pt-5 pr-1" data-scroll-surface="${escapeHtml(scrollSurface)}">
+      <div class="board-detail-surface__body board-drawer__body min-h-0 overflow-y-auto overscroll-contain pt-5 pr-1" data-scroll-surface="task-modal">
         <div class="board-detail-surface__stack space-y-4">
-          ${pilotTask ? renderPilotTask(pilotTask, epic.id, props.notice, props.draftRevision) : `
           ${task.description?.trim() ? `<section class="task-detail-brief"><h4>Work brief</h4>${renderReadingBrief(task.description, "Full task brief")}</section>` : ""}
           ${waiting.length || holds.length ? `<section class="task-detail-wait"><h4>Waiting on</h4><ul>${[...waiting.map(id => lookupNode(snapshot, id)?.title ?? id), ...holds].map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></section>` : ""}
           ${renderDependencySection(task, snapshot, isMutating)}
@@ -265,7 +255,7 @@ export function renderTaskSurface(props) {
               </div>
             </form>
           </details>
-          <div class="task-detail-footnote">Updated ${escapeHtml(formatDate(task.updatedAt))}${task.blocks.length ? ` · ${task.blocks.length} dependent ${task.blocks.length === 1 ? "item" : "items"}` : ""}${renderIdReference(task)}</div>`}
+          <div class="task-detail-footnote">Updated ${escapeHtml(formatDate(task.updatedAt))}${task.blocks.length ? ` · ${task.blocks.length} dependent ${task.blocks.length === 1 ? "item" : "items"}` : ""}${renderIdReference(task)}</div>
         </div>
       </div>
     </div>
