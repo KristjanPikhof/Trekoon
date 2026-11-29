@@ -94,9 +94,8 @@ describe("stable mutationId for retry compare", () => {
     expect(capturedIds[0]).not.toBe(capturedIds[1]);
   });
 
-  test("onError callback receives the error and records failure", async () => {
+  test("a failed mutation records a retryable notice", async () => {
     const model = makeModel();
-    const errors: Error[] = [];
 
     stubFetch([{ ok: false }]);
 
