@@ -215,36 +215,19 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
           // Preserve a single-slash relative location so the redirect works
           // regardless of how the client reached us, without creating a
           // scheme-relative `//host` Location for odd incoming paths.
-          const location = buildTokenStrippedLocation(url);
           return new Response(null, {
             status: 302,
             headers: {
               ...responseHeaders,
               "referrer-policy": "no-referrer",
-              location: location.length > 0 ? location : "/",
+              location: buildTokenStrippedLocation(url),
             },
           });
         }
 
-        const assetPath = readAssetPath(boardRoot, url.pathname === "/" ? "/index.html" : url.pathname);
+        const assetPath = readAssetPath(boardRoot, url.pathname) ?? readAssetPath(boardRoot, "/index.html");
         if (assetPath === null) {
-          const fallbackPath = readAssetPath(boardRoot, "/index.html");
-          if (fallbackPath === null) {
-            return new Response("Board assets are not installed", { status: 500 });
-          }
-
-          const rawHtml = readFileSync(fallbackPath, "utf8");
-          const html = isAuthenticated
-            ? injectBoardBootstrap(rawHtml, buildBoardBootstrapPayload(database, token))
-            : rawHtml;
-
-          return new Response(html, {
-            status: isAuthenticated ? 200 : 401,
-            headers: {
-              ...responseHeaders,
-              "content-type": "text/html; charset=utf-8",
-            },
-          });
+          return new Response("Board assets are not installed", { status: 500 });
         }
 
         if (assetPath.endsWith("/index.html")) {
