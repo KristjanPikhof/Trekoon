@@ -2,21 +2,12 @@ import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { DEFAULT_DONE_REVIEW_LIMIT, DEFAULT_STATUS_FILTER } from "./store.js";
 import { isValidTransition } from "./utils.js";
 
-function cloneSnapshot(snapshot) {
-  if (typeof structuredClone === "function") {
-    return structuredClone(snapshot);
-  }
-
-  return JSON.parse(JSON.stringify(snapshot));
-}
-
 function normalizeArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
 export function updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  const task = nextSnapshot.tasks.find((candidate) => candidate.id === taskId);
+  const task = snapshot.tasks.find((candidate) => candidate.id === taskId);
   if (!task) {
     return snapshot;
   }
@@ -25,12 +16,11 @@ export function updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapsho
   if (updates.description !== undefined) task.description = updates.description;
   if (updates.status !== undefined) task.status = updates.status;
   task.updatedAt = Date.now();
-  return normalizeSnapshot(nextSnapshot);
+  return normalizeSnapshot(snapshot);
 }
 
 export function updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeSnapshot) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  const subtask = nextSnapshot.subtasks.find((candidate) => candidate.id === subtaskId);
+  const subtask = snapshot.subtasks.find((candidate) => candidate.id === subtaskId);
   if (!subtask) {
     return snapshot;
   }
@@ -39,39 +29,36 @@ export function updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeS
   if (updates.description !== undefined) subtask.description = updates.description;
   if (updates.status !== undefined) subtask.status = updates.status;
   subtask.updatedAt = Date.now();
-  return normalizeSnapshot(nextSnapshot);
+  return normalizeSnapshot(snapshot);
 }
 
 export function addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot, optimisticId = null) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  const duplicate = normalizeArray(nextSnapshot.dependencies).some(
+  const duplicate = normalizeArray(snapshot.dependencies).some(
     (dependency) => dependency.sourceId === sourceId && dependency.dependsOnId === dependsOnId,
   );
   if (!duplicate) {
-    normalizeArray(nextSnapshot.dependencies).push({
+    normalizeArray(snapshot.dependencies).push({
       id: optimisticId ?? crypto.randomUUID(),
       sourceId,
-      sourceKind: nextSnapshot.subtasks.some((subtask) => subtask.id === sourceId) ? "subtask" : "task",
+      sourceKind: snapshot.subtasks.some((subtask) => subtask.id === sourceId) ? "subtask" : "task",
       dependsOnId,
-      dependsOnKind: nextSnapshot.subtasks.some((subtask) => subtask.id === dependsOnId) ? "subtask" : "task",
+      dependsOnKind: snapshot.subtasks.some((subtask) => subtask.id === dependsOnId) ? "subtask" : "task",
       createdAt: Date.now(),
       updatedAt: Date.now(),
     });
   }
-  return normalizeSnapshot(nextSnapshot);
+  return normalizeSnapshot(snapshot);
 }
 
 export function removeDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  nextSnapshot.dependencies = normalizeArray(nextSnapshot.dependencies).filter(
+  snapshot.dependencies = normalizeArray(snapshot.dependencies).filter(
     (dependency) => !(dependency.sourceId === sourceId && dependency.dependsOnId === dependsOnId),
   );
-  return normalizeSnapshot(nextSnapshot);
+  return normalizeSnapshot(snapshot);
 }
 
 export function createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, optimisticId = null) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  normalizeArray(nextSnapshot.subtasks).push({
+  normalizeArray(snapshot.subtasks).push({
     id: optimisticId ?? crypto.randomUUID(),
     taskId: input.taskId,
     title: input.title,
@@ -80,16 +67,15 @@ export function createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, opti
     createdAt: Date.now(),
     updatedAt: Date.now(),
   });
-  return normalizeSnapshot(nextSnapshot);
+  return normalizeSnapshot(snapshot);
 }
 
 export function deleteSubtaskInSnapshot(snapshot, subtaskId, normalizeSnapshot) {
-  const nextSnapshot = cloneSnapshot(snapshot);
-  nextSnapshot.subtasks = normalizeArray(nextSnapshot.subtasks).filter((candidate) => candidate.id !== subtaskId);
-  nextSnapshot.dependencies = normalizeArray(nextSnapshot.dependencies).filter(
+  snapshot.subtasks = normalizeArray(snapshot.subtasks).filter((candidate) => candidate.id !== subtaskId);
+  snapshot.dependencies = normalizeArray(snapshot.dependencies).filter(
     (dependency) => dependency.sourceId !== subtaskId && dependency.dependsOnId !== subtaskId,
   );
-  return normalizeSnapshot(nextSnapshot);
+  return normalizeSnapshot(snapshot);
 }
 
 export function createBoardActions(options) {
