@@ -433,7 +433,7 @@ describe("board state store reconciliation", () => {
 
     const written = JSON.parse(storage.getItem("trekoon-board-state") ?? "{}");
     expect(written).not.toHaveProperty("taskModalOpen");
-    expect(written.selectedTaskId).toBe("task-1");
+    expect(written).not.toHaveProperty("selectedTaskId");
   });
 
   test("syncState({ taskModalOpen: true }) flips the flag and notifies subscribers", () => {

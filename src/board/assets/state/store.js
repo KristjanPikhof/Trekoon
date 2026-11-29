@@ -400,15 +400,10 @@ export function createStore(initialSnapshot) {
   function persist() {
     return writeStoredState({
       lastCurrentEpicId: state.lastCurrentEpicId,
-      screen: state.screen,
       selectedEpicId: state.selectedEpicId,
-      search: state.search,
       view: state.view,
-      selectedTaskId: state.selectedTaskId,
       notesPanelOpen: state.notesPanelOpen,
-      epicStatusFilter: state.epicStatusFilter,
       taskStatusFilter: state.taskStatusFilter,
-      doneEpicLimit: state.doneEpicLimit,
       doneTaskLimit: state.doneTaskLimit,
     });
   }
