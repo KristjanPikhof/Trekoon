@@ -872,9 +872,8 @@ function setUserVersion(db: Database, version: number): void {
 }
 
 /**
- * Read the marker payload from disk. Falls back to parsing the legacy v1
- * format (bare integer) so previously-installed markers still work without a
- * cold reset.
+ * Only a fingerprinted marker can skip the schema probe. Older markers
+ * take the same probe-and-rewrite path as missing markers.
  */
 function readMarkerPayload(markerPath: string): MarkerPayload | null {
   try {
@@ -883,83 +882,36 @@ function readMarkerPayload(markerPath: string): MarkerPayload | null {
     }
 
     const raw: string = readFileSync(markerPath, "utf8").trim();
-    if (raw.length === 0) {
+    if (!raw.startsWith("{")) return null;
+    const parsed = JSON.parse(raw) as Partial<MarkerPayload>;
+    const version: number | undefined = parsed.version;
+    const userVersion: number | undefined = parsed.userVersion;
+    if (
+      typeof version !== "number" ||
+      !Number.isFinite(version) ||
+      version < 0 ||
+      typeof userVersion !== "number" ||
+      !Number.isFinite(userVersion) ||
+      userVersion < 0
+    ) {
       return null;
     }
-
-    if (raw.startsWith("{")) {
-      const parsed = JSON.parse(raw) as Partial<MarkerPayload>;
-      const version: number | undefined = parsed.version;
-      const userVersion: number | undefined = parsed.userVersion;
-      if (
-        typeof version !== "number" ||
-        !Number.isFinite(version) ||
-        version < 0 ||
-        typeof userVersion !== "number" ||
-        !Number.isFinite(userVersion) ||
-        userVersion < 0
-      ) {
-        return null;
-      }
-      return { version, userVersion };
-    }
-
-    // Legacy v1 format: bare integer. Treat it as having no fingerprint;
-    // returning userVersion: -1 forces canSkipProbeViaMarker to fall through
-    // to the slow path, which then rewrites the marker in v2 form.
-    const legacyVersion: number = parseInt(raw, 10);
-    if (!Number.isFinite(legacyVersion) || legacyVersion < 0) {
-      return null;
-    }
-    return { version: legacyVersion, userVersion: -1 };
+    return { version, userVersion };
   } catch {
     return null;
   }
 }
 
-/**
- * Read the migration version stored in the marker file. Returns null when the
- * file is absent, unreadable, or malformed. Kept for backwards-compatible
- * test/inspection use; the in-process fast-path uses {@link readMarkerPayload}.
- */
-export function readMigrationVersionMarker(db: Database): number | null {
-  const markerPath: string | null = resolveMarkerPath(db);
-  if (!markerPath) {
-    return null;
-  }
-
-  const payload: MarkerPayload | null = readMarkerPayload(markerPath);
-  return payload?.version ?? null;
-}
-
-interface WriteMarkerResult {
-  readonly written: boolean;
-  readonly skipped: boolean;
-}
-
-/**
- * Internal marker writer that surfaces the outcome to callers. Writes
- * atomically via temp + rename. Returns `{written:false}` on filesystem
- * errors so callers (e.g. {@link rollbackDatabase}) can attempt a stale-marker
- * cleanup instead of silently leaving a misleading hint on disk.
- */
-function writeMarkerPayload(
-  db: Database,
-  payload: MarkerPayload,
-): WriteMarkerResult {
-  const markerPath: string | null = resolveMarkerPath(db);
-  if (!markerPath) {
-    return { written: false, skipped: true };
-  }
-
+/** Rollback uses the result to clear a stale marker after a failed write. */
+function writeMarkerPayload(markerPath: string, payload: MarkerPayload): boolean {
   try {
     mkdirSync(dirname(markerPath), { recursive: true });
     const tmpPath = `${markerPath}.tmp`;
     writeFileSync(tmpPath, JSON.stringify(payload), "utf8");
     renameSync(tmpPath, markerPath);
-    return { written: true, skipped: false };
+    return true;
   } catch {
-    return { written: false, skipped: false };
+    return false;
   }
 }
 
@@ -969,11 +921,7 @@ function writeMarkerPayload(
  * version-changing op) to avoid leaving the previous version's marker on disk
  * pointing at a now-incorrect schema state.
  */
-function unlinkMarkerIfExists(db: Database): void {
-  const markerPath: string | null = resolveMarkerPath(db);
-  if (!markerPath) {
-    return;
-  }
+function unlinkMarkerIfExists(markerPath: string): void {
   try {
     if (existsSync(markerPath)) {
       unlinkSync(markerPath);
@@ -1003,7 +951,7 @@ export function writeMigrationVersionMarker(db: Database, version: number): void
     return;
   }
   const userVersion: number = readUserVersion(db);
-  writeMarkerPayload(db, { version, userVersion });
+  writeMarkerPayload(markerPath, { version, userVersion });
 }
 
 /**
@@ -1038,8 +986,6 @@ function canSkipProbeViaMarker(db: Database): boolean {
     }
 
     if (payload.userVersion !== LATEST_MIGRATION_VERSION) {
-      // Legacy v1 markers report userVersion: -1; force probe so the marker
-      // gets rewritten in v2 form.
       return false;
     }
 
@@ -1277,12 +1223,8 @@ export function rollbackDatabase(db: Database, targetVersion: number): RollbackS
   const markerPath: string | null = resolveMarkerPath(db);
   if (markerPath) {
     const userVersion: number = readUserVersion(db);
-    const markerResult: WriteMarkerResult = writeMarkerPayload(db, {
-      version: targetVersion,
-      userVersion,
-    });
-    if (!markerResult.written && !markerResult.skipped) {
-      unlinkMarkerIfExists(db);
+    if (!writeMarkerPayload(markerPath, { version: targetVersion, userVersion })) {
+      unlinkMarkerIfExists(markerPath);
     }
   }
 

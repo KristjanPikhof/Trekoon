@@ -22,7 +22,6 @@ import {
   LATEST_MIGRATION_VERSION,
   migrateDatabase,
   readCurrentMigrationVersionReadOnly,
-  readMigrationVersionMarker,
   runExclusive,
   rollbackDatabase,
   writeMigrationVersionMarker,
@@ -520,19 +519,11 @@ describe("migration-version marker: written after migrate", (): void => {
     try {
       const markerPath = join(workspace, ".trekoon", "migration-version");
       expect(existsSync(markerPath)).toBe(true);
-      const version = readMigrationVersionMarker(storage.db);
-      expect(version).toBe(LATEST_MIGRATION_VERSION);
+      expect(JSON.parse(readFileSync(markerPath, "utf8"))).toEqual({
+        version: LATEST_MIGRATION_VERSION, userVersion: LATEST_MIGRATION_VERSION,
+      });
     } finally {
       storage.close();
-    }
-  });
-
-  test("readMigrationVersionMarker returns null for :memory: db", (): void => {
-    const db = new Database(":memory:");
-    try {
-      expect(readMigrationVersionMarker(db)).toBeNull();
-    } finally {
-      db.close(false);
     }
   });
 
