@@ -1,7 +1,7 @@
 import { orderEpicsNewestFirst } from "../state/store.js";
-import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus, STATUS_ORDER } from "../state/utils.js";
+import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus } from "../state/utils.js";
 
-export { escapeHtml, formatDate, normalizeStatus, STATUS_ORDER };
+export { escapeHtml, formatDate };
 
 // ---------------------------------------------------------------------------
 // Status labels & styles
@@ -159,65 +159,6 @@ export function renderReadingBrief(text, heading) {
     <details><summary>${escapeHtml(heading)}</summary><p class="reader-brief">${escapeHtml(full)}</p></details></div>`;
 }
 
-export function renderDescriptionBody(description, className = "text-sm leading-7 text-[var(--board-text-muted)]") {
-  if (!description || description.trim().length === 0) {
-    return `<p class="${escapeHtml(className)}">No description provided.</p>`;
-  }
-  return `<div class="${escapeHtml(className)}" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(description)}</div>`;
-}
-
-export function shouldCollapseDescription(description) {
-  if (!description) return false;
-  const trimmed = description.trim();
-  return trimmed.length > 260 || trimmed.split("\n").length > 5;
-}
-
-export function renderDescriptionSection(title, description, options = {}) {
-  const {
-    open = false,
-    compact = false,
-    emptyText = "Add context so collaborators know what done looks like.",
-  } = options;
-
-  if (!description || description.trim().length === 0) {
-    return `
-      <section class="${secondaryPanelClasses("board-detail-card p-4")}">
-        <div class="board-section__header flex items-center justify-between gap-3">
-          <strong class="text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-          <span class="${neutralChipClasses()}">Empty</span>
-        </div>
-        <p class="mt-3 text-sm leading-6 text-[var(--board-text-muted)]">${escapeHtml(emptyText)}</p>
-      </section>
-    `;
-  }
-
-  if (!shouldCollapseDescription(description)) {
-    return `
-      <section class="${secondaryPanelClasses("board-detail-card p-4")}">
-        <div class="board-section__header flex items-center justify-between gap-3">
-          <strong class="text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-          <span class="${neutralChipClasses()}">${escapeHtml(`${description.trim().length} chars`)}</span>
-        </div>
-        <div class="mt-3 ${compact ? "board-detail-copy board-detail-copy--compact" : "board-detail-copy"}">
-          ${renderDescriptionBody(description)}
-        </div>
-      </section>
-    `;
-  }
-
-  return `
-    <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${open ? "open" : ""}>
-      <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
-        <span>${escapeHtml(title)}</span>
-        <span class="${neutralChipClasses()}">Long</span>
-      </summary>
-      <div class="mt-3 board-detail-copy ${compact ? "board-detail-copy--compact" : ""}">
-        ${renderDescriptionBody(description)}
-      </div>
-    </details>
-  `;
-}
-
 // ---------------------------------------------------------------------------
 // Misc shared helpers
 // ---------------------------------------------------------------------------
@@ -228,19 +169,8 @@ export function readNodeLabel(kind, title) {
   return title;
 }
 
-export function renderEpicCountSummary(epic) {
-  const totalTasks = Array.isArray(epic.taskIds) ? epic.taskIds.length : 0;
-  const counts = epic.counts || { todo: 0, blocked: 0, in_progress: 0, done: 0 };
+export function renderTaskMeta(task) {
   return `
-    <span class="${neutralChipClasses()}">${totalTasks} task${totalTasks === 1 ? "" : "s"}</span>
-    <span class="${neutralChipClasses()}">${counts.in_progress ?? 0} doing</span>
-    <span class="${neutralChipClasses()}">${counts.done ?? 0} done</span>
-  `;
-}
-
-export function renderTaskMeta(task, includeStatus = false) {
-  return `
-    ${includeStatus ? renderStatusBadge(task.status) : ""}
     <span class="${neutralChipClasses()}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</span>
     ${task.blockedBy.length > 0 ? `<span class="${neutralChipClasses()}">${task.blockedBy.length} prerequisite${task.blockedBy.length === 1 ? "" : "s"}</span>` : ""}
   `;
