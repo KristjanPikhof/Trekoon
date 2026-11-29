@@ -51,7 +51,7 @@ export interface TaskReadinessResult {
   readonly summary: TaskReadinessSummary;
 }
 
-export function taskStatusPriority(status: string): number {
+export function statusPriority(status: string): number {
   if (status === "in_progress") {
     return 0;
   }
@@ -116,7 +116,7 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
           blockedBy: blockers,
         },
         ranking: {
-          statusPriority: taskStatusPriority(task.status),
+          statusPriority: statusPriority(task.status),
           blockerCount,
           createdAt: task.createdAt,
           id: task.id,
