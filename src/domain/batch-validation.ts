@@ -7,6 +7,7 @@ import {
   type SubtaskRecord,
   type TaskRecord,
 } from "./types";
+import { assertNonEmpty } from "./validation";
 
 // ---------------------------------------------------------------------------
 // Shared interfaces
@@ -53,19 +54,10 @@ export interface BatchValidationReader {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function assertNonEmptyLocal(field: string, value: string | undefined | null): string {
-  const normalized: string = (value ?? "").trim();
-  if (!normalized) {
-    throw new DomainError({
-      code: "invalid_input",
-      message: `${field} must be a non-empty string`,
-      details: { field },
-    });
-  }
-  return normalized;
-}
-
-function resolveNodeKindLocal(id: string, reader: BatchValidationReader): "task" | "subtask" {
+export function resolveDependencyNodeKind(
+  id: string,
+  reader: Pick<BatchValidationReader, "getTask" | "getSubtask">,
+): "task" | "subtask" {
   if (reader.getTask(id)) return "task";
   if (reader.getSubtask(id)) return "subtask";
   throw new DomainError({
@@ -99,7 +91,7 @@ function resolveDependencyBatchId(
     };
   }
 
-  const id = assertNonEmptyLocal(field === "source" ? "sourceId" : "dependsOnId", reference.id);
+  const id = assertNonEmpty(field === "source" ? "sourceId" : "dependsOnId", reference.id);
   const task = reader.getTask(id);
   const subtask = reader.getSubtask(id);
   if (!task && !subtask) {
@@ -174,7 +166,7 @@ function resolveEpicExpandEntityRef(
     return { id: mapping.id, kind: mapping.kind };
   }
 
-  const id = assertNonEmptyLocal(field === "parent" ? "taskId" : `${field}Id`, reference.id);
+  const id = assertNonEmpty(field === "parent" ? "taskId" : `${field}Id`, reference.id);
   const unprefixedTempKey = mappingIndex.get(id);
   if (unprefixedTempKey !== undefined) {
     throw new DomainError({
@@ -190,7 +182,7 @@ function resolveEpicExpandEntityRef(
       },
     });
   }
-  return { id, kind: resolveNodeKindLocal(id, reader) };
+  return { id, kind: resolveDependencyNodeKind(id, reader) };
 }
 
 // ---------------------------------------------------------------------------
@@ -231,9 +223,9 @@ export function resolveDependencyBatchSpec(
     spec: {
       index,
       sourceId,
-      sourceKind: resolveNodeKindLocal(sourceId, reader),
+      sourceKind: resolveDependencyNodeKind(sourceId, reader),
       dependsOnId,
-      dependsOnKind: resolveNodeKindLocal(dependsOnId, reader),
+      dependsOnKind: resolveDependencyNodeKind(dependsOnId, reader),
     },
     issues,
   };
