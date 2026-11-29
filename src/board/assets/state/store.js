@@ -483,13 +483,9 @@ function reconcileBoardState(state) {
  *   syncState: (patch?: object) => BoardState,
  * }}
  */
-export function createStore(initialSnapshot, options = {}) {
-  const normalize = options.normalizeSnapshot ?? normalizeSnapshot;
+export function createStore(initialSnapshot) {
   const storedState = readStoredState();
-  const snapshot = typeof initialSnapshot === "object" && initialSnapshot !== null
-    ? normalize(initialSnapshot)
-    : normalize({ epics: [], tasks: [], subtasks: [], dependencies: [] });
-
+  const snapshot = normalizeSnapshot(initialSnapshot);
   const current = snapshot.epics.filter(epic => epic.progress?.phase === "current");
   const lastCurrent = current.find(epic => epic.id === (storedState.lastCurrentEpicId ?? storedState.selectedEpicId));
   const openingEpic = lastCurrent ?? (current.length === 1 ? current[0] : null);
@@ -682,14 +678,14 @@ export function createStore(initialSnapshot, options = {}) {
      * @param {object} nextRawSnapshot
      */
     replaceSnapshot(nextRawSnapshot) {
-      state.snapshot = normalize(nextRawSnapshot);
+      state.snapshot = normalizeSnapshot(nextRawSnapshot);
       syncState();
       persist();
       notify();
     },
 
     applySnapshotDelta(delta) {
-      state.snapshot = normalize(applySnapshotDelta(state.snapshot, delta));
+      state.snapshot = normalizeSnapshot(applySnapshotDelta(state.snapshot, delta));
       syncState();
       persist();
       notify();

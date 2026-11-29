@@ -133,10 +133,7 @@ export async function bootBoard(appElement) {
     if (!payload?.ok) throw new Error(payload?.error?.message || "Board request failed");
     const snapshotPayload = payload?.data?.snapshot ?? {};
 
-    const snapshot = normalizeSnapshot(snapshotPayload);
-
-    // Create store and API
-    const model = createStore(snapshot, { normalizeSnapshot });
+    const model = createStore(snapshotPayload);
     const slots = createBoardShell(appElement);
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName;
     const reader = createReadingWorkspace(slots.reader);
@@ -643,7 +640,6 @@ export async function bootBoard(appElement) {
     });
 
     // Initial render
-    applyTheme(model.store.theme);
     rerender();
   } catch (error) {
     appElement.innerHTML = `
