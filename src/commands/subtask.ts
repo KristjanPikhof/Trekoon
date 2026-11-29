@@ -1,21 +1,21 @@
 import {
-  SEARCH_FIELDS,
   findUnknownOption,
   hasFlag,
   parseArgs,
-  parseCsvEnumOption,
+  parseCsvOption,
   parseStrictNonNegativeInt,
   parseStrictPositiveInt,
   readEnumOption,
   readMissingOptionValue,
   readOption,
   readUnexpectedPositionals,
-  suggestOptions,
 } from "./arg-parser";
-import { unexpectedFailureResult } from "./error-utils";
+import { statusPriority } from "./task-readiness";
+import { searchScope } from "./search";
+import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
 
 import { TrackerDomain } from "../domain/tracker-domain";
-import { type SearchEntityMatch, type SubtaskRecord } from "../domain/types";
+import { type SubtaskRecord } from "../domain/types";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
@@ -30,79 +30,6 @@ const DEFAULT_SUBTASK_LIST_LIMIT = 10;
 const DEFAULT_OPEN_SUBTASK_STATUSES = ["in_progress", "todo"] as const;
 const LIST_OPTIONS = ["task", "t", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = [] as const;
-const SEARCH_OPTIONS = ["fields", "preview"] as const;
-
-function prefixedOptions(options: readonly string[]): string[] {
-  return options.map((option) => `--${option}`);
-}
-
-function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
-  const suggestions = suggestOptions(option, allowedOptions).map((suggestion) => `--${suggestion}`);
-  const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
-  return failResult({
-    command,
-    human: `Unknown option --${option}.${suggestionMessage}`,
-    data: {
-      option: `--${option}`,
-      allowedOptions: prefixedOptions(allowedOptions),
-      suggestions,
-    },
-    error: {
-      code: "unknown_option",
-      message: `Unknown option --${option}`,
-    },
-  });
-}
-
-function invalidSearchInput(command: string, human: string, message: string, data: Record<string, unknown>): CliResult {
-  return failResult({
-    command,
-    human,
-    data,
-    error: {
-      code: "invalid_input",
-      message,
-    },
-  });
-}
-
-function formatSearchHuman(matches: readonly SearchEntityMatch[], emptyMessage: string): string {
-  if (matches.length === 0) {
-    return emptyMessage;
-  }
-
-  return matches
-    .map(
-      (match) =>
-        `${match.kind} ${match.id}: ${match.fields
-          .map((field) => `${field.field}(${field.count}) "${field.snippet}"`)
-          .join(", ")}`,
-    )
-    .join("\n");
-}
-
-function parseStatusCsv(rawStatuses: string | undefined): string[] | undefined {
-  if (rawStatuses === undefined) {
-    return undefined;
-  }
-
-  return rawStatuses
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-}
-
-function subtaskStatusPriority(status: string): number {
-  if (status === "in_progress") {
-    return 0;
-  }
-
-  if (status === "todo") {
-    return 1;
-  }
-
-  return 2;
-}
 
 function filterSortAndLimitSubtasks(
   subtasks: readonly SubtaskRecord[],
@@ -113,7 +40,7 @@ function filterSortAndLimitSubtasks(
   const allowedStatuses = statuses === undefined ? undefined : new Set(statuses);
   const filtered = allowedStatuses === undefined ? [...subtasks] : subtasks.filter((subtask) => allowedStatuses.has(subtask.status));
   const sorted = [...filtered].sort((left, right) => {
-    const byStatus = subtaskStatusPriority(left.status) - subtaskStatusPriority(right.status);
+    const byStatus = statusPriority(left.status) - statusPriority(right.status);
     if (byStatus !== 0) {
       return byStatus;
     }
@@ -175,31 +102,6 @@ function failFromError(error: unknown): CliResult {
   return unexpectedFailureResult(error, {
     command: "subtask",
     human: "Unexpected subtask command failure",
-  });
-}
-
-function failMissingOptionValue(command: string, option: string): CliResult {
-  return failResult({
-    command,
-    human: `Option --${option} requires a value.`,
-    data: {
-      code: "invalid_input",
-      option,
-    },
-    error: {
-      code: "invalid_input",
-      message: `Option --${option} requires a value`,
-    },
-  });
-}
-
-function failUnexpectedPositionals(command: string, unexpected: readonly string[]): CliResult {
-  const message = `Unexpected positional arguments: ${unexpected.join(", ")}.`;
-  return failResult({
-    command,
-    human: message,
-    data: { unexpectedPositionals: unexpected },
-    error: { code: "invalid_input", message },
   });
 }
 
@@ -289,7 +191,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const statuses = parseStatusCsv(rawStatuses);
+        const statuses = parseCsvOption(rawStatuses);
         if (rawStatuses !== undefined && statuses !== undefined && statuses.length === 0) {
           return failResult({
             command: "subtask.list",
@@ -468,59 +370,8 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
           },
         });
       }
-      case "search": {
-        const searchUnknownOption = findUnknownOption(parsed, SEARCH_OPTIONS);
-        if (searchUnknownOption !== undefined) {
-          return unknownOption("subtask.search", searchUnknownOption, SEARCH_OPTIONS);
-        }
-
-        const missingSearchOption = readMissingOptionValue(parsed.missingOptionValues, "fields");
-        if (missingSearchOption !== undefined) {
-          return failMissingOptionValue("subtask.search", missingSearchOption);
-        }
-
-        const subtaskId: string = parsed.positional[1] ?? "";
-        const searchText: string = parsed.positional[2] ?? "";
-        if (subtaskId.length === 0 || searchText.trim().length === 0) {
-          return invalidSearchInput(
-            "subtask.search",
-            "Usage: trekoon subtask search <subtask-id> \"search text\" [--fields <csv>] [--preview]",
-            "Missing search target",
-            {
-              subtaskId,
-            },
-          );
-        }
-
-        const parsedFields = parseCsvEnumOption(readOption(parsed.options, "fields"), SEARCH_FIELDS);
-        if (parsedFields.empty || parsedFields.invalidValues.length > 0) {
-          return invalidSearchInput("subtask.search", "Invalid --fields value. Use title, description, or title,description.", "Invalid --fields value", {
-            fields: readOption(parsed.options, "fields"),
-            invalidFields: parsedFields.invalidValues,
-            allowedFields: [...SEARCH_FIELDS],
-          });
-        }
-
-        const { matches, summary } = domain.searchSubtaskScope(subtaskId, searchText, parsedFields.values);
-
-        return okResult({
-          command: "subtask.search",
-          human: formatSearchHuman(matches, "No matches found."),
-          data: {
-            scope: {
-              kind: "subtask",
-              id: subtaskId,
-            },
-            query: {
-              search: searchText,
-              fields: parsedFields.values,
-              mode: "preview",
-            },
-            summary,
-            matches,
-          },
-        });
-      }
+      case "search":
+        return searchScope("subtask", parsed, domain.searchSubtaskScope.bind(domain));
       default:
         return failResult({
           command: "subtask",
