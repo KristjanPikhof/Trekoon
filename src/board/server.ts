@@ -31,7 +31,7 @@ export interface BoardServerInfo {
   readonly url: string;
   readonly fallbackUrl: string;
   readonly token: string;
-  readonly initialEpicId: string | null;
+  readonly initialEpicId: null;
   readonly hostname: "127.0.0.1";
   readonly port: number;
   stop(): void;
