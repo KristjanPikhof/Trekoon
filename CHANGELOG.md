@@ -2,6 +2,22 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 0.9.0
+
+### Added
+
+- Open a reviewed task from the plan to read the evidence for each criterion and check who verified each subtask. On desktop, the plan stays visible as you switch tasks. On a narrow screen, you can return to the same conversation with your draft intact.
+
+### Changed
+
+- The plan lists pending reviews before tasks. The conversation composer names the recipient, and the activity history shows when a worker submitted work and when the lead accepted it.
+- **Switch epic** and **Plan details** use matching chevrons. Buttons, fields and keyboard focus indicators now look consistent across the plan, Board, List and editors in both themes.
+
+### Fixed
+
+- Expanding a brief no longer repeats its opening text. Disconnect and stale-update notices now show a warning icon.
+- The subtask editor keeps its heading and Close button visible at tablet widths and 200% zoom. On touchscreens, a proof link and its Copy button each have their own tap target.
+
 ## 0.8.0
 
 ### Changed

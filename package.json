@@ -1,6 +1,6 @@
 {
   "name": "trekoon",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Repo-local task tracking for AI agents. Plan a feature, assign work, and review the evidence before accepting it.",
   "keywords": [
     "ai",
