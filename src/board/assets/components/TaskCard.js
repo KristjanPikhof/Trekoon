@@ -48,31 +48,3 @@ export function renderTaskCard(props) {
     </button>
   `;
 }
-
-/**
- * TaskCard component with mount/update/unmount lifecycle.
- */
-export function createTaskCard() {
-  let container = null;
-  let lastHtml = null;
-
-  return {
-    mount(el) {
-      container = el;
-      return this;
-    },
-    update(props) {
-      if (!container) return;
-      const html = renderTaskCard(props);
-      if (html !== lastHtml) {
-        container.innerHTML = html;
-        lastHtml = html;
-      }
-    },
-    unmount() {
-      if (container) container.innerHTML = "";
-      container = null;
-      lastHtml = null;
-    },
-  };
-}
