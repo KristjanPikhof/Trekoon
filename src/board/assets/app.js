@@ -416,12 +416,10 @@ export async function bootBoard(appElement) {
           activeTaskGroups: boardState.activeTaskGroups,
           activeTasks: boardState.activeTasks,
           recentlyDoneTasks: boardState.recentlyDoneTasks,
-          visibleTasks: boardState.visibleTasks,
         });
 
         taskModal.update(taskModalOpen ? {
           task: selectedTask,
-          notice: store.notice,
           epics: store.snapshot.epics,
           snapshot: store.snapshot,
           isMutating: store.isMutating,

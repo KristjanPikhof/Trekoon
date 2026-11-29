@@ -21,42 +21,8 @@ import {
   sectionLabelClasses,
   STATUS_LABELS,
 } from "./helpers.js";
-import { DEFAULT_STATUS_FILTER } from "../state/store.js";
+import { ACTIVE_STATUS_ORDER, DEFAULT_STATUS_FILTER } from "../state/store.js";
 import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
-
-const ACTIVE_LANE_ORDER = ["todo", "in_progress", "blocked"];
-
-function normalizeTaskGroups(groups, fallbackTasks = []) {
-  const groupsByStatus = new Map((Array.isArray(groups) ? groups : []).map((group) => [group.status, group]));
-
-  return ACTIVE_LANE_ORDER.map((status) => {
-    const group = groupsByStatus.get(status);
-    const items = Array.isArray(group?.items)
-      ? group.items
-      : fallbackTasks.filter((task) => task.status === status);
-    return {
-      status,
-      items,
-      count: typeof group?.count === "number" ? group.count : items.length,
-    };
-  });
-}
-
-function normalizeDoneTasks(doneTasks, fallbackTasks = []) {
-  if (doneTasks && Array.isArray(doneTasks.items)) {
-    return doneTasks;
-  }
-
-  const items = fallbackTasks.filter((task) => task.status === "done").slice(0, 4);
-  return {
-    items,
-    totalCount: items.length,
-    visibleCount: items.length,
-    hiddenCount: 0,
-    limit: 4,
-    hasMore: false,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Workspace header
@@ -93,7 +59,7 @@ function renderWorkspaceHeader(props) {
   } = props;
 
   const taskStatusFilter = store.taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const isTaskFilterNonDefault = ACTIVE_LANE_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
+  const isTaskFilterNonDefault = ACTIVE_STATUS_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
 
   const description = selectedEpic.description?.trim() || "";
   const inlineSelect = fieldClasses();
@@ -124,7 +90,7 @@ function renderWorkspaceHeader(props) {
 
       <div class="board-wh__row-2">
         <div class="board-filter-bar">
-          ${ACTIVE_LANE_ORDER.map(status => {
+          ${ACTIVE_STATUS_ORDER.map(status => {
             const active = taskStatusFilter[status] !== false;
             const count = selectedEpic.counts?.[status] ?? 0;
             return `<button type="button" class="board-filter-pill ${active ? 'board-filter-pill--active' : 'board-filter-pill--inactive'} board-filter-pill--${status}" data-toggle-task-status-filter="${status}" aria-pressed="${active}" title="${active ? 'Hide' : 'Show'} ${STATUS_LABELS[status]} tasks">${STATUS_LABELS[status]} (${count})</button>`;
@@ -172,11 +138,9 @@ function renderWorkspaceHeader(props) {
 // ---------------------------------------------------------------------------
 
 function renderKanbanColumns(props) {
-  const { activeTaskGroups, visibleTasks, selectedTaskId, isMutating, taskStatusFilter, dragFeedback } = props;
+  const { activeTaskGroups, selectedTaskId, isMutating, taskStatusFilter, dragFeedback } = props;
   const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const groups = normalizeTaskGroups(activeTaskGroups, visibleTasks);
-
-  const visibleGroups = groups.filter((group) => filter[group.status] !== false);
+  const visibleGroups = activeTaskGroups.filter((group) => filter[group.status] !== false);
   const columnsMarkup = visibleGroups
     .map((group) => {
     const status = group.status;
@@ -193,10 +157,10 @@ function renderKanbanColumns(props) {
       : "";
 
     return `
-      <section class="board-column board-column--dense flex min-h-[12rem] min-w-0 flex-col" aria-labelledby="column-${status}">
+      <section class="board-column board-column--dense flex min-w-0 flex-col" aria-labelledby="column-${status}">
         <header class="board-column__header flex items-start justify-between gap-3">
           <h3 id="column-${status}">${escapeHtml(columnTitle)}</h3>
-          <span class="board-column__count">${columnTasks.length}</span>
+          <span class="board-column__count">${group.count}</span>
         </header>
         <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" data-drop-status="${escapeHtml(status)}">${content}</div>
       </section>
@@ -218,8 +182,7 @@ function renderKanbanColumns(props) {
 }
 
 function renderRecentlyDoneTasks(props) {
-  const { recentlyDoneTasks, selectedTaskId, isMutating } = props;
-  const doneState = normalizeDoneTasks(recentlyDoneTasks);
+  const { recentlyDoneTasks: doneState, selectedTaskId, isMutating } = props;
 
   if (doneState.totalCount === 0) {
     return "";
@@ -288,17 +251,15 @@ function renderListRow(task, selected) {
 }
 
 function renderListView(props) {
-  const { activeTasks, recentlyDoneTasks, visibleTasks, selectedTaskId, isMutating, taskStatusFilter } = props;
+  const { activeTasks, recentlyDoneTasks, selectedTaskId, isMutating, taskStatusFilter } = props;
   const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const rowSource = Array.isArray(activeTasks) ? activeTasks : visibleTasks;
-  const activeRows = rowSource.filter((task) => task.status !== "done" && filter[task.status] !== false);
-  const doneState = normalizeDoneTasks(recentlyDoneTasks, visibleTasks);
+  const activeRows = activeTasks.filter((task) => filter[task.status] !== false);
 
   const rows = activeRows.length === 0
     ? renderEmptyState("No active tasks", "No active lane matches the current search.", "/")
     : activeRows.map((task) => renderListRow(task, selectedTaskId === task.id)).join("");
   const recentlyDoneMarkup = renderRecentlyDoneTasks({
-    recentlyDoneTasks: doneState,
+    recentlyDoneTasks,
     selectedTaskId,
     isMutating,
   });
@@ -330,14 +291,11 @@ function render(props) {
     activeTaskGroups,
     activeTasks,
     recentlyDoneTasks,
-    visibleTasks,
   } = props;
 
   if (selectedEpic.pilot) return renderPilotWorkspace(selectedEpic, snapshotEpics, store.search);
 
   const selectedTaskId = selectedTask?.id ?? null;
-  const taskGroups = normalizeTaskGroups(activeTaskGroups, visibleTasks);
-  const doneTasks = normalizeDoneTasks(recentlyDoneTasks, visibleTasks);
 
   const viewModes = VIEW_MODES.map((view) => ({
     active: store.view === view,
@@ -352,19 +310,16 @@ function render(props) {
       copyFeedback: store.copyFeedback,
       notesPanelOpen: store.notesPanelOpen,
       isMutating: store.isMutating,
-      selectedEpicId: selectedEpic.id,
-      view: store.view,
       viewModes,
       taskStatusFilter: store.taskStatusFilter,
     },
-    recentlyDoneTasks: doneTasks,
   });
 
   const mainMarkup = store.view === "kanban"
-    ? renderKanbanColumns({ activeTaskGroups: taskGroups, visibleTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter, dragFeedback: store.dragFeedback ?? null })
-    : renderListView({ activeTasks, recentlyDoneTasks: doneTasks, visibleTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter });
+    ? renderKanbanColumns({ activeTaskGroups, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter, dragFeedback: store.dragFeedback ?? null })
+    : renderListView({ activeTasks, recentlyDoneTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter });
   const contentMarkup = store.view === "kanban"
-    ? `<div class="board-workspace-stack">${mainMarkup}${renderRecentlyDoneTasks({ recentlyDoneTasks: doneTasks, selectedTaskId, isMutating: store.isMutating })}</div>`
+    ? `<div class="board-workspace-stack">${mainMarkup}${renderRecentlyDoneTasks({ recentlyDoneTasks, selectedTaskId, isMutating: store.isMutating })}</div>`
     : mainMarkup;
 
   return `

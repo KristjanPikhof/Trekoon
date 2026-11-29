@@ -57,7 +57,9 @@ describe("workspace epic selector", () => {
         selectedEpicId: "epic-middle",
         view: "kanban",
       },
-      visibleTasks: [],
+      activeTaskGroups: [],
+      activeTasks: [],
+      recentlyDoneTasks: { totalCount: 0 },
     });
 
     const html = getHtml();
@@ -92,7 +94,9 @@ describe("workspace epic selector", () => {
         selectedEpicId: "epic-middle",
         view: "kanban",
       },
-      visibleTasks: [],
+      activeTaskGroups: [],
+      activeTasks: [],
+      recentlyDoneTasks: { totalCount: 0 },
     });
 
     const html = getHtml();
@@ -147,8 +151,8 @@ describe("workspace active lanes and recently done tasks", () => {
       activeTasks,
       activeTaskGroups: [
         { status: "todo", items: [activeTasks[0]], count: 1 },
-        { status: "blocked", items: [activeTasks[2]], count: 1 },
         { status: "in_progress", items: [activeTasks[1]], count: 1 },
+        { status: "blocked", items: [activeTasks[2]], count: 1 },
       ],
       recentlyDoneTasks: {
         items: doneTasks.slice(0, 4),
@@ -158,7 +162,6 @@ describe("workspace active lanes and recently done tasks", () => {
         limit: 4,
         hasMore: true,
       },
-      visibleTasks: activeTasks,
       ...overrides,
     });
     return getHtml();

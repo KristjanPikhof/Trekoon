@@ -48,10 +48,12 @@ const baseProps = {
   },
   selectedTask: null,
   snapshotEpics: [{ id: "epic-1", title: "Test epic", createdAt: 100 }],
-  visibleTasks: [
-    { id: "task-1", title: "Task A", status: "todo", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 },
-    { id: "task-2", title: "Task B", status: "in_progress", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 },
+  activeTaskGroups: [
+    { status: "todo", items: [{ id: "task-1", title: "Task A", status: "todo", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 }] },
+    { status: "in_progress", items: [{ id: "task-2", title: "Task B", status: "in_progress", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 }] },
+    { status: "blocked", items: [] },
   ],
+  recentlyDoneTasks: { totalCount: 0 },
   store: baseStore,
 };
 
