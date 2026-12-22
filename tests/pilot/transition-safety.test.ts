@@ -32,7 +32,7 @@ test("a replacement names the task revision and stale grants cannot rotate it", 
     const reviewer = readRole(reviewerPath)!;
     expect(f.call(reviewer, "resume").next).toBe("review");
     const reviewed = { task: "api", ref: String(submitted.submission), text: "Verified the contract" };
-    f.call(reviewer, "review", reviewed);
+    f.call(reviewer, "review", { ...reviewed, decision: "approve" });
     expect(() => f.call(f.lead, "reviewer", { ...reviewerGrant, roleOut: path })).toThrow("revision");
     const revision = String(f.call(worker, "resume").revision);
     expect(() => f.call(f.lead, "assign", { ...reviewerGrant, roleOut: path, ref: revision })).toThrow(

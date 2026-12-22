@@ -20,6 +20,7 @@ export interface PilotArgs {
   target?: string;
   ref?: string;
   criterion?: string;
+  decision?: string;
   input?: unknown;
   requestId?: string;
   humanRecovery?: boolean;
@@ -71,7 +72,7 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
               const work = p.state.tasks[spec.id]!;
               if (work.reviewer?.name === name) {
                 work.reviewer = null;
-                work.review = null;
+                if (work.review?.decision !== "request-changes") work.review = null;
                 work.revision++;
               }
               if (work.worker?.hash !== "" || work.state === "accepted") continue;
@@ -109,7 +110,7 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
             throw Error("Choose an independent reviewer.");
           }
           work.reviewer = assign(name, hash);
-          work.review = null;
+          if (work.review?.decision !== "request-changes") work.review = null;
         }
         work.revision++;
         note(p, p.row.lead_name!, action, spec.id, name);

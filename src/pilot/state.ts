@@ -16,7 +16,15 @@ export interface Work {
   criteria?: Criterion[];
   worker: Assignment | null;
   reviewer: Assignment | null;
-  review: { submissionId: string; actor: string; proof: string } | null;
+  review: {
+    submissionId: string;
+    actor: string;
+    proof: string;
+    // Older reviews contain only free text and need a new verdict.
+    assignment?: string;
+    decision?: "approve" | "request-changes";
+    criterion?: string;
+  } | null;
   submissions: Submission[];
   verdicts: Verdict[];
   pause: string | null;

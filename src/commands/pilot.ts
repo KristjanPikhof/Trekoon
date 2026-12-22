@@ -40,7 +40,7 @@ const ACTIONS = new Set([
   "deliver",
 ]);
 
-const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "file", "request-id"] as const;
+const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id"] as const;
 
 function readInput(path: string): unknown {
   const fd = openSync(path, "r");
@@ -86,6 +86,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       throw Error("Provide each option once.");
     }
 
+    if (action !== "review" && parsed.options.has("decision")) throw Error("Use --decision with pilot review.");
     const rolePath = process.env.TREKOON_ROLE_FILE;
     const role = readRole(rolePath ? resolve(context.cwd, rolePath) : undefined);
     if (role && (action === "lead" || action === "recover")) {
@@ -95,7 +96,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       });
     }
     const args: PilotArgs = { role };
-    for (const key of ["task", "name", "text", "target", "ref", "criterion"] as const) {
+    for (const key of ["task", "name", "text", "target", "ref", "criterion", "decision"] as const) {
       const value = parsed.options.get(key);
       if (value !== undefined) args[key] = value;
     }

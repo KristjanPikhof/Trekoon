@@ -91,7 +91,29 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     args.ref = String(f.call(api, "submit", { input: { ...input, criteriaRevision: 2 } }).submission);
     const path = join(f.cwd, "reviewer");
     f.call(f.lead, "reviewer", { task: "api", name: "checker", roleOut: path });
-    f.call(readRole(path), "review", args);
+    const reviewer = readRole(path);
+    const vote = (decision: string, criterion?: string) =>
+      f.call(reviewer, "review", { ...args, decision, ...(criterion ? { criterion } : {}) });
+    const before = f.call(f.lead, "history");
+    expect(() => f.call(reviewer, "review", args)).toThrow("--decision approve");
+    expect(() => vote("maybe")).toThrow("--decision");
+    expect(() => vote("request-changes", "invalid")).toThrow("--criterion");
+    expect(() => f.call(api, "review", { ...args, decision: "approve" })).toThrow("independent");
+    expect(f.call(f.lead, "history")).toEqual(before);
+    args.text = "Denial case missing";
+    vote("request-changes", "contract");
+    const rejected = f.call(f.lead, "history");
+    expect(() => vote("approve")).toThrow("already");
+    expect(() => f.call(f.lead, "accept", args)).toThrow("requested changes");
+    expect(() => f.call(f.lead, "deliver", args)).toThrow("accepted");
+    expect(f.call(f.lead, "history")).toEqual(rejected);
+    f.call(f.lead, "return", { ...args, criterion: "contract" });
+    const prior = args.ref;
+    args.ref = String(f.call(api, "submit", { input: { ...input, criteriaRevision: 2 } }).submission);
+    expect(() => f.call(reviewer, "review", { ...args, decision: "approve", ref: prior })).toThrow("stale");
+    expect(() => f.call(f.lead, "accept", args)).toThrow("independent");
+    args.text = "Both cases present";
+    vote("approve");
     expect(f.call(f.lead, "accept", args).state).toBe("accepted");
   } finally {
     f.close();

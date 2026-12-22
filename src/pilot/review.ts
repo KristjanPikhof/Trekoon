@@ -193,7 +193,20 @@ export function reviewAction(
     if (who.kind !== "reviewer" || who.taskId !== spec.id || who.name === last.author) {
       throw Error("This review requires the assigned independent reviewer.");
     }
-    work.review = { submissionId: last.id, actor: who.name, proof: reason };
+    const decision = args.decision;
+    if (decision !== "approve" && decision !== "request-changes") {
+      throw Error("Use --decision approve or --decision request-changes --criterion <id> with --text.");
+    }
+    if (decision === "request-changes" && !criteria.some((c) => c.id === args.criterion)) {
+      throw Error("Name the unmet criterion with --criterion.");
+    }
+    if (work.review?.submissionId === last.id && work.review.decision) {
+      throw Error("This submission already has a decision. Return it for a new revision.");
+    }
+    work.review = {
+      submissionId: last.id, actor: who.name, assignment: work.reviewer!.id, proof: reason, decision,
+      ...(decision === "request-changes" ? { criterion: args.criterion! } : {}),
+    };
   } else if (action === "return" || action === "accept") {
     if (action === "return") {
       if (!criteria.some((c) => c.id === args.criterion)) throw Error("Name the unmet criterion with --criterion.");
@@ -203,7 +216,11 @@ export function reviewAction(
       checkCommits(cwd, last.commits);
       checkSubmittedFiles(last);
       if (last.gaps.length) throw Error("Resolve the submitted gaps before acceptance.");
-      if (spec.independentReview && work.review?.submissionId !== last.id) {
+      if (work.review?.submissionId === last.id && work.review.decision === "request-changes") {
+        throw Error("Return the requested changes for " + work.review.criterion + " before accepting a new submission.");
+      }
+      if (spec.independentReview && (work.review?.submissionId !== last.id ||
+        work.review.decision !== "approve" || work.review.assignment !== work.reviewer?.id)) {
         throw Error("Await independent review of this exact submission.");
       }
       if (db.query("SELECT 1 FROM subtasks WHERE task_id=? AND status!='done' LIMIT 1").get(spec.id)) {
@@ -225,7 +242,8 @@ export function reviewAction(
   } else throw Error("Unknown pilot action.");
   work.revision++;
   if (action === "return") notifyAssignment(p, who.name, spec.id, "return", args.criterion + ": " + reason);
-  note(p, who.name, action, spec.id, last.id + " " + reason);
+  const finding = action === "review" ? [args.decision, work.review?.criterion, reason].filter(Boolean).join(" ") : reason;
+  note(p, who.name, action, spec.id, last.id + " " + finding);
   return {
     state: work.state,
     submission: last.id,
