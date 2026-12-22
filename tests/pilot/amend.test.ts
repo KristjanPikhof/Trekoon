@@ -81,3 +81,30 @@ test("amending a contract invalidates the entire consumer chain and leaves unrel
     f.close();
   }
 });
+
+test("new questions invalidate prior evidence only in the affected chain and preserve existing answers", () => {
+  const f = openFixture();
+  try {
+    f.call(f.lead, "resolve", { ref: "0", text: "Open sign-in." });
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    const input = { criteriaRevision: 1, artifact: "api-v1", summary: "Checked", evidence: { contract: "Both responses" } };
+    const ref = String(f.call(worker, "submit", { input }).submission);
+    f.call(f.lead, "accept", { task: "api", ref, text: "Reviewed both responses" });
+    const plan = structuredClone(fixture);
+    plan.pilot.questions.unshift({ tasks: ["api"], text: "Which status indicates denial?" });
+    const amend = () => f.call(f.lead, "amend", {
+      ref: String(readPilotOverview(f.db, f.id)!.version), input: plan, text: "Clarify the denial status.",
+    });
+    expect(amend().changedTasks).toEqual(["api", "ui"]);
+    f.call(f.lead, "resolve", { ref: "0", text: "Return 403." });
+    expect(amend().changedTasks).toEqual([]);
+    const after = readPilotOverview(f.db, f.id)!;
+    expect(after.tasks.map(t => t.criteriaRevision)).toEqual([2, 2, 1]);
+    expect(after.tasks[0]!.state).toBe("returned");
+    expect(after.readiness.status).toBe("ready");
+    expect(() => f.call(f.lead, "accept", { task: "api", ref, text: "Old response" })).toThrow("stale");
+  } finally {
+    f.close();
+  }
+});

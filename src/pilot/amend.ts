@@ -14,6 +14,30 @@ function edgeKey(source: string, target: string): string {
   return source + "/" + target;
 }
 
+function reconcileQuestions(p: Pilot, questions: PilotPlan["questions"], changed: Set<string>) {
+  // Consume each old answer once, even if a question is duplicated or moved.
+  const key = (q: PilotPlan["questions"][number]) => JSON.stringify([q.text, [...q.tasks].sort()]);
+  const previous = Map.groupBy(p.plan.questions.entries(), ([, q]) => key(q));
+  const invalidate = (keys: readonly string[]) => {
+    for (const task of keys.length ? keys : Object.keys(p.plan.tasks)) {
+      if (Object.hasOwn(p.plan.tasks, task)) changed.add(task);
+    }
+  };
+  const answers: Record<string, string> = {};
+  for (const [i, question] of questions.entries()) {
+    const match = previous.get(key(question))?.shift();
+    if (!match) invalidate(question.tasks);
+    else {
+      const answer = p.state.answers[match[0]];
+      if (answer) answers[i] = answer;
+    }
+  }
+  for (const removed of previous.values()) {
+    for (const [i, question] of removed) if (p.state.answers[i]) invalidate(question.tasks);
+  }
+  p.state.answers = answers;
+}
+
 /** Replace the agreed plan under the version the lead actually reviewed. Task keys preserve assignment identity. */
 export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArgs, mutations: MutationService) {
   requireLead(who);
@@ -36,11 +60,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   if (JSON.stringify([old.constraints, old.decisions]) !== JSON.stringify([next.constraints, next.decisions])) {
     for (const key of Object.keys(old.tasks)) changed.add(key);
   }
-  for (const [i, question] of old.questions.entries()) {
-    if (p.state.answers[i] && !next.questions.some(q => JSON.stringify(q) === JSON.stringify(question))) {
-      for (const key of question.tasks.length ? question.tasks : Object.keys(old.tasks)) changed.add(key);
-    }
-  }
+  reconcileQuestions(p, next.questions, changed);
   for (const [id, edge] of oldEdges) {
     if (nextEdges.get(id)?.result !== edge.result) changed.add(edge.source);
     if (!nextEdges.has(id)) mutations.removeDependency(old.tasks[edge.source]!.id, old.tasks[edge.dependsOn]!.id);
@@ -107,15 +127,6 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     note(p, who.name, "plan changed", spec.id, args.text);
   }
   const revised: PilotPlan = { ...next, tasks };
-  const previousAnswers = p.state.answers;
-  p.state.answers = {};
-  for (const [i, q] of next.questions.entries()) {
-    const oldIndex = old.questions.findIndex((before) =>
-      before.text === q.text && JSON.stringify(before.tasks) === JSON.stringify(q.tasks)
-    );
-    const answer = previousAnswers[String(oldIndex)];
-    if (answer) p.state.answers[String(i)] = answer;
-  }
   (p.state.planHistory ??= []).push({ at: Date.now(), actor: who.name, reason: args.text, plan: old });
   p.state.featureProof = null;
   delete p.state.closure;
