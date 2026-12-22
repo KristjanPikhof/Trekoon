@@ -19,4 +19,6 @@ For “execute this”, use the epic just agreed in the conversation. If the ID 
 
 Follow `data.guidance` on claim or resume. For extra steps, use `trekoon --toon pilot resume <epic-id> --view guided`. Keep working on independent tasks while a decision is pending.
 
+During execution, create the requested JSON files yourself. For `submission.json`, copy `data.template` from `pilot brief <epic-id> --task <task> --view guided`. Save test output to disk for file evidence. Fill every field and submit. As lead, continue through review, acceptance, a fresh integrated check and closure. A missing input file you can create is your next step.
+
 Pass `--toon` explicitly on agent CLI calls. Keep tracker state in Trekoon and follow the host repository’s Git rules. If storage diagnostics report `recoveryRequired` or a sync conflict, consult [sync and recovery](reference/sync.md).
