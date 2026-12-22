@@ -39,9 +39,17 @@ test("only the lead can check a revision, return all failures and verify every c
     expect(() => f.call(worker, "verify", first)).toThrow("lead");
     expect(() => f.call(f.lead, "accept", { task, ref: first.ref, text: "OK" })).toThrow("checks.json");
     expect(() => f.call(f.lead, "accept", first)).toThrow("corrections");
+    const guide = f.call(f.lead, "brief", { task, guided: true });
+    expect(guide).toMatchObject({
+      template: { submissionId: first.ref, checks: { resume: null, denial: null } },
+      guidance: { action: "verify", inputs: ["--file checks.json"] },
+    });
+    expect(guide.steps).toContainEqual(expect.stringContaining("Check denial."));
     const request = { ...first, requestId: "first" };
-    expect(f.call(f.lead, "verify", request).state).toBe("returned");
-    expect(f.call(f.lead, "verify", request).state).toBe("returned");
+    const returned = f.call(f.lead, "verify", request);
+    expect(returned).toMatchObject({ state: "returned", worker: task, handoff: expect.stringContaining("Wake") });
+    expect(f.call(f.lead, "verify", request)).toEqual(returned);
+    expect(f.call(f.lead, "resume").tasks).toContainEqual(expect.objectContaining({ state: "returned", worker: task }));
     expect(f.call(worker, "resume").feedback).toMatchObject({
       checks: first.input.checks, reason: "resume: Send once\ndenial: Lost the action. Keep it on denial.",
     });

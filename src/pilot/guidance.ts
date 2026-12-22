@@ -48,7 +48,8 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
         : act("reviewer", "Independent review required.", "Reviewer can inspect this submission.", ["--name", "--role-out"]);
     }
     if (blockers.length) return act("return", blockers.join(" / "), "Worker can correct the evidence.", ["--criterion", "--text"], ref);
-    return act("accept", "Inspect all evidence first. Return any unmet criterion.", "Lead accepts this revision.", ["--text"], ref);
+    return act("verify", 'Check this revision against every criterion. Fill each null with {"pass":"observed result"} or {"fix":"failure and correction"}.',
+      "Any fix returns the task. Recheck every criterion after resubmission.", ["--file checks.json"], ref);
   }
   if (who.kind === "lead" && work.worker?.hash !== "") return wait(worker ?? lead, "Worker must claim or submit.");
   if (state === "assigned") return act("claim", "Read the assignment.", "Active task with criteria.");
@@ -101,7 +102,7 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: Pilot
   }
   const busy = tasks.find(t => ["assigned", "active", "returned", "review"].includes(t.state));
   if (busy) return guide(p, (busy.state === "review" ? busy.review.reviewer : busy.worker) ?? lead)(
-    "wait", "Await " + (busy.state === "review" ? "independent review" : "worker submission"), "Resume after the handoff.");
+    "wait", "Await " + (busy.state === "review" ? "independent review" : "worker submission"), "Check that the agent is running. Wake it if needed, then resume after the handoff.");
   return act("amend", overview.readiness.holds[0] ?? tasks.flatMap(t => t.holds)[0] ?? "Finish the draft.",
     "Review the updated plan.", ["--file plan.json", "--text"], " --ref " + overview.version);
 }
@@ -110,11 +111,13 @@ export function actionDetails(cwd: string, guide: ReturnType<typeof taskGuide>,
   criteria: readonly Criterion[], revision: number, guided: boolean, brief?: ReturnType<typeof briefFor>) {
   const submit = guide.action === "submit" || guide.action === "subtask";
   const close = guide.action === "close";
+  const verify = guide.action === "verify";
   const git = submit && requiresCommits(cwd);
   const fields = () => Object.fromEntries(criteria.map(c => [c.id, null]));
   const template = submit ? {
     criteriaRevision: revision, summary: null, artifact: null, evidence: fields(), gaps: [], ...(git ? { commits: [] } : {}),
-  } : close ? { version: revision, revision: null, observed: null, proof: fields() } : undefined;
+  } : close ? { version: revision, revision: null, observed: null, proof: fields() }
+    : verify ? { submissionId: brief?.submissionId, checks: fields() } : undefined;
   const details = template ? { template } : {};
   if (!guided) return details;
 
@@ -126,8 +129,13 @@ export function actionDetails(cwd: string, guide: ReturnType<typeof taskGuide>,
     }
     for (const dep of brief.dependencies) steps.push("Check " + (dep.availableAt ?? "the missing input") + " against " + dep.result);
   }
-  if (submit || close || guide.action === "review" || guide.action === "accept") {
+  if (submit || close || guide.action === "review" || verify) {
     for (const c of criteria) steps.push("Check " + c.id + ". Expect " + c.outcome + " Inspect or record " + c.proof);
+  }
+  if (verify) {
+    steps.push("Inspect the artifact and each evidence reference. Run targeted checks for unclear results.", guide.reason,
+      "Keep submissionId. Save checks.json and run verify. If returned, wake the worker and check the new revision.");
+    return { steps, ...details };
   }
   if (submit || close) {
     steps.push("Replace every null in " + (submit ? "submission.json" : "proof.json") +

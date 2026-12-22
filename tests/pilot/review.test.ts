@@ -163,7 +163,7 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(f.call(reviewer, "review", approved)).toEqual(recorded);
     expect(() => f.call(reviewer, "review", { ...approved, text: "Different" })).toThrow("different write");
     expect(events()).toEqual(count);
-    expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "accept or return" });
+    expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "verify" });
     expect(f.call(f.lead, "accept", approval(args.task, args.ref)).state).toBe("accepted");
     expect(f.call(reviewer, "resume")).toMatchObject({ next: "complete", guidance: { action: "complete" } });
   } finally {

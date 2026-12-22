@@ -365,7 +365,15 @@ for (const mode of ["--json", "--toon"]) {
             await approve();
           }
         }
-        await lead("accept", ...accept());
+        const evaluation = await lead("brief", "--task", "ui", "--summary");
+        if (evaluation.state === "review") {
+          expect(evaluation.guidance.action).toBe("verify");
+          expect(evaluation.template).toEqual({ submissionId: ref, checks: { resume: null, denial: null } });
+          await pilot("lead", "accept", ["--task", "ui", "--ref", ref, "--text", "Looks good"], "checks.json");
+          const args = evaluation.guidance.command.split(" ").slice(2);
+          const checked = await run("lead", [...args, "--file", file("checks.json", renewalChecks("ui", ref))]);
+          expect(checked.state).toBe("accepted");
+        }
         const closing = await lead("resume", "--view", "guided");
         expect(closing.guidance).toMatchObject({ action: "close", actor: "Lead" });
         expect(closing.guidance.reason).toContain("implementation file path");

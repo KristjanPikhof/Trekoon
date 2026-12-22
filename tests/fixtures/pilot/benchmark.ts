@@ -98,7 +98,7 @@ function measure(size: number, version: string, app: string, delegated: boolean)
         artifact, evidence: { [api ? "contract" : "guide"]: artifact } });
       const { submission } = run(worker(key), ["pilot", "submit", epic, "--task", key, "--file", file]);
       inspect("lead", key, submission);
-      pilot("accept", "--task", key, "--ref", submission, ...decision(key, submission), ...(api ? ["--target", target] : []));
+      pilot(current ? "verify" : "accept", "--task", key, "--ref", submission, ...decision(key, submission), ...(api ? ["--target", target] : []));
     }
     const route = "/sign-in";
     pilot("resolve", "--ref", "0", "--text", route);
@@ -128,7 +128,7 @@ function measure(size: number, version: string, app: string, delegated: boolean)
     const again = run(worker("ui"), ["pilot", "resume", epic, ...resume]);
     assert.equal(again.feedback.criterion, "resume");
     const fixed = submit(true, template(again));
-    const accept = ["pilot", "accept", epic, "--task", "ui", "--ref"];
+    const accept = ["pilot", current ? "verify" : "accept", epic, "--task", "ui", "--ref"];
     run("lead", [...accept, bad, "--text", "Stale ref"], "stale");
     pilot("resume", ...resume);
     review(fixed, true);

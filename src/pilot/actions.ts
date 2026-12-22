@@ -117,7 +117,11 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
         }
         work.revision++;
         note(p, p.row.lead_name!, action, spec.id, name);
-        return { epicId, task: spec.id, assignee: name, next: kind === "reviewer" ? "review" : "claim" };
+        return {
+          epicId, task: spec.id, assignee: name, next: kind === "reviewer" ? "review" : "claim",
+          handoff: kind === "reviewer" ? "Launch the reviewer with its role. Inspect this submission and record a decision."
+            : "Launch the worker with its role. Claim this task, implement, test and submit the evidence.",
+        };
       }),
   );
 }
@@ -127,7 +131,6 @@ function taskReply(cwd: string, p: Pilot, who: PilotRole, brief: ReturnType<type
   const guidance = taskGuide(p, who, brief, blockers);
   // Only full replies need the older display labels. Guidance owns the decision.
   let next = guidance.action;
-  if (next === "accept") next = "accept or return";
   if (next === "reviewer") next = "assign reviewer";
   if (next === "wait") {
     next = "await " + guidance.actor;
@@ -206,7 +209,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
         submission: t.submission?.id,
         review: t.review,
       })),
-      tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, holds: t.blockers })),
+      tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, holds: t.blockers, ...(t.worker ? { worker: t.worker } : {}) })),
       questions: p.plan.questions.flatMap((q, i) =>
         Object.hasOwn(p.state.answers, i) ? [] : [{ ref: String(i), ...q }]
       ),

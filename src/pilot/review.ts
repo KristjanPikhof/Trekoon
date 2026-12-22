@@ -340,6 +340,9 @@ export function reviewAction(
   return {
     state: work.state,
     submission: last.id,
+    ...(action === "return" && work.worker?.hash ? {
+      worker: work.worker.name, handoff: "Wake the worker to resume, fix the findings, retest and resubmit.",
+    } : {}),
     next: action === "return" ? "resubmit" : action === "review" ? "lead review" : "resume",
   };
 }
