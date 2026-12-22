@@ -40,7 +40,7 @@ const ACTIONS = new Set([
   "deliver",
 ]);
 
-const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id", "view"] as const;
+const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id", "view", "summary"] as const;
 
 function readInput(path: string, action: string): unknown {
   let fd: number;
@@ -86,7 +86,11 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     }
     const unknown = findUnknownOption(parsed, OPTIONS);
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
-    const missing = [...parsed.missingOptionValues][0];
+    const summary = parsed.flags.has("summary");
+    if (parsed.options.has("summary") || (summary && action !== "self")) {
+      throw Error("Use --summary without a value only with pilot self.");
+    }
+    const missing = [...parsed.missingOptionValues].find(key => key !== "summary");
     if (missing) throw Error("Provide a value for --" + missing + ".");
     if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) {
       throw Error("Provide each option once.");
@@ -105,7 +109,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
         message: "This action requires a local operator session without an assigned role.",
       });
     }
-    const args: PilotArgs = { role, guided: view === "guided" };
+    const args: PilotArgs = { role, summary, guided: view === "guided" };
     for (const key of ["task", "name", "text", "target", "ref", "criterion", "decision"] as const) {
       const value = parsed.options.get(key);
       if (value !== undefined) args[key] = value;

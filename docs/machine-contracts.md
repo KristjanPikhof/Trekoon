@@ -56,6 +56,8 @@ submission ID when recording a review, return or acceptance. See the
 
 `epic.create` returns the saved ID in `data.epic.id`. A successful `pilot.submit` returns `data.submission`. Pass that value as `--ref` when reviewing the revision. Independent review requires `--decision approve` or `--decision request-changes --criterion <id>`. Reuse `--request-id` only for identical writes by the same participant. For closure supply `version`, `revision`, `observed` and `proof` keyed by feature criterion ID. Resume returns the original `featureProof` map and a `closure` record for new completions.
 
+`pilot self --summary` returns the task ID, revision, state, claim flag, guidance, next action and inbox. Unflagged self-assignment and claim keep the full brief.
+
 Claim, brief and resume include structured `guidance`. Add `--view guided` to brief or resume for `steps` and, when applicable, a JSON `template`. Replace null values before submitting.
 
 An epic without `data.pilot` is an earlier tracker record. Its saved tree and dependencies remain available through `epic show <id> --all` and `epic waves`. See [earlier epics and scripts](commands.md#earlier-epics-and-scripts) when updating an integration.

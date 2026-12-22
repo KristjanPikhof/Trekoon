@@ -32,7 +32,7 @@ Agents pass `--toon` on CLI calls. Inspect the saved plan with `epic show <epic-
 
 | Participant | At the start of work | After implementation |
 | --- | --- | --- |
-| Lead | Issue the lead role once. Resume with that role and assign a ready task. To take the task yourself, use `pilot self` and then `pilot claim`. | Inspect the submitted artifact and evidence. Return a specific criterion or accept the exact submission. Deliver its result to dependent workers. |
+| Lead | Issue the lead role once. Resume with that role and assign a ready task. To take the task yourself, use `pilot self` with `--summary` and then `pilot claim` for the full brief. | Inspect the submitted artifact and evidence. Return a specific criterion or accept the exact submission. Deliver its result to dependent workers. |
 | Worker | Receive the epic ID, task ID and path to your private role file. Claim the assignment to read its brief. | Verify planned subtasks and submit the artifact, current criteria revision, and evidence for each criterion. Address returns in a new submission. |
 | Independent reviewer | Receive a reviewer role scoped to the task. | Inspect the submitted revision and record the review against its submission ID. |
 

@@ -72,7 +72,7 @@ function measure(size: number, version: string, app: string) {
     for (const { key } of plan.tasks.filter(t => t.key !== "ui")) {
       const api = key === "api";
       const artifact = api ? target : save(key + ".json", ["Resume once", "Keep the action on denial"]);
-      pilot("self", "--task", key);
+      pilot("self", "--task", key, ...(current ? ["--summary"] : []));
       const claim = pilot("claim", "--task", key);
       const file = save("submit.json", { criteriaRevision: claim.criteriaRevision, summary: "Checked both paths",
         artifact, evidence: { [api ? "contract" : "guide"]: artifact } });
@@ -81,7 +81,7 @@ function measure(size: number, version: string, app: string) {
     }
     const route = "/sign-in";
     pilot("resolve", "--ref", "0", "--text", route);
-    pilot("self", "--task", "ui");
+    pilot("self", "--task", "ui", ...(current ? ["--summary"] : []));
     const claim = pilot("claim", "--task", "ui");
     pilot("reviewer", "--task", "ui", "--name", "Peer", "--role-out", "peer");
     const submit = (fixed: boolean, template: object) => {

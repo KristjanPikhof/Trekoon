@@ -112,7 +112,7 @@ A submission can name a gap so the lead can return the exact criterion.
 | --- | --- |
 | `lead`, `transfer`, `recover` | `--name <lead> --role-out <new-file>`. Transfer uses the current lead role. A local operator recovers a lost role by entering the epic ID in an interactive terminal. |
 | `assign`, `reviewer` | `--task <id> --name <person> --role-out <new-file>`. To replace a worker or reviewer, pass the task revision from `pilot brief` with `--ref <revision>`. The old role loses access when the replacement succeeds. |
-| `self`, `claim` | `--task <id>`. The lead can assign itself. The current assignee claims the task. |
+| `self`, `claim` | `--task <id>`. The lead can assign itself. Add `--summary` to `self` for a short confirmation. The current assignee runs `claim` for the full brief. |
 | `resume`, `brief`, `history` | Resume with the current role. Use `--task <id>` to inspect one assignment, its expected result or earlier submissions and verdicts. |
 | `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
 | `review` | Use `--task <id> --ref <submission-id> --text <reason>` with `--decision approve` or `--decision request-changes --criterion <id>`. |

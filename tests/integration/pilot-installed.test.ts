@@ -269,9 +269,13 @@ for (const mode of ["--json", "--toon"]) {
           await resolve();
         }
         expect((await lead("resume")).readyKeys).toEqual(["api", "docs"]);
-        for (const key of ["api", "docs"]) {
-          await lead("self", "--task", key);
-          await lead("claim", "--task", key);
+        for (const key of ["api", "docs"] as const) {
+          const assigned = await lead("self", "--task", key, "--summary");
+          expect(assigned).toMatchObject({ state: "assigned", claimed: false, guidance: { action: "claim", actor: "Lead" } });
+          expect(assigned.criteria).toBeUndefined();
+          const started = await lead("claim", "--task", assigned.taskId);
+          expect(started.criteria).toEqual(input.pilot.tasks[key].criteria);
+          expect(started.claimed).toBeTrue();
         }
         const contract = { renewed: 200, denied: 401 };
         const target = file("contract.json", contract);

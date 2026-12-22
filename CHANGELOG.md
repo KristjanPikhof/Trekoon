@@ -6,7 +6,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
-- Short import confirmations with `--summary`, guided pilot instructions, retry-safe submissions and verdicts, and task criteria in exported plans.
+- Short import and self-assignment confirmations with `--summary`, guided pilot instructions, retry-safe submissions and verdicts, and task criteria in exported plans.
 
 ### Changed
 

@@ -109,6 +109,7 @@ const PILOT_HELP = [
   "lead | transfer | recover     Issue a lead role with --name and --role-out.",
   "assign | self | reviewer     Scope an assignment to --task <id>. Use --name and",
   "                             --role-out for a separate worker or reviewer.",
+  "self --summary               Confirm assignment briefly. Claim for the full brief.",
   "claim | brief | resume       Start or recover work with TREKOON_ROLE_FILE set.",
   "submit                       Supply the assignment evidence with --file <submission.json>.",
   "brief | resume               Add --view guided for steps and current JSON templates.",

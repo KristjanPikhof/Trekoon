@@ -25,6 +25,7 @@ export interface PilotArgs {
   input?: unknown;
   requestId?: string;
   guided?: boolean;
+  summary?: boolean;
   humanRecovery?: boolean;
 }
 function actor(p: Pilot, args: PilotArgs) {
@@ -318,5 +319,9 @@ function perform(
   work.revision++;
   note(p, who.name, action, spec.id, work.worker?.name ?? "");
   const brief = briefFor(db, p, key, spec, work);
-  return { ...brief, guidance: taskGuide(p, who, brief), claimed: action === "claim" };
+  const guidance = taskGuide(p, who, brief);
+  if (action === "self" && args.summary) {
+    return { taskId: spec.id, state: work.state, revision: work.revision, claimed: false, guidance, next: guidance.action };
+  }
+  return { ...brief, guidance, claimed: action === "claim" };
 }
