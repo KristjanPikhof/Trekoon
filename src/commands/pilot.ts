@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
+import { publicPilotData } from "../io/public-text";
 import { formatPilotAction } from "../pilot/human-result";
 import { type PilotArgs, runPilotAction } from "../pilot/actions";
 import { readRole } from "../pilot/role";
@@ -40,10 +41,16 @@ const ACTIONS = new Set([
   "deliver",
 ]);
 
-const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "file", "request-id"] as const;
+const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id", "view", "summary"] as const;
 
-function readInput(path: string): unknown {
-  const fd = openSync(path, "r");
+function readInput(path: string, action: string): unknown {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "close"].includes(action)) throw error;
+    throw Error("Input file missing. Copy data.template from the guided view, fill it with actual results and save it at the --file path. Then retry.");
+  }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > 1024 * 1024) throw Error("Use a regular JSON input file of at most 1 MiB.");
@@ -80,12 +87,21 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     }
     const unknown = findUnknownOption(parsed, OPTIONS);
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
-    const missing = [...parsed.missingOptionValues][0];
+    const summary = parsed.flags.has("summary");
+    if (parsed.options.has("summary") || (summary && action !== "self")) {
+      throw Error("Use --summary without a value only with pilot self.");
+    }
+    const missing = [...parsed.missingOptionValues].find(key => key !== "summary");
     if (missing) throw Error("Provide a value for --" + missing + ".");
     if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) {
       throw Error("Provide each option once.");
     }
 
+    if (action !== "review" && parsed.options.has("decision")) throw Error("Use --decision with pilot review.");
+    const view = parsed.options.get("view");
+    if (view !== undefined && (view !== "guided" || !["resume", "brief"].includes(action))) {
+      throw Error("Use --view guided only with pilot resume or pilot brief.");
+    }
     const rolePath = process.env.TREKOON_ROLE_FILE;
     const role = readRole(rolePath ? resolve(context.cwd, rolePath) : undefined);
     if (role && (action === "lead" || action === "recover")) {
@@ -94,8 +110,8 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
         message: "This action requires a local operator session without an assigned role.",
       });
     }
-    const args: PilotArgs = { role };
-    for (const key of ["task", "name", "text", "target", "ref", "criterion"] as const) {
+    const args: PilotArgs = { role, summary, guided: view === "guided" };
+    for (const key of ["task", "name", "text", "target", "ref", "criterion", "decision"] as const) {
       const value = parsed.options.get(key);
       if (value !== undefined) args[key] = value;
     }
@@ -104,7 +120,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     const requestId = parsed.options.get("request-id");
     if (requestId !== undefined) args.requestId = requestId;
     const file = parsed.options.get("file");
-    if (file !== undefined) args.input = readInput(resolve(context.cwd, file));
+    if (file !== undefined) args.input = readInput(resolve(context.cwd, file), action);
     if (action === "recover") {
       if (!(await confirmRecovery(epicId))) {
         throw new DomainError({
@@ -115,14 +131,17 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       args.humanRecovery = true;
     }
     database = openTrekoonDatabase(context.cwd);
-    const data = runPilotAction(database.db, context.cwd, epicId, action, args);
+    const data = publicPilotData(runPilotAction(database.db, context.cwd, epicId, action, args));
     return okResult({ command, data, human: context.mode === "human" ? formatPilotAction(action, data) : "" });
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
+    const task = parsed.options.get("task");
+    const scope = action === "submit" && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
     return failResult({
       command,
       data: {
-        next: epicId && process.env.TREKOON_ROLE_FILE ? "trekoon pilot resume " + epicId : "trekoon pilot --help",
+        next: epicId && /^[a-z0-9-]+$/i.test(epicId) && process.env.TREKOON_ROLE_FILE
+          ? "trekoon --toon pilot resume " + epicId + scope + " --view guided" : "trekoon --toon pilot --help",
         ...(error instanceof DomainError ? error.details : {}),
       },
       human: message,

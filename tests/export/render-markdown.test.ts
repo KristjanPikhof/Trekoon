@@ -9,6 +9,9 @@ import { buildEpicExportBundle } from "../../src/export/build-epic-export-bundle
 import { renderMarkdown } from "../../src/export/render-markdown";
 import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
 
+import { openFixture } from "../pilot/fixture";
+import { renewalPlan } from "../fixtures/pilot/renewal";
+
 const tempDirs: string[] = [];
 
 function createWorkspace(): string {
@@ -294,4 +297,25 @@ describe("renderMarkdown", () => {
     expect(md).not.toContain("## External nodes");
     expect(md).not.toContain("## Warnings");
   });
+});
+
+test("the exported plan uses the effective criteria and unique references after an amendment", () => {
+  const plan = renewalPlan();
+  plan.tasks[1]!.title = plan.tasks[0]!.title = "Renew | `again`";
+  const f = openFixture(plan);
+  try {
+    const render = () => renderMarkdown(buildEpicExportBundle(new TrackerDomain(f.db), f.id));
+    const md = render();
+    for (const c of [...plan.pilot.criteria, ...Object.values(plan.pilot.tasks).flatMap(t => t.criteria)]) {
+      expect(md.split(c.id + " · " + c.outcome)).toHaveLength(2);
+      expect(md).toContain(c.proof);
+    }
+    expect(md).toContain("Independent review required");
+    for (const t of f.graph.tasks) expect(md).toContain('id="task-' + t.id + '"');
+    expect(md).toContain("Renew \\|");
+    f.call(f.lead, "criteria", { task: "ui", text: "Revised check",
+      input: [{ id: "changed", outcome: "One request\nper action.", proof: "Counter" }] });
+    expect(render()).toContain("changed · One request per action.");
+    expect(render()).not.toContain("Two callbacks");
+  } finally { f.close(); }
 });

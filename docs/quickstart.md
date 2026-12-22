@@ -49,13 +49,15 @@ The board runs on `127.0.0.1` using assets from the installed CLI. All linked wo
 Copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. Create the directory first with `mkdir -p .trekoon/plans`. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
 
 ```sh
-trekoon --toon epic create --from-file .trekoon/plans/plan.json --dry-run
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
 ```
 
 Check the outcome, criteria, and readiness holds. When the plan matches what you agreed, import the same file:
 
 ```sh
-trekoon --toon epic create --from-file .trekoon/plans/plan.json
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
+
+Compare the two fingerprints. On a mismatch inspect the saved plan before assigning work. For step-by-step help with a role, use `trekoon --toon pilot resume <epic-id> --view guided`.
 
 Take the returned epic ID to the [lead and worker commands](commands.md#pilot) to issue the first lead role, claim the example task, and review the result. For storage recovery, backups, or sync across branches, see the [command reference](commands.md#storage-and-durability).

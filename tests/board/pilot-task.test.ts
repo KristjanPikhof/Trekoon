@@ -19,6 +19,11 @@ test("task review pairs each criterion with expected and actual proof and shows 
     expect(html).toContain(text);
   }
   expect(html).not.toContain("Edit task");
+  expect(html).toContain("Awaiting lead review");
+  const pending = renderPilotTask({ ...review, review: { required: true, reviewer: "Sam" } }, task.epicId);
+  expect(pending).toContain("Next · Sam");
+  expect(pending).toContain("Awaiting independent review");
+  expect(pending).not.toContain("Awaiting lead review");
 });
 
 test("the user must acknowledge a changed submission before sending a preserved draft", () => {
@@ -51,4 +56,16 @@ test("superseded evidence remains separate from the current criteria and links o
   expect(html).not.toContain('href="javascript:');
   expect(html).not.toContain('href="https://user:pass');
   expect(html).not.toContain("Submitted proof ·");
+});
+
+test("the current independent finding belongs to its criterion, separate from lead acceptance", () => {
+  const task = { id: "ui", title: "Resume", state: "review", revision: 3, feedback: [], blockers: [],
+    criteria: [{ id: "resume", outcome: "One request", proof: "Trace" }],
+    review: { required: true, reviewer: "Sam", decision: "request-changes", actor: "Sam",
+      criterion: "resume", reason: "Two requests <observed>" } };
+  const html = renderPilotTask(task, "epic");
+  expect(html).toContain("Next · Lead");
+  expect(html).toContain("Independent review · changes requested");
+  expect(html).toContain("Reviewer · Two requests &lt;observed&gt;");
+  expect(html).not.toContain("Accepted by");
 });

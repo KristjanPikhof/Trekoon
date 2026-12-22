@@ -10,7 +10,7 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon help [command]`
 - `trekoon quickstart`
 - `trekoon epic <create|list|show|search|waves|export|reply>`
-- `trekoon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
+- `trekoon --toon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
 - `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
 - `trekoon task <list|show|brief|ready|search>`
 - `trekoon subtask <list|show|search>`
@@ -48,7 +48,17 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 ## Pilot
 
-Use `trekoon pilot <action> <epic-id>` after importing a plan with a
+### Upgrading from 9.1.0
+
+Pair the **10.0.0-rc.1 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install the candidate for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16. Older pilot writers will be refused.
+
+Use `pilot resume` with the saved role. A pending text-only review still needs an explicit verdict on that submission. Historical closures keep their original proof. Reopened work must satisfy current checks. Older epics remain readable.
+
+To recover, stop all writers and preserve the current tracker, including any SQLite sidecars. Restore the pre-upgrade backup as `.trekoon/trekoon.db` in a clean directory, with no stale WAL or SHM files. Verify it with the matching old CLI and skill before returning it to service. Keep the private roles and proof files separately. Restoring a backup loses later tracker changes. Switching Git branches leaves the tracker in place.
+
+### Roles and actions
+
+Use `trekoon --toon pilot <action> <epic-id>` after importing a plan with a
 top-level `pilot` object. Supply a private role with `TREKOON_ROLE_FILE`.
 The role file belongs outside Git and is created at a new path. Each
 worker receives only the path for its own assignment. Task references
@@ -58,16 +68,16 @@ The [planning example](../.agents/skills/trekoon/reference/planning.md) creates 
 
 ```sh
 roles=$(mktemp -d)
-trekoon pilot lead "$epic" --name lead --role-out "$roles/lead"
-TREKOON_ROLE_FILE="$roles/lead" trekoon pilot resume "$epic"
-TREKOON_ROLE_FILE="$roles/lead" trekoon pilot assign "$epic" --task ui --name reader-ui --role-out "$roles/worker"
+trekoon --toon pilot lead "$epic" --name lead --role-out "$roles/lead"
+TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume "$epic"
+TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot assign "$epic" --task ui --name reader-ui --role-out "$roles/worker"
 ```
 
 The worker uses its own role to get the brief. After implementing and verifying the change, the worker submits the evidence.
 
 ```sh
-TREKOON_ROLE_FILE="$roles/worker" trekoon pilot claim "$epic" --task ui
-TREKOON_ROLE_FILE="$roles/worker" trekoon pilot submit "$epic" --task ui --file submission.json
+TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim "$epic" --task ui
+TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit "$epic" --task ui --file submission.json
 ```
 
 For the example plan, a worker in a Git project could submit the following file. Use the current criteria revision from the brief, the real implementation commit, and the paths to the artifact and evidence you checked.
@@ -86,11 +96,11 @@ For the example plan, a worker in a Git project could submit the following file.
 Set `submission` to the returned submission ID (`data.submission` in machine output). The lead inspects that revision. To request a correction, use `pilot return` with the criterion and reason. After resubmission, use the new ID. Once the proof checks out:
 
 ```sh
-TREKOON_ROLE_FILE="$roles/lead" trekoon pilot accept "$epic" --task ui --ref "$submission" --text "Checked the trace and counted one retry."
-TREKOON_ROLE_FILE="$roles/lead" trekoon pilot close "$epic" --file proof.json
+TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot accept "$epic" --task ui --ref "$submission" --text "Checked the trace and counted one retry."
+TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot close "$epic" --file proof.json
 ```
 
-For this plan, `proof.json` maps the feature criterion `journey` to the evidence from a complete renewal journey, for example `{"journey":"./renewal-journey.log"}`. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
+Before closing, run `trekoon --toon pilot resume "$epic" --view guided` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
 
 For `submit`, the JSON object contains `criteriaRevision`, `summary`,
 `artifact`, `evidence` keyed by criterion ID, `commits` and `gaps`. Use
@@ -102,10 +112,10 @@ A submission can name a gap so the lead can return the exact criterion.
 | --- | --- |
 | `lead`, `transfer`, `recover` | `--name <lead> --role-out <new-file>`. Transfer uses the current lead role. A local operator recovers a lost role by entering the epic ID in an interactive terminal. |
 | `assign`, `reviewer` | `--task <id> --name <person> --role-out <new-file>`. To replace a worker or reviewer, pass the task revision from `pilot brief` with `--ref <revision>`. The old role loses access when the replacement succeeds. |
-| `self`, `claim` | `--task <id>`. The lead can assign itself. The current assignee claims the task. |
+| `self`, `claim` | `--task <id>`. The lead can assign itself. Add `--summary` to `self` for a short confirmation. The current assignee runs `claim` for the full brief. |
 | `resume`, `brief`, `history` | Resume with the current role. Use `--task <id>` to inspect one assignment, its expected result or earlier submissions and verdicts. |
 | `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
-| `review` | Independent reviewer records `--task <id> --ref <submission-id> --text <proof>`. |
+| `review` | Use `--task <id> --ref <submission-id> --text <reason>` with `--decision approve` or `--decision request-changes --criterion <id>`. |
 | `return` | Lead records `--task <id> --ref <submission-id> --criterion <criterion-id> --text <correction>`. |
 | `accept`, `deliver` | Accept with `--task <id> --ref <submission-id> --text <review-note>`. Supply `--target <accessible-revision-or-location>` at acceptance or publish it later with `deliver --task <id> --ref <submission-id> --target <location>`. |
 | `resolve` | `--ref <zero-based-plan-question-index> --text <answer>`. The lead records the decision. |
@@ -114,9 +124,14 @@ A submission can name a gap so the lead can return the exact criterion.
 | `reopen`, `continue` | `--task <id> --text <reason>`. Continue a board pause without `--ref`. For a reopened prerequisite, pass `--ref <producer-id>` and record why its consumer can proceed. |
 | `send` | `--target lead\|<task-id> --request-id <stable-id> --text <message>`. Select `--criterion question` or `--criterion handoff`. Reuse the same request ID for a retry. |
 | `answer`, `ack` | Use the addressed message ID as `--ref`. Give the answer with `--text`. Acknowledging a question leaves it open. |
-| `close` | `--file <proof.json>`. The lead supplies a map from feature criterion ID to verified proof. |
+| `close` | `--file <proof.json>`. Supply the current version, integrated revision, observed results and proof map. |
 
-Trekoon records a digest for local artifact and evidence files present at submission. A changed or missing file requires resubmission. Use an absolute path, a path starting with `./`, or a `file:` URL to require a local file. For a remote or manual observation, record its stable revision and the evidence the lead can inspect.
+Use `proofKind` on a criterion to require `file`, `git`, `external` or `note`. Without it, Trekoon reads older references as follows.
+
+- Paths, file URLs and bare filenames like `trace.log` must point to a readable regular file. Relative paths start in the command's working directory. Trekoon compares the submitted bytes again at acceptance and delivery. Restore the original or resubmit.
+- Use a full commit ID, optionally prefixed with `git:`. Trekoon checks the commit in this checkout.
+- For an HTTP(S) URL, omit credentials, query and fragment. Add `"external":{"https://example.org/run":{"revision":"v2","accessProof":"The consumer opened both traces."}}` alongside `evidence`. Trekoon never fetches the URL.
+- Other text is an observation. Write `note: Received one request.` to make that explicit. The lead must inspect the result and judge the observation or access claim. A note cannot replace required file proof.
 
 A delivery target can be a readable file or a full commit from the submission. Trekoon checks the file digest or commit again when a consumer starts. For an external artifact, provide a stable HTTP(S) URL and a JSON file with `revision` matching the submitted artifact and `accessProof` explaining how the consumer’s access was verified.
 
@@ -256,13 +271,15 @@ Read an earlier epic with `epic show <id> --all`, inspect its dependencies with 
 Use the [complete plan example](../.agents/skills/trekoon/reference/planning.md). Include the top-level `pilot` object with the agreed outcome, feature criteria, and task criteria. Save the JSON in `.trekoon/plans/plan.json`, then check it before importing the same file.
 
 ```sh
-trekoon --toon epic create --from-file .trekoon/plans/plan.json --dry-run
-trekoon --toon epic create --from-file .trekoon/plans/plan.json
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
 Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Incomplete plans can be saved with holds. Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
 
-File imports also support an optional text-quality report. If you use `--quality`, pass the same mode on the dry-run and import.
+Compare `data.fingerprint` from the full preview and short confirmation. Inspect the saved epic before execution on mismatch. Omit `--summary` to keep the full import reply.
+
+File imports also support an optional quality report. If you use `--quality`, pass the same mode on the dry-run and import.
 
 | Mode | Behavior |
 |---|---|
@@ -272,21 +289,7 @@ File imports also support an optional text-quality report. If you use `--quality
 
 The `data.quality` report contains `mode`, `handoffReady`, summary and coverage
 counts, and path-specific `issues` with a code, severity, evidence, and
-remediation. Checks cover required epic sections, owned task contracts,
-behavior-task decomposition, runnable verification, closeable subtasks,
-unresolved implementation choices, and temporary source paths. Stable issue
-codes are `plan_epic_contract_missing`, `plan_task_contract_missing`,
-`plan_task_not_decomposed`, `plan_subtask_not_closeable`,
-`plan_verification_not_runnable`, `plan_decision_unresolved`, and
-`plan_source_not_durable`. A requested report remains in failure data when
-structural graph validation also fails. `--quality` requires `--from-file`;
-missing or unsupported values return `invalid_input`.
-
-`tasksWithSubtasks` in coverage makes behavior-task decomposition visible;
-atomic docs, review, fixes, decision, research, and spike tasks are exempt.
-Verification commands use explicit syntax rather than an executable allowlist:
-wrap the command in backticks, prefix it with `$`, or introduce it with `run`,
-then state the expected result.
+remediation. Strict mode checks structured outcomes, criteria and proof directly. A scoped question holds its tasks until answered. Temporary source paths produce warnings. Add verification steps to the task description when a worker needs them.
 
 The plan and task IDs live together in the repository's SQLite database.
 Reopening Trekoon or switching to a linked worktree reads the same plan.

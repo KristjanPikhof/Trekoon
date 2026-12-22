@@ -24,22 +24,43 @@ function proofLines(submission: Record<string, unknown>): string[] {
 
 export function formatPilotAction(action: string, data: unknown): string {
   const d = item(data);
+  const guide = item(d.guidance);
+  const guidance = d.guidance ? [
+    [guide.actor, guide.reason].join("  "),
+    [guide.command, ...(Array.isArray(guide.inputs) ? guide.inputs : [])].filter(Boolean).join(" "),
+    String(guide.expected),
+    ...(Array.isArray(d.steps) ? d.steps.map((step, i) => (i + 1) + ". " + step) : []),
+    ...(d.template ? [JSON.stringify(d.template, null, 2)] : []),
+  ].filter(Boolean) : [];
   const board = formatBoardInbox(d.boardInbox as BoardInbox | undefined);
   const inbox = rows(d.inbox).map((m) => "From " + m.sender + "  " + (m.answer ?? m.text) + " [" + m.id + "]");
   if (d.taskId && Array.isArray(d.criteria)) {
-    return [formatPilotBrief(d as unknown as Brief), ...proofLines(item(d.submission)), ...inbox].join("\n") + board;
+    const review = item(d.review);
+    const blockers = Array.isArray(d.acceptanceBlockers) ? d.acceptanceBlockers : [];
+    return [
+      formatPilotBrief(d as unknown as Brief),
+      ...proofLines(item(d.submission)),
+      ...(review.required || review.reviewer || review.decision
+        ? ["Independent review  " + (review.required ? "required" : "optional") + "  " + (review.reviewer ?? "unassigned")] : []),
+      ...(review.decision ? [[review.actor, review.decision, review.criterion, review.reason].filter(Boolean).join("  ")] : []),
+      ...blockers.map((b) => "Cannot accept  " + b),
+      ...guidance, ...inbox,
+    ].join("\n") + board;
   }
   if (action === "resume") {
     return [
       String(d.goal),
       "Lead  " + d.lead,
+      "Version  " + d.version,
+      ...rows(d.featureCriteria).map(c => [c.id, c.outcome, c.proof].join("  ")),
+      ...(d.closure ? ["Verified  " + item(d.closure).revision + "  " + item(d.closure).observed] : []),
       "Next  " + d.next,
       "",
       ...rows(d.tasks).map((t) => t.state + "  " + t.title + "  [" + t.id + "]"),
       ...rows(d.returns).map((t) => "Returned  " + item(t.verdict).reason + "  [" + t.artifact + "]"),
       ...rows(d.questions).map((q) => "Decision needed  " + q.text + "  [" + q.ref + "]"),
       ...rows(d.pendingQuestions).map((q) => "Question  " + q.text + "  [" + q.id + "]"),
-      ...inbox,
+      ...guidance, ...inbox,
     ].join("\n") + board;
   }
   if (action === "history") {

@@ -16,7 +16,16 @@ export interface Work {
   criteria?: Criterion[];
   worker: Assignment | null;
   reviewer: Assignment | null;
-  review: { submissionId: string; actor: string; proof: string } | null;
+  review: {
+    submissionId: string;
+    actor: string;
+    proof: string;
+    // Older reviews contain only free text and need a new verdict.
+    assignment?: string;
+    decision?: "approve" | "request-changes";
+    criterion?: string;
+  } | null;
+  superseded?: string;
   submissions: Submission[];
   verdicts: Verdict[];
   pause: string | null;
@@ -43,12 +52,22 @@ export interface Message {
 }
 
 export interface Workflow {
+  requests?: Record<string, { signature: string; result: Record<string, unknown> }>;
   planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
   tasks: Record<string, Work>;
   messages: Message[];
   history: { actor: string; action: string; task: string | null; detail: string; at: number }[];
   answers: Record<string, string>;
   featureProof: Record<string, string> | null;
+  closure?: {
+    version: number;
+    revision: string;
+    observed: string;
+    verifiedBy: string;
+    submissions: Record<string, string>;
+    snapshots: Record<string, string>;
+    external?: Submission["external"];
+  };
 }
 
 export function newWorkflow(): Workflow {
@@ -71,14 +90,9 @@ export function emptyWork(): Work {
   };
 }
 
-export function stateAfterChange(work: Work): Work["state"] {
-  if (!work.worker) return "ready";
-  return work.state === "assigned" ? "assigned" : "returned";
-}
-
 export function currentSubmission(work: Work): Submission | null {
   const last = work.submissions.at(-1);
-  return last && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision
+  return last && last.id !== work.superseded && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision
     ? last
     : null;
 }

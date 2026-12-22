@@ -137,7 +137,7 @@ export function boardInbox(db: Database, epicId: string, actor: ConversationActo
   return {
     label: actor.kind === "lead" ? "Lead inbox" : "Owner inbox",
     questions,
-    ...(questions.length ? { replyCommand: `trekoon epic reply ${epicId} --ref <question-id> --text <reply> --request-id <key>${identity}` } : {}),
+    ...(questions.length ? { replyCommand: `trekoon --toon epic reply ${epicId} --ref <question-id> --text <reply> --request-id <key>${identity}` } : {}),
   };
 }
 

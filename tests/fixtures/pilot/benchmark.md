@@ -1,0 +1,63 @@
+# What does a verified renewal cost?
+
+Run from the checkout with Bun dependencies installed and uv on PATH. The archive shares the same TOON library. Each measurement gets a disposable project. The tokenizer runs separately and ships with neither CLI.
+
+```sh
+baseline=$(mktemp -d)
+git archive 07d0cc9b | tar -xf - -C "$baseline"
+ln -s "$PWD/node_modules" "$baseline/node_modules"
+bun tests/fixtures/pilot/benchmark.ts "$baseline/bin/trekoon" "${candidate_launcher:-bin/trekoon}"
+```
+
+Measured on macOS arm64 with Bun 1.4.5, @toon-format/toon 2.1.0, uv 0.13.9, Python 3.13.18 and tiktoken 0.14.0 using o200k_base. Candidate CLI at `b06a62ed`. IDs, timestamps and temporary paths can shift token counts. Each reply is encoded twice from the same data and checked for equal decoded values. Bytes are UTF-8. Counts cover CLI replies only. Prompts, shell commands, input files, thinking and provider cache usage are outside this measurement.
+
+The single task gets a supplied contract. The three-task example adds the API and guide. The larger one adds 17 guide pages. Both versions use the same compatible input for each size. Each run resolves the route, returns a duplicate request, restarts, corrects the fault, recovers from a stale acceptance and verifies a fresh integrated trace. Recording the wrong result or losing proof fails the run.
+
+- Planning uses dry-run, creation and saved-plan inspection on 9.1.0. The candidate uses strict preview and summary, checks the fingerprint and keeps the preview with its quality findings.
+- Execution includes lead setup, delivery, integrated proof and confirmation. The lead assigns itself each task. The candidate uses `pilot self --summary` before the full claim. Failure includes the bad submission, negative review and return. Recovery includes guided help on the candidate, the corrected submission, stale error, reread, fresh review and acceptance.
+- A reread repeats an identical read command. The two retries are the corrected submission and corrected acceptance. Full create and summary isolate field selection with the same quality checks. Neither comparison row adds to totals.
+
+## Results
+
+TOON planning took 57% fewer tokens for three tasks and 68% fewer for twenty. Across the whole epic the savings were 3.6% and 13.3%. The single task took 9.1% more. Execution and recovery still cost more with guidance and stronger checks. Compact JSON took fewer tokens overall at every size with this tokenizer.
+
+These are individual runs. The result depends on the work mix. Separate workers do not use self-assignment. The previous benchmark at `b90f3eb8` returned a full brief twice for each self-assignment and recorded an overall increase even on the larger examples.
+
+| Tasks | Build | Phase | Calls | Rereads | Retries | JSON bytes | JSON tokens | TOON bytes | TOON tokens |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 9.1.0 | execution | 8 | 1 | 0 | 6746 | 2297 | 6395 | 2357 |
+| 1 | 9.1.0 | failure | 3 | 0 | 0 | 759 | 284 | 767 | 311 |
+| 1 | 9.1.0 | planning | 3 | 0 | 0 | 5099 | 1347 | 5231 | 1429 |
+| 1 | 9.1.0 | recovery | 6 | 1 | 2 | 5157 | 1729 | 5231 | 1866 |
+| 1 | 9.1.0 | total | 20 | 2 | 2 | 17761 | 5657 | 17624 | 5963 |
+| 1 | candidate | execution | 8 | 0 | 0 | 8119 | 2731 | 7878 | 2852 |
+| 1 | candidate | failure | 3 | 0 | 0 | 850 | 342 | 858 | 367 |
+| 1 | candidate | full create | 1 | 0 | 0 | 2300 | 646 | 2393 | 703 |
+| 1 | candidate | planning | 2 | 0 | 0 | 2454 | 716 | 2567 | 794 |
+| 1 | candidate | recovery | 6 | 1 | 2 | 7184 | 2310 | 7304 | 2492 |
+| 1 | candidate | summary | 1 | 0 | 0 | 446 | 170 | 456 | 188 |
+| 1 | candidate | total | 19 | 1 | 2 | 18607 | 6099 | 18607 | 6505 |
+| 3 | 9.1.0 | execution | 16 | 1 | 0 | 12308 | 4158 | 11881 | 4377 |
+| 3 | 9.1.0 | failure | 3 | 0 | 0 | 759 | 281 | 767 | 309 |
+| 3 | 9.1.0 | planning | 3 | 0 | 0 | 9341 | 2708 | 9255 | 2757 |
+| 3 | 9.1.0 | recovery | 6 | 1 | 2 | 5619 | 1886 | 5657 | 2022 |
+| 3 | 9.1.0 | total | 28 | 2 | 2 | 28027 | 9033 | 27560 | 9465 |
+| 3 | candidate | execution | 16 | 0 | 0 | 13855 | 4606 | 13618 | 4882 |
+| 3 | candidate | failure | 3 | 0 | 0 | 850 | 346 | 858 | 374 |
+| 3 | candidate | full create | 1 | 0 | 0 | 3968 | 1253 | 3871 | 1272 |
+| 3 | candidate | planning | 2 | 0 | 0 | 3758 | 1134 | 3755 | 1187 |
+| 3 | candidate | recovery | 6 | 1 | 2 | 7972 | 2503 | 8044 | 2677 |
+| 3 | candidate | summary | 1 | 0 | 0 | 448 | 172 | 458 | 189 |
+| 3 | candidate | total | 27 | 1 | 2 | 26435 | 8589 | 26275 | 9120 |
+| 20 | 9.1.0 | execution | 84 | 1 | 0 | 54869 | 18336 | 54104 | 19880 |
+| 20 | 9.1.0 | failure | 3 | 0 | 0 | 759 | 294 | 767 | 321 |
+| 20 | 9.1.0 | planning | 3 | 0 | 0 | 34993 | 11111 | 33671 | 10805 |
+| 20 | 9.1.0 | recovery | 6 | 1 | 2 | 5619 | 1920 | 5657 | 2053 |
+| 20 | 9.1.0 | total | 96 | 2 | 2 | 96240 | 31661 | 94199 | 33059 |
+| 20 | candidate | execution | 84 | 0 | 0 | 59504 | 20490 | 59490 | 22155 |
+| 20 | candidate | failure | 3 | 0 | 0 | 850 | 337 | 858 | 361 |
+| 20 | candidate | full create | 1 | 0 | 0 | 14793 | 4931 | 13304 | 4566 |
+| 20 | candidate | planning | 2 | 0 | 0 | 11655 | 3640 | 10889 | 3470 |
+| 20 | candidate | recovery | 6 | 1 | 2 | 7972 | 2497 | 8044 | 2667 |
+| 20 | candidate | summary | 1 | 0 | 0 | 449 | 172 | 459 | 190 |
+| 20 | candidate | total | 95 | 1 | 2 | 79981 | 26964 | 79281 | 28653 |

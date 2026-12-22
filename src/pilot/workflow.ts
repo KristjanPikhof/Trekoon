@@ -1,6 +1,7 @@
-import { fileDeliveryHold } from "./delivery";
 import type { Database } from "bun:sqlite";
+import { publicPilotData } from "../io/public-text";
 import { type PilotPlan, pilotReadiness, type PilotTaskPlan } from "../planning/pilot-plan";
+import { fileDeliveryHold } from "./delivery";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
 import { publicSubmission, type Criterion, type Verdict } from "./submission";
 
@@ -69,35 +70,29 @@ function dependencies(p: Pilot, key: string) {
       result: edge.result,
       availableAt: producer.availableAt,
       accepted: producer.state === "accepted",
-      held: (producer.state !== "accepted" || !producer.availableAt || paused(producer) || !!accessIssue) &&
-        !Object.hasOwn(p.state.tasks[p.plan.tasks[key]!.id]!.disposition, spec.id),
+      submissionId: producer.state === "accepted" ? currentSubmission(producer)?.id ?? null : null,
+      held: producer.state !== "accepted" || !producer.availableAt || !producer.delivery || paused(producer) || !!accessIssue,
     };
   });
 }
-function nonDependencyHolds(key: string, work: Work, planning: ReturnType<typeof pilotReadiness>): string[] {
-  return [
+export function taskReadiness(p: Pilot, key: string, work: Work, planning = pilotReadiness(effectivePlan(p))) {
+  const edges = dependencies(p, key);
+  const holds = [
     ...planning.holds,
     ...planning.tasks[key] ?? [],
     ...(work.pause ? [work.pause] : []),
     ...Object.values(work.rechecks ?? {}),
   ];
+  const blockers = [...holds];
+  for (const edge of edges) {
+    if (edge.held) blockers.push(edge.accessIssue ?? edge.title + " must supply " + edge.result);
+  }
+  return { edges, holds, blockers };
 }
 
-function dependencyHolds(edges: ReturnType<typeof dependencies>): string[] {
-  return edges.filter(edge => edge.held).map(edge => edge.accessIssue ?? edge.title + " must supply " + edge.result);
-}
-
-export function taskHolds(
-  p: Pilot,
-  key: string,
-  work: Work,
-  planning = pilotReadiness(effectivePlan(p)),
-): string[] {
-  return [...nonDependencyHolds(key, work, planning), ...dependencyHolds(dependencies(p, key))];
-}
 export function currentState(work: Work, holds: readonly string[]): string {
   if (paused(work)) return "paused";
-  if (holds.length && work.state !== "accepted") return "blocked";
+  if (holds.length) return "blocked";
   return work.state;
 }
 export interface QuestionRecipient {
@@ -132,6 +127,17 @@ function subtaskVerifications(history: Workflow["history"]) {
   return byTask;
 }
 
+function reviewStatus(spec: PilotTaskPlan, work: Work) {
+  const review = work.review;
+  const current = review && review.submissionId === currentSubmission(work)?.id && review.decision;
+  return {
+    required: spec.independentReview,
+    reviewer: work.reviewer?.name ?? null,
+    decision: current || null,
+    ...(current ? { actor: review.actor, criterion: review.criterion ?? null, reason: review.proof } : {}),
+  };
+}
+
 export interface PilotOverview {
   epicId: string;
   title: string;
@@ -159,11 +165,13 @@ export interface PilotOverview {
       title: string;
       result: string;
       availableAt: string | null;
+      accessIssue: string | null;
       accepted: boolean;
       held: boolean;
     }[];
     submission: ReturnType<typeof publicSubmission>;
     previousSubmission: ReturnType<typeof publicSubmission>;
+    review: ReturnType<typeof reviewStatus>;
     submissionNumber: number;
     criteriaRevision: number;
     submissionVerdict: Verdict | null;
@@ -175,55 +183,58 @@ export interface PilotOverview {
 export function readPilotOverview(db: Database, epicId: string): PilotOverview | null {
   return db.transaction(() => {
     const p = loadPilot(db, epicId);
-    if (!p) return null;
-    const planning = pilotReadiness(effectivePlan(p));
-    const verifications = subtaskVerifications(p.state.history);
-    return {
-      epicId,
-      title: p.row.title,
-      presentBehavior: p.plan.presentBehavior,
-      goal: p.plan.outcome,
-      constraints: p.plan.constraints,
-      readiness: planning,
-      questions: effectivePlan(p).questions,
-      decisions: [...p.plan.decisions, ...Object.values(p.state.answers)],
-      criteria: p.plan.criteria,
-      version: p.row.version,
-      tasks: Object.entries(p.plan.tasks).map(([key, spec]) => {
-        const work = p.state.tasks[spec.id]!;
-        const edges = dependencies(p, key);
-        const holds = nonDependencyHolds(key, work, planning);
-        const blockers = [...holds, ...dependencyHolds(edges)];
-        const current = currentSubmission(work);
-        const last = work.submissions.at(-1) ?? null;
-        const numbers = new Map(work.submissions.map((submission, i) => [submission.id, i + 1]));
-        return {
-          id: spec.id,
-          title: p.titles.get(spec.id)!,
-          outcome: spec.outcome,
-          state: currentState(work, blockers),
-          revision: work.revision,
-          criteria: work.criteria ?? spec.criteria,
-          blockers,
-          holds,
-          worker: work.worker?.name ?? null,
-          questionRecipient: questionRecipient(p, spec.id),
-          dependencies: edges,
-          submission: publicSubmission(current),
-          previousSubmission: current ? null : publicSubmission(last),
-          submissionNumber: work.submissions.length,
-          criteriaRevision: work.criteriaRevision,
-          submissionVerdict: work.verdicts.findLast(verdict => verdict.submissionId === last?.id) ?? null,
-          feedbackHistory: work.verdicts.filter(verdict => verdict.decision === "return").map(verdict => ({
-            submissionNumber: numbers.get(verdict.submissionId) ?? null, actor: verdict.actor,
-            criterion: verdict.criterion, reason: verdict.reason,
-          })),
-          subtaskVerifications: verifications.get(spec.id) ?? {},
-          feedback: work.verdicts.filter((v) => v.decision === "return").map((v) => v.criterion + ": " + v.reason),
-        };
-      }),
-    };
+    return p && buildPilotOverview(p);
   })();
+}
+
+export function buildPilotOverview(p: Pilot): PilotOverview {
+  const plan = effectivePlan(p);
+  const planning = pilotReadiness(plan);
+  const verifications = subtaskVerifications(p.state.history);
+  return {
+    epicId: p.row.epic_id,
+    title: p.row.title,
+    presentBehavior: p.plan.presentBehavior,
+    goal: p.plan.outcome,
+    constraints: p.plan.constraints,
+    readiness: planning,
+    questions: plan.questions,
+    decisions: [...p.plan.decisions, ...Object.values(p.state.answers)],
+    criteria: p.plan.criteria,
+    version: p.row.version,
+    tasks: Object.entries(p.plan.tasks).map(([key, spec]) => {
+      const work = p.state.tasks[spec.id]!;
+      const { edges, holds, blockers } = taskReadiness(p, key, work, planning);
+      const current = currentSubmission(work);
+      const last = work.submissions.at(-1) ?? null;
+      const numbers = new Map(work.submissions.map((submission, i) => [submission.id, i + 1]));
+      return {
+        id: spec.id,
+        title: p.titles.get(spec.id)!,
+        outcome: spec.outcome,
+        state: currentState(work, blockers),
+        revision: work.revision,
+        criteria: work.criteria ?? spec.criteria,
+        blockers,
+        holds,
+        worker: work.worker?.name ?? null,
+        questionRecipient: questionRecipient(p, spec.id),
+        dependencies: edges,
+        review: reviewStatus(spec, work),
+        submission: publicSubmission(current),
+        previousSubmission: current ? null : publicSubmission(last),
+        submissionNumber: work.submissions.length,
+        criteriaRevision: work.criteriaRevision,
+        submissionVerdict: work.verdicts.findLast(verdict => verdict.submissionId === last?.id) ?? null,
+        feedbackHistory: work.verdicts.filter(verdict => verdict.decision === "return").map(verdict => ({
+          submissionNumber: numbers.get(verdict.submissionId) ?? null, actor: verdict.actor,
+          criterion: verdict.criterion, reason: verdict.reason,
+        })),
+        subtaskVerifications: verifications.get(spec.id) ?? {},
+        feedback: work.verdicts.filter((v) => v.decision === "return").map((v) => v.criterion + ": " + v.reason),
+      };
+    }),
+  };
 }
 export function nextAction(state: string): string {
   const next: Record<string, string> = {
@@ -238,9 +249,14 @@ export function nextAction(state: string): string {
   };
   return next[state] ?? "resume";
 }
-export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work) {
-  const holds = taskHolds(p, key, work);
+export function briefFor(db: Database, p: Pilot, key: string, spec: PilotTaskPlan, work: Work) {
+  const { edges, blockers: holds } = taskReadiness(p, key, work);
   const state = currentState(work, holds);
+  const openSubtasks = db.query<{ id: string; title: string; description: string }, [string]>(
+    "SELECT id,title,description FROM subtasks WHERE task_id=? AND status!='done' ORDER BY id",
+  ).all(spec.id);
+  const last = currentSubmission(work);
+  const feedback = work.verdicts.findLast(v => v.submissionId === last?.id) ?? null;
   return {
     epicId: p.row.epic_id,
     intent: p.plan.outcome,
@@ -249,6 +265,8 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     outcome: spec.outcome,
     constraints: p.plan.constraints,
     criteria: work.criteria ?? spec.criteria,
+    sharedDecisions: p.plan.decisions,
+    openSubtasks,
     decisions: p.plan.questions.flatMap((question, index) => {
       const answer = p.state.answers[index];
       return answer && (!question.tasks.length || question.tasks.includes(key))
@@ -257,21 +275,24 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     }),
     criteriaRevision: work.criteriaRevision,
     revision: work.revision,
-    dependencies: dependencies(p, key),
+    dependencies: edges,
     state,
     holds,
     worker: work.worker?.name ?? null,
-    feedback: work.verdicts.at(-1) ?? null,
-    latestArtifact: work.submissions.at(-1)?.artifact ?? null,
+    review: reviewStatus(spec, work),
+    feedback,
+    latestArtifact: last?.artifact ?? null,
+    ...(last ? { submissionId: last.id } : {}),
     changes: p.state.history.filter((h) =>
       h.task === spec.id &&
       ["criteria", "plan changed", "prerequisite reopened", "continue", "reopen"].includes(h.action)
     ).slice(-2),
-    next: nextAction(state),
+    next: state === "returned" ? "Correct the finding, rerun every criterion and submit fresh evidence."
+      : state === "active" && openSubtasks.length ? "verify subtask" : nextAction(state),
     references: {
-      plan: "epic show " + p.row.epic_id,
-      history: "pilot history " + p.row.epic_id + " --task " + spec.id,
-      subtasks: "task show " + spec.id + " --all",
+      plan: "trekoon --toon epic show " + p.row.epic_id,
+      history: "trekoon --toon pilot history " + p.row.epic_id + " --task " + spec.id,
+      subtasks: "trekoon --toon task show " + spec.id + " --all",
     },
   };
 }
@@ -280,6 +301,6 @@ export function readPilotBrief(db: Database, epicId: string, taskId: string) {
     const p = loadPilot(db, epicId);
     if (!p) return null;
     const { key, spec, work } = taskFor(p, taskId);
-    return briefFor(p, key, spec, work);
+    return publicPilotData(briefFor(db, p, key, spec, work));
   })();
 }

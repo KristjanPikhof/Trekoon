@@ -2,6 +2,16 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Short import and self-assignment confirmations with `--summary`, guided pilot instructions, retry-safe submissions and verdicts, and task criteria in exported plans.
+
+### Changed
+
+- Independent reviewers must choose a decision. Closing a feature requires the current version and proof of the integrated outcome. Upgrade the CLI and skill together. The 10.0.0-rc.1 candidate adds migration 16 to block older pilot writers. Back up the shared tracker before upgrading.
+
 ## 9.1.0
 
 ### Changed

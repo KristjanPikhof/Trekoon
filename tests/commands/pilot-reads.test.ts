@@ -11,6 +11,7 @@ import { runTask } from "../../src/commands/task";
 import { buildTaskReadiness } from "../../src/commands/task-readiness";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { renderMarkdown } from "../../src/export/render-markdown";
 import { buildEpicExportBundle } from "../../src/export/build-epic-export-bundle";
 import { emptyWork, newWorkflow } from "../../src/pilot/state";
 import type { PilotPlan } from "../../src/planning/pilot-plan";
@@ -78,8 +79,7 @@ test("ready, waves and session use the same available work; brief and export car
     withPilotWrite(db, () => db.query("UPDATE pilot_epics SET workflow = ? WHERE epic_id = ?").run(JSON.stringify(workflow), epic.id));
     const updated = await runTask({ ...context, args: ["ready", "--epic", epic.id] });
     expect(updated.data).toMatchObject({
-      candidates: expect.arrayContaining([expect.objectContaining({ task: expect.objectContaining({ id: ui!.id }),
-        blockerSummary: expect.objectContaining({ blockedByCount: 0 }) })]),
+      blocked: [{ task: { id: ui!.id }, pilot: { state: "blocked" } }],
     });
     const revised = await runEpic({ ...context, args: ["show", epic.id] });
     expect(revised.human).not.toContain("Which sign-in route");
@@ -153,3 +153,28 @@ test("mixed projects offer runnable inspection or role-scoped commands in human,
     fixture.close();
   }
 }, 30_000);
+
+test("exports and CLI views hide private review links and keep stable links", async () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    const result = f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: "run-v1",
+      summary: "Checked", evidence: { contract: "Both responses" } } });
+    f.call(f.lead, "return", { task: "api", ref: String(result.submission), criterion: "contract",
+      text: "See https://example.test/guide and https://example.test/log?token=private-value" });
+    const markdown = renderMarkdown(buildEpicExportBundle(new TrackerDomain(f.db), f.id));
+    expect(markdown).toContain("https://example.test/guide");
+    expect(markdown).not.toContain("private-value");
+    const epic = await runEpic({ cwd: f.cwd, mode: "human", args: ["show", f.id] });
+    expect(epic.human).toContain("https://example.test/guide");
+    expect(epic.human).not.toContain("private-value");
+    for (const args of [["--toon", "pilot", "resume", f.id], ["--json", "task", "brief", worker.taskId!]]) {
+      const run = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../../src/index.ts"), ...args],
+        { cwd: f.cwd, env: { ...process.env, TREKOON_ROLE_FILE: join(f.cwd, "api.role") } });
+      expect(run.exitCode).toBe(0);
+      expect(run.stdout.toString()).toContain("https://example.test/guide");
+      expect(run.stdout.toString()).not.toContain("private-value");
+    }
+  } finally { f.close(); }
+});

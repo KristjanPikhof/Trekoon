@@ -129,3 +129,23 @@ test("pilot progress follows assignment, claim, review, acceptance, and delivery
     f.close();
   }
 });
+
+test("snapshot and delta redact private URLs from pilot feedback and never include file digests", () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    writeFileSync(join(f.cwd, "proof.log"), "private file contents");
+    const result = f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: "proof.log",
+      summary: "Checked", evidence: { contract: "proof.log" } } });
+    f.call(f.lead, "return", { task: "api", ref: String(result.submission), criterion: "contract",
+      text: "Repeat https://example.test/trace?token=private-value" });
+    const domain = new TrackerDomain(f.db);
+    for (const snapshot of [buildBoardSnapshot(domain), buildBoardSnapshotDelta(domain, { epicIds: [f.id] })]) {
+      const json = JSON.stringify(snapshot);
+      expect(json).toContain("[private URL]");
+      expect(json).not.toMatch(/private-value|sha256|private file contents/);
+      expect(json).not.toContain(worker.secret);
+    }
+  } finally { f.close(); }
+});

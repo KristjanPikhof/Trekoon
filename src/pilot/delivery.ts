@@ -1,6 +1,5 @@
-import { resolve } from "node:path";
-import { type FileSnapshot, matchesSnapshot, snapshotFile } from "./artifact-file";
-import { checkCommits, meaningful, objectInput, type Submission } from "./submission";
+import { filePath, type FileSnapshot, matchesSnapshot, snapshotFile } from "./artifact-file";
+import { checkCommits, meaningful, stableUrl, objectInput, type Submission } from "./submission";
 
 export type Delivery =
   | ({ kind: "file" } & FileSnapshot)
@@ -20,10 +19,7 @@ export function verifyDelivery(cwd: string, target: string, submission: Submissi
   }
   if (/^https?:\/\//i.test(target)) {
     const receipt = objectInput(input);
-    const url = new URL(target);
-    if (url.username || url.password || url.search) {
-      throw Error("Use a stable artifact URL without credentials or query tokens.");
-    }
+    const url = stableUrl(target);
     if (!meaningful(receipt.accessProof) || receipt.revision !== submission.artifact) {
       throw Error("Supply the checked consumer access and exact artifact revision in --file.");
     }
@@ -31,7 +27,7 @@ export function verifyDelivery(cwd: string, target: string, submission: Submissi
   }
   let file: FileSnapshot;
   try {
-    file = snapshotFile(resolve(cwd, target));
+    file = snapshotFile(filePath(cwd, target));
   } catch {
     throw Error(
       "The delivery file is unavailable. Supply a readable versioned artifact, a submitted Git commit or a verified external URL.",

@@ -36,7 +36,7 @@ test("the worker submission and lead acceptance are separate recorded events", (
     const worker = fixture.worker("api", "Mira");
     fixture.call(worker, "claim");
     const submission = fixture.call(worker, "submit", { input: {
-      criteriaRevision: 1, summary: "Published the renewal contract", artifact: "contract.json",
+      criteriaRevision: 1, summary: "Published the renewal contract", artifact: "contract v1",
       evidence: { contract: "verified the renewal response" },
     } });
     fixture.call(fixture.lead, "accept", { task: "api", ref: String(submission.submission), text: "Checked the response" });

@@ -1,5 +1,6 @@
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
+import { publicText } from "../io/public-text";
 
 import { epicProgress, type EpicProgress } from "./progress";
 
@@ -181,8 +182,8 @@ function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof b
     id: subtask.id,
     kind: "subtask",
     taskId: subtask.taskId,
-    title: subtask.title,
-    description: subtask.description,
+    title: publicText(subtask.title),
+    description: publicText(subtask.description),
     status: subtask.status,
     owner: subtask.owner ?? null,
     createdAt: subtask.createdAt,
@@ -201,8 +202,8 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
     id: task.id,
     kind: "task",
     epicId: task.epicId,
-    title: task.title,
-    description: task.description,
+    title: publicText(task.title),
+    description: publicText(task.description),
     status: task.status,
     owner: task.owner ?? null,
     createdAt: task.createdAt,
@@ -231,8 +232,8 @@ function mapSnapshotEpic(
     conversationVersion,
     progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted),
     id: epic.id,
-    title: epic.title,
-    description: epic.description,
+    title: publicText(epic.title),
+    description: publicText(epic.description),
     status: epic.status,
     createdAt: epic.createdAt,
     updatedAt: epic.updatedAt,

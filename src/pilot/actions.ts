@@ -1,15 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { boardInbox } from "../domain/conversation";
 import { MutationService } from "../domain/mutation-service";
+import { explain, leadGuide, taskGuide } from "./guidance";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
-import { reviewAction } from "./review";
-import { issueRole, pilotInboxActor, type PilotRole } from "./role";
+import { acceptanceBlockers, reviewAction } from "./review";
+import { fingerprint, issueRole, pilotInboxActor, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { requiredText, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
-import { briefFor, loadPilot, type Pilot, readPilotOverview, taskFor, taskHolds } from "./workflow";
+import { briefFor, buildPilotOverview, loadPilot, type Pilot, taskFor, taskReadiness } from "./workflow";
 
 export interface PilotArgs {
   role: PilotRole | null;
@@ -20,8 +21,11 @@ export interface PilotArgs {
   target?: string;
   ref?: string;
   criterion?: string;
+  decision?: string;
   input?: unknown;
   requestId?: string;
+  guided?: boolean;
+  summary?: boolean;
   humanRecovery?: boolean;
 }
 function actor(p: Pilot, args: PilotArgs) {
@@ -29,11 +33,11 @@ function actor(p: Pilot, args: PilotArgs) {
 }
 function allowStart(p: Pilot, key: string, cwd: string) {
   const { spec, work } = taskFor(p, key);
-  const holds = taskHolds(p, key, work);
+  const { blockers: holds } = taskReadiness(p, key, work);
   if (p.row.status === "done" || holds.length) throw Error("Task is held: " + (holds.join(" / ") || "epic closed"));
   for (const dependency of p.plan.deliverables.filter((d) => d.source === key)) {
     const producer = taskFor(p, dependency.dependsOn);
-    if (producer.work.delivery && !Object.hasOwn(work.disposition, producer.spec.id)) {
+    if (producer.work.delivery) {
       verifyConsumerAccess(cwd, producer.work.delivery);
     }
   }
@@ -71,7 +75,7 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
               const work = p.state.tasks[spec.id]!;
               if (work.reviewer?.name === name) {
                 work.reviewer = null;
-                work.review = null;
+                if (work.review?.decision !== "request-changes") work.review = null;
                 work.revision++;
               }
               if (work.worker?.hash !== "" || work.state === "accepted") continue;
@@ -109,7 +113,7 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
             throw Error("Choose an independent reviewer.");
           }
           work.reviewer = assign(name, hash);
-          work.review = null;
+          if (work.review?.decision !== "request-changes") work.review = null;
         }
         work.revision++;
         note(p, p.row.lead_name!, action, spec.id, name);
@@ -117,7 +121,22 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
       }),
   );
 }
-function readSession(db: Database, epicId: string, action: string, args: PilotArgs) {
+
+function taskNext(who: PilotRole, brief: ReturnType<typeof briefFor>, guidance: ReturnType<typeof taskGuide>) {
+  if (who.kind === "reviewer") {
+    if (guidance.action !== "wait") return guidance.action;
+    if (!brief.holds.length) return brief.state === "review" ? "await lead review" : "await submission";
+  }
+  if (who.kind === "lead" && brief.state === "review") {
+    if (guidance.action === "accept") return "accept or return";
+    if (guidance.action === "reviewer") return "assign reviewer";
+    if (guidance.action === "wait") return "await independent review";
+    return guidance.action;
+  }
+  return guidance.action === "wait" ? "await " + guidance.actor : brief.next;
+}
+
+function readSession(db: Database, cwd: string, epicId: string, action: string, args: PilotArgs) {
   return db.transaction(() => {
     const p = getPilot(db, epicId);
     const who = actor(p, args);
@@ -139,37 +158,41 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
       boardInbox: boardInbox(db, epicId, selected ? { ...recipient, taskId: selected.spec.id } : recipient),
     } : {};
     if (selected) {
-      const brief = briefFor(p, selected.key, selected.spec, selected.work);
-      const submission = publicSubmission(currentSubmission(selected.work));
+      const brief = briefFor(db, p, selected.key, selected.spec, selected.work);
+      const last = currentSubmission(selected.work);
+      const leadReview = who.kind === "lead" && brief.state === "review" && last;
+      const blockers = leadReview ? acceptanceBlockers(db, cwd, selected.spec, selected.work, leadReview) : [];
+      const guidance = taskGuide(p, who, brief, blockers);
       return {
-        ...brief,
+        ...brief, guidance, next: taskNext(who, brief, guidance),
+        ...(args.guided ? explain(db, cwd, guidance, brief.criteria, brief.criteriaRevision, brief) : {}),
         ...questions,
         inbox: inbox(p, who),
-        ...(who.kind === "reviewer"
-          ? { submission, next: brief.state === "review" && submission ? "review" : "await submission" }
-          : {}),
-        ...(who.kind === "lead" && brief.state === "review" ? { submission, next: "accept or return" } : {}),
+        ...(who.kind === "reviewer" || leadReview ? { submission: publicSubmission(last) } : {}),
+        ...(leadReview ? { acceptanceBlockers: blockers } : {}),
       };
     }
     if (action === "brief") throw Error("Choose a task for its brief.");
-    const overview = readPilotOverview(db, epicId)!;
+    const overview = buildPilotOverview(p);
+    const guidance = leadGuide(p, overview, spec => {
+      const work = p.state.tasks[spec.id]!;
+      const last = currentSubmission(work);
+      return last ? acceptanceBlockers(db, cwd, spec, work, last) : ["Missing accepted submission."];
+    });
     return {
       epicId,
       goal: overview.goal,
       lead: p.row.lead_name,
       featureProof: p.state.featureProof,
+      ...(p.state.closure ? { closure: p.state.closure } : {}),
+      ...(!p.state.featureProof && overview.tasks.every(t => t.state === "accepted")
+        ? { featureCriteria: overview.criteria } : {}),
       version: overview.version,
-      plan: "trekoon epic show " + epicId,
-      returns: overview.tasks.filter((t) => p.state.tasks[t.id]?.state === "returned").map((t) => {
-        const work = p.state.tasks[t.id]!;
-        const verdict = work.verdicts.findLast((v) => v.decision === "return");
-        return {
-          task: t.id,
-          assignee: work.worker?.name ?? null,
-          verdict,
-          artifact: work.submissions.find((s) => s.id === verdict?.submissionId)?.artifact ?? null,
-        };
-      }),
+      plan: "trekoon --toon epic show " + epicId,
+      returns: overview.tasks.flatMap(t =>
+        t.submission && t.submissionVerdict?.decision === "return" && p.state.tasks[t.id]?.state === "returned"
+          ? [{ task: t.id, assignee: t.worker, verdict: t.submissionVerdict, artifact: t.submission.artifact }]
+          : []),
       pendingQuestions: p.state.messages.filter((m) => m.kind === "question" && !m.answer).map((m) => ({
         id: m.id,
         from: m.from,
@@ -180,6 +203,7 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
         id: t.id,
         title: t.title,
         submission: t.submission?.id,
+        review: t.review,
       })),
       tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, holds: t.blockers })),
       questions: p.plan.questions.flatMap((q, i) =>
@@ -189,15 +213,10 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
       recent: p.state.history.slice(-5),
       ...questions,
       inbox: inbox(p, who),
-      next: p.row.status === "done"
-        ? "complete"
-        : overview.tasks.some((t) => t.state === "review")
-        ? "inspect submission"
-        : overview.tasks.some((t) => t.state === "ready")
-        ? "assign"
-        : overview.tasks.every((t) => t.state === "accepted")
-        ? "close"
-        : "resume assigned work",
+      readyKeys: Object.keys(p.plan.tasks).filter((_, i) => overview.tasks[i]?.state === "ready"),
+      guidance,
+      next: guidance.action,
+      ...(args.guided ? explain(db, cwd, guidance, overview.criteria, overview.version) : {}),
     };
   })();
 }
@@ -212,10 +231,22 @@ export function runPilotAction(
   if (["lead", "transfer", "recover", "assign", "reviewer"].includes(action)) {
     return grant(db, cwd, epicId, action, args);
   }
-  if (["resume", "brief", "history"].includes(action)) return readSession(db, epicId, action, args);
+  if (["resume", "brief", "history"].includes(action)) return readSession(db, cwd, epicId, action, args);
   return changePilot(db, cwd, epicId, (p, mutations) => {
     const who = actor(p, args);
+    // Authorize before replay. Scope IDs to the grant so a replacement cannot inherit an old reply.
+    const key = args.requestId !== undefined && ["submit", "review", "accept", "return"].includes(action)
+      ? fingerprint(who.secret + requiredText(args.requestId, "--request-id")) : null;
+    const signature = key ? fingerprint(JSON.stringify([
+      action, args.task, args.ref, args.criterion, args.decision, args.text, args.target, args.input,
+    ])) : "";
+    const prior = key && p.state.requests?.[key];
+    if (prior) {
+      if (prior.signature !== signature) throw Error("This --request-id already identifies a different write.");
+      return { ...prior.result, inbox: inbox(p, who) };
+    }
     const result = perform(p, who, action, args, mutations, db, cwd);
+    if (key) (p.state.requests ??= {})[key] = { signature, result };
     const recipient = action === "claim" ? pilotInboxActor(who) : null;
     return { ...result, inbox: inbox(p, who), ...(recipient ? { boardInbox: boardInbox(db, epicId, recipient) } : {}) };
   });
@@ -277,7 +308,8 @@ function perform(
     requireAssignee(who, spec.id, work, p.row.lead_name);
     allowStart(p, key, cwd);
     if (work.state === "active" || work.state === "returned") {
-      return { ...briefFor(p, key, spec, work), claimed: false };
+      const brief = briefFor(db, p, key, spec, work);
+      return { ...brief, guidance: taskGuide(p, who, brief), claimed: false };
     }
     if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
     work.state = "active";
@@ -288,5 +320,10 @@ function perform(
   }
   work.revision++;
   note(p, who.name, action, spec.id, work.worker?.name ?? "");
-  return { ...briefFor(p, key, spec, work), claimed: action === "claim" };
+  const brief = briefFor(db, p, key, spec, work);
+  const guidance = taskGuide(p, who, brief);
+  if (action === "self" && args.summary) {
+    return { taskId: spec.id, state: work.state, revision: work.revision, claimed: false, guidance, next: guidance.action };
+  }
+  return { ...brief, guidance, claimed: action === "claim" };
 }

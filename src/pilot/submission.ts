@@ -1,13 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-import { matchesSnapshot, snapshotReferences, type SubmittedFile } from "./artifact-file";
+import type { PilotCriterion as Criterion, ProofKind } from "../planning/pilot-plan";
+import { filePath, looksLikeFile, matchesSnapshot, snapshotFile, type SubmittedFile } from "./artifact-file";
 
-export interface Criterion {
-  id: string;
-  outcome: string;
-  proof: string;
-}
+export type { Criterion };
+type Receipts = Record<string, { revision: string; accessProof: string }>;
 
 export interface Submission {
   id: string;
@@ -20,6 +18,7 @@ export interface Submission {
   commits: string[];
   gaps: string[];
   files?: SubmittedFile[];
+  external?: Receipts;
 }
 export interface Verdict {
   submissionId: string;
@@ -44,12 +43,12 @@ export function objectInput(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export function proofMap(value: unknown, criteria: readonly Criterion[]): Record<string, string> {
+export function proofMap(value: unknown, criteria: readonly Criterion[], field = "evidence"): Record<string, string> {
   const evidence = objectInput(value);
   const result: Record<string, string> = Object.create(null);
   for (const [key, proof] of Object.entries(evidence)) {
     if (!criteria.some((c) => c.id === key) || !meaningful(proof)) {
-      throw Error("Supply a proof reference for a known criterion: " + key);
+      throw Error("Check " + field + "." + key + ". Supply a proof reference for a current criterion.");
     }
     result[key] = proof.trim();
   }
@@ -79,6 +78,75 @@ export function checkCommits(cwd: string, commits: readonly string[]): void {
   }
 }
 
+export function stableUrl(ref: string): URL {
+  const url = URL.canParse(ref) ? new URL(ref) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw Error("Use a stable artifact URL without credentials or query tokens.");
+  }
+  return url;
+}
+
+function referenceKind(cwd: string, ref: string, expected?: ProofKind): ProofKind {
+  if (ref.startsWith("note:")) return "note";
+  if (ref.startsWith("git:") || /^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(ref)) return "git";
+  if (/^https?:/i.test(ref)) return "external";
+  return expected === "file" || looksLikeFile(cwd, ref) ? "file" : "note";
+}
+
+export function externalReceipt(receipts: unknown, ref: string, label: string) {
+  const receipt = objectInput(objectInput(receipts ?? {})[ref] ?? {});
+  return {
+    revision: requiredText(receipt.revision, "external revision for " + label),
+    accessProof: requiredText(receipt.accessProof, "external accessProof for " + label),
+  };
+}
+
+export function verifyReferences(
+  cwd: string, criteria: readonly Criterion[], evidence: Record<string, string>, receipts: unknown,
+  target: { artifact: string; saved?: SubmittedFile[] } | { revision: string },
+) {
+  const saved = "artifact" in target ? target.saved : undefined;
+  const field = "artifact" in target ? "evidence" : "proof";
+  const files: SubmittedFile[] = [];
+  const external: Receipts = Object.create(null);
+  function verify(label: string, ref: string, expected?: ProofKind) {
+    const file = saved?.find(f => f.ref === ref);
+    const kind = file ? "file" : referenceKind(cwd, ref, expected);
+    const fileHelp = label + " requires file proof. Save the check output to a file and supply its path, e.g. ./trace.json.";
+    if (expected && kind !== expected) throw Error(expected === "file" ? fileHelp : label + " requires " + expected + " proof.");
+    if (kind === "note") {
+      requiredText(ref.replace(/^note:/, ""), "an observation for " + label);
+    } else if (kind === "git") {
+      try { checkCommits(cwd, [ref.replace(/^git:/, "")]); }
+      catch { throw Error("Supply an available full Git commit for " + label + "."); }
+    } else if (kind === "external") {
+      stableUrl(ref);
+      external[ref] = externalReceipt(receipts, ref, label);
+    } else if (saved) {
+      if (!file || !matchesSnapshot(file)) {
+        throw Error("Submitted evidence changed or disappeared for " + label + ". Restore it or resubmit.");
+      }
+    } else if (!files.some(f => f.ref === ref)) {
+      try {
+        files.push({ ref, ...snapshotFile(filePath(cwd, ref)) });
+      } catch {
+        if (expected === "file") throw Error(fileHelp);
+        throw Error("Missing or unreadable file for " + label + ". Supply a readable regular file or use note: for an observation.");
+      }
+    }
+  }
+  for (const [id, ref] of Object.entries(evidence)) {
+    verify(field + "." + id, ref, criteria.find(c => c.id === id)?.proofKind);
+  }
+  if ("artifact" in target) verify("artifact", target.artifact);
+  else verify("revision", target.revision);
+  return { ...(files.length ? { files } : {}), ...(Object.keys(external).length ? { external } : {}) };
+}
+
+export function requiresCommits(cwd: string): boolean {
+  return spawnSync("git", ["-C", cwd, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() === "true";
+}
+
 export function makeSubmission(
   cwd: string,
   data: unknown,
@@ -89,27 +157,22 @@ export function makeSubmission(
 ): Submission {
   const input = objectInput(data);
   if (input.criteriaRevision !== revision) throw Error("Criteria changed. Refresh your brief before submitting.");
-  if (!meaningful(input.artifact) || !meaningful(input.summary)) {
-    throw Error("Supply a summary and the exact artifact revision or snapshot.");
-  }
+  const artifact = requiredText(input.artifact, "artifact with the exact revision or snapshot");
+  if (!meaningful(input.summary)) throw Error("Supply summary with the observed result.");
   const commits = strings(input.commits ?? [], "commits");
-  const inGit =
-    spawnSync("git", ["-C", cwd, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() ===
-      "true";
-  if (inGit && !commits.length && !meaningful(input.commitException)) {
+  if (requiresCommits(cwd) && !commits.length && !meaningful(input.commitException)) {
     throw Error("Supply the implementation commits, or explain the host's commit restriction in commitException.");
   }
   checkCommits(cwd, commits);
   const gaps = strings(input.gaps ?? [], "gaps");
   const evidence = proofMap(input.evidence, criteria);
-  const files = snapshotReferences(cwd, [input.artifact, ...Object.values(evidence)]);
   return {
-    ...(files.length ? { files } : {}),
+    ...verifyReferences(cwd, criteria, evidence, input.external, { artifact }),
     id: randomUUID(),
     assignment,
     criteriaRevision: revision,
     author,
-    artifact: input.artifact,
+    artifact,
     summary: input.summary,
     evidence,
     commits,
@@ -125,12 +188,10 @@ export function checkCoverage(criteria: readonly Criterion[], evidence: Record<s
   }
 }
 
-export function checkSubmittedFiles(submission: Submission): void {
-  for (const file of submission.files ?? []) {
-    if (!matchesSnapshot(file)) {
-      throw Error("Submitted evidence changed or disappeared. Ask the worker for a new submission: " + file.path);
-    }
-  }
+export function checkSubmittedFiles(cwd: string, submission: Submission, criteria: readonly Criterion[] = []): void {
+  verifyReferences(cwd, criteria, submission.evidence, submission.external, {
+    artifact: submission.artifact.trim(), saved: submission.files ?? [],
+  });
 }
 
 export function publicSubmission(submission: Submission | null) {

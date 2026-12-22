@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readPilotOverview } from "../../src/pilot/workflow";
 import { readRole } from "../../src/pilot/role";
 import { steerPilot } from "../../src/pilot/messages";
 import plan from "../fixtures/pilot/session-renewal.json";
@@ -32,7 +33,7 @@ test("a replacement names the task revision and stale grants cannot rotate it", 
     const reviewer = readRole(reviewerPath)!;
     expect(f.call(reviewer, "resume").next).toBe("review");
     const reviewed = { task: "api", ref: String(submitted.submission), text: "Verified the contract" };
-    f.call(reviewer, "review", reviewed);
+    f.call(reviewer, "review", { ...reviewed, decision: "approve" });
     expect(() => f.call(f.lead, "reviewer", { ...reviewerGrant, roleOut: path })).toThrow("revision");
     const revision = String(f.call(worker, "resume").revision);
     expect(() => f.call(f.lead, "assign", { ...reviewerGrant, roleOut: path, ref: revision })).toThrow(
@@ -81,6 +82,13 @@ test("two reopened results and a human pause each need their own disposition", (
     const holds = () => f.call(ui, "resume").holds as string[];
     expect(holds()).toContain("Pause for copy review");
     expect(holds().filter((h) => h.startsWith("Recheck "))).toHaveLength(2);
+    for (const task of ["api", "docs"]) {
+      expect(() => disposition(task)).toThrow("deliver");
+      const artifact = join(f.cwd, task + ".txt");
+      const input = { criteriaRevision: 1, artifact, summary: "Rechecked", evidence: { [task === "api" ? "contract" : "guide"]: artifact } };
+      const ref = String(f.call(readRole(join(f.cwd, task + ".role")), "submit", { input }).submission);
+      f.call(f.lead, "accept", { task, ref, target: artifact, text: "Verified" });
+    }
     disposition("api");
     expect(holds()).toContain("Pause for copy review");
     expect(holds().filter((h) => h.startsWith("Recheck "))).toHaveLength(1);
@@ -96,6 +104,7 @@ test("two reopened results and a human pause each need their own disposition", (
       roleOut: path,
       ref: String(f.call(ui, "resume").revision),
     });
+    writeFileSync(join(f.cwd, "api.txt"), "unreviewed");
     expect(() => f.call(readRole(path), "claim")).toThrow("held");
   } finally {
     f.close();
@@ -231,6 +240,52 @@ test("racing lead processes issue exactly one first assignment", async () => {
     );
     expect(issued).toHaveLength(1);
     expect(f.call(readRole(issued[0]), "claim").claimed).toBe(true);
+  } finally {
+    f.close();
+  }
+});
+
+test("the same request produces one submission and one return, a deliberate new submission gets a new ID", () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    const input = { criteriaRevision: 1, artifact: "run-v1", summary: "Checked", evidence: { contract: "note: Both paths." } };
+    const submit = (requestId: string) => f.call(worker, "submit", { input, requestId });
+    const first = submit("first");
+    const verdict = { task: "api", ref: String(first.submission), criterion: "contract", text: "Report count", requestId: "change" };
+    f.call(f.lead, "return", verdict);
+    const history = () => f.call(worker, "history");
+    const before = history();
+    expect(submit("first").submission).toBe(first.submission);
+    f.call(f.lead, "return", verdict);
+    expect(history()).toEqual(before);
+    expect(submit("second").submission).not.toBe(first.submission);
+    expect(history().submissions).toHaveLength(2);
+    expect(history().verdicts).toHaveLength(1);
+  } finally { f.close(); }
+});
+
+test("amending accepted lead work lets the successor resubmit it", () => {
+  const f = openFixture();
+  try {
+    const task = "docs";
+    f.call(f.lead, "self", { task });
+    f.call(f.lead, "claim", { task });
+    const input = { criteriaRevision: 1, artifact: "guide-v1", summary: "Checked", evidence: { guide: "Both paths" } };
+    const ref = String(f.call(f.lead, "submit", { task, input }).submission);
+    f.call(f.lead, "accept", { task, ref, text: "Verified" });
+    const path = join(f.cwd, "next-lead");
+    f.call(f.lead, "transfer", { name: "successor", roleOut: path });
+    const successor = readRole(path)!;
+    const updated = structuredClone(plan);
+    updated.pilot.tasks.docs.criteria[0]!.proof = "Trace both paths in the revised guide.";
+    f.call(successor, "amend", {
+      input: updated, ref: String(readPilotOverview(f.db, f.id)!.version), text: "Clarify the review.",
+    });
+    const revised = { ...input, criteriaRevision: 2, artifact: "guide-v2" };
+    expect(f.call(successor, "submit", { task, input: revised }).state).toBe("review");
+    expect(f.call(successor, "brief", { task }).worker).toBe("successor");
   } finally {
     f.close();
   }

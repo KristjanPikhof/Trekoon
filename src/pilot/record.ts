@@ -3,10 +3,26 @@ import { MutationService } from "../domain/mutation-service";
 import { withPilotWrite } from "../storage/pilot-guards";
 import { withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
+import { assign, type Work } from "./state";
 import { loadPilot, type Pilot } from "./workflow";
 
 export function note(p: Pilot, actor: string, action: string, task: string | null, detail: string): void {
   p.state.history.push({ actor, action, task, detail, at: Date.now() });
+}
+
+/** Accepted self-assignments retain their original author until the work needs another submission. */
+export function resetForRevision(mutations: MutationService, id: string, work: Work, lead: string): void {
+  if (work.state === "accepted") mutations.updateTask(id, { status: "in_progress" });
+  if (work.worker?.hash === "" && work.worker.name !== lead) {
+    work.worker = assign(lead, "");
+    mutations.updateTask(id, { owner: lead });
+  }
+  if (!work.worker) work.state = "ready";
+  else if (work.state !== "assigned") work.state = "returned";
+  work.review = null;
+  work.availableAt = null;
+  delete work.delivery;
+  work.revision++;
 }
 
 /** All authority checks and derived readiness read the same writer snapshot. */

@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { decode } from "@toon-format/toon";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { EPIC_PLAN_MAX_BYTES, runEpic } from "../../src/commands/epic";
+import { renderResult } from "../../src/io/output";
+import { renewalPlan } from "../fixtures/pilot/renewal";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
 import { withLegacyMutations } from "../fixtures/legacy";
@@ -70,7 +73,12 @@ function writeCompliantQualityPlan(
   writeFileSync(
     join(cwd, filename),
     JSON.stringify({
-      pilot: {},
+      pilot: {
+        outcome: "Normalize inputs consistently.",
+        criteria: [{ id: "parse", outcome: "Reject malformed input.", proof: "Invalid input test." }],
+        tasks: { parser: { criteria: [{ id: "valid", outcome: "Normalize valid records.", proof: "Parser suite." }] } },
+        deliverables: deps.map(() => ({ source: "parser", dependsOn: "parser", result: "Parser records" })),
+      },
       title: "Parser: normalize plan input for reliable execution",
       description: [
         "Goal: Make parser input normalization predictable for callers.",
@@ -317,6 +325,31 @@ describe("epic command", (): void => {
     expect((result.data as { epic: { title: string } }).epic.title).toBe("Small");
   });
 
+  test("strict validates structured requirements in the skill and names vague proof", async () => {
+    const cwd = createWorkspace();
+    const source = readFileSync(join(import.meta.dir, "../../.agents/skills/trekoon/reference/planning.md"), "utf8");
+    const plan = JSON.parse(source.split("```json")[1]!.split("```")[0]!);
+    const run = (...args: string[]) => {
+      writeFileSync(join(cwd, "plan.json"), JSON.stringify(plan));
+      return runEpic({ cwd, mode: "json", args: ["create", "--from-file", "plan.json", ...args] });
+    };
+    const normal = await run("--dry-run");
+    const strict = await run("--quality", "strict", "--dry-run");
+    expect(strict.ok).toBeTrue();
+    expect(strict.data).toMatchObject({ readiness: (normal.data as { readiness: object }).readiness });
+    const check = plan.pilot.tasks.ui.criteria[0];
+    Object.assign(check, { outcome: "It works.", proof: "Checked." });
+    expect((await run("--quality", "strict")).data).toMatchObject({ quality: { issues: [
+      { path: "$.pilot.tasks.ui.criteria[0].outcome" }, { path: "$.pilot.tasks.ui.criteria[0].proof", remediation: expect.stringContaining("request count") },
+    ] } });
+    expect(readStorageCounts(cwd).events).toBe(0);
+    Object.assign(check, { outcome: "Üks päring.", proof: "Päringulogi." });
+    const preview = await run("--quality", "strict", "--dry-run");
+    expect(preview.ok).toBeTrue();
+    expect((await run("--quality", "strict")).data).toMatchObject({ readiness: { status: "ready" },
+      pilot: { tasks: { ui: { criteria: [check] } } } });
+  });
+
   test("create --from-file keeps plan quality checks opt-in", async (): Promise<void> => {
     const cwd = createWorkspace();
     const filename = writeIncompleteQualityPlan(cwd);
@@ -347,7 +380,7 @@ describe("epic command", (): void => {
     expect(data.quality).toMatchObject({
       mode: "warn",
       handoffReady: false,
-      summary: { errors: 14, warnings: 2, total: 16 },
+      summary: { errors: 3, warnings: 0, total: 3 },
       coverage: {
         taskCount: 1,
         subtaskCount: 1,
@@ -373,32 +406,10 @@ describe("epic command", (): void => {
       path: issue.path,
       severity: issue.severity,
     }));
-    expect(issueLocations).toContainEqual({
-      code: "plan_epic_contract_missing",
-      path: "$.description",
-      severity: "error",
-    });
-    expect(issueLocations).toContainEqual({
-      code: "plan_task_contract_missing",
-      path: "$.tasks[0].owner",
-      severity: "error",
-    });
-    expect(issueLocations).toContainEqual({
-      code: "plan_verification_not_runnable",
-      path: "$.tasks[0].description",
-      severity: "error",
-    });
-    expect(issueLocations).toContainEqual({
-      code: "plan_subtask_not_closeable",
-      path: "$.subtasks[0].description",
-      severity: "error",
-    });
-    expect(issueLocations).toContainEqual({
-      code: "plan_verification_not_runnable",
-      path: "$.subtasks[0].description",
-      severity: "error",
-    });
-    expect(result.human).toContain("Plan quality (warn): 14 error(s), 2 warning(s); handoff not ready.");
+    expect(issueLocations.map(i => i.path)).toEqual([
+      "$.pilot.outcome", "$.pilot.criteria", "$.pilot.tasks.parser.criteria",
+    ]);
+    expect(result.human).toContain("Plan quality (warn): 3 error(s), 0 warning(s); handoff not ready.");
     expect(readStorageCounts(cwd)).toEqual({ epics: 1, tasks: 1, subtasks: 1, dependencies: 0, events: 3 });
   });
 
@@ -418,10 +429,10 @@ describe("epic command", (): void => {
     expect(data.fromFile).toBe(filename);
     expect(data.quality.mode).toBe("strict");
     expect(data.quality.handoffReady).toBeFalse();
-    expect(data.quality.summary).toEqual({ errors: 14, warnings: 2, total: 16 });
+    expect(data.quality.summary).toEqual({ errors: 3, warnings: 0, total: 3 });
     expect(data.quality.issues).toContainEqual(expect.objectContaining({
       code: "plan_task_contract_missing",
-      path: "$.tasks[0].owner",
+      path: "$.pilot.tasks.parser.criteria",
       severity: "error",
     }));
     expect(readStorageCounts(cwd)).toEqual({ epics: 0, tasks: 0, subtasks: 0, dependencies: 0, events: 0 });
@@ -1101,4 +1112,30 @@ test("disabling enrollment keeps existing pilots readable and blocks previews an
   expect(cli(["epic","show",epicId]).exitCode).toBe(0);
   expect(cli(["epic","create","--title","Ordinary","--description","Legacy plan"]).exitCode).toBe(1);
   expect(readStorageCounts(cwd)).toEqual(before);
+});
+
+test("summary confirms exactly the reviewed input and preserves holds in both machine formats", async () => {
+  const cwd = createWorkspace();
+  const plan = renewalPlan();
+  const create = (...args: string[]) => {
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify(plan));
+    return runEpic({ cwd, mode: "json", args: ["create", "--from-file", "plan.json", ...args] });
+  };
+  expect((await create("--summary", "yes")).ok).toBeFalse();
+  const preview = await create("--dry-run", "--summary", "--quality", "strict");
+  expect(preview.data).toHaveProperty("pilot");
+  expect(readStorageCounts(cwd).events).toBe(0);
+  const saved = await create("--summary", "--quality", "strict");
+  const fingerprint = (preview.data as { fingerprint: string }).fingerprint;
+  expect(saved.data).toMatchObject({ fingerprint, counts: { tasks: 3 }, warnings: 0,
+    readiness: { status: "partial", tasks: { ui: [plan.pilot.questions[0]!.text] } } });
+  for (const key of ["tasks", "result", "pilot"]) expect(saved.data).not.toHaveProperty(key);
+  expect(decode(renderResult(saved, "toon"))).toEqual(JSON.parse(renderResult(saved, "json")));
+  plan.tasks[0]!.description += " Read the updated schema.";
+  expect((await create("--summary")).data).not.toMatchObject({ fingerprint });
+  plan.tasks[0]!.description = renewalPlan().tasks[0]!.description;
+  plan.pilot.tasks.ui.criteria[0]!.outcome = "Expect three callbacks.";
+  const full = await create();
+  expect(full.data).not.toMatchObject({ fingerprint });
+  expect(full.data).toHaveProperty("pilot");
 });
