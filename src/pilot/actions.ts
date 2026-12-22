@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { boardInbox } from "../domain/conversation";
 import { MutationService } from "../domain/mutation-service";
+import { leadGuide, taskGuide } from "./guidance";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
@@ -146,23 +147,27 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       const pending = brief.state === "review" && last;
       const blockers = pending && who.kind === "lead"
         ? acceptanceBlockers(db, cwd, selected.spec, selected.work, pending) : [];
-      const review = brief.review;
-      const leadNext = !blockers.length ? "accept or return"
-        : review.decision === "request-changes" ? "return"
-        : review.required && !review.decision ? review.reviewer ? "await independent review" : "assign reviewer"
-        : "return";
+      const guidance = taskGuide(p, who, brief, blockers);
+      const leadNext = guidance.action === "accept" ? "accept or return" : guidance.action === "reviewer" ? "assign reviewer"
+        : guidance.action === "wait" ? "await independent review" : guidance.action;
       return {
-        ...brief,
+        ...brief, guidance,
+        ...(guidance.action === "wait" ? { next: "await " + guidance.actor } : {}),
         ...questions,
         inbox: inbox(p, who),
         ...(who.kind === "reviewer"
-          ? { submission, next: !pending ? "await submission" : review.decision ? "await lead review" : "review" }
+          ? { submission, next: !pending ? "await submission" : brief.review.decision ? "await lead review" : "review" }
           : {}),
         ...(who.kind === "lead" && pending ? { submission, acceptanceBlockers: blockers, next: leadNext } : {}),
       };
     }
     if (action === "brief") throw Error("Choose a task for its brief.");
     const overview = readPilotOverview(db, epicId)!;
+    const guidance = leadGuide(p, overview, id => {
+      const { spec, work } = taskFor(p, id);
+      const last = currentSubmission(work);
+      return last ? acceptanceBlockers(db, cwd, spec, work, last) : ["Missing accepted submission."];
+    });
     return {
       epicId,
       goal: overview.goal,
@@ -172,7 +177,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       ...(!p.state.featureProof && overview.tasks.every(t => t.state === "accepted")
         ? { featureCriteria: overview.criteria } : {}),
       version: overview.version,
-      plan: "trekoon epic show " + epicId,
+      plan: "trekoon --toon epic show " + epicId,
       returns: overview.tasks.filter((t) => p.state.tasks[t.id]?.state === "returned").map((t) => {
         const work = p.state.tasks[t.id]!;
         const verdict = work.verdicts.findLast((v) => v.decision === "return");
@@ -203,15 +208,9 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       recent: p.state.history.slice(-5),
       ...questions,
       inbox: inbox(p, who),
-      next: p.row.status === "done"
-        ? "complete"
-        : overview.tasks.some((t) => t.state === "review")
-        ? "inspect submission"
-        : overview.tasks.some((t) => t.state === "ready")
-        ? "assign"
-        : overview.tasks.every((t) => t.state === "accepted")
-        ? "close"
-        : "resume assigned work",
+      readyKeys: Object.keys(p.plan.tasks).filter((_, i) => overview.tasks[i]?.state === "ready"),
+      guidance,
+      next: guidance.action,
     };
   })();
 }
@@ -291,7 +290,8 @@ function perform(
     requireAssignee(who, spec.id, work, p.row.lead_name);
     allowStart(p, key, cwd);
     if (work.state === "active" || work.state === "returned") {
-      return { ...briefFor(db, p, key, spec, work), claimed: false };
+      const brief = briefFor(db, p, key, spec, work);
+      return { ...brief, guidance: taskGuide(p, who, brief), claimed: false };
     }
     if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
     work.state = "active";
@@ -302,5 +302,6 @@ function perform(
   }
   work.revision++;
   note(p, who.name, action, spec.id, work.worker?.name ?? "");
-  return { ...briefFor(db, p, key, spec, work), claimed: action === "claim" };
+  const brief = briefFor(db, p, key, spec, work);
+  return { ...brief, guidance: taskGuide(p, who, brief), claimed: action === "claim" };
 }

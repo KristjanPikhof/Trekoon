@@ -22,10 +22,4 @@ export function readOrientationRole(db: Database, cwd: string): PilotRole | null
   }
 }
 
-export function reviewedNextCommand(role: PilotRole | null, epicId: string, taskId?: string): string {
-  if (role?.epicId === epicId && (!taskId || role.kind === "lead" || role.taskId === taskId)) {
-    const scope = role.kind === "lead" && taskId ? ` --task ${taskId}` : "";
-    return `trekoon --toon pilot resume ${epicId}${scope}`;
-  }
-  return `trekoon --toon epic waves ${epicId}`;
-}
+export { orientation as reviewedNextCommand } from "../pilot/guidance";

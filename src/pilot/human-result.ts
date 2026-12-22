@@ -24,6 +24,12 @@ function proofLines(submission: Record<string, unknown>): string[] {
 
 export function formatPilotAction(action: string, data: unknown): string {
   const d = item(data);
+  const guide = item(d.guidance);
+  const guidance = d.guidance ? [
+    [guide.actor, guide.reason].join("  "),
+    [guide.command, ...(Array.isArray(guide.inputs) ? guide.inputs : [])].filter(Boolean).join(" "),
+    String(guide.expected),
+  ].filter(Boolean) : [];
   const board = formatBoardInbox(d.boardInbox as BoardInbox | undefined);
   const inbox = rows(d.inbox).map((m) => "From " + m.sender + "  " + (m.answer ?? m.text) + " [" + m.id + "]");
   if (d.taskId && Array.isArray(d.criteria)) {
@@ -36,7 +42,7 @@ export function formatPilotAction(action: string, data: unknown): string {
         ? ["Independent review  " + (review.required ? "required" : "optional") + "  " + (review.reviewer ?? "unassigned")] : []),
       ...(review.decision ? [[review.actor, review.decision, review.criterion, review.reason].filter(Boolean).join("  ")] : []),
       ...blockers.map((b) => "Cannot accept  " + b),
-      ...inbox,
+      ...guidance, ...inbox,
     ].join("\n") + board;
   }
   if (action === "resume") {
@@ -52,7 +58,7 @@ export function formatPilotAction(action: string, data: unknown): string {
       ...rows(d.returns).map((t) => "Returned  " + item(t.verdict).reason + "  [" + t.artifact + "]"),
       ...rows(d.questions).map((q) => "Decision needed  " + q.text + "  [" + q.ref + "]"),
       ...rows(d.pendingQuestions).map((q) => "Question  " + q.text + "  [" + q.id + "]"),
-      ...inbox,
+      ...guidance, ...inbox,
     ].join("\n") + board;
   }
   if (action === "history") {

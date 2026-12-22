@@ -170,6 +170,7 @@ export interface PilotOverview {
       title: string;
       result: string;
       availableAt: string | null;
+      accessIssue: string | null;
       accepted: boolean;
       held: boolean;
     }[];
@@ -292,9 +293,9 @@ export function briefFor(db: Database, p: Pilot, key: string, spec: PilotTaskPla
     next: state === "returned" ? "Correct the finding, rerun every criterion and submit fresh evidence."
       : state === "active" && openSubtasks.length ? "verify subtask" : nextAction(state),
     references: {
-      plan: "epic show " + p.row.epic_id,
-      history: "pilot history " + p.row.epic_id + " --task " + spec.id,
-      subtasks: "task show " + spec.id + " --all",
+      plan: "trekoon --toon epic show " + p.row.epic_id,
+      history: "trekoon --toon pilot history " + p.row.epic_id + " --task " + spec.id,
+      subtasks: "trekoon --toon task show " + spec.id + " --all",
     },
   };
 }
