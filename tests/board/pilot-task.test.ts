@@ -19,6 +19,11 @@ test("task review pairs each criterion with expected and actual proof and shows 
     expect(html).toContain(text);
   }
   expect(html).not.toContain("Edit task");
+  expect(html).toContain("Awaiting lead review");
+  const pending = renderPilotTask({ ...review, review: { required: true, reviewer: "Sam" } }, task.epicId);
+  expect(pending).toContain("Next · Sam");
+  expect(pending).toContain("Awaiting independent review");
+  expect(pending).not.toContain("Awaiting lead review");
 });
 
 test("the user must acknowledge a changed submission before sending a preserved draft", () => {

@@ -212,6 +212,7 @@ export function reviewAction(
     if (!["active", "returned", ...(action === "submit" ? ["review"] : [])].includes(work.state)) {
       throw Error("Claim the assigned task before working on it.");
     }
+    let next: string;
     if (action === "subtask") {
       const id = requiredText(args.ref, "a subtask ID");
       const child = db.query<{ status: string }, [string, string]>(
@@ -223,20 +224,22 @@ export function reviewAction(
       if (child.status !== "in_progress") mutations.updateSubtask(id, { status: "in_progress" });
       mutations.updateSubtask(id, { status: "done" });
       note(p, who.name, "verified subtask", spec.id, id + " " + evidence);
+      next = orientation(who, p.row.epic_id, spec.id);
     } else {
       const submitted = makeSubmission(cwd, args.input, criteria, work.criteriaRevision, work.worker!.id, who.name);
       work.submissions.push(submitted);
       work.state = "review";
       work.review = null;
       note(p, who.name, "submit", spec.id, submitted.id);
+      if (who.kind === "lead") next = orientation(who, p.row.epic_id, spec.id);
+      else next = spec.independentReview ? "await independent review" : "await lead review";
     }
     work.revision++;
     return {
       task: spec.id,
       state: work.state,
-      submission: work.submissions.at(-1)?.id,
-      next: action === "subtask" ? "submit"
-        : who.kind === "lead" ? orientation(who, p.row.epic_id, spec.id) : "await lead review",
+      ...(action === "submit" ? { submission: work.submissions.at(-1)!.id } : {}),
+      next,
     };
   }
   if (action !== "review") requireLead(who);

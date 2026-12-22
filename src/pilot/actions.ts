@@ -121,6 +121,21 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
       }),
   );
 }
+
+function taskNext(who: PilotRole, brief: ReturnType<typeof briefFor>, guidance: ReturnType<typeof taskGuide>) {
+  if (who.kind === "reviewer") {
+    if (guidance.action !== "wait") return guidance.action;
+    if (!brief.holds.length) return brief.state === "review" ? "await lead review" : "await submission";
+  }
+  if (who.kind === "lead" && brief.state === "review") {
+    if (guidance.action === "accept") return "accept or return";
+    if (guidance.action === "reviewer") return "assign reviewer";
+    if (guidance.action === "wait") return "await independent review";
+    return guidance.action;
+  }
+  return guidance.action === "wait" ? "await " + guidance.actor : brief.next;
+}
+
 function readSession(db: Database, cwd: string, epicId: string, action: string, args: PilotArgs) {
   return db.transaction(() => {
     const p = getPilot(db, epicId);
@@ -145,23 +160,16 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
     if (selected) {
       const brief = briefFor(db, p, selected.key, selected.spec, selected.work);
       const last = currentSubmission(selected.work);
-      const submission = publicSubmission(last);
-      const pending = brief.state === "review" && last;
-      const blockers = pending && who.kind === "lead"
-        ? acceptanceBlockers(db, cwd, selected.spec, selected.work, pending) : [];
+      const leadReview = who.kind === "lead" && brief.state === "review" && last;
+      const blockers = leadReview ? acceptanceBlockers(db, cwd, selected.spec, selected.work, leadReview) : [];
       const guidance = taskGuide(p, who, brief, blockers);
-      const leadNext = guidance.action === "accept" ? "accept or return" : guidance.action === "reviewer" ? "assign reviewer"
-        : guidance.action === "wait" ? "await independent review" : guidance.action;
       return {
-        ...brief, guidance,
+        ...brief, guidance, next: taskNext(who, brief, guidance),
         ...(args.guided ? explain(db, cwd, guidance, brief.criteria, brief.criteriaRevision, brief) : {}),
-        ...(guidance.action === "wait" ? { next: "await " + guidance.actor } : {}),
         ...questions,
         inbox: inbox(p, who),
-        ...(who.kind === "reviewer"
-          ? { submission, next: !pending ? "await submission" : brief.review.decision ? "await lead review" : "review" }
-          : {}),
-        ...(who.kind === "lead" && pending ? { submission, acceptanceBlockers: blockers, next: leadNext } : {}),
+        ...(who.kind === "reviewer" || leadReview ? { submission: publicSubmission(last) } : {}),
+        ...(leadReview ? { acceptanceBlockers: blockers } : {}),
       };
     }
     if (action === "brief") throw Error("Choose a task for its brief.");
@@ -181,16 +189,10 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
         ? { featureCriteria: overview.criteria } : {}),
       version: overview.version,
       plan: "trekoon --toon epic show " + epicId,
-      returns: overview.tasks.filter((t) => p.state.tasks[t.id]?.state === "returned").map((t) => {
-        const work = p.state.tasks[t.id]!;
-        const verdict = work.verdicts.findLast((v) => v.decision === "return");
-        return {
-          task: t.id,
-          assignee: work.worker?.name ?? null,
-          verdict,
-          artifact: work.submissions.find((s) => s.id === verdict?.submissionId)?.artifact ?? null,
-        };
-      }),
+      returns: overview.tasks.flatMap(t =>
+        t.submission && t.submissionVerdict?.decision === "return" && p.state.tasks[t.id]?.state === "returned"
+          ? [{ task: t.id, assignee: t.worker, verdict: t.submissionVerdict, artifact: t.submission.artifact }]
+          : []),
       pendingQuestions: p.state.messages.filter((m) => m.kind === "question" && !m.answer).map((m) => ({
         id: m.id,
         from: m.from,

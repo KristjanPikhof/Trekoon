@@ -65,10 +65,17 @@ function reference(value, label) {
   return `<span class="reader-proof">${display} <button type="button" class="reader-link" data-copy-proof="${escapeHtml(value)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small></span>`;
 }
 
+function needsIndependentReview(task) {
+  return task.state === "review" && task.review?.required && !task.review.decision;
+}
+
 function submissionSection(task, submission, historical) {
   const verdict = historical ? null : task.submissionVerdict;
-  const review = verdict ? `${verdict.decision === "accept" ? "Accepted" : "Returned"} by ${verdict.actor} · ${verdict.reason}` :
-    (task.state === "review" && !historical ? "Awaiting lead review" : "");
+  let review = "";
+  if (verdict) review = `${verdict.decision === "accept" ? "Accepted" : "Returned"} by ${verdict.actor} · ${verdict.reason}`;
+  else if (!historical && task.state === "review") {
+    review = needsIndependentReview(task) ? "Awaiting independent review" : "Awaiting lead review";
+  }
   return `<section><h3>${historical ? "Previous submission" : "Latest submission"}</h3>
     <p class="reader-byline">${[task.submissionNumber && "Submission " + task.submissionNumber, submission.author,
       submission.criteriaRevision && "Criteria revision " + submission.criteriaRevision].filter(Boolean).map(escapeHtml).join(" · ")}</p>
@@ -107,7 +114,7 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
   const submission = task.submission;
   const latest = submission || task.previousSubmission;
   const review = task.review;
-  const next = task.state === "review" && review?.required && !review.decision
+  const next = needsIndependentReview(task)
     ? review.reviewer || "Lead assigns a reviewer"
     : ["active", "returned", "assigned"].includes(task.state) ? task.worker : task.state === "accepted" ? null : "Lead";
   return `<div class="board-pilot reader-review-body">

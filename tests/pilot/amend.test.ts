@@ -31,7 +31,8 @@ test("amendment keeps imported subtask IDs and worker verification", () => {
     f.call(worker, "claim");
     const child = f.graph.subtasks[0]!;
     const proof = "Both renewal responses matched the published fixture.";
-    f.call(worker, "subtask", { ref: child.id, text: proof });
+    const verified = f.call(worker, "subtask", { ref: child.id, text: proof });
+    expect(verified.next).toBe("trekoon --toon pilot resume " + f.id);
     const args = {
       ref: String(readPilotOverview(f.db, f.id)!.version),
       text: "The lead agreed to clarify the session expiry description.",
@@ -126,5 +127,6 @@ test("changed worker instructions invalidate proof even with a separate outcome"
     const resumed = f.call(writer, "resume", { guided: true });
     expect(resumed).toMatchObject({ state: "returned", criteriaRevision: 2 });
     expect(resumed.steps).toContain(description);
+    expect(f.call(f.lead, "resume").returns).toEqual([]);
   } finally { f.close(); }
 });

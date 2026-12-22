@@ -111,7 +111,9 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(() => f.call(f.lead, "accept", args)).toThrow("independent");
     f.call(f.lead, "criteria", { task: "api", input: data.pilot.tasks.api.criteria, text: "Approved correction" });
     expect(() => f.call(f.lead, "accept", args)).toThrow("stale");
-    args.ref = String(f.call(api, "submit", { input: { ...input, criteriaRevision: 2 } }).submission);
+    const revised = f.call(api, "submit", { input: { ...input, criteriaRevision: 2 } });
+    expect(revised.next).toBe("await independent review");
+    args.ref = String(revised.submission);
     const path = join(f.cwd, "reviewer");
     f.call(f.lead, "reviewer", { task: "api", name: "checker", roleOut: path });
     const reviewer = readRole(path);
@@ -157,6 +159,7 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(events()).toEqual(count);
     expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "accept or return" });
     expect(f.call(f.lead, "accept", args).state).toBe("accepted");
+    expect(f.call(reviewer, "resume")).toMatchObject({ next: "complete", guidance: { action: "complete" } });
   } finally {
     f.close();
   }
