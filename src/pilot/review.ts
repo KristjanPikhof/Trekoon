@@ -111,7 +111,7 @@ export function reviewAction(
       }
     }
     const input = objectInput(args.input);
-    const proof = proofMap(input.proof ?? input, p.plan.criteria);
+    const proof = proofMap(input.proof ?? input, p.plan.criteria, "proof");
     checkCoverage(p.plan.criteria, proof);
     if (p.state.featureProof) {
       if (!previous || previous.version !== input.version || previous.revision !== requiredText(input.revision, "revision") ||

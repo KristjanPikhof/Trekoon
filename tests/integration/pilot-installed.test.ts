@@ -179,7 +179,13 @@ test(
         "Finish the sign-in verification step.",
       ]);
       await command("client", "subtask", ["--ref", child, "--text", "Observed sign-in once."]);
-      const final = await submit("client", "ui", 2, proofs, "recording-v4");
+      const normal = await command("client", "resume");
+      const guided = await command("client", "brief", ["--view", "guided"]);
+      expect(guided.guidance).toEqual(normal.guidance);
+      expect(guided.template).toMatchObject({ criteriaRevision: 2, evidence: { resume: null, denial: null } });
+      const draft = { ...guided.template, summary: "Verified both paths", artifact: "recording-v4" };
+      await command("client", "submit", ["--file", file("draft.json", draft)], "evidence.resume");
+      const final = await command("client", "submit", ["--file", file("final.json", { ...draft, evidence: proofs })]);
       accept[3] = final.submission;
       await command("fresh", "accept", accept);
       const docs = await submit("writer", "docs", 1, { guide: "reader-guide-v1" }, "guide-v1");
@@ -210,10 +216,13 @@ test(
           "Verified v2.",
         ]);
       }
+      const closure = (await command("fresh", "resume", ["--view", "guided"])).template;
+      expect(closure.proof).toEqual({ journey: null });
+      await command("fresh", "close", ["--file", file("empty", closure)], "proof.journey");
       await command("fresh", "close", [
         "--file",
         file("feature-proof", {
-          version: (await command("fresh", "resume")).version, revision: "recording-v4",
+          ...closure, revision: "recording-v4",
           observed: "One retry on success. Denial preserved the action and opened sign-in.",
           proof: { journey: file("journey.log", { success: 1, denial: 0, route: "/sign-in" }) },
         }),

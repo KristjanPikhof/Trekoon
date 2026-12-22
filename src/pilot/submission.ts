@@ -43,12 +43,12 @@ export function objectInput(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export function proofMap(value: unknown, criteria: readonly Criterion[]): Record<string, string> {
+export function proofMap(value: unknown, criteria: readonly Criterion[], field = "evidence"): Record<string, string> {
   const evidence = objectInput(value);
   const result: Record<string, string> = Object.create(null);
   for (const [key, proof] of Object.entries(evidence)) {
     if (!criteria.some((c) => c.id === key) || !meaningful(proof)) {
-      throw Error("Supply a proof reference for a known criterion: " + key);
+      throw Error("Check " + field + "." + key + ". Supply a proof reference for a current criterion.");
     }
     result[key] = proof.trim();
   }
@@ -134,6 +134,10 @@ export function verifyReferences(
   return { ...(files.length ? { files } : {}), ...(Object.keys(external).length ? { external } : {}) };
 }
 
+export function requiresCommits(cwd: string): boolean {
+  return spawnSync("git", ["-C", cwd, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() === "true";
+}
+
 export function makeSubmission(
   cwd: string,
   data: unknown,
@@ -144,14 +148,10 @@ export function makeSubmission(
 ): Submission {
   const input = objectInput(data);
   if (input.criteriaRevision !== revision) throw Error("Criteria changed. Refresh your brief before submitting.");
-  if (!meaningful(input.artifact) || !meaningful(input.summary)) {
-    throw Error("Supply a summary and the exact artifact revision or snapshot.");
-  }
+  if (!meaningful(input.artifact)) throw Error("Supply artifact with the exact revision or snapshot.");
+  if (!meaningful(input.summary)) throw Error("Supply summary with the observed result.");
   const commits = strings(input.commits ?? [], "commits");
-  const inGit =
-    spawnSync("git", ["-C", cwd, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() ===
-      "true";
-  if (inGit && !commits.length && !meaningful(input.commitException)) {
+  if (requiresCommits(cwd) && !commits.length && !meaningful(input.commitException)) {
     throw Error("Supply the implementation commits, or explain the host's commit restriction in commitException.");
   }
   checkCommits(cwd, commits);

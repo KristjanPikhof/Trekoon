@@ -29,6 +29,8 @@ export function formatPilotAction(action: string, data: unknown): string {
     [guide.actor, guide.reason].join("  "),
     [guide.command, ...(Array.isArray(guide.inputs) ? guide.inputs : [])].filter(Boolean).join(" "),
     String(guide.expected),
+    ...(Array.isArray(d.steps) ? d.steps.map((step, i) => (i + 1) + ". " + step) : []),
+    ...(d.template ? [JSON.stringify(d.template, null, 2)] : []),
   ].filter(Boolean) : [];
   const board = formatBoardInbox(d.boardInbox as BoardInbox | undefined);
   const inbox = rows(d.inbox).map((m) => "From " + m.sender + "  " + (m.answer ?? m.text) + " [" + m.id + "]");

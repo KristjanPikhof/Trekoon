@@ -1,3 +1,5 @@
+import type { Database } from "bun:sqlite";
+import { type Criterion, requiresCommits } from "./submission";
 import type { PilotRole } from "./role";
 import type { briefFor, Pilot, PilotOverview } from "./workflow";
 
@@ -94,4 +96,37 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (id: string)
     "wait", "Await " + (busy.state === "review" ? "independent review" : "worker submission"), "Resume after the handoff.");
   return act("amend", overview.readiness.holds[0] ?? tasks.flatMap(t => t.holds)[0] ?? "Finish the draft.",
     "Review the updated plan.", ["--file plan.json", "--text"], " --ref " + overview.version);
+}
+
+export function explain(db: Database, cwd: string, guide: ReturnType<typeof taskGuide>,
+  criteria: readonly Criterion[], revision: number, brief?: ReturnType<typeof briefFor>) {
+  const steps: string[] = [];
+  if (brief) {
+    const row = db.query<{ description: string }, [string]>("SELECT description FROM tasks WHERE id=?").get(brief.taskId);
+    if (row?.description && row.description !== brief.outcome) steps.push(row.description);
+    if (brief.feedback?.decision === "return") {
+      steps.push("Open " + brief.latestArtifact + ". Reproduce " + brief.feedback.criterion + ". " + brief.feedback.reason);
+    }
+    for (const dep of brief.dependencies) steps.push("Check " + (dep.availableAt ?? "the missing input") + " against " + dep.result);
+  }
+  const submit = guide.action === "submit";
+  const close = guide.action === "close";
+  if (submit || close || guide.action === "review" || guide.action === "accept") {
+    for (const c of criteria) steps.push("Check " + c.id + ". Expect " + c.outcome + " Inspect or record " + c.proof);
+  }
+  if (submit || close) {
+    const fields = Object.fromEntries(criteria.map(c => [c.id, null]));
+    const git = submit && requiresCommits(cwd);
+    steps.push("Replace every null in " + (submit ? "submission.json" : "proof.json") +
+      " with real results. If a check fails, correct it and repeat the check before continuing.");
+    if (git) steps.push("List full implementation commits or explain the host restriction in commitException.");
+    if (close) steps.push("Run the whole feature together. Record the tested revision and what happened. Include a file, commit or verified external run.");
+    steps.push("Run the indicated command with its file. Confirm " + guide.expected + " If stale, resume and compare revisions.");
+    return { steps, template: submit ? {
+      criteriaRevision: revision, summary: null, artifact: null, evidence: fields, gaps: [], ...(git ? { commits: [] } : {}),
+    } : { version: revision, revision: null, observed: null, proof: fields } };
+  }
+  steps.push(guide.reason, guide.expected);
+  if (guide.command) steps.push("Use only confirmed inputs. If an input is unknown, tell the lead which one is missing. Resume after any change.");
+  return { steps };
 }

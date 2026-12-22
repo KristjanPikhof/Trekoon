@@ -19,6 +19,7 @@ afterEach(() => {
 test("malformed options fail before opening a database", async () => {
   const cwd = workspace();
   for (const args of [
+    ["submit", "epic", "--view", "guided"], ["resume", "epic", "--view", "long"],
     ["unknown", "epic"], ["claim"], ["claim", "epic", "extra"], ["claim", "epic", "--task"],
     ["claim", "epic", "--unknown", "value"], ["claim", "epic", "--task", "one", "--task", "two"],
   ]) {

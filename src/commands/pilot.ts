@@ -40,7 +40,7 @@ const ACTIONS = new Set([
   "deliver",
 ]);
 
-const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id"] as const;
+const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id", "view"] as const;
 
 function readInput(path: string): unknown {
   const fd = openSync(path, "r");
@@ -87,6 +87,10 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     }
 
     if (action !== "review" && parsed.options.has("decision")) throw Error("Use --decision with pilot review.");
+    const view = parsed.options.get("view");
+    if (view !== undefined && (view !== "guided" || !["resume", "brief"].includes(action))) {
+      throw Error("Use --view guided only with pilot resume or pilot brief.");
+    }
     const rolePath = process.env.TREKOON_ROLE_FILE;
     const role = readRole(rolePath ? resolve(context.cwd, rolePath) : undefined);
     if (role && (action === "lead" || action === "recover")) {
@@ -95,7 +99,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
         message: "This action requires a local operator session without an assigned role.",
       });
     }
-    const args: PilotArgs = { role };
+    const args: PilotArgs = { role, guided: view === "guided" };
     for (const key of ["task", "name", "text", "target", "ref", "criterion", "decision"] as const) {
       const value = parsed.options.get(key);
       if (value !== undefined) args[key] = value;
@@ -124,7 +128,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       command,
       data: {
         next: epicId && /^[a-z0-9-]+$/i.test(epicId) && process.env.TREKOON_ROLE_FILE
-          ? "trekoon --toon pilot resume " + epicId : "trekoon --toon pilot --help",
+          ? "trekoon --toon pilot resume " + epicId + " --view guided" : "trekoon --toon pilot --help",
         ...(error instanceof DomainError ? error.details : {}),
       },
       human: message,

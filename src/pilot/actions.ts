@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { boardInbox } from "../domain/conversation";
 import { MutationService } from "../domain/mutation-service";
-import { leadGuide, taskGuide } from "./guidance";
+import { explain, leadGuide, taskGuide } from "./guidance";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
@@ -24,6 +24,7 @@ export interface PilotArgs {
   decision?: string;
   input?: unknown;
   requestId?: string;
+  guided?: boolean;
   humanRecovery?: boolean;
 }
 function actor(p: Pilot, args: PilotArgs) {
@@ -152,6 +153,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
         : guidance.action === "wait" ? "await independent review" : guidance.action;
       return {
         ...brief, guidance,
+        ...(args.guided ? explain(db, cwd, guidance, brief.criteria, brief.criteriaRevision, brief) : {}),
         ...(guidance.action === "wait" ? { next: "await " + guidance.actor } : {}),
         ...questions,
         inbox: inbox(p, who),
@@ -211,6 +213,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       readyKeys: Object.keys(p.plan.tasks).filter((_, i) => overview.tasks[i]?.state === "ready"),
       guidance,
       next: guidance.action,
+      ...(args.guided ? explain(db, cwd, guidance, overview.criteria, overview.version) : {}),
     };
   })();
 }
