@@ -243,3 +243,24 @@ test("racing lead processes issue exactly one first assignment", async () => {
     f.close();
   }
 });
+
+test("the same request produces one submission and one return, a deliberate new submission gets a new ID", () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    const input = { criteriaRevision: 1, artifact: "run-v1", summary: "Checked", evidence: { contract: "note: Both paths." } };
+    const submit = (requestId: string) => f.call(worker, "submit", { input, requestId });
+    const first = submit("first");
+    const verdict = { task: "api", ref: String(first.submission), criterion: "contract", text: "Report count", requestId: "change" };
+    f.call(f.lead, "return", verdict);
+    const history = () => f.call(worker, "history");
+    const before = history();
+    expect(submit("first").submission).toBe(first.submission);
+    f.call(f.lead, "return", verdict);
+    expect(history()).toEqual(before);
+    expect(submit("second").submission).not.toBe(first.submission);
+    expect(history().submissions).toHaveLength(2);
+    expect(history().verdicts).toHaveLength(1);
+  } finally { f.close(); }
+});

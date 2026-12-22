@@ -6,7 +6,7 @@ import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
 import { acceptanceBlockers, reviewAction } from "./review";
-import { issueRole, pilotInboxActor, type PilotRole } from "./role";
+import { fingerprint, issueRole, pilotInboxActor, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { requiredText, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
@@ -231,7 +231,19 @@ export function runPilotAction(
   if (["resume", "brief", "history"].includes(action)) return readSession(db, cwd, epicId, action, args);
   return changePilot(db, cwd, epicId, (p, mutations) => {
     const who = actor(p, args);
+    // Authorize before replay. Scope IDs to the grant so a replacement cannot inherit an old reply.
+    const key = args.requestId !== undefined && ["submit", "review", "accept", "return"].includes(action)
+      ? fingerprint(who.secret + requiredText(args.requestId, "--request-id")) : null;
+    const signature = key ? fingerprint(JSON.stringify([
+      action, args.task, args.ref, args.criterion, args.decision, args.text, args.target, args.input,
+    ])) : "";
+    const prior = key && p.state.requests?.[key];
+    if (prior) {
+      if (prior.signature !== signature) throw Error("This --request-id already identifies a different write.");
+      return { ...prior.result, inbox: inbox(p, who) };
+    }
     const result = perform(p, who, action, args, mutations, db, cwd);
+    if (key) (p.state.requests ??= {})[key] = { signature, result };
     const recipient = action === "claim" ? pilotInboxActor(who) : null;
     return { ...result, inbox: inbox(p, who), ...(recipient ? { boardInbox: boardInbox(db, epicId, recipient) } : {}) };
   });

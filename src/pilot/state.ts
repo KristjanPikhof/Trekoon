@@ -52,6 +52,7 @@ export interface Message {
 }
 
 export interface Workflow {
+  requests?: Record<string, { signature: string; result: Record<string, unknown> }>;
   planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
   tasks: Record<string, Work>;
   messages: Message[];

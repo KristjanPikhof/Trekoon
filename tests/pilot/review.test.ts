@@ -147,7 +147,13 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(() => f.call(reviewer, "review", { ...args, decision: "approve", ref: prior })).toThrow("stale");
     expect(() => f.call(f.lead, "accept", args)).toThrow("independent");
     args.text = "Both cases present";
-    vote("approve");
+    const approved = { ...args, decision: "approve", requestId: "review-final" };
+    const events = () => f.db.query("SELECT COUNT(*) AS n FROM events").get();
+    const recorded = f.call(reviewer, "review", approved);
+    const count = events();
+    expect(f.call(reviewer, "review", approved)).toEqual(recorded);
+    expect(() => f.call(reviewer, "review", { ...approved, text: "Different" })).toThrow("different write");
+    expect(events()).toEqual(count);
     expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "accept or return" });
     expect(f.call(f.lead, "accept", args).state).toBe("accepted");
   } finally {

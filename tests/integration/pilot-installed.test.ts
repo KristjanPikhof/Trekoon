@@ -185,7 +185,13 @@ test(
       expect(guided.template).toMatchObject({ criteriaRevision: 2, evidence: { resume: null, denial: null } });
       const draft = { ...guided.template, summary: "Verified both paths", artifact: "recording-v4" };
       await command("client", "submit", ["--file", file("draft.json", draft)], "evidence.resume");
-      const final = await command("client", "submit", ["--file", file("final.json", { ...draft, evidence: proofs })]);
+      const retry = ["--file", file("final.json", { ...draft, evidence: proofs }), "--request-id", "corrected-ui"];
+      await command("client", "submit", retry); // Simulate losing the response.
+      const saved = await command("client", "resume");
+      const final = await command("client", "submit", retry);
+      expect(final.submission).toBe(saved.submissionId);
+      expect((await command("client", "history")).submissions).toHaveLength(4);
+      await command("client", "submit", [...retry, "--text", "conflict"], "different write");
       accept[3] = final.submission;
       await command("fresh", "accept", accept);
       const docs = await submit("writer", "docs", 1, { guide: "reader-guide-v1" }, "guide-v1");
