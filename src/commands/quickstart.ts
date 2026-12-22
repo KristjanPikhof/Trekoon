@@ -3,9 +3,9 @@ import { type CliContext, type CliResult } from "../runtime/command-types";
 
 const BOOTSTRAP = ["trekoon --toon init", "trekoon --toon skills install"];
 const PLAN = [
-  "trekoon --toon epic create --from-file .trekoon/plans/plan.json --dry-run",
-  "trekoon --toon epic create --from-file .trekoon/plans/plan.json",
-  "trekoon --toon epic show <epic-id>",
+  "trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run",
+  "trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary",
+
 ];
 const EXECUTION = [
   'trekoon --toon pilot lead <epic-id> --name lead --role-out "$roles/lead"',
@@ -14,6 +14,7 @@ const EXECUTION = [
   'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim <epic-id> --task <task>',
   'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit <epic-id> --task <task> --file submission.json',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot accept <epic-id> --task <task> --ref <submission-id> --text "<review note>"',
+  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume <epic-id> --view guided',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot close <epic-id> --file proof.json',
 ];
 const ROLE_SETUP = "Set roles to a private directory outside Git (roles=$(mktemp -d)). Issue each role once and keep its file for later check-ins.";
@@ -32,6 +33,7 @@ const QUICKSTART_TEXT = [
   "Copy the JSON example from .agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
   "Include its top-level pilot object. Check the dry-run criteria and holds before importing the same file.",
   ...PLAN,
+  "Compare data.fingerprint. On mismatch, inspect the saved epic with trekoon --toon epic show <epic-id>.",
   "For an older epic, use epic show or epic export. To continue its work, plan a new reviewed epic.",
   "",
   ROLE_SETUP,
@@ -40,7 +42,7 @@ const QUICKSTART_TEXT = [
   "",
   "Submit evidence for each task criterion. Use pilot subtask to verify any planned subtasks before acceptance.",
   "The lead can return a submission with a criterion and a correction. Review the new submission by its ID.",
-  "If the plan requires independent review, record it before acceptance. Deliver the accepted revision",
+  "For independent review use --decision approve or --decision request-changes with --criterion. Deliver the accepted revision",
   "with --target or pilot deliver when another task needs it. Close with proof for every feature criterion.",
   "",
   "Run trekoon board open to follow the conversation. Replies to board questions use the role from check-in.",
@@ -91,7 +93,8 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "Do not commit .trekoon/trekoon.db; remove the tracked DB and keep .trekoon ignored",
       ],
       powerUserCommands: [
-        "trekoon --toon pilot brief <epic-id> --task <task>",
+        "trekoon --toon pilot brief <epic-id> --task <task> --view guided",
+        "trekoon --toon epic show <epic-id>",
         "trekoon --toon pilot history <epic-id> --task <task>",
         "trekoon --toon pilot return <epic-id> --task <task> --ref <submission-id> --criterion <criterion-id> --text <correction>",
         "trekoon --toon pilot deliver <epic-id> --task <task> --ref <submission-id> --target <submitted-artifact>",

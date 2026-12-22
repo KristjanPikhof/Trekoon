@@ -31,6 +31,8 @@ If you still need to settle the design, start with `/trekoon brainstorm: <idea>`
 
 The lead assigns each ready task to a worker or takes it directly. The worker claims the assignment and submits a specific revision with evidence for each criterion. The lead can return it with a concrete correction. When another task depends on that result, the lead accepts the revision and identifies where the next worker can use it. To close the epic, the lead checks the whole feature against the original plan.
 
+For a shorter planning reply, compare the fingerprint from `epic create --from-file plan.json --quality strict --dry-run` with the result of `epic create --from-file plan.json --quality strict --summary`. Use `trekoon --toon pilot resume <epic-id> --view guided` with your role for the next check and a template.
+
 ## Follow the work
 
 ```sh

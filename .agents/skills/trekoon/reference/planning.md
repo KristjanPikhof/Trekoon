@@ -42,9 +42,18 @@ Set `independentReview: true` on the pilot task if someone besides the
 worker must verify the submission. Stable criterion IDs let a reviewer
 name exactly which behavior needs more proof.
 
-Save the JSON in the host's gitignored `.trekoon/plans/` directory. Run
-`trekoon --toon epic create --from-file <path> --dry-run`, inspect the
-returned `data.pilot`, criteria and holds, then create from the same file
-without `--dry-run`. Check the saved plan with `trekoon --toon epic show <epic-id>`.
-Return the new epic's ID and requested outcome. Start work when execution
-has been requested.
+Use `proofKind` when you need a specific kind of proof. For example, require `"proofKind":"file"` for a request trace. Give the worker the check and the expected count. “It works” and “Checked” leave both unclear.
+
+Save the JSON in `.trekoon/plans/plan.json`. JSON is the input format. Use TOON for agent replies.
+
+```sh
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
+```
+
+Check the outcome, task instructions, proof and holds against the request. Keep the preview's `data.fingerprint`. Once the plan matches, import the unchanged file.
+
+```sh
+trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
+```
+
+Compare fingerprints. If they differ, inspect the saved epic with `trekoon --toon epic show <epic-id>` before execution. If they match, report `data.epic.id`, the outcome and open decisions. Stop here for planning requests. Omit strict mode only to save an unfinished draft with holds.

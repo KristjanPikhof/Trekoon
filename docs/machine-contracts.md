@@ -54,7 +54,9 @@ and includes an evidence map keyed by criterion ID. Use the returned
 submission ID when recording a review, return or acceptance. See the
 [pilot command guide](commands.md#pilot) for input shapes.
 
-`epic.create` returns the saved ID in `data.epic.id`. A successful `pilot.submit` returns `data.submission`. Pass that value as `--ref` when reviewing the revision. To close the epic, pass a JSON object keyed by the feature criterion IDs to `pilot close --file`.
+`epic.create` returns the saved ID in `data.epic.id`. A successful `pilot.submit` returns `data.submission`. Pass that value as `--ref` when reviewing the revision. Independent review requires `--decision approve` or `--decision request-changes --criterion <id>`. Reuse `--request-id` only for identical writes by the same participant. For closure supply `version`, `revision`, `observed` and `proof` keyed by feature criterion ID. Resume returns the original `featureProof` map and a `closure` record for new completions.
+
+Claim, brief and resume include structured `guidance`. Add `--view guided` to brief or resume for `steps` and, when applicable, a JSON `template`. Replace null values before submitting.
 
 An epic without `data.pilot` is an earlier tracker record. Its saved tree and dependencies remain available through `epic show <id> --all` and `epic waves`. See [earlier epics and scripts](commands.md#earlier-epics-and-scripts) when updating an integration.
 
@@ -125,7 +127,7 @@ meta:
 
 ## Reviewed plan import
 
-`epic.create` requires `--from-file` and a top-level `pilot` object. The import returns `epic`, `tasks`, `subtasks`, `dependencies`, `result.mappings`, `result.counts`, `pilot` and `readiness` in `data`. A dry-run returns `data.dryRun: true` and a preview without writing the plan. With `--quality warn|strict`, both operations include the quality report. See the [plan file options](commands.md#structured-plans---from-file).
+`epic.create` requires `--from-file` and a top-level `pilot` object. Compare `data.fingerprint` between dry run and import. A successful `--summary` import returns only the epic ID and version, fingerprint, counts, readiness with unresolved holds, warning and error counts, and next command. Dry runs and errors retain their details. The full import returns `epic`, `tasks`, `subtasks`, `dependencies`, `result.mappings`, `result.counts`, `pilot` and `readiness` in `data`. A dry-run returns `data.dryRun: true` and a preview without writing the plan. With `--quality warn|strict`, both operations include the quality report. See the [plan file options](commands.md#structured-plans---from-file).
 
 ## Epic waves summary
 
@@ -485,10 +487,10 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `outside_repo_target` | Skill install target path is outside the repository root. |
 | `permission_denied` | File-system permission denied for the requested path. |
 | `plan_decision_unresolved` | Plan quality: an implementation task leaves a choice unresolved instead of resolving it or creating a blocking decision task. |
-| `plan_epic_contract_missing` | Plan quality: the epic description is missing a required execution contract section. |
+| `plan_epic_contract_missing` | Plan quality: the epic lacks a required outcome or proof. |
 | `plan_source_not_durable` | Plan quality: a description depends on a temporary or machine-local source path. |
 | `plan_subtask_not_closeable` | Plan quality: a subtask lacks an explicit artifact or observable completion condition. |
-| `plan_task_contract_missing` | Plan quality: a task lacks an owner or a required execution contract section. |
+| `plan_task_contract_missing` | Plan quality: a task lacks an outcome, proof or prerequisite result. |
 | `plan_task_not_decomposed` | Plan quality: a behavior-changing task has no closeable subtask decomposition. |
 | `plan_verification_not_runnable` | Plan quality: verification is neither runnable nor an explicit manual or parent-linked proof. |
 | `precondition_failed` | `If-Match` precondition header did not match the entity's current version. Error details include `currentVersion` and `providedVersion`. |

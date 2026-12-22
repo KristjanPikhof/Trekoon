@@ -2,6 +2,16 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Short import confirmations with `--summary`, guided pilot instructions, retry-safe submissions and verdicts, and task criteria in exported plans.
+
+### Changed
+
+- Independent reviewers must choose a decision. Closing a feature requires the current version and proof of the integrated outcome. Upgrade the CLI and skill together.
+
 ## 9.1.0
 
 ### Changed

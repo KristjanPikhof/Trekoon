@@ -36,6 +36,8 @@ Agents pass `--toon` on CLI calls. Inspect the saved plan with `epic show <epic-
 
 Set `TREKOON_ROLE_FILE` to the participant’s own file outside Git. Keep role contents out of chat and logs. After an interruption, use `pilot resume <epic-id>` with the same role. For one task, use `pilot brief <epic-id> --task <task>`. A replacement participant needs a new grant. A local operator can recover a lost lead role in an interactive terminal.
 
+Use `--quality strict --dry-run` then `--quality strict --summary` with the same JSON file. Compare the fingerprints before assigning work. Use `pilot resume <epic-id> --view guided` for one action and a template. A reviewer must record `--decision approve` or `--decision request-changes --criterion <id>` with the reason and exact submission ID. Keep the same request ID when retrying an unchanged write.
+
 The lead closes the epic when all tasks have been accepted and every feature criterion has proof. The [command reference](commands.md#pilot) gives the commands and file formats. The installed skill has the [planning example](../.agents/skills/trekoon/reference/planning.md) and [execution instructions](../.agents/skills/trekoon/reference/execution.md).
 
 ## Answer a board question
