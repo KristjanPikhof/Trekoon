@@ -252,6 +252,9 @@ export function nextAction(state: string): string {
 export function briefFor(db: Database, p: Pilot, key: string, spec: PilotTaskPlan, work: Work) {
   const { edges, blockers: holds } = taskReadiness(p, key, work);
   const state = currentState(work, holds);
+  const instructions = db.query<{ description: string }, [string]>(
+    "SELECT description FROM tasks WHERE id=?",
+  ).get(spec.id)?.description;
   const openSubtasks = db.query<{ id: string; title: string; description: string }, [string]>(
     "SELECT id,title,description FROM subtasks WHERE task_id=? AND status!='done' ORDER BY id",
   ).all(spec.id);
@@ -263,6 +266,7 @@ export function briefFor(db: Database, p: Pilot, key: string, spec: PilotTaskPla
     taskId: spec.id,
     title: p.titles.get(spec.id),
     outcome: spec.outcome,
+    ...(instructions && instructions !== spec.outcome ? { instructions } : {}),
     constraints: p.plan.constraints,
     criteria: work.criteria ?? spec.criteria,
     sharedDecisions: p.plan.decisions,

@@ -43,6 +43,7 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
     brief.title,
     `Feature goal: ${brief.intent}`,
     `Task outcome: ${brief.outcome}`,
+    ...(brief.instructions ? [brief.instructions] : []),
     ...brief.sharedDecisions.map(d => "Decision  " + d),
     ...brief.openSubtasks.map(step => "Verify  " + step.title + " [" + step.id + "]  " + step.description),
     ...brief.decisions.map((d) => d.question + " " + d.answer),

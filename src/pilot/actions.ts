@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { boardInbox } from "../domain/conversation";
 import { MutationService } from "../domain/mutation-service";
-import { explain, leadGuide, taskGuide } from "./guidance";
+import { actionDetails, leadGuide, taskGuide } from "./guidance";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
@@ -165,7 +165,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       const guidance = taskGuide(p, who, brief, blockers);
       return {
         ...brief, guidance, next: taskNext(who, brief, guidance),
-        ...(args.guided ? explain(db, cwd, guidance, brief.criteria, brief.criteriaRevision, brief) : {}),
+        ...actionDetails(cwd, guidance, brief.criteria, brief.criteriaRevision, !!args.guided, brief),
         ...questions,
         inbox: inbox(p, who),
         ...(who.kind === "reviewer" || leadReview ? { submission: publicSubmission(last) } : {}),
@@ -216,7 +216,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       readyKeys: Object.keys(p.plan.tasks).filter((_, i) => overview.tasks[i]?.state === "ready"),
       guidance,
       next: guidance.action,
-      ...(args.guided ? explain(db, cwd, guidance, overview.criteria, overview.version) : {}),
+      ...actionDetails(cwd, guidance, overview.criteria, overview.version, !!args.guided),
     };
   })();
 }
@@ -294,6 +294,7 @@ function perform(
   }
   if (action !== "self" && action !== "claim") return reviewAction(p, who, action, args, mutations, db, cwd);
   const { spec, key, work } = taskFor(p, args.task ?? who.taskId ?? undefined);
+  const repeat = action === "claim" && (work.state === "active" || work.state === "returned");
   if (action === "self") {
     requireLead(who);
     allowStart(p, key, cwd);
@@ -307,23 +308,22 @@ function perform(
   } else if (action === "claim") {
     requireAssignee(who, spec.id, work, p.row.lead_name);
     allowStart(p, key, cwd);
-    if (work.state === "active" || work.state === "returned") {
-      const brief = briefFor(db, p, key, spec, work);
-      return { ...brief, guidance: taskGuide(p, who, brief), claimed: false };
+    if (!repeat) {
+      if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
+      work.state = "active";
+      mutations.updateTask(spec.id, { status: "in_progress" });
+      if (p.row.status === "todo") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
     }
-    if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
-    work.state = "active";
-    mutations.updateTask(spec.id, { status: "in_progress" });
-    if (p.row.status === "todo") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
-  } else {
-    throw Error("Unknown pilot action.");
   }
-  work.revision++;
-  note(p, who.name, action, spec.id, work.worker?.name ?? "");
+  if (!repeat) {
+    work.revision++;
+    note(p, who.name, action, spec.id, work.worker?.name ?? "");
+  }
   const brief = briefFor(db, p, key, spec, work);
   const guidance = taskGuide(p, who, brief);
   if (action === "self" && args.summary) {
     return { taskId: spec.id, state: work.state, revision: work.revision, claimed: false, guidance, next: guidance.action };
   }
-  return { ...brief, guidance, claimed: action === "claim" };
+  return { ...brief, guidance, claimed: action === "claim" && !repeat,
+    ...actionDetails(cwd, guidance, brief.criteria, brief.criteriaRevision, false, brief) };
 }
