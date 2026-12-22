@@ -10,7 +10,7 @@ import { fingerprint, issueRole, pilotInboxActor, type PilotRole } from "./role"
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { requiredText, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
-import { briefFor, loadPilot, type Pilot, readPilotOverview, taskFor, taskHolds } from "./workflow";
+import { briefFor, buildPilotOverview, loadPilot, type Pilot, taskFor, taskReadiness } from "./workflow";
 
 export interface PilotArgs {
   role: PilotRole | null;
@@ -33,7 +33,7 @@ function actor(p: Pilot, args: PilotArgs) {
 }
 function allowStart(p: Pilot, key: string, cwd: string) {
   const { spec, work } = taskFor(p, key);
-  const holds = taskHolds(p, key, work);
+  const { blockers: holds } = taskReadiness(p, key, work);
   if (p.row.status === "done" || holds.length) throw Error("Task is held: " + (holds.join(" / ") || "epic closed"));
   for (const dependency of p.plan.deliverables.filter((d) => d.source === key)) {
     const producer = taskFor(p, dependency.dependsOn);
@@ -173,9 +173,9 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       };
     }
     if (action === "brief") throw Error("Choose a task for its brief.");
-    const overview = readPilotOverview(db, epicId)!;
-    const guidance = leadGuide(p, overview, id => {
-      const { spec, work } = taskFor(p, id);
+    const overview = buildPilotOverview(p);
+    const guidance = leadGuide(p, overview, spec => {
+      const work = p.state.tasks[spec.id]!;
       const last = currentSubmission(work);
       return last ? acceptanceBlockers(db, cwd, spec, work, last) : ["Missing accepted submission."];
     });

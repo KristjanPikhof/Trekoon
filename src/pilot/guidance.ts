@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { PilotTaskPlan } from "../planning/pilot-plan";
 import { type Criterion, requiresCommits } from "./submission";
 import type { PilotRole } from "./role";
 import type { briefFor, Pilot, PilotOverview } from "./workflow";
@@ -59,7 +60,7 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
   return act("submit", (brief.feedback?.reason ?? "Verify all criteria.") + instructions, "New submission ID.", ["--file submission.json"]);
 }
 
-export function leadGuide(p: Pilot, overview: PilotOverview, check: (id: string) => string[]) {
+export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: PilotTaskPlan) => string[]) {
   const lead = p.row.lead_name!;
   const act = guide(p, lead);
   const tasks = overview.tasks;
@@ -76,7 +77,7 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (id: string)
   if (question) return act("answer", question.text, "Sender can read the reply.", ["--text"], " --ref " + question.id);
   for (const task of tasks) {
     const source = task.dependencies.find(d => d.held && d.accepted && (!d.availableAt || d.accessIssue));
-    const producer = tasks.find(t => t.id === source?.id);
+    const producer = source && tasks.find(t => t.id === source.id);
     if (producer?.state === "accepted" && producer.submission) {
       return guide(p, lead, producer.id)("deliver", "Restore the exact accepted result for " + task.title,
         "Consumer can inspect the delivery.", ["--target"], " --ref " + producer.submission.id);
@@ -87,9 +88,9 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (id: string)
       "Record the resolution after verifying it.", ["--text"], work.pause ? "" : " --ref " + recheck);
   }
   if (tasks.length && tasks.every(t => t.state === "accepted")) {
-    for (const task of tasks) {
-      const issues = check(task.id);
-      if (issues.length) return guide(p, lead, task.id)("reopen", issues.join(" / "),
+    for (const spec of Object.values(p.plan.tasks)) {
+      const issues = check(spec);
+      if (issues.length) return guide(p, lead, spec.id)("reopen", issues.join(" / "),
         "Restore the proof first or reopen for a corrected submission.", ["--text"]);
     }
     return act("close", "Verify the integrated outcome.", "Verified closure.", ["--file proof.json"]);

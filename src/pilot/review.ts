@@ -23,7 +23,7 @@ import {
   proofMap,
   verifyReferences,
 } from "./submission";
-import { effectivePlan, type Pilot, taskFor, taskHolds } from "./workflow";
+import { effectivePlan, type Pilot, taskFor, taskReadiness } from "./workflow";
 
 export function acceptanceBlockers(db: Database, cwd: string, spec: PilotTaskPlan, work: Work, last: Submission) {
   const blockers: string[] = [];
@@ -102,7 +102,7 @@ export function reviewAction(
       for (const [key, spec] of Object.entries(p.plan.tasks)) {
         const work = p.state.tasks[spec.id]!;
         const last = currentSubmission(work);
-        const holds = taskHolds(p, key, work, readiness);
+        const { blockers: holds } = taskReadiness(p, key, work, readiness);
         if (!last || work.state !== "accepted" || holds.length || work.verdicts.at(-1)?.submissionId !== last.id ||
           work.verdicts.at(-1)?.decision !== "accept") {
           throw Error("Resolve and accept every promised result. Check " + key + ". " + holds.join(" / "));
@@ -172,7 +172,7 @@ export function reviewAction(
       if (!work.rechecks || !Object.hasOwn(work.rechecks, source.spec.id)) {
         throw Error("Choose a prerequisite awaiting recheck.");
       }
-      if (source.work.state !== "accepted" || !source.work.delivery || taskHolds(p, source.key, source.work).length) {
+      if (source.work.state !== "accepted" || !source.work.delivery || taskReadiness(p, source.key, source.work).blockers.length) {
         throw Error("Accept and deliver " + source.key + " before recording the recheck.");
       }
       verifyConsumerAccess(cwd, source.work.delivery);
@@ -205,7 +205,7 @@ export function reviewAction(
     note(p, who.name, "delivered", spec.id, work.availableAt);
     return { availableAt: work.availableAt, next: "resume" };
   }
-  const holds = taskHolds(p, key, work);
+  const { blockers: holds } = taskReadiness(p, key, work);
   if (holds.length) throw Error("Task is held: " + holds.join(" / "));
   if (action === "subtask" || action === "submit") {
     requireAssignee(who, spec.id, work, p.row.lead_name);
