@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { Database } from "bun:sqlite";
 
+import { publicPilotData } from "../io/public-text";
 import { readPilotOverview, type PilotOverview } from "../pilot/workflow";
 
 import {
@@ -246,7 +247,8 @@ export class TrackerDomain {
   }
 
   readPilotOverview(epicId: string): PilotOverview | null {
-    return readPilotOverview(this.#db, epicId);
+    const overview = readPilotOverview(this.#db, epicId);
+    return overview && publicPilotData(overview);
   }
 
   listPilotEpicIds(): string[] {

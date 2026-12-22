@@ -1,5 +1,6 @@
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
+import { publicText } from "../io/public-text";
 
 import { epicProgress, type EpicProgress } from "./progress";
 
@@ -176,14 +177,6 @@ function buildDependencyIndexes(dependenciesBySourceId: Map<string, readonly Dep
   return { dependencies, dependencyIdsBySource, blockedByIdsBySource, dependentIdsByTarget, blocksByTarget };
 }
 
-// Historical evidence can predate validation of artifact URLs.
-function publicText(text: string): string {
-  return text.replace(/https?:\/\/[^\s<>"']+/gi, ref => {
-    const url = URL.canParse(ref) ? new URL(ref) : null;
-    return url && !url.username && !url.password && !url.search && !url.hash ? ref : "[private URL]";
-  });
-}
-
 function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof buildDependencyIndexes>): BoardSnapshotSubtask {
   return {
     id: subtask.id,
@@ -233,9 +226,7 @@ function mapSnapshotEpic(
   previouslyStarted: ReadonlySet<string>,
   conversationVersion: number,
 ): BoardSnapshotEpic {
-  const overview = domain.readPilotOverview(epic.id);
-  const pilot: typeof overview = overview && JSON.parse(JSON.stringify(overview, (_key, value: unknown) =>
-    typeof value === "string" ? publicText(value) : value));
+  const pilot = domain.readPilotOverview(epic.id);
   return {
     ...(pilot ? { pilot } : {}),
     conversationVersion,

@@ -1,6 +1,7 @@
-import { fileDeliveryHold } from "./delivery";
 import type { Database } from "bun:sqlite";
+import { publicPilotData } from "../io/public-text";
 import { type PilotPlan, pilotReadiness, type PilotTaskPlan } from "../planning/pilot-plan";
+import { fileDeliveryHold } from "./delivery";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
 import { publicSubmission, type Criterion, type Verdict } from "./submission";
 
@@ -304,6 +305,6 @@ export function readPilotBrief(db: Database, epicId: string, taskId: string) {
     const p = loadPilot(db, epicId);
     if (!p) return null;
     const { key, spec, work } = taskFor(p, taskId);
-    return briefFor(db, p, key, spec, work);
+    return publicPilotData(briefFor(db, p, key, spec, work));
   })();
 }

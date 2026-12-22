@@ -4,6 +4,7 @@ import { createInterface } from "node:readline/promises";
 
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
+import { publicPilotData } from "../io/public-text";
 import { formatPilotAction } from "../pilot/human-result";
 import { type PilotArgs, runPilotAction } from "../pilot/actions";
 import { readRole } from "../pilot/role";
@@ -130,7 +131,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       args.humanRecovery = true;
     }
     database = openTrekoonDatabase(context.cwd);
-    const data = runPilotAction(database.db, context.cwd, epicId, action, args);
+    const data = publicPilotData(runPilotAction(database.db, context.cwd, epicId, action, args));
     return okResult({ command, data, human: context.mode === "human" ? formatPilotAction(action, data) : "" });
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
