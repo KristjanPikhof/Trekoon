@@ -150,7 +150,7 @@ export function makeSubmission(
 ): Submission {
   const input = objectInput(data);
   if (input.criteriaRevision !== revision) throw Error("Criteria changed. Refresh your brief before submitting.");
-  if (!meaningful(input.artifact)) throw Error("Supply artifact with the exact revision or snapshot.");
+  const artifact = requiredText(input.artifact, "artifact with the exact revision or snapshot");
   if (!meaningful(input.summary)) throw Error("Supply summary with the observed result.");
   const commits = strings(input.commits ?? [], "commits");
   if (requiresCommits(cwd) && !commits.length && !meaningful(input.commitException)) {
@@ -160,12 +160,12 @@ export function makeSubmission(
   const gaps = strings(input.gaps ?? [], "gaps");
   const evidence = proofMap(input.evidence, criteria);
   return {
-    ...verifyReferences(cwd, criteria, evidence, input.external, input.artifact),
+    ...verifyReferences(cwd, criteria, evidence, input.external, artifact),
     id: randomUUID(),
     assignment,
     criteriaRevision: revision,
     author,
-    artifact: input.artifact,
+    artifact,
     summary: input.summary,
     evidence,
     commits,
@@ -182,7 +182,7 @@ export function checkCoverage(criteria: readonly Criterion[], evidence: Record<s
 }
 
 export function checkSubmittedFiles(cwd: string, submission: Submission, criteria: readonly Criterion[] = []): void {
-  verifyReferences(cwd, criteria, submission.evidence, submission.external, submission.artifact, submission.files ?? []);
+  verifyReferences(cwd, criteria, submission.evidence, submission.external, submission.artifact.trim(), submission.files ?? []);
 }
 
 export function publicSubmission(submission: Submission | null) {

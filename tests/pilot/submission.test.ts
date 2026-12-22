@@ -66,3 +66,19 @@ test("proof kinds bind paths, observations and stable external receipts to the c
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("padding an artifact cannot bypass URL or file validation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trekoon-artifact-"));
+  const submit = (artifact: string) => makeSubmission(dir,
+    { criteriaRevision: 1, artifact, summary: "Checked", evidence: {} }, [], 1, "id", "worker");
+  try {
+    expect(() => submit(" https://example.test/trace?token=private ")).toThrow("stable");
+    expect(() => submit(" ./trace.log ")).toThrow("artifact");
+    writeFileSync(join(dir, "trace.log"), "observed");
+    const result = submit(" ./trace.log ");
+    expect(result.artifact).toBe("./trace.log");
+    expect(result.files?.[0]?.ref).toBe(result.artifact);
+    writeFileSync(join(dir, "trace.log"), "changed");
+    expect(() => checkSubmittedFiles(dir, result)).toThrow("artifact");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
