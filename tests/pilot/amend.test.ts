@@ -108,3 +108,23 @@ test("new questions invalidate prior evidence only in the affected chain and pre
     f.close();
   }
 });
+
+test("changed worker instructions invalidate proof even with a separate outcome", () => {
+  const plan = structuredClone(fixture);
+  Object.assign(plan.pilot.tasks.docs, { outcome: "Readers know the renewal rules." });
+  const f = openFixture(plan);
+  try {
+    const writer = f.worker("docs");
+    f.call(writer, "claim");
+    f.call(writer, "submit", { input: { criteriaRevision: 1, artifact: "guide-v1",
+      summary: "Checked", evidence: { guide: "Both responses" } } });
+    const description = "Add a signed-out example and verify both paths.";
+    plan.tasks[2]!.description = description;
+    const result = f.call(f.lead, "amend", { input: plan, text: "Confirm the new example.",
+      ref: String(readPilotOverview(f.db, f.id)!.version) });
+    expect(result.changedTasks).toEqual(["docs"]);
+    const resumed = f.call(writer, "resume", { guided: true });
+    expect(resumed).toMatchObject({ state: "returned", criteriaRevision: 2 });
+    expect(resumed.steps).toContain(description);
+  } finally { f.close(); }
+});

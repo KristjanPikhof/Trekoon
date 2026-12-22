@@ -65,6 +65,10 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     if (nextEdges.get(id)?.result !== edge.result) changed.add(edge.source);
     if (!nextEdges.has(id)) mutations.removeDependency(old.tasks[edge.source]!.id, old.tasks[edge.dependsOn]!.id);
   }
+  // Guided workers also follow task descriptions when an explicit outcome is present.
+  const instructions = new Map(db.query<{ id: string; description: string }, [string]>(
+    "SELECT id, description FROM tasks WHERE epic_id=?",
+  ).all(p.row.epic_id).map(task => [task.id, task.description]));
   const specs: [string, PilotTaskPlan][] = [];
   for (const entry of file.taskSpecs) {
     const key = entry.tempKey;
@@ -75,7 +79,8 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     const work = p.state.tasks[task.id] ??= emptyWork();
     const spec = next.tasks[key]!;
     if (
-      prior && (prior.outcome !== spec.outcome || prior.independentReview !== spec.independentReview ||
+      prior && (instructions.get(prior.id) !== entry.description || prior.outcome !== spec.outcome ||
+        prior.independentReview !== spec.independentReview ||
         JSON.stringify(work.criteria ?? prior.criteria) !== JSON.stringify(spec.criteria))
     ) changed.add(key);
     specs.push([key, { ...spec, id: task.id, revision: work.criteriaRevision }]);
