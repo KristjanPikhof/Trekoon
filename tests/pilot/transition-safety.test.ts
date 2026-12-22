@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readPilotOverview } from "../../src/pilot/workflow";
 import { readRole } from "../../src/pilot/role";
 import { steerPilot } from "../../src/pilot/messages";
 import plan from "../fixtures/pilot/session-renewal.json";
@@ -263,4 +264,29 @@ test("the same request produces one submission and one return, a deliberate new 
     expect(history().submissions).toHaveLength(2);
     expect(history().verdicts).toHaveLength(1);
   } finally { f.close(); }
+});
+
+test("amending accepted lead work lets the successor resubmit it", () => {
+  const f = openFixture();
+  try {
+    const task = "docs";
+    f.call(f.lead, "self", { task });
+    f.call(f.lead, "claim", { task });
+    const input = { criteriaRevision: 1, artifact: "guide-v1", summary: "Checked", evidence: { guide: "Both paths" } };
+    const ref = String(f.call(f.lead, "submit", { task, input }).submission);
+    f.call(f.lead, "accept", { task, ref, text: "Verified" });
+    const path = join(f.cwd, "next-lead");
+    f.call(f.lead, "transfer", { name: "successor", roleOut: path });
+    const successor = readRole(path)!;
+    const updated = structuredClone(plan);
+    updated.pilot.tasks.docs.criteria[0]!.proof = "Trace both paths in the revised guide.";
+    f.call(successor, "amend", {
+      input: updated, ref: String(readPilotOverview(f.db, f.id)!.version), text: "Clarify the review.",
+    });
+    const revised = { ...input, criteriaRevision: 2, artifact: "guide-v2" };
+    expect(f.call(successor, "submit", { task, input: revised }).state).toBe("review");
+    expect(f.call(successor, "brief", { task }).worker).toBe("successor");
+  } finally {
+    f.close();
+  }
 });

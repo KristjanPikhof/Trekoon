@@ -7,9 +7,9 @@ import { verifyConsumerAccess, verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
 import { orientation } from "./guidance";
 import { notifyAssignment } from "./messages";
-import { note } from "./record";
+import { note, resetForRevision } from "./record";
 import type { PilotRole } from "./role";
-import { type Work, assign, currentSubmission, requireAssignee, requireLead, stateAfterChange } from "./state";
+import { type Work, currentSubmission, requireAssignee, requireLead } from "./state";
 import {
   checkCommits,
   checkCoverage,
@@ -153,22 +153,13 @@ export function reviewAction(
       work.criteriaRevision++;
     }
     if (work.state === "accepted") {
-      mutations.updateTask(spec.id, { status: "in_progress" });
       if (p.row.status === "done") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
       flagConsumers(p, key, who.name);
     }
-    if (work.worker?.hash === "" && work.worker.name !== who.name) {
-      work.worker = assign(who.name, "");
-      mutations.updateTask(spec.id, { owner: who.name });
-    }
     if (last) work.superseded = last.id;
-    work.state = stateAfterChange(work);
-    work.review = null;
-    work.availableAt = null;
-    delete work.delivery;
+    resetForRevision(mutations, spec.id, work, who.name);
     p.state.featureProof = null;
     delete p.state.closure;
-    work.revision++;
     notifyAssignment(p, who.name, spec.id, action, reason);
     note(p, who.name, action, spec.id, reason);
     return { task: spec.id, state: work.state, criteriaRevision: work.criteriaRevision, next: "resume" };

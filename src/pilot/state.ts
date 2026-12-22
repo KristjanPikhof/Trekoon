@@ -90,11 +90,6 @@ export function emptyWork(): Work {
   };
 }
 
-export function stateAfterChange(work: Work): Work["state"] {
-  if (!work.worker) return "ready";
-  return work.state === "assigned" ? "assigned" : "returned";
-}
-
 export function currentSubmission(work: Work): Submission | null {
   const last = work.submissions.at(-1);
   return last && last.id !== work.superseded && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision
