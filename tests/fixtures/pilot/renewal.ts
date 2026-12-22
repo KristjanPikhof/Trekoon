@@ -6,7 +6,8 @@ export function renewalPlan() {
   const ui = plan.pilot.tasks.ui;
   Object.assign(ui, { independentReview: true });
   ui.criteria = [
-    { id: "resume", outcome: "Two callbacks for one saved action send one request.", proof: "Trace the action ID and request count." },
+    { id: "resume", outcome: "Two callbacks send the saved action once and clear it on success (saved is null).",
+      proof: "Trace the action ID, request count and final saved value." },
     { id: "denial", outcome: "Denial sends zero requests and preserves the action.", proof: "Trace the route, saved action and request count." },
   ];
   for (const criterion of [...ui.criteria, ...plan.pilot.criteria]) Object.assign(criterion, { proofKind: "file" });
