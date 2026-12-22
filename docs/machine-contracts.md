@@ -62,7 +62,7 @@ On `pilot brief` with lead action `verify`, `data.template` contains `submission
 
 Follow `data.guidance` on claim, brief and resume. For submission, subtask verification or closure, `data.template` contains the current revision and proof keys. Replace nulls with verified results. Add `--view guided` to brief or resume for `steps`.
 
-On those three commands, `--summary` omits the legacy `next` label, reference commands, recent activity, the full plan and empty optional fields. It preserves current criteria, dependencies, blockers, inbox messages, evidence and templates. Omit the flag for the full reply.
+On those three commands, `--summary` omits the legacy `next` label, reference commands, recent activity, the full plan and empty optional fields. It preserves current criteria, dependencies, blockers, inbox messages, evidence and templates. When `submission` is present, read `submission.id` and `submission.artifact` there. Empty board inboxes and unused optional reviews are omitted. Omit the flag for the full reply.
 
 An epic without `data.pilot` is an earlier tracker record. Its saved tree and dependencies remain available through `epic show <id> --all` and `epic waves`. See [earlier epics and scripts](commands.md#earlier-epics-and-scripts) when updating an integration.
 

@@ -275,7 +275,9 @@ for (const mode of ["--json", "--toon"]) {
           const assigned = await lead("self", "--task", key, "--summary");
           expect(assigned).toMatchObject({ state: "assigned", claimed: false, guidance: { action: "claim", actor: "Lead" } });
           expect(assigned.criteria).toBeUndefined();
-          const started = await lead("claim", "--task", assigned.taskId);
+          const started = await lead("claim", "--task", assigned.taskId, "--summary");
+          expect(started.review).toBeUndefined();
+          expect(started.boardInbox).toBeUndefined();
           expect(started.criteria).toEqual(input.pilot.tasks[key].criteria);
           expect(started.claimed).toBeTrue();
         }
@@ -331,6 +333,9 @@ for (const mode of ["--json", "--toon"]) {
         expect(check).toMatchObject({ submission: { id: ref, evidence: { resume: path("resume.log") } },
           review: { required: true, reviewer: "Reader" }, guidance: { action: "wait", actor: "Reader" } });
         expect(check.acceptanceBlockers.length).toBeGreaterThan(0);
+        expect(check.submissionId).toBeUndefined();
+        expect(check.latestArtifact).toBeUndefined();
+        expect(check.submission.artifact).toBeTruthy();
         const accept = () => ["--task", "ui", "--ref", ref, "--file", file("checks.json", renewalChecks("ui", ref))];
         const correction = () => ["--task", "ui", "--ref", ref, "--criterion", "resume", "--text", "Two requests. Expect one."];
         const approve = () => pilot("review", "review", ["--task", "ui", "--ref", ref, "--text", "Checked both traces.", "--decision", "approve"]);

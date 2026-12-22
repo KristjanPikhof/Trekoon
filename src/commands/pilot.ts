@@ -2,12 +2,14 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 
+import type { BoardInbox } from "../domain/conversation";
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
 import { publicPilotData } from "../io/public-text";
 import { formatPilotAction } from "../pilot/human-result";
 import { type PilotArgs, runPilotAction } from "../pilot/actions";
 import { readRole } from "../pilot/role";
+import type { PilotOverview } from "../pilot/workflow";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase } from "../storage/database";
 import { safeErrorMessage } from "./error-utils";
@@ -79,6 +81,15 @@ async function confirmRecovery(epicId: string): Promise<boolean> {
 /** Trim only the outer reply. Nested evidence and template keys belong to the plan. */
 function summaryView(data: Record<string, unknown>) {
   const { next, references, recent, plan, ...result } = data;
+  if (result.submission) {
+    // The full submitted revision already includes its ID and artifact.
+    delete result.submissionId;
+    delete result.latestArtifact;
+  }
+  const review = result.review as PilotOverview["tasks"][number]["review"] | undefined;
+  if (review && !review.required && !review.reviewer && !review.decision) delete result.review;
+  const board = result.boardInbox as BoardInbox | undefined;
+  if (board && !board.questions.length) delete result.boardInbox;
   for (const key of ["feedback", "latestArtifact", "inbox", "holds", "changes", "dependencies", "openSubtasks",
     "constraints", "sharedDecisions", "decisions", "returns", "reviews", "questions", "pendingQuestions"]) {
     const value = result[key];
