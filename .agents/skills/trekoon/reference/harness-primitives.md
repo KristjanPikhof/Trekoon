@@ -1,6 +1,10 @@
 # Roles and handoffs
 
-Launch each worker with only its assigned `TREKOON_ROLE_FILE`. Use a private
+When handing a whole epic to a lead who also implements it, state the finish line.
+
+> You own the whole epic as lead and implementer. Complete the task, submit proof, review the result, decide acceptance, run the integrated check and close the epic. Keep working until closure is verified or you need an external decision.
+
+Give workers only their assigned task. Launch each worker with only its assigned `TREKOON_ROLE_FILE`. Use a private
 directory outside every Git checkout and an unused path for each new grant.
 Point the environment variable at the file. The CLI reads the credential.
 Use `pilot resume` to identify your assignment. Keep the file contents out
