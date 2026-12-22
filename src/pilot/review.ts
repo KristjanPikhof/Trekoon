@@ -14,6 +14,7 @@ import {
   checkCommits,
   checkCoverage,
   checkSubmittedFiles,
+  externalReceipt,
   type Criterion,
   type Submission,
   makeSubmission,
@@ -101,7 +102,7 @@ export function reviewAction(
       for (const [key, spec] of Object.entries(p.plan.tasks)) {
         const work = p.state.tasks[spec.id]!;
         const last = currentSubmission(work);
-        const holds = taskHolds(p, key, work);
+        const holds = taskHolds(p, key, work, readiness);
         if (!last || work.state !== "accepted" || holds.length || work.verdicts.at(-1)?.submissionId !== last.id ||
           work.verdicts.at(-1)?.decision !== "accept") {
           throw Error("Resolve and accept every promised result. Check " + key + ". " + holds.join(" / "));
@@ -117,24 +118,23 @@ export function reviewAction(
     if (p.state.featureProof) {
       if (!previous || previous.version !== input.version || previous.revision !== requiredText(input.revision, "revision") ||
         previous.observed !== requiredText(input.observed, "observed") || !isDeepStrictEqual({ ...p.state.featureProof }, { ...proof }) ||
-        !isDeepStrictEqual(previous.external ?? {}, input.external ?? {})) {
+        Object.entries(previous.external ?? {}).some(([ref, receipt]) =>
+          !isDeepStrictEqual(receipt, externalReceipt(input.external, ref, "closure")))) {
         throw Error("Already closed with different or historical proof. Resume to inspect it.");
       }
       return { state: "accepted", proof, closure: previous, next: "complete" };
     }
-    const checked = verifyReferences(cwd, p.plan.criteria, proof, input.external);
     if (input.version !== p.row.version) throw Error("Refresh pilot resume and verify the current version before closing.");
     const revision = requiredText(input.revision, "revision of the integrated run");
     const observed = requiredText(input.observed, "observed results of the integrated run");
-    const run = verifyReferences(cwd, [], {}, input.external, revision);
-    const files = [...checked.files ?? [], ...run.files ?? []];
-    if (!files.length && !checked.external && !run.external && !/^(?:git:)?(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(revision)) {
+    const { files = [], external } = verifyReferences(cwd, p.plan.criteria, proof, input.external, { revision });
+    if (!files.length && !external && !/^(?:git:)?(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(revision)) {
       throw Error("Pin the integrated run to a file, verified external reference or full Git revision.");
     }
     const closure = {
       version: p.row.version, revision, observed, verifiedBy: who.name, submissions: submits,
       snapshots: Object.fromEntries(files.map(file => [file.ref, file.sha256])),
-      ...(checked.external || run.external ? { external: { ...checked.external, ...run.external } } : {}),
+      ...(external ? { external } : {}),
     };
     p.state.featureProof = proof;
     p.state.closure = closure;

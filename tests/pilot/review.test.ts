@@ -70,9 +70,10 @@ test("review the exact revision, return one criterion, release a usable dependen
     const close = (data: unknown) => f.call(f.lead, "close", { input: data });
     const events = () => f.db.query("SELECT count(*) AS n FROM events").get();
     const before = events();
-    for (const proof of [{}, { journey: "./missing.log" }, { ...input.proof, extra: "unsupported" }]) {
+    for (const proof of [{}, { ...input.proof, extra: "unsupported" }]) {
       expect(() => close({ ...input, proof })).toThrow();
     }
+    expect(() => close({ ...input, proof: { journey: "./missing.log" } })).toThrow("proof.journey");
     expect(() => close({ ...input, proof: { journey: "All tasks approved" } })).toThrow("integrated run");
     expect(f.call(f.lead, "resume")).toEqual(ready);
     expect(events()).toEqual(before);
@@ -194,4 +195,25 @@ test("a lead cannot accept a local proof file replaced after submission", () => 
   } finally {
     f.close();
   }
+});
+
+test("closing twice compares the external receipt that was verified, including its revision", () => {
+  const f = openFixture({ ...fixture, tasks: [fixture.tasks[2]], deps: [],
+    pilot: { ...fixture.pilot, tasks: { docs: fixture.pilot.tasks.docs }, questions: [], deliverables: [] } });
+  try {
+    const worker = f.worker("docs");
+    f.call(worker, "claim");
+    const result = f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: "guide-v1",
+      summary: "Checked", evidence: { guide: "Both responses" } } });
+    f.call(f.lead, "accept", { task: "docs", ref: String(result.submission), text: "Verified" });
+    const url = "https://example.test/trace";
+    const version = f.call(f.lead, "resume").version;
+    const close = (revision: string) => f.call(f.lead, "close", { input: {
+      version, revision: "integrated-v1", observed: "Both paths", proof: { journey: url },
+      external: { [url]: { revision, accessProof: " Read both traces. " } },
+    } });
+    const first = close(" run-1 ");
+    expect(close(" run-1 ")).toEqual(first);
+    expect(() => close(" run-2 ")).toThrow("Already closed");
+  } finally { f.close(); }
 });

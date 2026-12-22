@@ -93,10 +93,20 @@ function referenceKind(cwd: string, ref: string, expected?: ProofKind): ProofKin
   return expected === "file" || looksLikeFile(cwd, ref) ? "file" : "note";
 }
 
+export function externalReceipt(receipts: unknown, ref: string, label: string) {
+  const receipt = objectInput(objectInput(receipts ?? {})[ref] ?? {});
+  return {
+    revision: requiredText(receipt.revision, "external revision for " + label),
+    accessProof: requiredText(receipt.accessProof, "external accessProof for " + label),
+  };
+}
+
 export function verifyReferences(
-  cwd: string, criteria: readonly Criterion[], evidence: Record<string, string>,
-  receipts?: unknown, artifact?: string, saved?: SubmittedFile[],
+  cwd: string, criteria: readonly Criterion[], evidence: Record<string, string>, receipts: unknown,
+  target: { artifact: string; saved?: SubmittedFile[] } | { revision: string },
 ) {
+  const saved = "artifact" in target ? target.saved : undefined;
+  const field = "artifact" in target ? "evidence" : "proof";
   const files: SubmittedFile[] = [];
   const external: Receipts = Object.create(null);
   function verify(label: string, ref: string, expected?: ProofKind) {
@@ -111,11 +121,7 @@ export function verifyReferences(
       catch { throw Error("Supply an available full Git commit for " + label + "."); }
     } else if (kind === "external") {
       stableUrl(ref);
-      const receipt = objectInput(objectInput(receipts ?? {})[ref] ?? {});
-      external[ref] = {
-        revision: requiredText(receipt.revision, "external revision for " + label),
-        accessProof: requiredText(receipt.accessProof, "external accessProof for " + label),
-      };
+      external[ref] = externalReceipt(receipts, ref, label);
     } else if (saved) {
       if (!file || !matchesSnapshot(file)) {
         throw Error("Submitted evidence changed or disappeared for " + label + ". Restore it or resubmit.");
@@ -130,9 +136,10 @@ export function verifyReferences(
     }
   }
   for (const [id, ref] of Object.entries(evidence)) {
-    verify("evidence." + id, ref, criteria.find(c => c.id === id)?.proofKind);
+    verify(field + "." + id, ref, criteria.find(c => c.id === id)?.proofKind);
   }
-  if (artifact) verify("artifact", artifact);
+  if ("artifact" in target) verify("artifact", target.artifact);
+  else verify("revision", target.revision);
   return { ...(files.length ? { files } : {}), ...(Object.keys(external).length ? { external } : {}) };
 }
 
@@ -160,7 +167,7 @@ export function makeSubmission(
   const gaps = strings(input.gaps ?? [], "gaps");
   const evidence = proofMap(input.evidence, criteria);
   return {
-    ...verifyReferences(cwd, criteria, evidence, input.external, artifact),
+    ...verifyReferences(cwd, criteria, evidence, input.external, { artifact }),
     id: randomUUID(),
     assignment,
     criteriaRevision: revision,
@@ -182,7 +189,9 @@ export function checkCoverage(criteria: readonly Criterion[], evidence: Record<s
 }
 
 export function checkSubmittedFiles(cwd: string, submission: Submission, criteria: readonly Criterion[] = []): void {
-  verifyReferences(cwd, criteria, submission.evidence, submission.external, submission.artifact.trim(), submission.files ?? []);
+  verifyReferences(cwd, criteria, submission.evidence, submission.external, {
+    artifact: submission.artifact.trim(), saved: submission.files ?? [],
+  });
 }
 
 export function publicSubmission(submission: Submission | null) {
