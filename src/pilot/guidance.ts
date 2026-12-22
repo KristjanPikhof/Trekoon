@@ -55,10 +55,10 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
   if (state === "assigned") return act("claim", "Read the assignment.", "Active task with criteria.");
   const step = brief.openSubtasks[0];
   if (step) return act("subtask", step.description, "Verification recorded.", ["--text"], " --ref " + step.id);
-  const instructions = brief.criteria.some(c => c.proofKind === "file")
-    ? " Save test output to a file. Create submission.json using the file path for evidence."
-    : " Create submission.json with evidence for each criterion.";
-  return act("submit", (brief.feedback?.reason ?? "Verify all criteria.") + instructions, "New submission ID.", ["--file submission.json"]);
+  const proof = brief.criteria.some(c => c.proofKind === "file") ? " Link saved output for file proof." : "";
+  const check = brief.feedback?.decision === "return" ? "Fix all findings. Retest every criterion." : "Test every criterion.";
+  return act("submit", check + " Compare actual output with expectations. Fill data.template, keeping criteriaRevision." + proof,
+    "New submission ID.", ["--file submission.json"]);
 }
 
 export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: PilotTaskPlan) => string[]) {

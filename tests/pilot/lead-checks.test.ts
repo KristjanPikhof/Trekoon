@@ -30,7 +30,7 @@ test("only the lead can check a revision, return all failures and verify every c
   try {
     const task = "docs";
     const worker = f.worker(task);
-    f.call(worker, "claim");
+    expect(f.call(worker, "claim").guidance).toMatchObject({ reason: expect.stringContaining("keeping criteriaRevision") });
     const submit = () => String(f.call(worker, "submit", { input: {
       criteriaRevision: 1, artifact: "report", summary: "Both paths", evidence: { resume: "trace A", denial: "trace B" },
     } }).submission);
@@ -50,7 +50,9 @@ test("only the lead can check a revision, return all failures and verify every c
     expect(returned).toMatchObject({ state: "returned", worker: task, handoff: expect.stringContaining("Wake") });
     expect(f.call(f.lead, "verify", request)).toEqual(returned);
     expect(f.call(f.lead, "resume").tasks).toContainEqual(expect.objectContaining({ state: "returned", worker: task }));
-    expect(f.call(worker, "resume").feedback).toMatchObject({
+    const resumed = f.call(worker, "resume");
+    expect(resumed.guidance).toMatchObject({ reason: expect.stringContaining("Retest every criterion") });
+    expect(resumed.feedback).toMatchObject({
       checks: first.input.checks, reason: "resume: Send once\ndenial: Lost the action. Keep it on denial.",
     });
     const second = verify(submit(), { resume, denial });

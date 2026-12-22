@@ -18,6 +18,7 @@ test("an incomplete submission identifies the missing denial proof at review", (
   try {
     const first = makeSubmission(dir, data, criteria, 1, "hand-off", "client");
     expect(() => checkCoverage(criteria, first.evidence)).toThrow("denial");
+    expect(() => makeSubmission(dir, {}, criteria, 1, "hand-off", "client")).toThrow("Copy criteriaRevision");
     expect(() => makeSubmission(dir, data, criteria, 2, "hand-off", "client")).toThrow("Criteria changed");
     expect(() => checkCommits(dir, ["HEAD"])).toThrow("full Git");
     expect(() => checkCommits(dir, ["a".repeat(40)])).toThrow("unavailable");

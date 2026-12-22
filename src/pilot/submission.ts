@@ -183,6 +183,7 @@ export function makeSubmission(
   author: string,
 ): Submission {
   const input = objectInput(data);
+  if (input.criteriaRevision == null) throw Error("Copy criteriaRevision from the current submission template.");
   if (input.criteriaRevision !== revision) throw Error("Criteria changed. Refresh your brief before submitting.");
   const artifact = requiredText(input.artifact, "artifact with the exact revision or snapshot");
   if (!meaningful(input.summary)) throw Error("Supply summary with the observed result.");
