@@ -18,20 +18,20 @@ The single task gets a supplied contract. The three-task example adds the API an
 - Failure includes a bad submission, negative review and return. Recovery covers the corrected submission, stale acceptance attempt, reread, fresh review and acceptance. Execution includes setup, delivery, integrated proof and confirmation.
 - A reread repeats an identical read command. The two retries are the corrected submission and corrected acceptance. Full create and summary isolate field selection with the same quality checks. Neither comparison row adds to totals.
 
-## Compact replies at `20dc9cf7`
+## Compact replies at `75fc269b`
 
 The benchmark fails if the 20-task delegated run uses as many tokens as 9.1.0 or more in either encoding. It also checks that the worker can fill the template from the first claim and that the reviewer and lead see the intended submission ID.
 
 | Tasks | Assignment | JSON 9.1.0 | JSON compact | TOON 9.1.0 | TOON compact |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 1 | Lead | 5,474 | 4,529 | 5,810 | 4,939 |
-| 3 | Lead | 8,993 | 6,851 | 9,417 | 7,366 |
-| 20 | Lead | 31,739 | 22,202 | 33,047 | 23,699 |
-| 1 | Delegated | 7,185 | 6,178 | 7,555 | 6,646 |
-| 3 | Delegated | 11,067 | 9,728 | 11,588 | 10,367 |
-| 20 | Delegated | 37,491 | 32,205 | 39,395 | 34,448 |
+| 1 | Lead | 5,727 | 4,688 | 6,051 | 5,083 |
+| 3 | Lead | 9,099 | 6,940 | 9,488 | 7,441 |
+| 20 | Lead | 31,523 | 22,693 | 32,844 | 24,198 |
+| 1 | Delegated | 7,082 | 6,154 | 7,458 | 6,605 |
+| 3 | Delegated | 11,060 | 9,684 | 11,594 | 10,322 |
+| 20 | Delegated | 37,398 | 32,214 | 39,146 | 34,441 |
 
-For 20 delegated tasks the complete run saved 14.1% in JSON and 12.6% in TOON. Planning saved 7,423 JSON tokens and 7,285 TOON tokens. Everything after planning cost an extra 2,137 and 2,338 tokens respectively. The two formats carried the same data. JSON needed fewer tokens overall in this example.
+For 20 delegated tasks the complete run saved 13.9% in JSON and 12.0% in TOON. Planning saved 7,425 JSON tokens and 7,249 TOON tokens. Everything after planning cost an extra 2,241 and 2,544 tokens respectively. The two formats carried the same data. JSON needed fewer tokens overall in this example.
 
 ## Earlier self-assignment run at `b06a62ed`
 
