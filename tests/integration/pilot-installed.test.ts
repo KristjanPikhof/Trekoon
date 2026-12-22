@@ -112,7 +112,18 @@ test(
       await command("lead", "assign", ["--task", "ui", "--name", "client", "--role-out", path("client")], "held");
       await command("lead", "resolve", ["--ref", "0", "--text", "Use /sign-in."]);
       await assign("ui", "client");
-      const ui = (await command("client", "claim")).taskId;
+      const claim = await command("client", "claim");
+      const ui = claim.taskId;
+      expect(claim).toMatchObject({
+        sharedDecisions: plan.pilot.decisions, constraints: plan.pilot.constraints,
+        decisions: [{ answer: "Use /sign-in." }],
+        dependencies: [{ submissionId: a.submission, availableAt: "schema-v1.json" }],
+        openSubtasks: [{ id: expect.any(String), description: "Check the sign-in screen." }],
+      });
+      const resumed = await command("client", "resume");
+      for (const key of ["sharedDecisions", "decisions", "dependencies", "criteria", "criteriaRevision", "revision"]) {
+        expect(resumed[key]).toEqual(claim[key]);
+      }
       const first = await submit("client", "ui", 1, { resume: "success.log" }, "recording-v1");
       await command("lead", "return", [
         "--task",
@@ -125,6 +136,10 @@ test(
         "Show sign-in after denial.",
       ]);
       await command("lead", "transfer", ["--name", "Morgan", "--role-out", path("fresh")]);
+      expect(await command("client", "resume")).toMatchObject({
+        feedback: { criterion: "denial", reason: "Show sign-in after denial." }, latestArtifact: "recording-v1",
+        submissionId: first.submission,
+      });
       const recovery = await command("fresh", "history", ["--task", "ui"]);
       expect(recovery.verdicts[0]).toMatchObject({ criterion: "denial", submissionId: first.submission });
       expect(recovery.submissions[0].artifact).toBe("recording-v1");

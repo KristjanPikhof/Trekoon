@@ -32,6 +32,8 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
     brief.title,
     `Feature goal: ${brief.intent}`,
     `Task outcome: ${brief.outcome}`,
+    ...brief.sharedDecisions.map(d => "Decision  " + d),
+    ...brief.openSubtasks.map(step => "Verify  " + step.title + " [" + step.id + "]  " + step.description),
     ...brief.decisions.map((d) => d.question + " " + d.answer),
     ...brief.constraints.map((c) => `Constraint: ${c}`),
     ...brief.criteria.map((c) => `${c.id} — ${c.outcome} Proof: ${c.proof}`),
@@ -39,7 +41,8 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
       `Needs ${d.title}: ${d.result}${d.availableAt ? ` (${d.availableAt})` : ""}`
     ),
     ...brief.holds.map((hold) => `Waiting: ${hold}`),
-    ...(brief.feedback ? [`Latest feedback: ${brief.feedback.reason}`] : []),
+    ...(brief.feedback ? [[brief.feedback.criterion, brief.feedback.reason, brief.latestArtifact].filter(Boolean).join("  ")] : []),
+    ...brief.changes.map(change => change.action + "  " + change.detail),
     ...(nextCommand ? [`Next: ${nextCommand}`] : [
       `Next: ${brief.next}. Resume your assignment with trekoon pilot resume ${brief.epicId}.`,
       `Submission and review history: trekoon ${brief.references.history}`,

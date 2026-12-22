@@ -251,9 +251,14 @@ export function nextAction(state: string): string {
   };
   return next[state] ?? "resume";
 }
-export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work) {
+export function briefFor(db: Database, p: Pilot, key: string, spec: PilotTaskPlan, work: Work) {
   const holds = taskHolds(p, key, work);
   const state = currentState(work, holds);
+  const openSubtasks = db.query<{ id: string; title: string; description: string }, [string]>(
+    "SELECT id,title,description FROM subtasks WHERE task_id=? AND status!='done' ORDER BY id",
+  ).all(spec.id);
+  const last = currentSubmission(work);
+  const feedback = work.verdicts.findLast(v => v.submissionId === last?.id) ?? null;
   return {
     epicId: p.row.epic_id,
     intent: p.plan.outcome,
@@ -262,6 +267,8 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     outcome: spec.outcome,
     constraints: p.plan.constraints,
     criteria: work.criteria ?? spec.criteria,
+    sharedDecisions: p.plan.decisions,
+    openSubtasks,
     decisions: p.plan.questions.flatMap((question, index) => {
       const answer = p.state.answers[index];
       return answer && (!question.tasks.length || question.tasks.includes(key))
@@ -275,13 +282,15 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     holds,
     worker: work.worker?.name ?? null,
     review: reviewStatus(spec, work),
-    feedback: work.verdicts.at(-1) ?? null,
-    latestArtifact: work.submissions.at(-1)?.artifact ?? null,
+    feedback,
+    latestArtifact: last?.artifact ?? null,
+    ...(last ? { submissionId: last.id } : {}),
     changes: p.state.history.filter((h) =>
       h.task === spec.id &&
       ["criteria", "plan changed", "prerequisite reopened", "continue", "reopen"].includes(h.action)
     ).slice(-2),
-    next: nextAction(state),
+    next: state === "returned" ? "Correct the finding, rerun every criterion and submit fresh evidence."
+      : state === "active" && openSubtasks.length ? "verify subtask" : nextAction(state),
     references: {
       plan: "epic show " + p.row.epic_id,
       history: "pilot history " + p.row.epic_id + " --task " + spec.id,
@@ -294,6 +303,6 @@ export function readPilotBrief(db: Database, epicId: string, taskId: string) {
     const p = loadPilot(db, epicId);
     if (!p) return null;
     const { key, spec, work } = taskFor(p, taskId);
-    return briefFor(p, key, spec, work);
+    return briefFor(db, p, key, spec, work);
   })();
 }

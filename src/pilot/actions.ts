@@ -140,7 +140,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       boardInbox: boardInbox(db, epicId, selected ? { ...recipient, taskId: selected.spec.id } : recipient),
     } : {};
     if (selected) {
-      const brief = briefFor(p, selected.key, selected.spec, selected.work);
+      const brief = briefFor(db, p, selected.key, selected.spec, selected.work);
       const last = currentSubmission(selected.work);
       const submission = publicSubmission(last);
       const pending = brief.state === "review" && last;
@@ -291,7 +291,7 @@ function perform(
     requireAssignee(who, spec.id, work, p.row.lead_name);
     allowStart(p, key, cwd);
     if (work.state === "active" || work.state === "returned") {
-      return { ...briefFor(p, key, spec, work), claimed: false };
+      return { ...briefFor(db, p, key, spec, work), claimed: false };
     }
     if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
     work.state = "active";
@@ -302,5 +302,5 @@ function perform(
   }
   work.revision++;
   note(p, who.name, action, spec.id, work.worker?.name ?? "");
-  return { ...briefFor(p, key, spec, work), claimed: action === "claim" };
+  return { ...briefFor(db, p, key, spec, work), claimed: action === "claim" };
 }
