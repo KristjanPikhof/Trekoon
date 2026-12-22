@@ -8,33 +8,38 @@ import plan from "../fixtures/pilot/session-renewal.json";
 
 const launcher = process.env.TREKOON_TEST_LAUNCHER ?? fileURLToPath(new URL("../../bin/trekoon", import.meta.url));
 
+function installedProject() {
+  const cwd = mkdtempSync(join(tmpdir(), "trekoon-installed-"));
+  const path = (name: string) => join(cwd, name);
+  const file = (name: string, value: unknown) => {
+    writeFileSync(path(name), JSON.stringify(value));
+    return path(name);
+  };
+  async function run(role: string | null, args: string[], failure?: string) {
+    const env = { ...process.env };
+    delete env.TREKOON_ROLE_FILE;
+    if (role) env.TREKOON_ROLE_FILE = path(role);
+    const proc = Bun.spawn([launcher, "--json", ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (failure) {
+      expect(code).not.toBe(0);
+      expect(stderr).toContain(failure);
+      return {};
+    }
+    if (code !== 0) throw Error(stderr);
+    return JSON.parse(stdout).data;
+  }
+  return { cwd, path, file, run };
+}
+
 test(
   "a fresh launcher resumes the exact returned revision and only accepted results release dependent work",
   async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "trekoon-installed-"));
-    const path = (name: string) => join(cwd, name);
-    const file = (name: string, value: unknown) => {
-      writeFileSync(path(name), JSON.stringify(value));
-      return path(name);
-    };
-    async function run(role: string | null, args: string[], failure?: string) {
-      const env = { ...process.env };
-      delete env.TREKOON_ROLE_FILE;
-      if (role) env.TREKOON_ROLE_FILE = path(role);
-      const proc = Bun.spawn([launcher, "--json", ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
-      const [stdout, stderr, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
-      if (failure) {
-        expect(code).not.toBe(0);
-        expect(stderr).toContain(failure);
-        return {};
-      }
-      if (code !== 0) throw Error(stderr);
-      return JSON.parse(stdout).data;
-    }
+    const { cwd, path, file, run } = installedProject();
     try {
       const data = await run(null, [
         "epic",
@@ -89,8 +94,11 @@ test(
           "--file",
           file(task + ".json", { summary: "Checked " + artifact, criteriaRevision: revision, artifact, evidence }),
         ]);
+      file("schema-v1.json", { renewed: 200, denied: 401 });
+      file("fixture.log", { checked: [200, 401] });
+      file("success.log", { requests: 1 });
+      file("failure.log", { requests: 0, route: "/sign-in", saved: true });
       const a = await submit("replacement", "api", 1, { contract: "fixture.log" }, "schema-v1.json");
-      writeFileSync(path("schema-v1.json"), "Renewal and denial fixture");
       await command("lead", "accept", [
         "--task",
         "api",
@@ -105,7 +113,7 @@ test(
       await command("lead", "resolve", ["--ref", "0", "--text", "Use /sign-in."]);
       await assign("ui", "client");
       const ui = (await command("client", "claim")).taskId;
-      const first = await submit("client", "ui", 1, { resume: "success.mov" }, "recording-v1");
+      const first = await submit("client", "ui", 1, { resume: "success.log" }, "recording-v1");
       await command("lead", "return", [
         "--task",
         "ui",
@@ -121,7 +129,7 @@ test(
       expect(recovery.verdicts[0]).toMatchObject({ criterion: "denial", submissionId: first.submission });
       expect(recovery.submissions[0].artifact).toBe("recording-v1");
       await command("lead", "resume", [], "revoked");
-      const proofs = { resume: "success.mov", denial: "failure.mov" };
+      const proofs = { resume: "success.log", denial: "failure.log" };
       const second = await submit("client", "ui", 1, proofs, "recording-v2");
       await command("fresh", "criteria", [
         "--task",
