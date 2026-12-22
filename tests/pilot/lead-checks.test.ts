@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { leadChecks } from "../../src/pilot/submission";
 import plan from "../fixtures/pilot/session-renewal.json";
+import { openFixture } from "./fixture";
 
 const criteria = plan.pilot.tasks.ui.criteria;
 const resume = { pass: "One saved request sent" };
@@ -20,4 +21,37 @@ test("lead checks reject stale, missing, ambiguous or unknown results", () => {
   for (const value of [null, true, "pass", {}, { pass: " " }, { pass: "TODO" }, { fail: "Two" }, { ...denial, ...resume }]) {
     expect(() => check({ resume: value, denial })).toThrow("checks.resume");
   }
+});
+
+test("only the lead can check a revision, return all failures and verify every correction again", () => {
+  const data = structuredClone(plan);
+  data.pilot.tasks.docs.criteria = criteria;
+  const f = openFixture(data);
+  try {
+    const task = "docs";
+    const worker = f.worker(task);
+    f.call(worker, "claim");
+    const submit = () => String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "report", summary: "Both paths", evidence: { resume: "trace A", denial: "trace B" },
+    } }).submission);
+    const verify = (ref: string, checks: unknown) => ({ task, ref, input: { submissionId: ref, checks } });
+    const first = verify(submit(), { resume: { fix: "Send once" }, denial });
+    expect(() => f.call(worker, "verify", first)).toThrow("lead");
+    const request = { ...first, requestId: "first" };
+    expect(f.call(f.lead, "verify", request).state).toBe("returned");
+    expect(f.call(f.lead, "verify", request).state).toBe("returned");
+    expect(f.call(worker, "resume").feedback).toMatchObject({
+      checks: first.input.checks, reason: "resume: Send once\ndenial: Lost the action. Keep it on denial.",
+    });
+    const second = verify(submit(), { resume, denial });
+    expect(() => f.call(f.lead, "verify", first)).toThrow("stale");
+    expect(() => f.call(f.lead, "verify", { ...second, input: first.input })).toThrow("Stale");
+    expect(f.call(f.lead, "verify", second).state).toBe("returned");
+    const third = verify(submit(), { resume, denial: { pass: "Saved action retained" } });
+    expect(() => f.call(f.lead, "verify", verify(third.ref, { denial }))).toThrow("resume");
+    expect(f.call(f.lead, "verify", third).state).toBe("accepted");
+    expect(f.call(f.lead, "verify", third).state).toBe("accepted");
+    expect(f.call(f.lead, "history", { task }).verdicts).toMatchObject([first, second, third].map(({ ref, input }) =>
+      ({ submissionId: ref, checks: input.checks })));
+  } finally { f.close(); }
 });

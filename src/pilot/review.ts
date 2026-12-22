@@ -18,6 +18,7 @@ import {
   type Criterion,
   type Submission,
   makeSubmission,
+  leadChecks,
   requiredText,
   objectInput,
   proofMap,
@@ -262,11 +263,26 @@ export function reviewAction(
       },
     });
   }
+  const verified = action === "verify" ? leadChecks(args.input, last.id, criteria) : null;
+  let criterion = args.criterion;
+  let text = args.text;
+  if (verified) {
+    const { checks, fixes } = verified;
+    action = fixes.length ? "return" : "accept";
+    criterion = fixes[0];
+    text = (fixes.length ? fixes : Object.keys(checks)).map(id => {
+      const result = checks[id]!;
+      return id + ": " + ("fix" in result ? result.fix : result.pass);
+    }).join("\n");
+  }
   if (action === "accept" && work.state === "accepted") {
+    if (verified && !isDeepStrictEqual({ ...verified.checks }, work.verdicts.at(-1)?.checks)) {
+      throw Error("Already accepted with different checks. Reopen to review again.");
+    }
     return { state: "accepted", submission: last.id, next: "resume" };
   }
   if (work.state !== "review") throw Error("This submission is no longer awaiting review.");
-  const reason = requiredText(args.text, "the review finding");
+  const reason = requiredText(text, "the review finding");
   if (action === "review") {
     if (who.kind !== "reviewer" || who.taskId !== spec.id || who.name === last.author) {
       throw Error("This review requires the assigned independent reviewer.");
@@ -287,7 +303,7 @@ export function reviewAction(
     };
   } else if (action === "return" || action === "accept") {
     if (action === "return") {
-      if (!criteria.some((c) => c.id === args.criterion)) throw Error("Name the unmet criterion with --criterion.");
+      if (!criteria.some((c) => c.id === criterion)) throw Error("Name the unmet criterion with --criterion.");
       work.state = "returned";
     } else {
       const blockers = acceptanceBlockers(db, cwd, spec, work, last);
@@ -301,13 +317,14 @@ export function reviewAction(
       submissionId: last.id,
       actor: who.name,
       decision: action,
-      criterion: args.criterion ?? null,
+      criterion: criterion ?? null,
+      ...(verified ? { checks: verified.checks } : {}),
       reason,
       at: Date.now(),
     });
   } else throw Error("Unknown pilot action.");
   work.revision++;
-  if (action === "return") notifyAssignment(p, who.name, spec.id, "return", args.criterion + ": " + reason);
+  if (action === "return") notifyAssignment(p, who.name, spec.id, "return", verified ? reason : criterion + ": " + reason);
   const finding = action === "review" ? [args.decision, work.review?.criterion, reason].filter(Boolean).join(" ") : reason;
   note(p, who.name, action, spec.id, last.id + " " + finding);
   return {

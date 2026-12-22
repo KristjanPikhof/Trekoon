@@ -114,6 +114,8 @@ const PILOT_HELP = [
   "submit                       Supply the assignment evidence with --file <submission.json>.",
   "brief | resume               Add --view guided for extra steps. Claim includes the submission template.",
   "close                        Supply version, revision, observed and proof with --file proof.json.",
+  "verify                       Lead checks every criterion with --task, --ref and --file checks.json.",
+  "                             Any fix returns the submission. All passes allow acceptance.",
   "review                       Use --ref <submission-id> --text <reason> with --decision approve",
   "                             or --decision request-changes --criterion <id>.",
   "deliver                      Use --task <producer> --ref <accepted-submission-id> and",

@@ -25,6 +25,7 @@ const ACTIONS = new Set([
   "submit",
   "return",
   "accept",
+  "verify",
   "review",
   "close",
   "resolve",
@@ -48,7 +49,7 @@ function readInput(path: string, action: string): unknown {
   try {
     fd = openSync(path, "r");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "close"].includes(action)) throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "verify", "close"].includes(action)) throw error;
     throw Error("Input file missing. Copy data.template from the guided view, fill it with actual results and save it at the --file path. Then retry.");
   }
   try {
@@ -151,7 +152,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
     const task = parsed.options.get("task");
-    const scope = action === "submit" && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
+    const scope = ["submit", "verify", "accept"].includes(action ?? "") && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
     return failResult({
       command,
       data: {

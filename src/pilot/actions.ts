@@ -236,7 +236,7 @@ export function runPilotAction(
   return changePilot(db, cwd, epicId, (p, mutations) => {
     const who = actor(p, args);
     // Authorize before replay. Scope IDs to the grant so a replacement cannot inherit an old reply.
-    const key = args.requestId !== undefined && ["submit", "review", "accept", "return"].includes(action)
+    const key = args.requestId !== undefined && ["submit", "review", "verify", "accept", "return"].includes(action)
       ? fingerprint(who.secret + requiredText(args.requestId, "--request-id")) : null;
     const signature = key ? fingerprint(JSON.stringify([
       action, args.task, args.ref, args.criterion, args.decision, args.text, args.target, args.input,
