@@ -9,6 +9,7 @@ import { createBoardApiHandler } from "../../src/board/routes";
 import { runTask } from "../../src/commands/task";
 import { MutationService } from "../../src/domain/mutation-service";
 import { openTrekoonDatabase, type TrekoonDatabase, writeTransaction } from "../../src/storage/database";
+import { rollbackDatabase } from "../../src/storage/migrations";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { syncPull } from "../../src/sync/service";
 
@@ -139,4 +140,14 @@ test("sync acknowledges applied pilot events once and rejects a legacy replay to
   expect(() => syncPull(cwd, "bypass")).toThrow("authorized pilot action");
   expect(db.query("SELECT title, version FROM tasks WHERE id = ?").get(task.id)).toEqual(before);
   expect(db.query("SELECT 1 FROM sync_cursors WHERE source_branch = 'bypass'").get()).toBeNull();
+});
+
+test("a legacy pilot writer cannot bypass an explicit review or roll back its guard", () => {
+  const { db } = fixture();
+  expect(() => db.run("INSERT OR IGNORE INTO pilot_write_scope(id) VALUES (1)")).toThrow("Upgrade");
+  expect(() => rollbackDatabase(db, 15)).toThrow("0016_explicit_review_writer");
+  withPilotWrite(db, () => withPilotWrite(db, () => {
+    expect(db.query("SELECT protocol FROM pilot_write_scope").get()).toEqual({ protocol: 2 });
+  }));
+  expect(db.query("SELECT * FROM pilot_write_scope").all()).toEqual([]);
 });

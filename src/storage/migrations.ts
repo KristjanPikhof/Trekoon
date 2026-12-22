@@ -657,6 +657,26 @@ const MIGRATIONS: readonly Migration[] = [
       db.exec("DROP TABLE conversation_applied_events; DROP TABLE conversation_messages;");
     },
   },
+  {
+    version: 16,
+    name: "0016_explicit_review_writer",
+    up(db: Database): void {
+      // Older clients ignore unknown migration numbers and use INSERT OR IGNORE.
+      // Abort their transaction before they can accept a negative review.
+      if (!tableHasColumn(db, "pilot_write_scope", "protocol")) {
+        db.exec("ALTER TABLE pilot_write_scope ADD COLUMN protocol INTEGER;");
+      }
+      db.exec(`CREATE TRIGGER IF NOT EXISTS require_explicit_review_writer BEFORE INSERT ON pilot_write_scope
+        WHEN NEW.protocol IS NOT 2
+        BEGIN SELECT RAISE(ABORT, 'Upgrade the Trekoon CLI and skill for explicit review decisions.'); END;`);
+    },
+    down(db: Database): void {
+      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
+        throw migrationDownUnsupported("0016_explicit_review_writer", 16);
+      }
+      db.exec("DROP TRIGGER require_explicit_review_writer; ALTER TABLE pilot_write_scope DROP COLUMN protocol;");
+    },
+  },
 ];
 
 function migrationTableExists(db: Database): boolean {

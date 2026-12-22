@@ -86,7 +86,7 @@ export function translatePilotWriteError(error: unknown): unknown {
 /** Trusted pilot actions verify role and assignment inside this synchronous transaction. */
 export function withPilotWrite<T>(db: Database, action: () => T extends PromiseLike<unknown> ? never : T): T {
   return db.transaction(() => {
-    const acquired = db.query("INSERT OR IGNORE INTO pilot_write_scope(id) VALUES (1)").run();
+    const acquired = db.query("INSERT OR IGNORE INTO pilot_write_scope(id, protocol) VALUES (1, 2)").run();
     const result = action();
     if (result && typeof (result as { then?: unknown }).then === "function") {
       throw new TypeError("Pilot writes require a synchronous callback.");
