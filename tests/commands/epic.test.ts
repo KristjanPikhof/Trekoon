@@ -3,9 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { decode } from "@toon-format/toon";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { EPIC_PLAN_MAX_BYTES, runEpic } from "../../src/commands/epic";
+import { renderResult } from "../../src/io/output";
+import { renewalPlan } from "../fixtures/pilot/renewal";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
 import { withLegacyMutations } from "../fixtures/legacy";
@@ -1109,4 +1112,30 @@ test("disabling enrollment keeps existing pilots readable and blocks previews an
   expect(cli(["epic","show",epicId]).exitCode).toBe(0);
   expect(cli(["epic","create","--title","Ordinary","--description","Legacy plan"]).exitCode).toBe(1);
   expect(readStorageCounts(cwd)).toEqual(before);
+});
+
+test("summary confirms exactly the reviewed input and preserves holds in both machine formats", async () => {
+  const cwd = createWorkspace();
+  const plan = renewalPlan();
+  const create = (...args: string[]) => {
+    writeFileSync(join(cwd, "plan.json"), JSON.stringify(plan));
+    return runEpic({ cwd, mode: "json", args: ["create", "--from-file", "plan.json", ...args] });
+  };
+  expect((await create("--summary", "yes")).ok).toBeFalse();
+  const preview = await create("--dry-run", "--summary", "--quality", "strict");
+  expect(preview.data).toHaveProperty("pilot");
+  expect(readStorageCounts(cwd).events).toBe(0);
+  const saved = await create("--summary", "--quality", "strict");
+  const fingerprint = (preview.data as { fingerprint: string }).fingerprint;
+  expect(saved.data).toMatchObject({ fingerprint, counts: { tasks: 3 }, warnings: 0,
+    readiness: { status: "partial", tasks: { ui: [plan.pilot.questions[0]!.text] } } });
+  for (const key of ["tasks", "result", "pilot"]) expect(saved.data).not.toHaveProperty(key);
+  expect(decode(renderResult(saved, "toon"))).toEqual(JSON.parse(renderResult(saved, "json")));
+  plan.tasks[0]!.description += " Read the updated schema.";
+  expect((await create("--summary")).data).not.toMatchObject({ fingerprint });
+  plan.tasks[0]!.description = renewalPlan().tasks[0]!.description;
+  plan.pilot.tasks.ui.criteria[0]!.outcome = "Expect three callbacks.";
+  const full = await create();
+  expect(full.data).not.toMatchObject({ fingerprint });
+  expect(full.data).toHaveProperty("pilot");
 });

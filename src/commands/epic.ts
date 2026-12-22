@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -51,7 +52,7 @@ const LIST_VIEW_MODES = ["table", "compact"] as const;
 const DEFAULT_LIST_LIMIT = 10;
 const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
-const CREATE_OPTIONS = ["from-file", "dry-run", "quality"] as const;
+const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
@@ -373,6 +374,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             value: dryRunValue,
           });
         }
+        if (parsed.options.has("summary")) return failBatchSpec("epic.create", "--summary takes no value.", {});
+        const summary = hasFlag(parsed.flags, "summary");
         const dryRun: boolean = hasFlag(parsed.flags, "dry-run");
         const rawQualityMode: string | undefined = readOption(parsed.options, "quality");
         const qualityMode: PlanQualityMode | undefined = readEnumOption(parsed.options, PLAN_QUALITY_MODES, "quality");
@@ -416,6 +419,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
+        // The parsed input contains stable task keys and no generated row IDs or timestamps.
+        const fingerprint = createHash("sha256").update(JSON.stringify(planResult.plan)).digest("hex");
         if (qualityMode !== undefined) {
           qualityReport = analyzePlanQuality(
             {
@@ -468,13 +473,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             humanLines.push(formatPlanQualityHuman(qualityReport));
           }
           if (validated.pilot) humanLines.push("Pilot plan: " + pilotReadiness(validated.pilot).status);
-          humanLines.push("No changes written.");
+          humanLines.push("Fingerprint  " + fingerprint, "No changes written.");
 
           return okResult({
             command: "epic.create",
             human: humanLines.join("\n"),
             data: {
-              dryRun: true,
+              dryRun: true, fingerprint,
               ...(validated.pilot ? { pilot: validated.pilot, readiness: pilotReadiness(validated.pilot) } : {}),
               source: "file",
               epic: { title: validated.epic.title, status: validated.epic.status },
@@ -487,6 +492,8 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
                   status: task.status,
                   owner: task.owner,
                   descriptionChars: task.description.length,
+                  ...(mapping && validated.pilot?.tasks[mapping.tempKey]?.outcome !== task.description
+                    ? { instructions: task.description } : {}),
                 };
               }),
               subtasks: validated.subtasks.map((subtask) => {
@@ -496,7 +503,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
                   tempKey: mapping?.tempKey ?? subtask.id,
                   title: subtask.title,
                   status: subtask.status,
-                  descriptionChars: subtask.description.length,
+                  descriptionChars: subtask.description.length, instructions: subtask.description,
                 };
               }),
               dependencies: validated.dependencies,
@@ -517,6 +524,22 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
         }
 
+        if (summary) {
+          const { id, version } = created.epic;
+          const ready = pilotReadiness(planResult.plan.pilot);
+          const tasks = Object.fromEntries(Object.entries(ready.tasks).filter(([, holds]) => holds.length));
+          const warnings = qualityReport?.summary.warnings ?? 0;
+          return okResult({
+            command: "epic.create",
+            human: [`Created ${id} · ${ready.status} · ${warnings} warnings`, "Fingerprint  " + fingerprint,
+              ...ready.holds, ...Object.entries(tasks).map(([key, holds]) => key + " · " + holds.join(" / "))].join("\n"),
+            data: {
+              epic: { id, version }, fingerprint, counts: created.result.counts,
+              readiness: { ...ready, tasks }, warnings, errors: qualityReport?.summary.errors ?? 0,
+              next: "trekoon --toon epic waves " + id + " --summary",
+            },
+          });
+        }
         return okResult({
           command: "epic.create",
           human: [
@@ -525,7 +548,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             ...(qualityReport !== undefined ? [formatPlanQualityHuman(qualityReport)] : []),
           ].join("\n"),
           data: {
-            epic: created.epic,
+            epic: created.epic, fingerprint,
             ...(created.pilot ? { pilot: created.pilot, readiness: pilotReadiness(created.pilot) } : {}),
             tasks: created.tasks,
             subtasks: created.subtasks,
