@@ -65,6 +65,7 @@ test("review the exact revision, return one criterion, release a usable dependen
     accept("docs", docs);
     const ready = f.call(f.lead, "resume");
     expect(ready.featureCriteria).toEqual(fixture.pilot.criteria);
+    expect(ready.guidance).toMatchObject({ action: "close", reason: expect.stringContaining("proof type") });
     const input = { version: ready.version, revision: "integrated-v2", observed: "One renewal, denial opens sign-in",
       proof: { journey: "./journey.log" } };
     const close = (data: unknown) => f.call(f.lead, "close", { input: data });

@@ -366,6 +366,8 @@ for (const mode of ["--json", "--toon"]) {
         await lead("accept", ...accept());
         const closing = await lead("resume", "--view", "guided");
         expect(closing.guidance).toMatchObject({ action: "close", actor: "Lead" });
+        expect(closing.guidance.reason).toContain("implementation file path");
+        expect(closing.guidance.reason).toContain("fresh results");
         const trace = exercise(true);
         const proof = file("journey.log", trace);
         const close = ["--file", file("proof.json", { ...closing.template, revision: "integrated-v2",

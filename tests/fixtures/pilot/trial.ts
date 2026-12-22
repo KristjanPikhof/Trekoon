@@ -110,8 +110,8 @@ function scripted(cwd: string, epic: string, scenario: string) {
         const trace = exercise();
         assert(validTrace(trace));
         const artifact = file("trace.json", trace);
-        const body = { criteriaRevision: view.criteriaRevision, summary: "Both paths checked.", artifact,
-          evidence: Object.fromEntries(view.criteria.map(({ id }: { id: string }) => [id, artifact])) };
+        const body = { ...view.template, summary: "Both paths checked.", artifact,
+          evidence: Object.fromEntries(Object.keys(view.template.evidence).map(id => [id, artifact])) };
         const submitted = call([...args, "--file", file("submission.json", body)]);
         view = call(submitted.next.split(" ").slice(2));
         continue;
@@ -130,7 +130,11 @@ function scripted(cwd: string, epic: string, scenario: string) {
       }
       case "complete":
         assert.notEqual(scenario, "held");
+        assert.equal(view.closure.revision, "./renew.js");
         assert.equal(view.closure.snapshots["./renew.js"], exercise().revision);
+        const integrated = readFileSync(join(cwd, view.featureProof.journey), "utf8");
+        assert.equal(view.closure.snapshots[view.featureProof.journey], Bun.SHA256.hash(integrated, "hex"));
+        assert.deepEqual(JSON.parse(integrated), exercise());
         return;
       default: throw Error("Unexpected guidance " + action);
     }

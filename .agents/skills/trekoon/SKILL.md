@@ -19,6 +19,8 @@ For “execute this”, use the agreed epic. Ask if the ID is unclear. Without a
 
 Use `trekoon --toon` for replies or `--json` when needed. Input files are JSON.
 
-Claim once with `pilot claim <epic-id> --task <task> --summary`. Follow `data.guidance`. Verify each criterion, save file evidence and fill the claim’s `data.template` in `submission.json` yourself. As lead, continue through review, acceptance, a fresh integrated check and closure. After a return or interruption, resume with `--summary`. For step-by-step help, use `pilot resume <epic-id> --view guided`.
+Claim once with `pilot claim <epic-id> --task <task> --summary`. Follow `data.guidance`. Verify each criterion. Save the evidence and create `submission.json` from `data.template` before running submit. After a return or interruption, resume with `--summary`. For step-by-step help, use `pilot resume <epic-id> --view guided`.
+
+As lead, review the submission. After acceptance, rerun the whole feature. In `proof.json`, set `revision` to the implementation path, full commit or verified run ID. Point `proof` at the new results. Close and verify.
 
 Keep tracker state in Trekoon. Follow the host’s Git rules. For `recoveryRequired` or a sync conflict, see [sync and recovery](reference/sync.md).

@@ -93,7 +93,11 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: Pilot
       if (issues.length) return guide(p, lead, spec.id)("reopen", issues.join(" / "),
         "Restore the proof first or reopen for a corrected submission.", ["--text"]);
     }
-    return act("close", "Verify the integrated outcome.", "Verified closure.", ["--file proof.json"]);
+    const proof = overview.criteria.every(c => c.proofKind === "file")
+      ? "Put fresh results in a separate file for proof."
+      : "Record fresh results using the proof type for each criterion.";
+    return act("close", "Rerun the whole feature after acceptance. Set revision to the implementation file path, full commit or verified run ID. " + proof,
+      "Check the recorded revision and proof on resume.", ["--file proof.json"]);
   }
   const busy = tasks.find(t => ["assigned", "active", "returned", "review"].includes(t.state));
   if (busy) return guide(p, (busy.state === "review" ? busy.review.reviewer : busy.worker) ?? lead)(
@@ -130,7 +134,7 @@ export function actionDetails(cwd: string, guide: ReturnType<typeof taskGuide>,
       " with real results. If a check fails, correct it and repeat the check before continuing.");
     if (criteria.some(c => c.proofKind === "file")) steps.push("For file proof, save the output and enter its path, e.g. ./trace.json.");
     if (git) steps.push("List full implementation commits or explain the host restriction in commitException.");
-    if (close) steps.push("Run the whole feature together. For revision use a tested file path, full Git commit or verified run. Trekoon hashes local files itself. Record what happened.");
+    if (close) steps.push(guide.reason);
     steps.push("Run the indicated command with its file. Confirm " + guide.expected + " If stale, resume and compare revisions.");
     return { steps, ...details };
   }
