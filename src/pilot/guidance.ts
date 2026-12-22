@@ -119,8 +119,9 @@ export function explain(db: Database, cwd: string, guide: ReturnType<typeof task
     const git = submit && requiresCommits(cwd);
     steps.push("Replace every null in " + (submit ? "submission.json" : "proof.json") +
       " with real results. If a check fails, correct it and repeat the check before continuing.");
+    if (criteria.some(c => c.proofKind === "file")) steps.push("For file proof, save the output and enter its path, e.g. ./trace.json.");
     if (git) steps.push("List full implementation commits or explain the host restriction in commitException.");
-    if (close) steps.push("Run the whole feature together. Record the tested revision and what happened. Include a file, commit or verified external run.");
+    if (close) steps.push("Run the whole feature together. For revision use a tested file path, full Git commit or verified run. Trekoon hashes local files itself. Record what happened.");
     steps.push("Run the indicated command with its file. Confirm " + guide.expected + " If stale, resume and compare revisions.");
     return { steps, template: submit ? {
       criteriaRevision: revision, summary: null, artifact: null, evidence: fields, gaps: [], ...(git ? { commits: [] } : {}),

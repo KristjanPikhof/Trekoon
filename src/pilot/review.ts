@@ -5,6 +5,7 @@ import { DomainError } from "../domain/types";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyConsumerAccess, verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
+import { orientation } from "./guidance";
 import { notifyAssignment } from "./messages";
 import { note } from "./record";
 import type { PilotRole } from "./role";
@@ -243,7 +244,8 @@ export function reviewAction(
       task: spec.id,
       state: work.state,
       submission: work.submissions.at(-1)?.id,
-      next: action === "submit" ? "await lead review" : "submit",
+      next: action === "subtask" ? "submit"
+        : who.kind === "lead" ? orientation(who, p.row.epic_id, spec.id) : "await lead review",
     };
   }
   if (action !== "review") requireLead(who);

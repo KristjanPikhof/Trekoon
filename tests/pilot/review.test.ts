@@ -59,9 +59,9 @@ test("review the exact revision, return one criterion, release a usable dependen
     expect(() => f.call(f.lead, "close", { input: { journey: "full run" } })).toThrow("every promised");
     f.call(f.lead, "self", { task: "docs" });
     f.call(f.lead, "claim", { task: "docs" });
-    const docs = String(
-      f.call(f.lead, "submit", { task: "docs", input: payload({ guide: "guide@2" }) }).submission,
-    );
+    const submitted = f.call(f.lead, "submit", { task: "docs", input: payload({ guide: "guide@2" }) });
+    expect(submitted.next).toMatch(/^trekoon --toon pilot resume .* --task /);
+    const docs = String(submitted.submission);
     accept("docs", docs);
     const ready = f.call(f.lead, "resume");
     expect(ready.featureCriteria).toEqual(fixture.pilot.criteria);
