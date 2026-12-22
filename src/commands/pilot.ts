@@ -42,8 +42,14 @@ const ACTIONS = new Set([
 
 const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id", "view"] as const;
 
-function readInput(path: string): unknown {
-  const fd = openSync(path, "r");
+function readInput(path: string, action: string): unknown {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "close"].includes(action)) throw error;
+    throw Error("Input file missing. Copy data.template from the guided view, fill it with actual results and save it at the --file path. Then retry.");
+  }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > 1024 * 1024) throw Error("Use a regular JSON input file of at most 1 MiB.");
@@ -109,7 +115,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     const requestId = parsed.options.get("request-id");
     if (requestId !== undefined) args.requestId = requestId;
     const file = parsed.options.get("file");
-    if (file !== undefined) args.input = readInput(resolve(context.cwd, file));
+    if (file !== undefined) args.input = readInput(resolve(context.cwd, file), action);
     if (action === "recover") {
       if (!(await confirmRecovery(epicId))) {
         throw new DomainError({
@@ -124,11 +130,13 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     return okResult({ command, data, human: context.mode === "human" ? formatPilotAction(action, data) : "" });
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
+    const task = parsed.options.get("task");
+    const scope = action === "submit" && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
     return failResult({
       command,
       data: {
         next: epicId && /^[a-z0-9-]+$/i.test(epicId) && process.env.TREKOON_ROLE_FILE
-          ? "trekoon --toon pilot resume " + epicId + " --view guided" : "trekoon --toon pilot --help",
+          ? "trekoon --toon pilot resume " + epicId + scope + " --view guided" : "trekoon --toon pilot --help",
         ...(error instanceof DomainError ? error.details : {}),
       },
       human: message,

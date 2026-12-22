@@ -37,6 +37,17 @@ test("pilot input parsing errors omit the contents of an invalid file", async ()
   expect(JSON.stringify(out)).not.toContain("sensitive-evidence-here");
 });
 
+test("a missing submission file directs the lead to the assigned task template", () => {
+  const cwd = workspace();
+  const role = join(cwd, "role");
+  writeFileSync(role, JSON.stringify({ kind: "lead", epicId: "epic", taskId: null, name: "lead", secret: "b".repeat(64) }), { mode: 0o600 });
+  const result = Bun.spawnSync([process.execPath, join(import.meta.dir, "../../src/index.ts"), "--json",
+    "pilot", "submit", "epic", "--task", "ui", "--file", "missing.json"], { cwd, env: { ...process.env, TREKOON_ROLE_FILE: role } });
+  const reply = JSON.parse(result.stderr.toString());
+  expect(reply.error.message).toContain("data.template");
+  expect(reply.data.next).toBe("trekoon --toon pilot resume epic --task ui --view guided");
+});
+
 test("a scoped child cannot bootstrap or recover a lead, and cannot print its credential", () => {
   const cwd = workspace();
   const secret = "b".repeat(64);
