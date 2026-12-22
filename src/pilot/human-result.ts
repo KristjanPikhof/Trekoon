@@ -27,7 +27,17 @@ export function formatPilotAction(action: string, data: unknown): string {
   const board = formatBoardInbox(d.boardInbox as BoardInbox | undefined);
   const inbox = rows(d.inbox).map((m) => "From " + m.sender + "  " + (m.answer ?? m.text) + " [" + m.id + "]");
   if (d.taskId && Array.isArray(d.criteria)) {
-    return [formatPilotBrief(d as unknown as Brief), ...proofLines(item(d.submission)), ...inbox].join("\n") + board;
+    const review = item(d.review);
+    const blockers = Array.isArray(d.acceptanceBlockers) ? d.acceptanceBlockers : [];
+    return [
+      formatPilotBrief(d as unknown as Brief),
+      ...proofLines(item(d.submission)),
+      ...(review.required || review.reviewer || review.decision
+        ? ["Independent review  " + (review.required ? "required" : "optional") + "  " + (review.reviewer ?? "unassigned")] : []),
+      ...(review.decision ? [[review.actor, review.decision, review.criterion, review.reason].filter(Boolean).join("  ")] : []),
+      ...blockers.map((b) => "Cannot accept  " + b),
+      ...inbox,
+    ].join("\n") + board;
   }
   if (action === "resume") {
     return [

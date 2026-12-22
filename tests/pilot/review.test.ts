@@ -40,6 +40,7 @@ test("review the exact revision, return one criterion, release a usable dependen
     }]);
     expect(f.call(api, "resume").decisions).toEqual([]);
     const first = String(f.call(ui, "submit", { input: payload({ resume: "success.mov" }) }).submission);
+    expect(f.call(f.lead, "brief", { task: "ui" })).toMatchObject({ acceptanceBlockers: ["Missing proof for denial"], next: "return" });
     expect(() => accept("ui", first)).toThrow("denial");
     f.call(f.lead, "return", { task: "ui", ref: first, criterion: "denial", text: "Show sign-in on denial." });
     const second = String(
@@ -94,6 +95,11 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     const reviewer = readRole(path);
     const vote = (decision: string, criterion?: string) =>
       f.call(reviewer, "review", { ...args, decision, ...(criterion ? { criterion } : {}) });
+    const brief = () => f.call(f.lead, "brief", { task: "api" });
+    expect(brief()).toMatchObject({
+      review: { required: true, reviewer: "checker", decision: null },
+      submission: { id: args.ref }, next: "await independent review",
+    });
     const before = f.call(f.lead, "history");
     expect(() => f.call(reviewer, "review", args)).toThrow("--decision approve");
     expect(() => vote("maybe")).toThrow("--decision");
@@ -102,6 +108,13 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(f.call(f.lead, "history")).toEqual(before);
     args.text = "Denial case missing";
     vote("request-changes", "contract");
+    for (let i = 0; i < 6; i++) {
+      f.call(api, "send", { target: "lead", text: "Update", requestId: "update-" + i });
+    }
+    expect(brief()).toMatchObject({
+      review: { criterion: "contract", reason: "Denial case missing", decision: "request-changes" }, next: "return",
+    });
+    expect(f.call(reviewer, "resume").next).toBe("await lead review");
     const rejected = f.call(f.lead, "history");
     expect(() => vote("approve")).toThrow("already");
     expect(() => f.call(f.lead, "accept", args)).toThrow("requested changes");
@@ -114,6 +127,7 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(() => f.call(f.lead, "accept", args)).toThrow("independent");
     args.text = "Both cases present";
     vote("approve");
+    expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "accept or return" });
     expect(f.call(f.lead, "accept", args).state).toBe("accepted");
   } finally {
     f.close();

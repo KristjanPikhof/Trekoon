@@ -132,6 +132,17 @@ function subtaskVerifications(history: Workflow["history"]) {
   return byTask;
 }
 
+function reviewStatus(spec: PilotTaskPlan, work: Work) {
+  const review = work.review;
+  const current = review && review.submissionId === currentSubmission(work)?.id && review.decision;
+  return {
+    required: spec.independentReview,
+    reviewer: work.reviewer?.name ?? null,
+    decision: current || null,
+    ...(current ? { actor: review.actor, criterion: review.criterion ?? null, reason: review.proof } : {}),
+  };
+}
+
 export interface PilotOverview {
   epicId: string;
   title: string;
@@ -164,6 +175,7 @@ export interface PilotOverview {
     }[];
     submission: ReturnType<typeof publicSubmission>;
     previousSubmission: ReturnType<typeof publicSubmission>;
+    review: ReturnType<typeof reviewStatus>;
     submissionNumber: number;
     criteriaRevision: number;
     submissionVerdict: Verdict | null;
@@ -209,6 +221,7 @@ export function readPilotOverview(db: Database, epicId: string): PilotOverview |
           worker: work.worker?.name ?? null,
           questionRecipient: questionRecipient(p, spec.id),
           dependencies: edges,
+          review: reviewStatus(spec, work),
           submission: publicSubmission(current),
           previousSubmission: current ? null : publicSubmission(last),
           submissionNumber: work.submissions.length,
@@ -261,6 +274,7 @@ export function briefFor(p: Pilot, key: string, spec: PilotTaskPlan, work: Work)
     state,
     holds,
     worker: work.worker?.name ?? null,
+    review: reviewStatus(spec, work),
     feedback: work.verdicts.at(-1) ?? null,
     latestArtifact: work.submissions.at(-1)?.artifact ?? null,
     changes: p.state.history.filter((h) =>

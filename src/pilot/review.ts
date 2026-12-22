@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { pilotReadiness } from "../planning/pilot-plan";
+import { type PilotTaskPlan, pilotReadiness } from "../planning/pilot-plan";
 import { DomainError } from "../domain/types";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyDelivery } from "./delivery";
@@ -7,18 +7,45 @@ import type { PilotArgs } from "./actions";
 import { notifyAssignment } from "./messages";
 import { note } from "./record";
 import type { PilotRole } from "./role";
-import { assign, currentSubmission, requireAssignee, requireLead, stateAfterChange } from "./state";
+import { type Work, assign, currentSubmission, requireAssignee, requireLead, stateAfterChange } from "./state";
 import {
   checkCommits,
   checkCoverage,
   checkSubmittedFiles,
   type Criterion,
+  type Submission,
   makeSubmission,
   requiredText,
   objectInput,
   proofMap,
 } from "./submission";
 import { effectivePlan, type Pilot, taskFor, taskHolds } from "./workflow";
+
+export function acceptanceBlockers(db: Database, cwd: string, spec: PilotTaskPlan, work: Work, last: Submission) {
+  const blockers: string[] = [];
+  for (const check of [
+    () => checkCoverage(work.criteria ?? spec.criteria, last.evidence),
+    () => checkCommits(cwd, last.commits),
+    () => checkSubmittedFiles(last),
+  ]) {
+    try { check(); } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      blockers.push(error.message);
+    }
+  }
+  for (const gap of last.gaps) blockers.push("Resolve the submitted gaps: " + gap);
+  if (work.review?.submissionId === last.id && work.review.decision === "request-changes") {
+    blockers.push("Return the requested changes for " + work.review.criterion + ".");
+  } else if (spec.independentReview && (!work.reviewer || work.review?.submissionId !== last.id ||
+    work.review.decision !== "approve" || work.review.assignment !== work.reviewer.id)) {
+    blockers.push("Await independent review of this exact submission.");
+  }
+  const open = db.query<{ id: string; title: string }, [string]>(
+    "SELECT id,title FROM subtasks WHERE task_id=? AND status!='done' ORDER BY id",
+  ).all(spec.id);
+  for (const child of open) blockers.push("Verify open subtask " + child.title + " [" + child.id + "].");
+  return blockers;
+}
 
 function revisedCriteria(value: unknown): Criterion[] {
   if (!Array.isArray(value) || !value.length) throw Error("Supply a non-empty list of criteria.");
@@ -212,20 +239,8 @@ export function reviewAction(
       if (!criteria.some((c) => c.id === args.criterion)) throw Error("Name the unmet criterion with --criterion.");
       work.state = "returned";
     } else {
-      checkCoverage(criteria, last.evidence);
-      checkCommits(cwd, last.commits);
-      checkSubmittedFiles(last);
-      if (last.gaps.length) throw Error("Resolve the submitted gaps before acceptance.");
-      if (work.review?.submissionId === last.id && work.review.decision === "request-changes") {
-        throw Error("Return the requested changes for " + work.review.criterion + " before accepting a new submission.");
-      }
-      if (spec.independentReview && (work.review?.submissionId !== last.id ||
-        work.review.decision !== "approve" || work.review.assignment !== work.reviewer?.id)) {
-        throw Error("Await independent review of this exact submission.");
-      }
-      if (db.query("SELECT 1 FROM subtasks WHERE task_id=? AND status!='done' LIMIT 1").get(spec.id)) {
-        throw Error("Verify every open subtask before acceptance.");
-      }
+      const blockers = acceptanceBlockers(db, cwd, spec, work, last);
+      if (blockers.length) throw Error(blockers.join(" / "));
       mutations.updateTask(spec.id, { status: "done" });
       work.state = "accepted";
       if (args.target) work.delivery = verifyDelivery(cwd, args.target, last, args.input);

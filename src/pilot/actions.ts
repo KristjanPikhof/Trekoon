@@ -4,7 +4,7 @@ import { MutationService } from "../domain/mutation-service";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
-import { reviewAction } from "./review";
+import { acceptanceBlockers, reviewAction } from "./review";
 import { issueRole, pilotInboxActor, type PilotRole } from "./role";
 import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { requiredText, publicSubmission } from "./submission";
@@ -118,7 +118,7 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
       }),
   );
 }
-function readSession(db: Database, epicId: string, action: string, args: PilotArgs) {
+function readSession(db: Database, cwd: string, epicId: string, action: string, args: PilotArgs) {
   return db.transaction(() => {
     const p = getPilot(db, epicId);
     const who = actor(p, args);
@@ -141,15 +141,24 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
     } : {};
     if (selected) {
       const brief = briefFor(p, selected.key, selected.spec, selected.work);
-      const submission = publicSubmission(currentSubmission(selected.work));
+      const last = currentSubmission(selected.work);
+      const submission = publicSubmission(last);
+      const pending = brief.state === "review" && last;
+      const blockers = pending && who.kind === "lead"
+        ? acceptanceBlockers(db, cwd, selected.spec, selected.work, pending) : [];
+      const review = brief.review;
+      const leadNext = !blockers.length ? "accept or return"
+        : review.decision === "request-changes" ? "return"
+        : review.required && !review.decision ? review.reviewer ? "await independent review" : "assign reviewer"
+        : "return";
       return {
         ...brief,
         ...questions,
         inbox: inbox(p, who),
         ...(who.kind === "reviewer"
-          ? { submission, next: brief.state === "review" && submission ? "review" : "await submission" }
+          ? { submission, next: !pending ? "await submission" : review.decision ? "await lead review" : "review" }
           : {}),
-        ...(who.kind === "lead" && brief.state === "review" ? { submission, next: "accept or return" } : {}),
+        ...(who.kind === "lead" && pending ? { submission, acceptanceBlockers: blockers, next: leadNext } : {}),
       };
     }
     if (action === "brief") throw Error("Choose a task for its brief.");
@@ -181,6 +190,7 @@ function readSession(db: Database, epicId: string, action: string, args: PilotAr
         id: t.id,
         title: t.title,
         submission: t.submission?.id,
+        review: t.review,
       })),
       tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, holds: t.blockers })),
       questions: p.plan.questions.flatMap((q, i) =>
@@ -213,7 +223,7 @@ export function runPilotAction(
   if (["lead", "transfer", "recover", "assign", "reviewer"].includes(action)) {
     return grant(db, cwd, epicId, action, args);
   }
-  if (["resume", "brief", "history"].includes(action)) return readSession(db, epicId, action, args);
+  if (["resume", "brief", "history"].includes(action)) return readSession(db, cwd, epicId, action, args);
   return changePilot(db, cwd, epicId, (p, mutations) => {
     const who = actor(p, args);
     const result = perform(p, who, action, args, mutations, db, cwd);
