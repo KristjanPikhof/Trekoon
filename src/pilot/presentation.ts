@@ -56,7 +56,6 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
     ...(brief.feedback ? [[brief.feedback.criterion, brief.feedback.reason, brief.latestArtifact].filter(Boolean).join("  ")] : []),
     ...brief.changes.map(change => change.action + "  " + change.detail),
     ...(nextCommand ? [`Next: ${nextCommand}`] : [
-      `Next: ${brief.next}. Resume your assignment with trekoon --toon pilot resume ${brief.epicId}.`,
       `Submission and review history: ${brief.references.history}`,
     ]),
     `Feature decisions and scope: ${brief.references.plan}`,

@@ -34,8 +34,8 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
   if (who.kind === "reviewer") {
     if (state !== "review" || !submissionId) return wait(worker ?? lead, "Await a current submission.");
     if (review.decision) return wait(lead, "The lead must decide on the reviewed submission.");
-    return act("review", "Compare each trace with its criterion.", "A verdict on this submission.",
-      ["--decision", "--text", "--criterion for request-changes"], ref);
+    return act("review", "Check each criterion. Use approve or request-changes with --criterion <id>.",
+      "A verdict on this submission.", ["--decision", "--text"], ref);
   }
   if (state === "review" && submissionId) {
     if (who.kind !== "lead") return wait(review.required && !review.decision ? review.reviewer ?? lead : lead, "Await review or correction.");

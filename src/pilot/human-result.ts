@@ -54,7 +54,7 @@ export function formatPilotAction(action: string, data: unknown): string {
       "Version  " + d.version,
       ...rows(d.featureCriteria).map(c => [c.id, c.outcome, c.proof].join("  ")),
       ...(d.closure ? ["Verified  " + item(d.closure).revision + "  " + item(d.closure).observed] : []),
-      "Next  " + d.next,
+      "Next  " + guide.action,
       "",
       ...rows(d.tasks).map((t) => t.state + "  " + t.title + "  [" + t.id + "]"),
       ...rows(d.returns).map((t) => "Returned  " + item(t.verdict).reason + "  [" + t.artifact + "]"),
