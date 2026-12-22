@@ -73,6 +73,7 @@ test("review the exact revision, return one criterion, release a usable dependen
     for (const proof of [{}, { ...input.proof, extra: "unsupported" }]) {
       expect(() => close({ ...input, proof })).toThrow();
     }
+    expect(() => close({ journey: "./historic.log" })).toThrow(/proof.journey.*--view guided/);
     expect(() => close({ ...input, proof: { journey: "./missing.log" } })).toThrow("proof.journey");
     expect(() => close({ ...input, proof: { journey: "All tasks approved" } })).toThrow("integrated run");
     expect(f.call(f.lead, "resume")).toEqual(ready);

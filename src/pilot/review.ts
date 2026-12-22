@@ -113,10 +113,16 @@ export function reviewAction(
       }
     }
     const input = objectInput(args.input);
-    const proof = proofMap(input.proof ?? input, p.plan.criteria, "proof");
+    if (p.state.featureProof && !previous) throw Error("Already closed with historical proof. Resume to inspect it.");
+    if (input.proof == null) {
+      const fields = p.plan.criteria.map(c => "proof." + c.id).join(", ");
+      throw Error("Supply version, revision, observed and " + fields +
+        ". Get the template with trekoon --toon pilot resume " + p.row.epic_id + " --view guided.");
+    }
+    const proof = proofMap(input.proof, p.plan.criteria, "proof");
     checkCoverage(p.plan.criteria, proof);
-    if (p.state.featureProof) {
-      if (!previous || previous.version !== input.version || previous.revision !== requiredText(input.revision, "revision") ||
+    if (p.state.featureProof && previous) {
+      if (previous.version !== input.version || previous.revision !== requiredText(input.revision, "revision") ||
         previous.observed !== requiredText(input.observed, "observed") || !isDeepStrictEqual({ ...p.state.featureProof }, { ...proof }) ||
         Object.entries(previous.external ?? {}).some(([ref, receipt]) =>
           !isDeepStrictEqual(receipt, externalReceipt(input.external, ref, "closure")))) {
