@@ -123,7 +123,8 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     return failResult({
       command,
       data: {
-        next: epicId && process.env.TREKOON_ROLE_FILE ? "trekoon pilot resume " + epicId : "trekoon pilot --help",
+        next: epicId && /^[a-z0-9-]+$/i.test(epicId) && process.env.TREKOON_ROLE_FILE
+          ? "trekoon --toon pilot resume " + epicId : "trekoon --toon pilot --help",
         ...(error instanceof DomainError ? error.details : {}),
       },
       human: message,

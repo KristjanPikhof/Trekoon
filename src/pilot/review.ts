@@ -256,7 +256,7 @@ export function reviewAction(
       message: "Submission is stale. Inspect the current submission: " + (last?.id ?? "none"),
       details: {
         currentSubmission: last?.id ?? null,
-        next: "trekoon pilot brief " + p.row.epic_id + " --task " + spec.id,
+        next: "trekoon --toon pilot brief " + p.row.epic_id + " --task " + spec.id,
       },
     });
   }
