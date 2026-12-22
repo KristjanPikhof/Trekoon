@@ -9,15 +9,33 @@ ln -s "$PWD/node_modules" "$baseline/node_modules"
 bun tests/fixtures/pilot/benchmark.ts "$baseline/bin/trekoon" "${candidate_launcher:-bin/trekoon}"
 ```
 
-Measured on macOS arm64 with Bun 1.4.5, @toon-format/toon 2.1.0, uv 0.13.9, Python 3.13.18 and tiktoken 0.14.0 using o200k_base. Candidate CLI at `b06a62ed`. IDs, timestamps and temporary paths can shift token counts. Each reply is encoded twice from the same data and checked for equal decoded values. Bytes are UTF-8. Counts cover CLI replies only. Prompts, shell commands, input files, thinking and provider cache usage are outside this measurement.
+Measured on macOS arm64 with Bun 1.4.5, @toon-format/toon 2.1.0, uv 0.13.9, Python 3.13.18 and tiktoken 0.14.0 using o200k_base. IDs, timestamps and temporary paths can shift token counts. Each reply is encoded twice from the same data and checked for equal decoded values. Bytes are UTF-8. Counts cover CLI replies only. Prompts, shell commands, input files, thinking and provider cache usage are outside this measurement.
 
 The single task gets a supplied contract. The three-task example adds the API and guide. The larger one adds 17 guide pages. Both versions use the same compatible input for each size. Each run resolves the route, returns a duplicate request, restarts, corrects the fault, recovers from a stale acceptance and verifies a fresh integrated trace. Recording the wrong result or losing proof fails the run.
 
 - Planning uses dry-run, creation and saved-plan inspection on 9.1.0. The candidate uses strict preview and summary, checks the fingerprint and keeps the preview with its quality findings.
-- Execution includes lead setup, delivery, integrated proof and confirmation. The lead assigns itself each task. The candidate uses `pilot self --summary` before the full claim. Failure includes the bad submission, negative review and return. Recovery includes guided help on the candidate, the corrected submission, stale error, reread, fresh review and acceptance.
+- The lead either takes every task or grants a separate role per task. In delegated runs the lead resumes at startup and reads each submission before deciding. A peer reads both UI submissions and reviews them. The candidate uses `--summary` for routine reads and fills the template in each claim. Only the returned worker needs a new template.
+- Failure includes a bad submission, negative review and return. Recovery covers the corrected submission, stale acceptance attempt, reread, fresh review and acceptance. Execution includes setup, delivery, integrated proof and confirmation.
 - A reread repeats an identical read command. The two retries are the corrected submission and corrected acceptance. Full create and summary isolate field selection with the same quality checks. Neither comparison row adds to totals.
 
-## Results
+## Compact replies at `20dc9cf7`
+
+The benchmark fails if the 20-task delegated run uses as many tokens as 9.1.0 or more in either encoding. It also checks that the worker can fill the template from the first claim and that the reviewer and lead see the intended submission ID.
+
+| Tasks | Assignment | JSON 9.1.0 | JSON compact | TOON 9.1.0 | TOON compact |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Lead | 5,474 | 4,529 | 5,810 | 4,939 |
+| 3 | Lead | 8,993 | 6,851 | 9,417 | 7,366 |
+| 20 | Lead | 31,739 | 22,202 | 33,047 | 23,699 |
+| 1 | Delegated | 7,185 | 6,178 | 7,555 | 6,646 |
+| 3 | Delegated | 11,067 | 9,728 | 11,588 | 10,367 |
+| 20 | Delegated | 37,491 | 32,205 | 39,395 | 34,448 |
+
+For 20 delegated tasks the complete run saved 14.1% in JSON and 12.6% in TOON. Planning saved 7,423 JSON tokens and 7,285 TOON tokens. Everything after planning cost an extra 2,137 and 2,338 tokens respectively. The two formats carried the same data. JSON needed fewer tokens overall in this example.
+
+## Earlier self-assignment run at `b06a62ed`
+
+The earlier run used full claims and guided recovery and closure. It counted repeated reads across roles. The current benchmark tracks repeated reads separately for each role.
 
 TOON planning took 57% fewer tokens for three tasks and 68% fewer for twenty. Across the whole epic the savings were 3.6% and 13.3%. The single task took 9.1% more. Execution and recovery still cost more with guidance and stronger checks. Compact JSON took fewer tokens overall at every size with this tokenizer.
 
