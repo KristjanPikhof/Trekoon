@@ -20,7 +20,10 @@ export interface Submission {
   files?: SubmittedFile[];
   external?: Receipts;
 }
+export type LeadCheck = { pass: string } | { fix: string };
+
 export interface Verdict {
+  checks?: Record<string, LeadCheck>;
   submissionId: string;
   actor: string;
   decision: "return" | "accept";
@@ -41,6 +44,30 @@ export function meaningful(value: unknown): value is string {
 export function objectInput(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Expected a JSON object.");
   return value as Record<string, unknown>;
+}
+
+/** A lead decision covers one exact submission, including criteria that passed on a previous attempt. */
+export function leadChecks(value: unknown, submissionId: string, criteria: readonly Criterion[]) {
+  const input = objectInput(value);
+  if (input.submissionId !== submissionId) throw Error("Stale checks. Read the current submission and verify it again.");
+  const entries = objectInput(input.checks);
+  const checks: Record<string, LeadCheck> = Object.create(null);
+  const fixes: string[] = [];
+  if (!criteria.length) throw Error("Define acceptance criteria before verifying work.");
+  for (const { id } of criteria) {
+    const entry = Object.hasOwn(entries, id) ? entries[id] : null;
+    const hint = "For checks." + id + ' supply {"pass":"observed result"} or {"fix":"failure and correction"}.';
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw Error(hint);
+    const fields = Object.entries(entry);
+    const [key, text] = fields[0] ?? [];
+    if (fields.length !== 1 || (key !== "pass" && key !== "fix") || !meaningful(text)) throw Error(hint);
+    checks[id] = key === "pass" ? { pass: text.trim() } : { fix: text.trim() };
+    if (key === "fix") fixes.push(id);
+  }
+  for (const id of Object.keys(entries)) {
+    if (!Object.hasOwn(checks, id)) throw Error("Unknown criterion in checks: " + id);
+  }
+  return { checks, fixes };
 }
 
 export function proofMap(value: unknown, criteria: readonly Criterion[], field = "evidence"): Record<string, string> {
