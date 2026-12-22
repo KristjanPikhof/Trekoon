@@ -17,7 +17,7 @@ test("review the exact revision, return one criterion, release a usable dependen
   try {
     const api = f.worker("api");
     f.call(api, "claim");
-    const apiSub = String(f.call(api, "submit", { input: payload({ contract: "fixture-suite.log" }) }).submission);
+    const apiSub = String(f.call(api, "submit", { input: payload({ contract: "note: Verified both responses" }) }).submission);
     f.call(f.lead, "resolve", { ref: "0", text: "Use /sign-in." });
     const accept = (task: string, ref: string) =>
       f.call(f.lead, "accept", { task, ref, text: "Inspected the pinned artifact." });
@@ -39,12 +39,12 @@ test("review the exact revision, return one criterion, release a usable dependen
       answer: "Use /sign-in.",
     }]);
     expect(f.call(api, "resume").decisions).toEqual([]);
-    const first = String(f.call(ui, "submit", { input: payload({ resume: "success.mov" }) }).submission);
+    const first = String(f.call(ui, "submit", { input: payload({ resume: "note: One renewal request" }) }).submission);
     expect(f.call(f.lead, "brief", { task: "ui" })).toMatchObject({ acceptanceBlockers: ["Missing proof for denial"], next: "return" });
     expect(() => accept("ui", first)).toThrow("denial");
     f.call(f.lead, "return", { task: "ui", ref: first, criterion: "denial", text: "Show sign-in on denial." });
     const second = String(
-      f.call(ui, "submit", { input: payload({ resume: "success.mov", denial: "failure.mov" }) }).submission,
+      f.call(ui, "submit", { input: payload({ resume: "note: One renewal request", denial: "note: Denial opens sign-in" }) }).submission,
     );
     expect(() => accept("ui", first)).toThrow("stale");
     f.db.exec(

@@ -1,13 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-import { matchesSnapshot, snapshotReferences, type SubmittedFile } from "./artifact-file";
+import type { PilotCriterion as Criterion, ProofKind } from "../planning/pilot-plan";
+import { filePath, looksLikeFile, matchesSnapshot, snapshotFile, type SubmittedFile } from "./artifact-file";
 
-export interface Criterion {
-  id: string;
-  outcome: string;
-  proof: string;
-}
+export type { Criterion };
+type Receipts = Record<string, { revision: string; accessProof: string }>;
 
 export interface Submission {
   id: string;
@@ -20,6 +18,7 @@ export interface Submission {
   commits: string[];
   gaps: string[];
   files?: SubmittedFile[];
+  external?: Receipts;
 }
 export interface Verdict {
   submissionId: string;
@@ -79,6 +78,62 @@ export function checkCommits(cwd: string, commits: readonly string[]): void {
   }
 }
 
+export function stableUrl(ref: string): URL {
+  const url = URL.canParse(ref) ? new URL(ref) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw Error("Use a stable artifact URL without credentials or query tokens.");
+  }
+  return url;
+}
+
+function referenceKind(cwd: string, ref: string, expected?: ProofKind): ProofKind {
+  if (ref.startsWith("note:")) return "note";
+  if (ref.startsWith("git:") || /^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(ref)) return "git";
+  if (/^https?:/i.test(ref)) return "external";
+  return expected === "file" || looksLikeFile(cwd, ref) ? "file" : "note";
+}
+
+export function verifyReferences(
+  cwd: string, criteria: readonly Criterion[], evidence: Record<string, string>,
+  receipts?: unknown, artifact?: string, saved?: SubmittedFile[],
+) {
+  const files: SubmittedFile[] = [];
+  const external: Receipts = Object.create(null);
+  function verify(label: string, ref: string, expected?: ProofKind) {
+    const file = saved?.find(f => f.ref === ref);
+    const kind = file ? "file" : referenceKind(cwd, ref, expected);
+    if (expected && kind !== expected) throw Error(label + " requires " + expected + " proof.");
+    if (kind === "note") {
+      requiredText(ref.replace(/^note:/, ""), "an observation for " + label);
+    } else if (kind === "git") {
+      try { checkCommits(cwd, [ref.replace(/^git:/, "")]); }
+      catch { throw Error("Supply an available full Git commit for " + label + "."); }
+    } else if (kind === "external") {
+      stableUrl(ref);
+      const receipt = objectInput(objectInput(receipts ?? {})[ref] ?? {});
+      external[ref] = {
+        revision: requiredText(receipt.revision, "external revision for " + label),
+        accessProof: requiredText(receipt.accessProof, "external accessProof for " + label),
+      };
+    } else if (saved) {
+      if (!file || !matchesSnapshot(file)) {
+        throw Error("Submitted evidence changed or disappeared for " + label + ". Restore it or resubmit.");
+      }
+    } else if (!files.some(f => f.ref === ref)) {
+      try {
+        files.push({ ref, ...snapshotFile(filePath(cwd, ref)) });
+      } catch {
+        throw Error("Missing or unreadable file for " + label + ". Supply a readable regular file or use note: for an observation.");
+      }
+    }
+  }
+  for (const [id, ref] of Object.entries(evidence)) {
+    verify("evidence." + id, ref, criteria.find(c => c.id === id)?.proofKind);
+  }
+  if (artifact) verify("artifact", artifact);
+  return { ...(files.length ? { files } : {}), ...(Object.keys(external).length ? { external } : {}) };
+}
+
 export function makeSubmission(
   cwd: string,
   data: unknown,
@@ -102,9 +157,8 @@ export function makeSubmission(
   checkCommits(cwd, commits);
   const gaps = strings(input.gaps ?? [], "gaps");
   const evidence = proofMap(input.evidence, criteria);
-  const files = snapshotReferences(cwd, [input.artifact, ...Object.values(evidence)]);
   return {
-    ...(files.length ? { files } : {}),
+    ...verifyReferences(cwd, criteria, evidence, input.external, input.artifact),
     id: randomUUID(),
     assignment,
     criteriaRevision: revision,
@@ -125,12 +179,8 @@ export function checkCoverage(criteria: readonly Criterion[], evidence: Record<s
   }
 }
 
-export function checkSubmittedFiles(submission: Submission): void {
-  for (const file of submission.files ?? []) {
-    if (!matchesSnapshot(file)) {
-      throw Error("Submitted evidence changed or disappeared. Ask the worker for a new submission: " + file.path);
-    }
-  }
+export function checkSubmittedFiles(cwd: string, submission: Submission, criteria: readonly Criterion[] = []): void {
+  verifyReferences(cwd, criteria, submission.evidence, submission.external, submission.artifact, submission.files ?? []);
 }
 
 export function publicSubmission(submission: Submission | null) {

@@ -39,21 +39,13 @@ export function snapshotFile(path: string): FileSnapshot {
 
 export type SubmittedFile = FileSnapshot & { ref: string };
 
-export function snapshotReferences(cwd: string, refs: string[]): SubmittedFile[] {
-  const files: SubmittedFile[] = [];
-  for (const ref of new Set(refs)) {
-    let path: string;
-    if (ref.startsWith("file:")) path = fileURLToPath(ref);
-    else if (isAbsolute(ref) || ref.startsWith("./") || ref.startsWith("../") || existsSync(resolve(cwd, ref))) {
-      path = resolve(cwd, ref);
-    } else continue;
-    try {
-      files.push({ ref, ...snapshotFile(path) });
-    } catch {
-      throw Error("The referenced evidence file is missing or unreadable: " + path);
-    }
-  }
-  return files;
+export function filePath(cwd: string, ref: string): string {
+  return ref.startsWith("file:") ? fileURLToPath(ref) : resolve(cwd, ref);
+}
+
+export function looksLikeFile(cwd: string, ref: string): boolean {
+  return ref.startsWith("file:") || isAbsolute(ref) || ref.startsWith("./") || ref.startsWith("../") ||
+    /^\S+(?:\/\S+|\.[\w-]+)$/.test(ref) || existsSync(resolve(cwd, ref));
 }
 
 export function matchesSnapshot(file: FileSnapshot): boolean {

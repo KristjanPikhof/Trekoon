@@ -116,7 +116,12 @@ A submission can name a gap so the lead can return the exact criterion.
 | `answer`, `ack` | Use the addressed message ID as `--ref`. Give the answer with `--text`. Acknowledging a question leaves it open. |
 | `close` | `--file <proof.json>`. The lead supplies a map from feature criterion ID to verified proof. |
 
-Trekoon records a digest for local artifact and evidence files present at submission. A changed or missing file requires resubmission. Use an absolute path, a path starting with `./`, or a `file:` URL to require a local file. For a remote or manual observation, record its stable revision and the evidence the lead can inspect.
+Use `proofKind` on a criterion to require `file`, `git`, `external` or `note`. Without it, Trekoon reads older references as follows.
+
+- Paths, file URLs and bare filenames like `trace.log` must point to a readable regular file. Relative paths start in the command's working directory. Trekoon compares the submitted bytes again at acceptance and delivery. Restore the original or resubmit.
+- Use a full commit ID, optionally prefixed with `git:`. Trekoon checks the commit in this checkout.
+- For an HTTP(S) URL, omit credentials, query and fragment. Add `"external":{"https://example.org/run":{"revision":"v2","accessProof":"The consumer opened both traces."}}` alongside `evidence`. Trekoon never fetches the URL.
+- Other text is an observation. Write `note: Received one request.` to make that explicit. The lead must inspect the result and judge the observation or access claim. A note cannot replace required file proof.
 
 A delivery target can be a readable file or a full commit from the submission. Trekoon checks the file digest or commit again when a consumer starts. For an external artifact, provide a stable HTTP(S) URL and a JSON file with `revision` matching the submitted artifact and `accessProof` explaining how the consumer’s access was verified.
 

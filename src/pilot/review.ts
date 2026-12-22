@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { type PilotTaskPlan, pilotReadiness } from "../planning/pilot-plan";
+import { isProofKind, type PilotTaskPlan, pilotReadiness } from "../planning/pilot-plan";
 import { DomainError } from "../domain/types";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyDelivery } from "./delivery";
@@ -26,7 +26,7 @@ export function acceptanceBlockers(db: Database, cwd: string, spec: PilotTaskPla
   for (const check of [
     () => checkCoverage(work.criteria ?? spec.criteria, last.evidence),
     () => checkCommits(cwd, last.commits),
-    () => checkSubmittedFiles(last),
+    () => checkSubmittedFiles(cwd, last, work.criteria ?? spec.criteria),
   ]) {
     try { check(); } catch (error) {
       if (!(error instanceof Error)) throw error;
@@ -55,7 +55,11 @@ function revisedCriteria(value: unknown): Criterion[] {
     const id = requiredText(c.id, "a criterion ID");
     if (!/^[a-zA-Z0-9._-]+$/.test(id) || ids.has(id)) throw Error("Each criterion needs a unique stable ID.");
     ids.add(id);
-    return { id, outcome: requiredText(c.outcome, "an observable outcome"), proof: requiredText(c.proof, "expected proof") };
+    if (c.proofKind !== undefined && !isProofKind(c.proofKind)) throw Error("Choose proofKind file, git, external or note.");
+    return {
+      id, outcome: requiredText(c.outcome, "an observable outcome"), proof: requiredText(c.proof, "expected proof"),
+      ...(isProofKind(c.proofKind) ? { proofKind: c.proofKind } : {}),
+    };
   });
 }
 function flagConsumers(p: Pilot, source: string, actor: string, visited = new Set<string>()): void {
@@ -156,7 +160,7 @@ export function reviewAction(
       throw Error("Identify the currently accepted submission with --ref.");
     }
     checkCommits(cwd, last.commits);
-    checkSubmittedFiles(last);
+    checkSubmittedFiles(cwd, last, criteria);
     const target = requiredText(args.target, "the consumer-accessible commit or fixture location");
     work.delivery = verifyDelivery(cwd, target, last, args.input);
     work.availableAt = target;

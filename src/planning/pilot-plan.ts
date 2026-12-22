@@ -1,6 +1,14 @@
 import type { CompactDependencySpec, CompactSubtaskSpec, CompactTaskSpec } from "../domain/types";
 
+export const proofKinds = ["file", "git", "external", "note"] as const;
+export type ProofKind = typeof proofKinds[number];
+
+export function isProofKind(value: unknown): value is ProofKind {
+  return proofKinds.some(kind => kind === value);
+}
+
 export interface PilotCriterion {
+  readonly proofKind?: ProofKind;
   readonly id: string;
   readonly outcome: string;
   readonly proof: string;
@@ -82,13 +90,20 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
     const ids = new Set<string>();
     return array(value, path).map((entry, index) => {
       const entryPath = path + "[" + index + "]";
-      const criterion = object(entry, entryPath, ["id", "outcome", "proof"]);
+      const criterion = object(entry, entryPath, ["id", "outcome", "proof", "proofKind"]);
       const id = text(criterion.id, entryPath + ".id");
       if (!/^[a-zA-Z0-9._-]+$/.test(id) || ids.has(id)) {
         issue(entryPath + ".id", "Provide a unique criterion ID using letters, numbers, dot, dash or underscore.");
       }
       ids.add(id);
-      return { id, outcome: text(criterion.outcome, entryPath + ".outcome"), proof: text(criterion.proof, entryPath + ".proof") };
+      const { proofKind } = criterion;
+      if (proofKind !== undefined && !isProofKind(proofKind)) {
+        issue(entryPath + ".proofKind", "Choose file, git, external or note.");
+      }
+      return {
+        id, outcome: text(criterion.outcome, entryPath + ".outcome"), proof: text(criterion.proof, entryPath + ".proof"),
+        ...(isProofKind(proofKind) ? { proofKind } : {}),
+      };
     });
   }
 
