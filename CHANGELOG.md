@@ -6,11 +6,13 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
+- `pilot verify` records the lead’s checks for the exact submission. Any failed criterion returns the task with all corrections. The brief includes a checklist for the next review.
 - Workers can submit from one claim. Use `--summary` on pilot claim, brief and resume for shorter replies with the current action and any required template.
 - Short import and self-assignment confirmations with `--summary`, guided pilot instructions, retry-safe submissions and verdicts, and task criteria in exported plans.
 
 ### Changed
 
+- `pilot accept` now requires the same checklist with all results passing. Replace `--text` with `--file checks.json`. Upgrade all writers together. For open epics, reopen tasks accepted without checks and verify fresh submissions.
 - Independent reviewers must choose a decision. Closing a feature requires the current version and proof of the integrated outcome. Upgrade the CLI and skill together. The 10.0.0-rc.1 candidate adds migration 16 to block older pilot writers. Back up the shared tracker before upgrading.
 
 ## 9.1.0

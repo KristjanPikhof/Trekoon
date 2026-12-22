@@ -93,14 +93,19 @@ For the example plan, a worker in a Git project could submit the following file.
 }
 ```
 
-Set `submission` to the returned submission ID (`data.submission` in machine output). The lead inspects that revision. To request a correction, use `pilot return` with the criterion and reason. After resubmission, use the new ID. Once the proof checks out:
+Set `submission` to the returned submission ID (`data.submission` in machine output). The lead runs `pilot brief "$epic" --task ui --summary` and inspects the revision and its evidence. Save the brief’s template as `checks.json`. Keep the actual submission ID. Give each criterion either a `pass` observation or a `fix` with the failure and correction.
 
-```sh
-TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot accept "$epic" --task ui --ref "$submission" --text "Checked the trace and counted one retry."
-TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot close "$epic" --file proof.json
+```json
+{"submissionId":"<submission-id>","checks":{"resume":{"pass":"Two callbacks produced one retry."}}}
 ```
 
-Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
+```sh
+TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot verify "$epic" --task ui --ref "$submission" --file checks.json
+```
+
+A result like `{"fix":"Saw two retries. Send one and attach a fresh trace."}` returns the task with all corrections. Wake its worker. After resubmission, repeat every check on the new ID. When all results pass, Trekoon checks the evidence, review and other requirements before accepting.
+
+Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. After verifying the whole feature, run `pilot close "$epic" --file proof.json` and confirm the result with `pilot resume`. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
 
 For `submit`, the JSON object contains `criteriaRevision`, `summary`,
 `artifact`, `evidence` keyed by criterion ID, `commits` and `gaps`. Use
@@ -117,7 +122,8 @@ A submission can name a gap so the lead can return the exact criterion.
 | `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
 | `review` | Use `--task <id> --ref <submission-id> --text <reason>` with `--decision approve` or `--decision request-changes --criterion <id>`. |
 | `return` | Lead records `--task <id> --ref <submission-id> --criterion <criterion-id> --text <correction>`. |
-| `accept`, `deliver` | Accept with `--task <id> --ref <submission-id> --text <review-note>`. Supply `--target <accessible-revision-or-location>` at acceptance or publish it later with `deliver --task <id> --ref <submission-id> --target <location>`. |
+| `verify`, `accept` | Lead uses `--task <id> --ref <submission-id> --file checks.json`. Only `verify` can return corrections. Both require all checks to pass for acceptance. |
+| `deliver` | Supply `--target <accessible-revision-or-location>` at acceptance or publish it later with `deliver --task <id> --ref <submission-id> --target <location>`. |
 | `resolve` | `--ref <zero-based-plan-question-index> --text <answer>`. The lead records the decision. |
 | `criteria` | `--task <id> --file <criteria.json> --text <reason>`. The file contains an array of `{id,outcome,proof}` entries. |
 | `subtask` | `--task <id> --ref <subtask-id> --text <verification>`. |
@@ -261,7 +267,7 @@ Read an earlier epic with `epic show <id> --all`, inspect its dependencies with 
 | --- | --- |
 | Inline `epic create`, imports without `pilot`, and task or subtask `create` / `create-many` | Put the tasks and subtasks in a reviewed plan file and import it with `epic create --from-file`. |
 | `epic expand`, entity `update` / `replace` / `delete`, and dependency `add` / `add-many` / `remove` | Revise the reviewed plan with `pilot amend`. Explain the scope change and use the current epic version. |
-| Task and subtask `claim`, direct status changes and `task done` | The lead uses `pilot assign`. The worker uses `pilot claim`, `pilot subtask` and `pilot submit`. The lead accepts the verified submission with `pilot accept` and closes the epic with `pilot close`. |
+| Task and subtask `claim`, direct status changes and `task done` | The lead uses `pilot assign`. The worker uses `pilot claim`, `pilot subtask` and `pilot submit`. The lead checks each submission with `pilot verify` and closes the epic with `pilot close`. |
 | Global `--compact` | Omit it for the default machine envelope. For compact human output, use `--view compact` on a supported list or show command. |
 
 ## Epic create
