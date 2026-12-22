@@ -7,6 +7,11 @@ export function isProofKind(value: unknown): value is ProofKind {
   return proofKinds.some(kind => kind === value);
 }
 
+/** Review and return must be able to pass the ID as the value of --criterion. */
+export function validCriterionId(id: string): boolean {
+  return /^[a-zA-Z0-9._-]+$/.test(id) && !id.startsWith("--") && id !== "-h" && id !== "-v";
+}
+
 export interface PilotCriterion {
   readonly proofKind?: ProofKind;
   readonly id: string;
@@ -92,8 +97,8 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
       const entryPath = path + "[" + index + "]";
       const criterion = object(entry, entryPath, ["id", "outcome", "proof", "proofKind"]);
       const id = text(criterion.id, entryPath + ".id");
-      if (!/^[a-zA-Z0-9._-]+$/.test(id) || ids.has(id)) {
-        issue(entryPath + ".id", "Provide a unique criterion ID using letters, numbers, dot, dash or underscore.");
+      if (!validCriterionId(id) || ids.has(id)) {
+        issue(entryPath + ".id", "Use a unique criterion ID with letters, numbers, dot, dash or underscore. Avoid CLI flags like --help.");
       }
       ids.add(id);
       const { proofKind } = criterion;

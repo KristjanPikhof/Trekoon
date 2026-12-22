@@ -110,6 +110,10 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     const first = String(f.call(api, "submit", { input }).submission);
     const args = { task: "api", ref: first, text: "Verified" };
     expect(() => f.call(f.lead, "accept", args)).toThrow("independent");
+    for (const id of ["--ref", "-v", "-h"]) {
+      expect(() => f.call(f.lead, "criteria", { task: "api", text: "Change verification",
+        input: [{ ...data.pilot.tasks.api.criteria[0], id }] })).toThrow("criterion ID");
+    }
     f.call(f.lead, "criteria", { task: "api", input: data.pilot.tasks.api.criteria, text: "Approved correction" });
     expect(() => f.call(f.lead, "accept", args)).toThrow("stale");
     const revised = f.call(api, "submit", { input: { ...input, criteriaRevision: 2 } });

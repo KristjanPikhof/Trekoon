@@ -43,6 +43,7 @@ describe("pilot readiness", () => {
     ["unknown task spec", { tasks:{ missing:{} } }],
     ["wrong dependency direction", { deliverables:[{source:"api",dependsOn:"ui",result:"Fixture"}] }],
     ["duplicate criterion", { criteria:[{id:"one"}, {id:"one"}] }],
+    ["criterion consumed as a CLI option", { tasks: { api: { criteria: [{ id: "--help" }] } } }],
     ["unrecognized plan field", { successs:"Misspelled" }],
     ["invalid input type", { decisions:"Already decided" }],
   ])("rejects %s without saving a misleading plan", (_name, invalid) => {

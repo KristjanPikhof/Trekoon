@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Database } from "bun:sqlite";
-import { isProofKind, type PilotTaskPlan, pilotReadiness } from "../planning/pilot-plan";
+import { isProofKind, type PilotTaskPlan, pilotReadiness, validCriterionId } from "../planning/pilot-plan";
 import { DomainError } from "../domain/types";
 import type { MutationService } from "../domain/mutation-service";
 import { verifyConsumerAccess, verifyDelivery } from "./delivery";
@@ -57,7 +57,7 @@ function revisedCriteria(value: unknown): Criterion[] {
   return value.map((entry) => {
     const c = objectInput(entry);
     const id = requiredText(c.id, "a criterion ID");
-    if (!/^[a-zA-Z0-9._-]+$/.test(id) || ids.has(id)) throw Error("Each criterion needs a unique stable ID.");
+    if (!validCriterionId(id) || ids.has(id)) throw Error("Use a unique criterion ID. Avoid CLI flags like --help.");
     ids.add(id);
     if (c.proofKind !== undefined && !isProofKind(c.proofKind)) throw Error("Choose proofKind file, git, external or note.");
     return {
