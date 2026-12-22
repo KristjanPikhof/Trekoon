@@ -51,3 +51,33 @@ test("amendment keeps imported subtask IDs and worker verification", () => {
     f.close();
   }
 });
+
+test("amending a contract invalidates the entire consumer chain and leaves unrelated evidence alone", () => {
+  const data = structuredClone(fixture);
+  data.tasks.push({ key: "integration", title: "Verify client", description: "Use the UI trace." });
+  Object.assign(data.pilot.tasks, { integration: data.pilot.tasks.ui });
+  data.deps.push({ source: "@integration", dependsOn: "@ui" });
+  data.pilot.deliverables.push({ source: "integration", dependsOn: "ui", result: "Client trace" });
+  const f = openFixture(data);
+  try {
+    const writer = f.worker("docs");
+    f.call(writer, "claim");
+    const result = f.call(writer, "submit", { input: {
+      criteriaRevision: 1, summary: "Read the guide", artifact: "guide-v1", evidence: { guide: "Both paths" },
+    } });
+    f.call(f.lead, "accept", { task: "docs", ref: String(result.submission), text: "Checked both paths" });
+    const before = readPilotOverview(f.db, f.id)!;
+    data.pilot.tasks.api.criteria[0]!.outcome = "Publish a third response.";
+    const args = { text: "Agreed new API", ref: String(before.version), input: data };
+    const cycle = structuredClone(data);
+    cycle.deps.push({ source: "@api", dependsOn: "@integration" });
+    expect(() => f.call(f.lead, "amend", { ...args, input: cycle })).toThrow();
+    expect(readPilotOverview(f.db, f.id)).toEqual(before);
+    expect(f.call(f.lead, "amend", args).changedTasks).toEqual(["api", "ui", "integration"]);
+    const after = readPilotOverview(f.db, f.id)!;
+    expect(after.tasks.map(t => t.criteriaRevision)).toEqual([2, 2, 1, 2]);
+    expect(after.tasks[2]).toEqual(before.tasks[2]);
+  } finally {
+    f.close();
+  }
+});

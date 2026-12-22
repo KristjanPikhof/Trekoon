@@ -81,6 +81,13 @@ test("two reopened results and a human pause each need their own disposition", (
     const holds = () => f.call(ui, "resume").holds as string[];
     expect(holds()).toContain("Pause for copy review");
     expect(holds().filter((h) => h.startsWith("Recheck "))).toHaveLength(2);
+    for (const task of ["api", "docs"]) {
+      expect(() => disposition(task)).toThrow("deliver");
+      const artifact = join(f.cwd, task + ".txt");
+      const input = { criteriaRevision: 1, artifact, summary: "Rechecked", evidence: { [task === "api" ? "contract" : "guide"]: artifact } };
+      const ref = String(f.call(readRole(join(f.cwd, task + ".role")), "submit", { input }).submission);
+      f.call(f.lead, "accept", { task, ref, target: artifact, text: "Verified" });
+    }
     disposition("api");
     expect(holds()).toContain("Pause for copy review");
     expect(holds().filter((h) => h.startsWith("Recheck "))).toHaveLength(1);
@@ -96,6 +103,7 @@ test("two reopened results and a human pause each need their own disposition", (
       roleOut: path,
       ref: String(f.call(ui, "resume").revision),
     });
+    writeFileSync(join(f.cwd, "api.txt"), "unreviewed");
     expect(() => f.call(readRole(path), "claim")).toThrow("held");
   } finally {
     f.close();

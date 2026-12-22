@@ -78,8 +78,7 @@ test("ready, waves and session use the same available work; brief and export car
     withPilotWrite(db, () => db.query("UPDATE pilot_epics SET workflow = ? WHERE epic_id = ?").run(JSON.stringify(workflow), epic.id));
     const updated = await runTask({ ...context, args: ["ready", "--epic", epic.id] });
     expect(updated.data).toMatchObject({
-      candidates: expect.arrayContaining([expect.objectContaining({ task: expect.objectContaining({ id: ui!.id }),
-        blockerSummary: expect.objectContaining({ blockedByCount: 0 }) })]),
+      blocked: [{ task: { id: ui!.id }, pilot: { state: "blocked" } }],
     });
     const revised = await runEpic({ ...context, args: ["show", epic.id] });
     expect(revised.human).not.toContain("Which sign-in route");

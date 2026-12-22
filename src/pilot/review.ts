@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import { isProofKind, type PilotTaskPlan, pilotReadiness } from "../planning/pilot-plan";
 import { DomainError } from "../domain/types";
 import type { MutationService } from "../domain/mutation-service";
-import { verifyDelivery } from "./delivery";
+import { verifyConsumerAccess, verifyDelivery } from "./delivery";
 import type { PilotArgs } from "./actions";
 import { notifyAssignment } from "./messages";
 import { note } from "./record";
@@ -179,6 +179,10 @@ export function reviewAction(
       if (!work.rechecks || !Object.hasOwn(work.rechecks, source.spec.id)) {
         throw Error("Choose a prerequisite awaiting recheck.");
       }
+      if (source.work.state !== "accepted" || !source.work.delivery || taskHolds(p, source.key, source.work).length) {
+        throw Error("Accept and deliver " + source.key + " before recording the recheck.");
+      }
+      verifyConsumerAccess(cwd, source.work.delivery);
       delete work.rechecks[source.spec.id];
       work.disposition[source.spec.id] = reason;
       note(p, who.name, "continue", spec.id, source.spec.id + " " + reason);
@@ -198,7 +202,11 @@ export function reviewAction(
     checkCommits(cwd, last.commits);
     checkSubmittedFiles(cwd, last, criteria);
     const target = requiredText(args.target, "the consumer-accessible commit or fixture location");
-    work.delivery = verifyDelivery(cwd, target, last, args.input);
+    const delivery = verifyDelivery(cwd, target, last, args.input);
+    if (work.delivery?.kind === "file" && (delivery.kind !== "file" || delivery.sha256 !== work.delivery.sha256)) {
+      throw Error("Restore the accepted bytes or reopen this task for a new delivery.");
+    }
+    work.delivery = delivery;
     work.availableAt = target;
     work.revision++;
     note(p, who.name, "delivered", spec.id, work.availableAt);

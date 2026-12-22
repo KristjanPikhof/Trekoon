@@ -33,6 +33,14 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const oldEdges = new Map(old.deliverables.map((d) => [edgeKey(d.source, d.dependsOn), d]));
   const nextEdges = new Map(next.deliverables.map((d) => [edgeKey(d.source, d.dependsOn), d]));
   const changed = new Set<string>();
+  if (JSON.stringify([old.constraints, old.decisions]) !== JSON.stringify([next.constraints, next.decisions])) {
+    for (const key of Object.keys(old.tasks)) changed.add(key);
+  }
+  for (const [i, question] of old.questions.entries()) {
+    if (p.state.answers[i] && !next.questions.some(q => JSON.stringify(q) === JSON.stringify(question))) {
+      for (const key of question.tasks.length ? question.tasks : Object.keys(old.tasks)) changed.add(key);
+    }
+  }
   for (const [id, edge] of oldEdges) {
     if (nextEdges.get(id)?.result !== edge.result) changed.add(edge.source);
     if (!nextEdges.has(id)) mutations.removeDependency(old.tasks[edge.source]!.id, old.tasks[edge.dependsOn]!.id);

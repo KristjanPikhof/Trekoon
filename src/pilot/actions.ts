@@ -34,7 +34,7 @@ function allowStart(p: Pilot, key: string, cwd: string) {
   if (p.row.status === "done" || holds.length) throw Error("Task is held: " + (holds.join(" / ") || "epic closed"));
   for (const dependency of p.plan.deliverables.filter((d) => d.source === key)) {
     const producer = taskFor(p, dependency.dependsOn);
-    if (producer.work.delivery && !Object.hasOwn(work.disposition, producer.spec.id)) {
+    if (producer.work.delivery) {
       verifyConsumerAccess(cwd, producer.work.delivery);
     }
   }

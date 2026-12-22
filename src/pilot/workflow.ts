@@ -69,8 +69,8 @@ function dependencies(p: Pilot, key: string) {
       result: edge.result,
       availableAt: producer.availableAt,
       accepted: producer.state === "accepted",
-      held: (producer.state !== "accepted" || !producer.availableAt || paused(producer) || !!accessIssue) &&
-        !Object.hasOwn(p.state.tasks[p.plan.tasks[key]!.id]!.disposition, spec.id),
+      submissionId: producer.state === "accepted" ? currentSubmission(producer)?.id ?? null : null,
+      held: producer.state !== "accepted" || !producer.availableAt || !producer.delivery || paused(producer) || !!accessIssue,
     };
   });
 }
@@ -97,7 +97,7 @@ export function taskHolds(
 }
 export function currentState(work: Work, holds: readonly string[]): string {
   if (paused(work)) return "paused";
-  if (holds.length && work.state !== "accepted") return "blocked";
+  if (holds.length) return "blocked";
   return work.state;
 }
 export interface QuestionRecipient {
