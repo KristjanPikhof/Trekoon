@@ -48,6 +48,16 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 ## Pilot
 
+### Upgrading from 9.1.0
+
+Pair the **10.0.0-rc.1 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install the candidate for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16. Older pilot writers will be refused.
+
+Use `pilot resume` with the saved role. A pending text-only review still needs an explicit verdict on that submission. Historical closures keep their original proof. Reopened work must satisfy current checks. Older epics remain readable.
+
+To recover, stop all writers and preserve the current tracker, including any SQLite sidecars. Restore the pre-upgrade backup as `.trekoon/trekoon.db` in a clean directory, with no stale WAL or SHM files. Verify it with the matching old CLI and skill before returning it to service. Keep the private roles and proof files separately. Restoring a backup loses later tracker changes. Switching Git branches leaves the tracker in place.
+
+### Roles and actions
+
 Use `trekoon --toon pilot <action> <epic-id>` after importing a plan with a
 top-level `pilot` object. Supply a private role with `TREKOON_ROLE_FILE`.
 The role file belongs outside Git and is created at a new path. Each
