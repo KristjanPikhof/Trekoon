@@ -73,10 +73,10 @@ TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume "$epic"
 TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot assign "$epic" --task ui --name reader-ui --role-out "$roles/worker"
 ```
 
-The worker uses its own role to get the brief. After implementing and verifying the change, the worker submits the evidence.
+Claim with the worker role. After verifying the change, fill the claim’s `data.template` in `submission.json` and submit it.
 
 ```sh
-TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim "$epic" --task ui
+TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim "$epic" --task ui --summary
 TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit "$epic" --task ui --file submission.json
 ```
 
@@ -100,7 +100,7 @@ TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot accept "$epic" --task ui --
 TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot close "$epic" --file proof.json
 ```
 
-Before closing, run `trekoon --toon pilot resume "$epic" --view guided` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
+Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
 
 For `submit`, the JSON object contains `criteriaRevision`, `summary`,
 `artifact`, `evidence` keyed by criterion ID, `commits` and `gaps`. Use
@@ -112,8 +112,8 @@ A submission can name a gap so the lead can return the exact criterion.
 | --- | --- |
 | `lead`, `transfer`, `recover` | `--name <lead> --role-out <new-file>`. Transfer uses the current lead role. A local operator recovers a lost role by entering the epic ID in an interactive terminal. |
 | `assign`, `reviewer` | `--task <id> --name <person> --role-out <new-file>`. To replace a worker or reviewer, pass the task revision from `pilot brief` with `--ref <revision>`. The old role loses access when the replacement succeeds. |
-| `self`, `claim` | `--task <id>`. The lead can assign itself. Add `--summary` to `self` for a short confirmation. The current assignee runs `claim` for the full brief. |
-| `resume`, `brief`, `history` | Resume with the current role. Use `--task <id>` to inspect one assignment, its expected result or earlier submissions and verdicts. |
+| `self`, `claim` | `--task <id>`. The lead can assign itself. Add `--summary` to `self` for a short confirmation. The assignee runs `claim --summary` for a concise brief and submission template. |
+| `resume`, `brief`, `history` | Use `--summary` on resume or brief for a short reply, or `--view guided` for extra steps. Use `--task <id>` to inspect one assignment, its expected result or earlier submissions and verdicts. |
 | `submit` | `--task <id> --file <submission.json>`. Use the submission ID for subsequent review. |
 | `review` | Use `--task <id> --ref <submission-id> --text <reason>` with `--decision approve` or `--decision request-changes --criterion <id>`. |
 | `return` | Lead records `--task <id> --ref <submission-id> --criterion <criterion-id> --text <correction>`. |

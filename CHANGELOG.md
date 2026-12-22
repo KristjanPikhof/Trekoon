@@ -6,6 +6,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
+- Workers can submit from one claim. Use `--summary` on pilot claim, brief and resume for shorter replies with the current action and any required template.
 - Short import and self-assignment confirmations with `--summary`, guided pilot instructions, retry-safe submissions and verdicts, and task criteria in exported plans.
 
 ### Changed
