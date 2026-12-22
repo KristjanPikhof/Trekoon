@@ -419,6 +419,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         if (qualityMode !== undefined) {
           qualityReport = analyzePlanQuality(
             {
+              ...(planResult.plan.pilot ? { pilot: planResult.plan.pilot } : {}),
               title: planResult.plan.title,
               description: planResult.plan.description,
               tasks: planResult.plan.taskSpecs,

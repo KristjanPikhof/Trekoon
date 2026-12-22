@@ -190,33 +190,40 @@ export interface PilotReadiness {
 
 function missing(value: string): boolean {
   const normalized = value.trim().replace(/[.!?]+$/u, "").trim();
-  return !normalized || /^(?:tbd|todo|tba|n\/a|none|unknown|to be (?:determined|defined|decided)|placeholder|\.\.\.)$/iu.test(normalized);
+  return !normalized || /^(?:it works|works|checked|tbd|todo|tba|n\/a|none|unknown|to be (?:determined|defined|decided)|placeholder|\.\.\.)$/iu.test(normalized);
 }
 
-function criterionHolds(criteria: readonly PilotCriterion[]): string[] {
-  if (!criteria.length) return ["Define at least one success criterion."];
-  const holds: string[] = [];
-  for (const criterion of criteria) {
-    if (missing(criterion.outcome)) holds.push("Define the outcome for criterion " + criterion.id + ".");
-    if (missing(criterion.proof)) holds.push("Define the expected proof for criterion " + criterion.id + ".");
+export function pilotIssues(plan: PilotPlanInput) {
+  const issues: (Issue & { task?: string })[] = [];
+  function check(scope: Pick<PilotPlanInput, "criteria" | "outcome">, task?: string) {
+    const path = task ? "$.pilot.tasks." + task : "$.pilot";
+    function issue(field: string, message: string) {
+      issues.push({ path: path + field, message, ...(task ? { task } : {}) });
+    }
+    if (missing(scope.outcome)) issue(".outcome", task ? "Define the task outcome." : "Define the intended feature outcome.");
+    if (!scope.criteria.length) issue(".criteria", "Define at least one success criterion.");
+    for (const [i, c] of scope.criteria.entries()) {
+      if (missing(c.outcome)) issue(`.criteria[${i}].outcome`, "Define the outcome for criterion " + c.id + ".");
+      if (missing(c.proof)) issue(`.criteria[${i}].proof`, "Define the expected proof for criterion " + c.id + ".");
+    }
   }
-  return holds;
+  check(plan);
+  if (missing(plan.presentBehavior)) issues.push({ path: "$.pilot.presentBehavior", message: "Describe the present behavior." });
+  if (!Object.keys(plan.tasks).length) issues.push({ path: "$.tasks", message: "Define at least one task." });
+  for (const [key, spec] of Object.entries(plan.tasks)) check(spec, key);
+  for (const [i, edge] of plan.deliverables.entries()) {
+    if (missing(edge.result)) issues.push({
+      task: edge.source, path: `$.pilot.deliverables[${i}].result`, message: "Define the result supplied by " + edge.dependsOn + ".",
+    });
+  }
+  return issues;
 }
 
-/** Assesses the saved plan only. Assignment and prerequisite acceptance are checked at dispatch. */
+/** Decisions can hold dispatch even when the written plan is complete. */
 export function pilotReadiness(plan: PilotPlanInput): PilotReadiness {
-  const holds = criterionHolds(plan.criteria);
-  if (missing(plan.presentBehavior)) holds.push("Describe the present behavior.");
-  if (missing(plan.outcome)) holds.push("Define the intended feature outcome.");
-  if (Object.keys(plan.tasks).length === 0) holds.push("Define at least one task.");
-  const tasks: Record<string, string[]> = Object.fromEntries(Object.entries(plan.tasks).map(([key, spec]) => {
-    const local = criterionHolds(spec.criteria);
-    if (missing(spec.outcome)) local.push("Define the task outcome.");
-    return [key, local];
-  }));
-  for (const edge of plan.deliverables) {
-    if (missing(edge.result)) tasks[edge.source]!.push("Define the result supplied by " + edge.dependsOn + ".");
-  }
+  const holds: string[] = [];
+  const tasks: Record<string, string[]> = Object.fromEntries(Object.keys(plan.tasks).map(key => [key, []]));
+  for (const issue of pilotIssues(plan)) (issue.task ? tasks[issue.task]! : holds).push(issue.message);
   for (const question of plan.questions) {
     const hold = missing(question.text) ? "Clarify the unresolved question." : question.text;
     if (question.tasks.length === 0) holds.push(hold);

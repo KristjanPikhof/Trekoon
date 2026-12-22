@@ -1,5 +1,7 @@
 import type { CompactSubtaskSpec, CompactTaskSpec, ErrorCode } from "../domain/types";
 
+import { pilotIssues, type PilotPlanInput } from "./pilot-plan";
+
 export const PLAN_QUALITY_MODES = ["warn", "strict"] as const;
 
 export type PlanQualityMode = (typeof PLAN_QUALITY_MODES)[number];
@@ -39,6 +41,7 @@ export interface PlanQualityReport {
 }
 
 export interface PlanQualityInput {
+  readonly pilot?: PilotPlanInput;
   readonly title: string;
   readonly description: string;
   readonly tasks: readonly CompactTaskSpec[];
@@ -241,6 +244,35 @@ function appendTemporarySourceIssue(issues: PlanQualityIssue[], description: str
 
 export function analyzePlanQuality(input: PlanQualityInput, mode: PlanQualityMode): PlanQualityReport {
   const issues: PlanQualityIssue[] = [];
+  if (input.pilot) {
+    const invalid = new Set<string>();
+    for (const issue of pilotIssues(input.pilot)) {
+      if (issue.task) invalid.add(issue.task);
+      issues.push({
+        code: issue.task ? "plan_task_contract_missing" : "plan_epic_contract_missing",
+        severity: "error", path: issue.path, message: issue.message, evidence: issue.message,
+        remediation: issue.path.includes(".criteria")
+          ? "Name an observable result and its proof. For example, two callbacks send one request. Attach the request count."
+          : issue.message,
+      });
+    }
+    appendTemporarySourceIssue(issues, input.description, "$.description");
+    input.tasks.forEach((task, i) => appendTemporarySourceIssue(issues, task.description, `$.tasks[${i}].description`));
+    input.subtasks.forEach((task, i) => appendTemporarySourceIssue(issues, task.description, `$.subtasks[${i}].description`));
+    const errors = issues.filter(i => i.severity === "error").length;
+    return {
+      mode, handoffReady: !errors, issues,
+      summary: { errors, warnings: issues.length - errors, total: issues.length },
+      coverage: {
+        taskCount: input.tasks.length, subtaskCount: input.subtasks.length,
+        tasksWithOwner: input.tasks.filter(t => t.owner?.trim()).length,
+        tasksWithRequiredSections: input.tasks.length - invalid.size,
+        tasksWithSubtasks: input.tasks.filter(t => hasDirectSubtask(t, input.subtasks)).length,
+        subtasksWithCompletion: input.subtasks.filter(t => /(?:Completion|Done when):\s*\S/i.test(t.description)).length,
+        subtasksWithVerification: input.subtasks.filter(t => isRunnableVerification(extractVerification(t.description), true)).length,
+      },
+    };
+  }
 
   appendMissingSectionIssues(
     issues,
