@@ -45,7 +45,9 @@ test("proof kinds bind paths, observations and stable external receipts to the c
   try {
     const paths = ["trace.log", "./trace.log", file, pathToFileURL(file).href];
     for (const ref of [...paths, dir]) expect(() => submit(ref)).toThrow("evidence.resume");
-    expect(() => submit("note: one request", "file")).toThrow("requires file");
+    for (const value of ["note: one request", "one request", "./missing.log"]) {
+      expect(() => submit(value, "file")).toThrow("evidence.resume requires file proof. Save the check output");
+    }
     expect(submit("note: trace.log", "note").files).toBeUndefined();
     writeFileSync(file, "one");
     for (const ref of paths) {

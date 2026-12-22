@@ -102,7 +102,8 @@ export function verifyReferences(
   function verify(label: string, ref: string, expected?: ProofKind) {
     const file = saved?.find(f => f.ref === ref);
     const kind = file ? "file" : referenceKind(cwd, ref, expected);
-    if (expected && kind !== expected) throw Error(label + " requires " + expected + " proof.");
+    const fileHelp = label + " requires file proof. Save the check output to a file and supply its path, e.g. ./trace.json.";
+    if (expected && kind !== expected) throw Error(expected === "file" ? fileHelp : label + " requires " + expected + " proof.");
     if (kind === "note") {
       requiredText(ref.replace(/^note:/, ""), "an observation for " + label);
     } else if (kind === "git") {
@@ -123,6 +124,7 @@ export function verifyReferences(
       try {
         files.push({ ref, ...snapshotFile(filePath(cwd, ref)) });
       } catch {
+        if (expected === "file") throw Error(fileHelp);
         throw Error("Missing or unreadable file for " + label + ". Supply a readable regular file or use note: for an observation.");
       }
     }
