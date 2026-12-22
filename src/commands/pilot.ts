@@ -49,7 +49,7 @@ function readInput(path: string, action: string): unknown {
   try {
     fd = openSync(path, "r");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "verify", "close"].includes(action)) throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "verify", "accept", "close"].includes(action)) throw error;
     throw Error("Input file missing. Copy data.template from the guided view, fill it with actual results and save it at the --file path. Then retry.");
   }
   try {

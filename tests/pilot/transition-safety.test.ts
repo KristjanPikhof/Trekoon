@@ -5,7 +5,7 @@ import { readPilotOverview } from "../../src/pilot/workflow";
 import { readRole } from "../../src/pilot/role";
 import { steerPilot } from "../../src/pilot/messages";
 import plan from "../fixtures/pilot/session-renewal.json";
-import { openFixture } from "./fixture";
+import { approval, openFixture } from "./fixture";
 
 test("a replacement names the task revision and stale grants cannot rotate it", () => {
   const f = openFixture();
@@ -67,7 +67,7 @@ test("two reopened results and a human pause each need their own disposition", (
         f.call(worker, "submit", {
           input: { criteriaRevision: 1, artifact, summary: "Verified", evidence: { [criterion]: artifact } },
         });
-      f.call(f.lead, "accept", { task, ref: String(submit().submission), target: artifact, text: "Checked" });
+      f.call(f.lead, "accept", { ...approval(task, submit().submission), target: artifact });
     }
     f.call(f.lead, "resolve", { ref: "0", text: "Use sign-in" });
     const ui = f.worker("ui");
@@ -87,7 +87,7 @@ test("two reopened results and a human pause each need their own disposition", (
       const artifact = join(f.cwd, task + ".txt");
       const input = { criteriaRevision: 1, artifact, summary: "Rechecked", evidence: { [task === "api" ? "contract" : "guide"]: artifact } };
       const ref = String(f.call(readRole(join(f.cwd, task + ".role")), "submit", { input }).submission);
-      f.call(f.lead, "accept", { task, ref, target: artifact, text: "Verified" });
+      f.call(f.lead, "accept", { ...approval(task, ref), target: artifact });
     }
     disposition("api");
     expect(holds()).toContain("Pause for copy review");
@@ -130,7 +130,7 @@ test("a criteria edit preserves an unclaimed assignment", () => {
     expect(() => f.call(api, "submit", { input })).toThrow("Claim");
     expect(f.call(api, "claim").claimed).toBe(true);
     const submission = f.call(api, "submit", { input }).submission;
-    expect(f.call(f.lead, "accept", { task: "api", ref: String(submission), text: "Checked" }).state).toBe(
+    expect(f.call(f.lead, "accept", approval("api", submission)).state).toBe(
       "accepted",
     );
   } finally {
@@ -155,10 +155,10 @@ test("a new lead can finish work started by its predecessor", () => {
     const successor = readRole(path)!;
     expect(() => f.call(f.lead, "resume")).toThrow("revoked");
     expect(f.call(successor, "brief", { task: "api" }).worker).toBe("successor");
-    expect(() => f.call(successor, "accept", { task: "api", ref: first, text: "Late verdict" })).toThrow("stale");
+    expect(() => f.call(successor, "accept", approval("api", first))).toThrow("stale");
     f.call(successor, "claim", { task: "api" });
     const current = f.call(successor, "submit", { task: "api", input }).submission;
-    expect(f.call(successor, "accept", { task: "api", ref: String(current), text: "Checked" }).state).toBe(
+    expect(f.call(successor, "accept", approval("api", current)).state).toBe(
       "accepted",
     );
   } finally {
@@ -178,7 +178,7 @@ test("an accepted consumer can reopen while its producer needs rework", () => {
       const evidence = Object.fromEntries(plan.pilot.tasks[task].criteria.map((c) => [c.id, artifact]));
       const input = { criteriaRevision: 1, artifact, summary: "Verified", evidence };
       const result = f.call(worker, "submit", { input });
-      f.call(f.lead, "accept", { task, ref: String(result.submission), target: artifact, text: "Verified" });
+      f.call(f.lead, "accept", { ...approval(task, result.submission), target: artifact });
     }
     f.call(f.lead, "reopen", { task: "api", text: "New contract" });
     expect(f.call(f.lead, "reopen", { task: "ui", text: "Update consumer" }).state).toBe("returned");
@@ -274,7 +274,7 @@ test("amending accepted lead work lets the successor resubmit it", () => {
     f.call(f.lead, "claim", { task });
     const input = { criteriaRevision: 1, artifact: "guide-v1", summary: "Checked", evidence: { guide: "Both paths" } };
     const ref = String(f.call(f.lead, "submit", { task, input }).submission);
-    f.call(f.lead, "accept", { task, ref, text: "Verified" });
+    f.call(f.lead, "accept", approval(task, ref));
     const path = join(f.cwd, "next-lead");
     f.call(f.lead, "transfer", { name: "successor", roleOut: path });
     const successor = readRole(path)!;

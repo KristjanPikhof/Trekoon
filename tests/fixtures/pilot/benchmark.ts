@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 import { decode, encode } from "@toon-format/toon";
 
-import { renewalPlan, runRenewal, validTrace } from "./renewal";
+import { renewalChecks, renewalPlan, runRenewal, validTrace } from "./renewal";
 
 function input(size: number) {
   const plan = renewalPlan();
@@ -81,6 +81,9 @@ function measure(size: number, version: string, app: string, delegated: boolean)
         evidence: Object.fromEntries(view.criteria.map(c => [c.id, null])), gaps: [] });
       return view.template;
     }
+    const decision = (key: string, ref: string) => current
+      ? ["--file", save("checks.json", renewalChecks(key, ref))]
+      : ["--text", "Verified both paths."];
     function inspect(role: string, key: string, ref: string) {
       if (!delegated) return;
       const brief = run(role, ["pilot", "brief", epic, "--task", key, ...summary]);
@@ -95,7 +98,7 @@ function measure(size: number, version: string, app: string, delegated: boolean)
         artifact, evidence: { [api ? "contract" : "guide"]: artifact } });
       const { submission } = run(worker(key), ["pilot", "submit", epic, "--task", key, "--file", file]);
       inspect("lead", key, submission);
-      pilot("accept", "--task", key, "--ref", submission, "--text", "Verified both paths.", ...(api ? ["--target", target] : []));
+      pilot("accept", "--task", key, "--ref", submission, ...decision(key, submission), ...(api ? ["--target", target] : []));
     }
     const route = "/sign-in";
     pilot("resolve", "--ref", "0", "--text", route);
@@ -129,7 +132,7 @@ function measure(size: number, version: string, app: string, delegated: boolean)
     run("lead", [...accept, bad, "--text", "Stale ref"], "stale");
     pilot("resume", ...resume);
     review(fixed, true);
-    run("lead", [...accept, fixed, "--text", "Checked both traces."], "", 1);
+    run("lead", [...accept, fixed, ...decision("ui", fixed)], "", 1);
     phase = "execution";
     const closing = pilot("resume", ...summary);
     const trace = runRenewal(JSON.parse(readFileSync(join(cwd, target), "utf8")), route);

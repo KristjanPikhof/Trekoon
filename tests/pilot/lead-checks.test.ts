@@ -37,6 +37,8 @@ test("only the lead can check a revision, return all failures and verify every c
     const verify = (ref: string, checks: unknown) => ({ task, ref, input: { submissionId: ref, checks } });
     const first = verify(submit(), { resume: { fix: "Send once" }, denial });
     expect(() => f.call(worker, "verify", first)).toThrow("lead");
+    expect(() => f.call(f.lead, "accept", { task, ref: first.ref, text: "OK" })).toThrow("checks.json");
+    expect(() => f.call(f.lead, "accept", first)).toThrow("corrections");
     const request = { ...first, requestId: "first" };
     expect(f.call(f.lead, "verify", request).state).toBe("returned");
     expect(f.call(f.lead, "verify", request).state).toBe("returned");

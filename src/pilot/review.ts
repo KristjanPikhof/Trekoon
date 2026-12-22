@@ -28,6 +28,9 @@ import { effectivePlan, type Pilot, taskFor, taskReadiness } from "./workflow";
 
 export function acceptanceBlockers(db: Database, cwd: string, spec: PilotTaskPlan, work: Work, last: Submission) {
   const blockers: string[] = [];
+  if (work.state === "accepted" && !work.verdicts.at(-1)?.checks) {
+    blockers.push("Reopen this earlier acceptance and verify every criterion.");
+  }
   for (const check of [
     () => checkCoverage(work.criteria ?? spec.criteria, last.evidence),
     () => checkCommits(cwd, last.commits),
@@ -263,11 +266,18 @@ export function reviewAction(
       },
     });
   }
-  const verified = action === "verify" ? leadChecks(args.input, last.id, criteria) : null;
+  const deciding = action === "verify" || action === "accept";
+  if (deciding && args.input === undefined) {
+    const blockers = acceptanceBlockers(db, cwd, spec, work, last);
+    if (blockers.length) throw Error(blockers.join(" / "));
+    throw Error("Use --file checks.json. Fill the lead brief template for every criterion before accepting.");
+  }
+  const verified = deciding ? leadChecks(args.input, last.id, criteria) : null;
   let criterion = args.criterion;
   let text = args.text;
   if (verified) {
     const { checks, fixes } = verified;
+    if (action === "accept" && fixes.length) throw Error("Checks require corrections. Use pilot verify to return them.");
     action = fixes.length ? "return" : "accept";
     criterion = fixes[0];
     text = (fixes.length ? fixes : Object.keys(checks)).map(id => {

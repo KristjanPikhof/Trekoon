@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { readConversationActivity } from "../../src/board/conversation-activity";
 import { MutationService } from "../../src/domain/mutation-service";
 import { openTrekoonDatabase } from "../../src/storage/database";
-import { openFixture } from "../pilot/fixture";
+import { approval, openFixture } from "../pilot/fixture";
 
 test("conversation activity reports recorded status changes once and excludes description edits", () => {
   const cwd = mkdtempSync(join(tmpdir(), "trekoon-activity-"));
@@ -39,7 +39,7 @@ test("the worker submission and lead acceptance are separate recorded events", (
       criteriaRevision: 1, summary: "Published the renewal contract", artifact: "contract v1",
       evidence: { contract: "verified the renewal response" },
     } });
-    fixture.call(fixture.lead, "accept", { task: "api", ref: String(submission.submission), text: "Checked the response" });
+    fixture.call(fixture.lead, "accept", approval("api", submission.submission));
 
     const events = readConversationActivity(fixture.db, fixture.id).filter(event => event.taskId === worker.taskId);
     expect(events.filter(event => event.actor).map(({ status, actor }) => [status, actor])).toEqual([

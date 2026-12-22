@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import fixture from "../fixtures/pilot/session-renewal.json";
 import { readPilotOverview } from "../../src/pilot/workflow";
-import { openFixture } from "./fixture";
+import { approval, openFixture } from "./fixture";
 
 test("a lead can finish a placeholder draft without replacing the epic or losing the approved intent", () => {
   const draft = structuredClone(fixture);
@@ -66,7 +66,7 @@ test("amending a contract invalidates the entire consumer chain and leaves unrel
     const result = f.call(writer, "submit", { input: {
       criteriaRevision: 1, summary: "Read the guide", artifact: "guide-v1", evidence: { guide: "Both paths" },
     } });
-    f.call(f.lead, "accept", { task: "docs", ref: String(result.submission), text: "Checked both paths" });
+    f.call(f.lead, "accept", approval("docs", result.submission));
     const before = readPilotOverview(f.db, f.id)!;
     data.pilot.tasks.api.criteria[0]!.outcome = "Publish a third response.";
     const args = { text: "Agreed new API", ref: String(before.version), input: data };
@@ -91,7 +91,7 @@ test("new questions invalidate prior evidence only in the affected chain and pre
     f.call(worker, "claim");
     const input = { criteriaRevision: 1, artifact: "api-v1", summary: "Checked", evidence: { contract: "Both responses" } };
     const ref = String(f.call(worker, "submit", { input }).submission);
-    f.call(f.lead, "accept", { task: "api", ref, text: "Reviewed both responses" });
+    f.call(f.lead, "accept", approval("api", ref));
     const plan = structuredClone(fixture);
     plan.pilot.questions.unshift({ tasks: ["api"], text: "Which status indicates denial?" });
     const amend = () => f.call(f.lead, "amend", {
@@ -104,7 +104,7 @@ test("new questions invalidate prior evidence only in the affected chain and pre
     expect(after.tasks.map(t => t.criteriaRevision)).toEqual([2, 2, 1]);
     expect(after.tasks[0]!.state).toBe("returned");
     expect(after.readiness.status).toBe("ready");
-    expect(() => f.call(f.lead, "accept", { task: "api", ref, text: "Old response" })).toThrow("stale");
+    expect(() => f.call(f.lead, "accept", approval("api", ref))).toThrow("stale");
   } finally {
     f.close();
   }
