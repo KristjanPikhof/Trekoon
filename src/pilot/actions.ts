@@ -228,7 +228,7 @@ export function runPilotAction(
   epicId: string,
   action: string,
   args: PilotArgs,
-): unknown {
+): Record<string, unknown> {
   if (["lead", "transfer", "recover", "assign", "reviewer"].includes(action)) {
     return grant(db, cwd, epicId, action, args);
   }

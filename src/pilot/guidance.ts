@@ -12,8 +12,9 @@ export function orientation(role: PilotRole | null, epicId: string, taskId?: str
 function guide(p: Pilot, actor: string, task?: string) {
   return (action: string, reason: string, expected: string, inputs: string[] = [], args = "") => {
     const scope = task ? " --task " + task : "";
+    const summary = ["claim", "brief", "resume"].includes(action) ? " --summary" : "";
     const command = ["wait", "complete"].includes(action) ? null
-      : "trekoon --toon pilot " + action + " " + p.row.epic_id + scope + args;
+      : "trekoon --toon pilot " + action + " " + p.row.epic_id + scope + args + summary;
     return { action, actor, reason, command, inputs, expected };
   };
 }

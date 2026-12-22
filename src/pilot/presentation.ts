@@ -38,7 +38,7 @@ export function formatPilotOverview(pilot: PilotOverview): string {
   return [pilot.title, ...sections, "Deliverables", ...tasks, "Epic ID " + pilot.epicId].join("\n\n");
 }
 
-export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): string {
+export function formatPilotBrief(brief: PilotBrief, nextCommand?: string, summary = false): string {
   return [
     brief.title,
     `Feature goal: ${brief.intent}`,
@@ -55,10 +55,11 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
     ...brief.holds.map((hold) => `Waiting: ${hold}`),
     ...(brief.feedback ? [[brief.feedback.criterion, brief.feedback.reason, brief.latestArtifact].filter(Boolean).join("  ")] : []),
     ...brief.changes.map(change => change.action + "  " + change.detail),
-    ...(nextCommand ? [`Next: ${nextCommand}`] : [
-      `Submission and review history: ${brief.references.history}`,
+    ...(nextCommand ? [`Next: ${nextCommand}`] : []),
+    ...(summary ? [] : [
+      ...(nextCommand ? [] : [`Submission and review history: ${brief.references.history}`]),
+      `Feature decisions and scope: ${brief.references.plan}`,
+      `Subtasks: ${brief.references.subtasks}`,
     ]),
-    `Feature decisions and scope: ${brief.references.plan}`,
-    `Subtasks: ${brief.references.subtasks}`,
   ].join("\n");
 }

@@ -75,6 +75,17 @@ async function confirmRecovery(epicId: string): Promise<boolean> {
   }
 }
 
+/** Trim only the outer reply. Nested evidence and template keys belong to the plan. */
+function summaryView(data: Record<string, unknown>) {
+  const { next, references, recent, plan, ...result } = data;
+  for (const key of ["feedback", "latestArtifact", "inbox", "holds", "changes", "dependencies", "openSubtasks",
+    "constraints", "sharedDecisions", "decisions", "returns", "reviews", "questions", "pendingQuestions"]) {
+    const value = result[key];
+    if (value === null || (Array.isArray(value) && !value.length)) delete result[key];
+  }
+  return result;
+}
+
 export async function runPilot(context: CliContext): Promise<CliResult> {
   const parsed = parseArgs(context.args);
   const [action, epicId] = parsed.positional;
@@ -88,8 +99,8 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     const unknown = findUnknownOption(parsed, OPTIONS);
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
     const summary = parsed.flags.has("summary");
-    if (parsed.options.has("summary") || (summary && action !== "self")) {
-      throw Error("Use --summary without a value only with pilot self.");
+    if (parsed.options.has("summary") || (summary && !["self", "claim", "resume", "brief"].includes(action))) {
+      throw Error("Use --summary without a value with pilot self, claim, resume or brief.");
     }
     const missing = [...parsed.missingOptionValues].find(key => key !== "summary");
     if (missing) throw Error("Provide a value for --" + missing + ".");
@@ -132,7 +143,11 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     }
     database = openTrekoonDatabase(context.cwd);
     const data = publicPilotData(runPilotAction(database.db, context.cwd, epicId, action, args));
-    return okResult({ command, data, human: context.mode === "human" ? formatPilotAction(action, data) : "" });
+    return okResult({
+      command,
+      data: summary && action !== "self" ? summaryView(data) : data,
+      human: context.mode === "human" ? formatPilotAction(action, data, summary) : "",
+    });
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
     const task = parsed.options.get("task");

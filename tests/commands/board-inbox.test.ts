@@ -118,6 +118,7 @@ test("pilot board replies verify the current scoped role, retain private inboxes
   expect(cli(f.cwd, resume, leadFile).data.boardInbox.questions).toMatchObject([{ id: general }]);
   const current = cli(f.cwd, resume, adaFile).data;
   expect(current.boardInbox.questions).toMatchObject([{ id: q }]);
+  expect(cli(f.cwd, [...resume, "--summary"], adaFile).data.boardInbox).toEqual(current.boardInbox);
   expect(cli(f.cwd, ["pilot", "brief", f.id], adaFile).data.boardInbox).toEqual(current.boardInbox);
   const first = cli(f.cwd, reply, adaFile);
   expect(first.data.message).toMatchObject({ author: "Ada", replyTo: q, taskId: ada.taskId });
