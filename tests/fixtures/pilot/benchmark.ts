@@ -28,7 +28,10 @@ function input(size: number) {
 type Row = { size: number; version: string; phase: string; json: string; toon: string; repeat: number; retry: number };
 const rows: Row[] = [];
 
-function measure(size: number, version: string, app: string) {
+function measure(size: number, version: string, app: string, delegated: boolean) {
+  const current = version === "candidate";
+  const summary = current ? ["--summary"] : [];
+  const worker = (key: string) => delegated ? key + ".role" : "lead";
   const cwd = mkdtempSync(join(tmpdir(), "renewal-"));
   function save(name: string, value: unknown) {
     writeFileSync(join(cwd, name), JSON.stringify(value));
@@ -45,14 +48,13 @@ function measure(size: number, version: string, app: string) {
     const reply = JSON.parse(text);
     const toon = encode(reply);
     assert.deepEqual(decode(toon), reply);
-    const key = args.join(" ");
+    const key = [role, ...args].join(" ");
     const repeat = Number(reads.has(key));
     if (["resume", "show", "brief"].includes(args[1]!)) reads.add(key);
-    rows.push({ size, version, phase, json: JSON.stringify(reply), toon, repeat, retry });
+    rows.push({ size, version: delegated ? "delegated " + version : version, phase, json: JSON.stringify(reply), toon, repeat, retry });
     return reply.data;
   }
   try {
-    const current = version === "candidate";
     const plan = input(size);
     const create = ["epic", "create", "--from-file", save("plan.json", plan), ...(current ? ["--quality", "strict"] : [])];
     const preview = run("", [...create, "--dry-run"]);
@@ -67,22 +69,37 @@ function measure(size: number, version: string, app: string) {
     phase = "execution";
     const pilot = (op: string, ...args: string[]) => run("lead", ["pilot", op, epic, ...args]);
     run("", ["pilot", "lead", epic, "--name", "Lead", "--role-out", "lead"]);
+    if (delegated) pilot("resume", ...summary);
+    function start(key: string) {
+      if (delegated) pilot("assign", "--task", key, "--name", key, "--role-out", worker(key));
+      else pilot("self", "--task", key, ...summary);
+      return run(worker(key), ["pilot", "claim", epic, "--task", key, ...summary]);
+    }
+    function template(view: { criteriaRevision: number; criteria: { id: string }[]; template?: object }) {
+      if (!current) return { criteriaRevision: view.criteriaRevision };
+      assert.deepEqual(view.template, { criteriaRevision: view.criteriaRevision, summary: null, artifact: null,
+        evidence: Object.fromEntries(view.criteria.map(c => [c.id, null])), gaps: [] });
+      return view.template;
+    }
+    function inspect(role: string, key: string, ref: string) {
+      if (!delegated) return;
+      const brief = run(role, ["pilot", "brief", epic, "--task", key, ...summary]);
+      assert.equal(brief.submission.id, ref);
+    }
     const contract = { renewed: 200, denied: 401 };
     const target = save("contract.json", contract);
     for (const { key } of plan.tasks.filter(t => t.key !== "ui")) {
       const api = key === "api";
       const artifact = api ? target : save(key + ".json", ["Resume once", "Keep the action on denial"]);
-      pilot("self", "--task", key, ...(current ? ["--summary"] : []));
-      const claim = pilot("claim", "--task", key);
-      const file = save("submit.json", { criteriaRevision: claim.criteriaRevision, summary: "Checked both paths",
+      const file = save("submit.json", { ...template(start(key)), summary: "Checked both paths",
         artifact, evidence: { [api ? "contract" : "guide"]: artifact } });
-      const { submission } = pilot("submit", "--task", key, "--file", file);
+      const { submission } = run(worker(key), ["pilot", "submit", epic, "--task", key, "--file", file]);
+      inspect("lead", key, submission);
       pilot("accept", "--task", key, "--ref", submission, "--text", "Verified both paths.", ...(api ? ["--target", target] : []));
     }
     const route = "/sign-in";
     pilot("resolve", "--ref", "0", "--text", route);
-    pilot("self", "--task", "ui", ...(current ? ["--summary"] : []));
-    const claim = pilot("claim", "--task", "ui");
+    const claim = start("ui");
     pilot("reviewer", "--task", "ui", "--name", "Peer", "--role-out", "peer");
     const submit = (fixed: boolean, template: object) => {
       const trace = runRenewal(contract, route, fixed);
@@ -90,33 +107,37 @@ function measure(size: number, version: string, app: string) {
       const artifact = save(fixed ? "fixed.json" : "bad.json", trace);
       const file = save("submit.json", { ...template, summary: "Observed " + trace.resume.requests.length + " requests",
         artifact, evidence: { resume: artifact, denial: artifact } });
-      return run("lead", ["pilot", "submit", epic, "--task", "ui", "--file", file], "", Number(fixed)).submission;
+      return run(worker("ui"), ["pilot", "submit", epic, "--task", "ui", "--file", file], "", Number(fixed)).submission;
     };
-    const review = (ref: string, ok: boolean) => run("peer", ["pilot", "review", epic, "--ref", ref,
-      "--text", ok ? "One request." : "Two requests. Expect one.",
-      ...(current ? ["--decision", ok ? "approve" : "request-changes", ...(ok ? [] : ["--criterion", "resume"])] : [])]);
+    function review(ref: string, ok: boolean) {
+      inspect("peer", "ui", ref);
+      run("peer", ["pilot", "review", epic, "--ref", ref,
+        "--text", ok ? "One request." : "Two requests. Expect one.",
+        ...(current ? ["--decision", ok ? "approve" : "request-changes", ...(ok ? [] : ["--criterion", "resume"])] : [])]);
+      inspect("lead", "ui", ref);
+    }
     phase = "failure";
-    const bad = submit(false, { criteriaRevision: claim.criteriaRevision });
+    const bad = submit(false, template(claim));
     review(bad, false);
     pilot("return", "--task", "ui", "--ref", bad, "--criterion", "resume", "--text", "Two requests. Expect one.");
     phase = "recovery";
-    const resume = ["--task", "ui", ...(current ? ["--view", "guided"] : [])];
-    const again = pilot("resume", ...resume);
+    const resume = ["--task", "ui", ...summary];
+    const again = run(worker("ui"), ["pilot", "resume", epic, ...resume]);
     assert.equal(again.feedback.criterion, "resume");
-    const fixed = submit(true, current ? again.template : { criteriaRevision: again.criteriaRevision });
+    const fixed = submit(true, template(again));
     const accept = ["pilot", "accept", epic, "--task", "ui", "--ref"];
     run("lead", [...accept, bad, "--text", "Stale ref"], "stale");
     pilot("resume", ...resume);
     review(fixed, true);
     run("lead", [...accept, fixed, "--text", "Checked both traces."], "", 1);
     phase = "execution";
-    const closing = pilot("resume", ...(current ? ["--view", "guided"] : []));
+    const closing = pilot("resume", ...summary);
     const trace = runRenewal(JSON.parse(readFileSync(join(cwd, target), "utf8")), route);
     assert(validTrace(trace));
     const proof = { journey: save("journey.log", trace) };
     const body = current ? { ...closing.template, revision: "v2", observed: "One request. Denial kept read-17.", proof } : proof;
     assert.equal(pilot("close", "--file", save("proof.json", body)).next, "complete");
-    assert.deepEqual(pilot("resume").featureProof, proof);
+    assert.deepEqual(pilot("resume", ...summary).featureProof, proof);
     if (current) {
       phase = "full create";
       run("", create);
@@ -127,8 +148,10 @@ function measure(size: number, version: string, app: string) {
 
 assert(process.argv[2], "Pass the absolute path to the 9.1.0 launcher");
 for (const size of [1, 3, 20]) {
-  measure(size, "9.1.0", resolve(process.argv[2]));
-  measure(size, "candidate", resolve(process.argv[3] ?? "bin/trekoon"));
+  for (const delegated of [false, true]) {
+    measure(size, "9.1.0", resolve(process.argv[2]), delegated);
+    measure(size, "candidate", resolve(process.argv[3] ?? "bin/trekoon"), delegated);
+  }
 }
 const report = Bun.spawnSync(["uv", "run", "--no-project", "--with", "tiktoken==0.14.0", "python", "-c", `
 import json, sys, tiktoken
@@ -147,6 +170,8 @@ print("| Tasks | Build | Phase | Calls | Rereads | Retries | JSON bytes | JSON t
 print("| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
 for key, counts in sorted(totals.items()):
     print("| " + " | ".join(map(str, [*key, *counts.values()])) + " |")
+for k in ["json tokens","toon tokens"]:
+    assert 0 < totals[20,"delegated candidate","total"][k] < totals[20,"delegated 9.1.0","total"][k], k
 for n in [3,20]:
     for k in ["json tokens","toon tokens"]:
         assert totals[n,"candidate","summary"][k] < totals[n,"candidate","full create"][k]

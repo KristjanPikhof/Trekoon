@@ -308,20 +308,27 @@ for (const mode of ["--json", "--toon"]) {
           await pilot(worker, "claim", [], "revoked");
           worker = "peer";
         }
-        const claim = await pilot(worker, "claim");
+        const claim = await pilot(worker, "claim", ["--summary"]);
+        expect(claim).toMatchObject({ criteria: input.pilot.tasks.ui.criteria, guidance: { action: "submit" },
+          template: { criteriaRevision: 1, evidence: { resume: null, denial: null } } });
+        for (const key of ["steps", "next", "references"]) expect(claim).not.toHaveProperty(key);
         expect(claim.dependencies[0].submissionId).toBe(api);
         expect(claim.worker).toBe(worker === "client" ? "Client" : "Peer");
         const exercise = (fixed: boolean) => runRenewal(JSON.parse(readFileSync(claim.dependencies[0].availableAt, "utf8")),
           claim.decisions[0].answer, fixed);
-        const send = (fixed: boolean) => {
+        const send = (fixed: boolean, template = claim.template) => {
           const trace = exercise(fixed);
           expect(validTrace(trace)).toBe(fixed);
-          return submit(worker, "ui", file("both.json", trace), {
-            resume: file("resume.log", trace.resume), denial: file("denial.log", trace.denial),
-          });
+          const body = { ...template, summary: "Both paths", artifact: file("both.json", trace),
+            evidence: { resume: file("resume.log", trace.resume), denial: file("denial.log", trace.denial) } };
+          return pilot(worker, "submit", ["--file", file("submission.json", body)]).then(result => result.submission);
         };
         await lead("reviewer", "--task", "ui", "--name", "Reader", "--role-out", path("review"));
         let ref = await send(scenario !== "negative review");
+        const check = await lead("brief", "--task", "ui", "--summary");
+        expect(check).toMatchObject({ submission: { id: ref, evidence: { resume: path("resume.log") } },
+          review: { required: true, reviewer: "Reader" }, guidance: { action: "wait", actor: "Reader" } });
+        expect(check.acceptanceBlockers.length).toBeGreaterThan(0);
         const accept = () => ["--task", "ui", "--ref", ref, "--text", "Checked both traces."];
         const correction = () => ["--task", "ui", "--ref", ref, "--criterion", "resume", "--text", "Two requests. Expect one."];
         const approve = () => pilot("review", "review", [...accept(), "--decision", "approve"]);
@@ -329,7 +336,9 @@ for (const mode of ["--json", "--toon"]) {
           await pilot("review", "review", [...correction(), "--decision", "request-changes"]);
           await pilot("lead", "accept", accept(), "requested changes");
           await lead("return", ...correction());
-          expect(await pilot(worker, "resume")).toMatchObject({ feedback: { criterion: "resume", reason: "Two requests. Expect one." } });
+          const returned = await pilot(worker, "resume", ["--summary"]);
+          expect(returned).toMatchObject({ feedback: { criterion: "resume", reason: "Two requests. Expect one." },
+            guidance: { action: "submit" }, template: claim.template });
           ref = await send(true);
           await pilot("lead", "accept", accept(), "independent");
         }
@@ -339,7 +348,9 @@ for (const mode of ["--json", "--toon"]) {
           await lead("amend", "--ref", String((await lead("resume")).version), "--file", file("edited.json", input), "--text", "Confirm ID");
           await pilot("lead", "accept", accept(), "stale");
           expect((await lead("brief", "--task", "docs")).submissionId).toBe(docs);
-          ref = await send(true);
+          const revised = await pilot(worker, "resume", ["--summary"]);
+          expect(revised.template.criteriaRevision).toBe(2);
+          ref = await send(true, revised.template);
           await approve();
         }
         if (scenario === "role change and competing writes") {
@@ -355,6 +366,8 @@ for (const mode of ["--json", "--toon"]) {
         await lead("accept", ...accept());
         const closing = await lead("resume", "--view", "guided");
         expect(closing.guidance).toMatchObject({ action: "close", actor: "Lead" });
+        expect(closing.guidance.reason).toContain("implementation file path");
+        expect(closing.guidance.reason).toContain("fresh results");
         const trace = exercise(true);
         const proof = file("journey.log", trace);
         const close = ["--file", file("proof.json", { ...closing.template, revision: "integrated-v2",

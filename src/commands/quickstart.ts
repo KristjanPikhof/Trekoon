@@ -9,12 +9,12 @@ const PLAN = [
 ];
 const EXECUTION = [
   'trekoon --toon pilot lead <epic-id> --name lead --role-out "$roles/lead"',
-  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume <epic-id>',
+  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume <epic-id> --summary',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot assign <epic-id> --task <task> --name <worker> --role-out "$roles/worker"',
-  'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim <epic-id> --task <task>',
+  'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim <epic-id> --task <task> --summary',
   'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit <epic-id> --task <task> --file submission.json',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot accept <epic-id> --task <task> --ref <submission-id> --text "<review note>"',
-  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume <epic-id> --view guided',
+  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume <epic-id> --summary',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot close <epic-id> --file proof.json',
 ];
 const ROLE_SETUP = "Set roles to a private directory outside Git (roles=$(mktemp -d)). Issue each role once and keep its file for later check-ins.";
@@ -40,6 +40,7 @@ const QUICKSTART_TEXT = [
   "The commands below take a new epic through review. When resuming, use the saved role and skip grants already issued.",
   ...EXECUTION,
   "",
+  "Follow data.guidance. Fill data.template from claim for submission.json and from the final resume for proof.json.",
   "Submit evidence for each task criterion. Use pilot subtask to verify any planned subtasks before acceptance.",
   "The lead can return a submission with a criterion and a correction. Review the new submission by its ID.",
   "For independent review use --decision approve or --decision request-changes with --criterion. Deliver the accepted revision",

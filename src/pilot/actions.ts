@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { boardInbox } from "../domain/conversation";
 import { MutationService } from "../domain/mutation-service";
-import { explain, leadGuide, taskGuide } from "./guidance";
+import { actionDetails, leadGuide, taskGuide } from "./guidance";
 import { changePilot, note } from "./record";
 import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
@@ -122,18 +122,21 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
   );
 }
 
-function taskNext(who: PilotRole, brief: ReturnType<typeof briefFor>, guidance: ReturnType<typeof taskGuide>) {
-  if (who.kind === "reviewer") {
-    if (guidance.action !== "wait") return guidance.action;
-    if (!brief.holds.length) return brief.state === "review" ? "await lead review" : "await submission";
+function taskReply(cwd: string, p: Pilot, who: PilotRole, brief: ReturnType<typeof briefFor>,
+  blockers: string[] = [], guided = false) {
+  const guidance = taskGuide(p, who, brief, blockers);
+  // Only full replies need the older display labels. Guidance owns the decision.
+  let next = guidance.action;
+  if (next === "accept") next = "accept or return";
+  if (next === "reviewer") next = "assign reviewer";
+  if (next === "wait") {
+    next = "await " + guidance.actor;
+    if (who.kind === "lead" && brief.state === "review") next = "await independent review";
+    if (who.kind === "reviewer" && !brief.holds.length) {
+      next = brief.state === "review" ? "await lead review" : "await submission";
+    }
   }
-  if (who.kind === "lead" && brief.state === "review") {
-    if (guidance.action === "accept") return "accept or return";
-    if (guidance.action === "reviewer") return "assign reviewer";
-    if (guidance.action === "wait") return "await independent review";
-    return guidance.action;
-  }
-  return guidance.action === "wait" ? "await " + guidance.actor : brief.next;
+  return { ...brief, guidance, next, ...actionDetails(cwd, guidance, brief.criteria, brief.criteriaRevision, guided, brief) };
 }
 
 function readSession(db: Database, cwd: string, epicId: string, action: string, args: PilotArgs) {
@@ -162,10 +165,8 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       const last = currentSubmission(selected.work);
       const leadReview = who.kind === "lead" && brief.state === "review" && last;
       const blockers = leadReview ? acceptanceBlockers(db, cwd, selected.spec, selected.work, leadReview) : [];
-      const guidance = taskGuide(p, who, brief, blockers);
       return {
-        ...brief, guidance, next: taskNext(who, brief, guidance),
-        ...(args.guided ? explain(db, cwd, guidance, brief.criteria, brief.criteriaRevision, brief) : {}),
+        ...taskReply(cwd, p, who, brief, blockers, args.guided),
         ...questions,
         inbox: inbox(p, who),
         ...(who.kind === "reviewer" || leadReview ? { submission: publicSubmission(last) } : {}),
@@ -216,7 +217,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       readyKeys: Object.keys(p.plan.tasks).filter((_, i) => overview.tasks[i]?.state === "ready"),
       guidance,
       next: guidance.action,
-      ...(args.guided ? explain(db, cwd, guidance, overview.criteria, overview.version) : {}),
+      ...actionDetails(cwd, guidance, overview.criteria, overview.version, !!args.guided),
     };
   })();
 }
@@ -227,7 +228,7 @@ export function runPilotAction(
   epicId: string,
   action: string,
   args: PilotArgs,
-): unknown {
+): Record<string, unknown> {
   if (["lead", "transfer", "recover", "assign", "reviewer"].includes(action)) {
     return grant(db, cwd, epicId, action, args);
   }
@@ -294,6 +295,7 @@ function perform(
   }
   if (action !== "self" && action !== "claim") return reviewAction(p, who, action, args, mutations, db, cwd);
   const { spec, key, work } = taskFor(p, args.task ?? who.taskId ?? undefined);
+  const repeat = action === "claim" && (work.state === "active" || work.state === "returned");
   if (action === "self") {
     requireLead(who);
     allowStart(p, key, cwd);
@@ -307,23 +309,21 @@ function perform(
   } else if (action === "claim") {
     requireAssignee(who, spec.id, work, p.row.lead_name);
     allowStart(p, key, cwd);
-    if (work.state === "active" || work.state === "returned") {
-      const brief = briefFor(db, p, key, spec, work);
-      return { ...brief, guidance: taskGuide(p, who, brief), claimed: false };
+    if (!repeat) {
+      if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
+      work.state = "active";
+      mutations.updateTask(spec.id, { status: "in_progress" });
+      if (p.row.status === "todo") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
     }
-    if (work.state !== "assigned") throw Error("Resume to see the current review or assignment.");
-    work.state = "active";
-    mutations.updateTask(spec.id, { status: "in_progress" });
-    if (p.row.status === "todo") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
-  } else {
-    throw Error("Unknown pilot action.");
   }
-  work.revision++;
-  note(p, who.name, action, spec.id, work.worker?.name ?? "");
+  if (!repeat) {
+    work.revision++;
+    note(p, who.name, action, spec.id, work.worker?.name ?? "");
+  }
   const brief = briefFor(db, p, key, spec, work);
-  const guidance = taskGuide(p, who, brief);
+  const result = taskReply(cwd, p, who, brief);
   if (action === "self" && args.summary) {
-    return { taskId: spec.id, state: work.state, revision: work.revision, claimed: false, guidance, next: guidance.action };
+    return { taskId: spec.id, state: work.state, revision: work.revision, claimed: false, guidance: result.guidance, next: result.next };
   }
-  return { ...brief, guidance, claimed: action === "claim" };
+  return { ...result, claimed: action === "claim" && !repeat };
 }

@@ -38,11 +38,12 @@ export function formatPilotOverview(pilot: PilotOverview): string {
   return [pilot.title, ...sections, "Deliverables", ...tasks, "Epic ID " + pilot.epicId].join("\n\n");
 }
 
-export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): string {
+export function formatPilotBrief(brief: PilotBrief, nextCommand?: string, summary = false): string {
   return [
     brief.title,
     `Feature goal: ${brief.intent}`,
     `Task outcome: ${brief.outcome}`,
+    ...(brief.instructions ? [brief.instructions] : []),
     ...brief.sharedDecisions.map(d => "Decision  " + d),
     ...brief.openSubtasks.map(step => "Verify  " + step.title + " [" + step.id + "]  " + step.description),
     ...brief.decisions.map((d) => d.question + " " + d.answer),
@@ -54,11 +55,11 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
     ...brief.holds.map((hold) => `Waiting: ${hold}`),
     ...(brief.feedback ? [[brief.feedback.criterion, brief.feedback.reason, brief.latestArtifact].filter(Boolean).join("  ")] : []),
     ...brief.changes.map(change => change.action + "  " + change.detail),
-    ...(nextCommand ? [`Next: ${nextCommand}`] : [
-      `Next: ${brief.next}. Resume your assignment with trekoon --toon pilot resume ${brief.epicId}.`,
-      `Submission and review history: ${brief.references.history}`,
+    ...(nextCommand ? [`Next: ${nextCommand}`] : []),
+    ...(summary ? [] : [
+      ...(nextCommand ? [] : [`Submission and review history: ${brief.references.history}`]),
+      `Feature decisions and scope: ${brief.references.plan}`,
+      `Subtasks: ${brief.references.subtasks}`,
     ]),
-    `Feature decisions and scope: ${brief.references.plan}`,
-    `Subtasks: ${brief.references.subtasks}`,
   ].join("\n");
 }

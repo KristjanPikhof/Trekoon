@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRole } from "../../src/pilot/role";
 import { steerPilot } from "../../src/pilot/messages";
 import { readPilotOverview } from "../../src/pilot/workflow";
+import fixture from "../fixtures/pilot/session-renewal.json";
 import { openFixture } from "./fixture";
 
 test("independent assignments run together, grants rotate and addressed questions survive reassignment", () => {
@@ -46,4 +48,26 @@ test("independent assignments run together, grants rotate and addressed question
   } finally {
     f.close();
   }
+});
+
+test("the claim alone supplies instructions and a usable template, including after a change", () => {
+  const plan = structuredClone(fixture);
+  Object.assign(plan.pilot.tasks.docs, { outcome: "Readers know the renewal rules." });
+  const f = openFixture(plan);
+  try {
+    const worker = f.worker("docs");
+    const first = f.call(worker, "claim");
+    expect(first.instructions).toBe(plan.tasks[2]!.description);
+    expect(first.template).toEqual({ criteriaRevision: 1, evidence: { guide: null },
+      summary: null, artifact: null, gaps: [] });
+    expect(f.call(worker, "claim")).toMatchObject({ claimed: false, template: first.template });
+    f.call(f.lead, "criteria", { task: "docs", text: "Require a trace.",
+      input: [{ id: "trace", outcome: "Both paths", proof: "Log file", proofKind: "file" }] });
+    const revised = f.call(worker, "claim");
+    expect(revised.template).toMatchObject({ criteriaRevision: 2, evidence: { trace: null } });
+    writeFileSync(join(f.cwd, "proof.log"), "Renewal and denial verified");
+    const input = { ...revised.template as object, summary: "Both paths", artifact: "proof.log",
+      evidence: { trace: "proof.log" } };
+    expect(f.call(worker, "submit", { input }).state).toBe("review");
+  } finally { f.close(); }
 });

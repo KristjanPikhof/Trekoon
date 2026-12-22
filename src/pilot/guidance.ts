@@ -1,4 +1,3 @@
-import type { Database } from "bun:sqlite";
 import type { PilotTaskPlan } from "../planning/pilot-plan";
 import { type Criterion, requiresCommits } from "./submission";
 import type { PilotRole } from "./role";
@@ -13,8 +12,9 @@ export function orientation(role: PilotRole | null, epicId: string, taskId?: str
 function guide(p: Pilot, actor: string, task?: string) {
   return (action: string, reason: string, expected: string, inputs: string[] = [], args = "") => {
     const scope = task ? " --task " + task : "";
+    const summary = ["claim", "brief", "resume"].includes(action) ? " --summary" : "";
     const command = ["wait", "complete"].includes(action) ? null
-      : "trekoon --toon pilot " + action + " " + p.row.epic_id + scope + args;
+      : "trekoon --toon pilot " + action + " " + p.row.epic_id + scope + args + summary;
     return { action, actor, reason, command, inputs, expected };
   };
 }
@@ -35,8 +35,8 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
   if (who.kind === "reviewer") {
     if (state !== "review" || !submissionId) return wait(worker ?? lead, "Await a current submission.");
     if (review.decision) return wait(lead, "The lead must decide on the reviewed submission.");
-    return act("review", "Compare each trace with its criterion.", "A verdict on this submission.",
-      ["--decision", "--text", "--criterion for request-changes"], ref);
+    return act("review", "Check each criterion. Use approve or request-changes with --criterion <id>.",
+      "A verdict on this submission.", ["--decision", "--text"], ref);
   }
   if (state === "review" && submissionId) {
     if (who.kind !== "lead") return wait(review.required && !review.decision ? review.reviewer ?? lead : lead, "Await review or correction.");
@@ -93,7 +93,11 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: Pilot
       if (issues.length) return guide(p, lead, spec.id)("reopen", issues.join(" / "),
         "Restore the proof first or reopen for a corrected submission.", ["--text"]);
     }
-    return act("close", "Verify the integrated outcome.", "Verified closure.", ["--file proof.json"]);
+    const proof = overview.criteria.every(c => c.proofKind === "file")
+      ? "Put fresh results in a separate file for proof."
+      : "Record fresh results using the proof type for each criterion.";
+    return act("close", "Rerun the whole feature after acceptance. Set revision to the implementation file path, full commit or verified run ID. " + proof,
+      "Check the recorded revision and proof on resume.", ["--file proof.json"]);
   }
   const busy = tasks.find(t => ["assigned", "active", "returned", "review"].includes(t.state));
   if (busy) return guide(p, (busy.state === "review" ? busy.review.reviewer : busy.worker) ?? lead)(
@@ -102,34 +106,37 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: Pilot
     "Review the updated plan.", ["--file plan.json", "--text"], " --ref " + overview.version);
 }
 
-export function explain(db: Database, cwd: string, guide: ReturnType<typeof taskGuide>,
-  criteria: readonly Criterion[], revision: number, brief?: ReturnType<typeof briefFor>) {
+export function actionDetails(cwd: string, guide: ReturnType<typeof taskGuide>,
+  criteria: readonly Criterion[], revision: number, guided: boolean, brief?: ReturnType<typeof briefFor>) {
+  const submit = guide.action === "submit" || guide.action === "subtask";
+  const close = guide.action === "close";
+  const git = submit && requiresCommits(cwd);
+  const fields = () => Object.fromEntries(criteria.map(c => [c.id, null]));
+  const template = submit ? {
+    criteriaRevision: revision, summary: null, artifact: null, evidence: fields(), gaps: [], ...(git ? { commits: [] } : {}),
+  } : close ? { version: revision, revision: null, observed: null, proof: fields() } : undefined;
+  const details = template ? { template } : {};
+  if (!guided) return details;
+
   const steps: string[] = [];
   if (brief) {
-    const row = db.query<{ description: string }, [string]>("SELECT description FROM tasks WHERE id=?").get(brief.taskId);
-    if (row?.description && row.description !== brief.outcome) steps.push(row.description);
+    if (brief.instructions) steps.push(brief.instructions);
     if (brief.feedback?.decision === "return") {
       steps.push("Open " + brief.latestArtifact + ". Reproduce " + brief.feedback.criterion + ". " + brief.feedback.reason);
     }
     for (const dep of brief.dependencies) steps.push("Check " + (dep.availableAt ?? "the missing input") + " against " + dep.result);
   }
-  const submit = guide.action === "submit";
-  const close = guide.action === "close";
   if (submit || close || guide.action === "review" || guide.action === "accept") {
     for (const c of criteria) steps.push("Check " + c.id + ". Expect " + c.outcome + " Inspect or record " + c.proof);
   }
   if (submit || close) {
-    const fields = Object.fromEntries(criteria.map(c => [c.id, null]));
-    const git = submit && requiresCommits(cwd);
     steps.push("Replace every null in " + (submit ? "submission.json" : "proof.json") +
       " with real results. If a check fails, correct it and repeat the check before continuing.");
     if (criteria.some(c => c.proofKind === "file")) steps.push("For file proof, save the output and enter its path, e.g. ./trace.json.");
     if (git) steps.push("List full implementation commits or explain the host restriction in commitException.");
-    if (close) steps.push("Run the whole feature together. For revision use a tested file path, full Git commit or verified run. Trekoon hashes local files itself. Record what happened.");
+    if (close) steps.push(guide.reason);
     steps.push("Run the indicated command with its file. Confirm " + guide.expected + " If stale, resume and compare revisions.");
-    return { steps, template: submit ? {
-      criteriaRevision: revision, summary: null, artifact: null, evidence: fields, gaps: [], ...(git ? { commits: [] } : {}),
-    } : { version: revision, revision: null, observed: null, proof: fields } };
+    return { steps, ...details };
   }
   steps.push(guide.reason, guide.expected);
   if (guide.command) steps.push("Use only confirmed inputs. If an input is unknown, tell the lead which one is missing. Resume after any change.");

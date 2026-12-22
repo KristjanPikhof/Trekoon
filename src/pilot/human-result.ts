@@ -22,7 +22,7 @@ function proofLines(submission: Record<string, unknown>): string[] {
   ];
 }
 
-export function formatPilotAction(action: string, data: unknown): string {
+export function formatPilotAction(action: string, data: unknown, summary = false): string {
   const d = item(data);
   const guide = item(d.guidance);
   const guidance = d.guidance ? [
@@ -38,7 +38,7 @@ export function formatPilotAction(action: string, data: unknown): string {
     const review = item(d.review);
     const blockers = Array.isArray(d.acceptanceBlockers) ? d.acceptanceBlockers : [];
     return [
-      formatPilotBrief(d as unknown as Brief),
+      formatPilotBrief(d as unknown as Brief, undefined, summary),
       ...proofLines(item(d.submission)),
       ...(review.required || review.reviewer || review.decision
         ? ["Independent review  " + (review.required ? "required" : "optional") + "  " + (review.reviewer ?? "unassigned")] : []),
@@ -54,7 +54,7 @@ export function formatPilotAction(action: string, data: unknown): string {
       "Version  " + d.version,
       ...rows(d.featureCriteria).map(c => [c.id, c.outcome, c.proof].join("  ")),
       ...(d.closure ? ["Verified  " + item(d.closure).revision + "  " + item(d.closure).observed] : []),
-      "Next  " + d.next,
+      "Next  " + guide.action,
       "",
       ...rows(d.tasks).map((t) => t.state + "  " + t.title + "  [" + t.id + "]"),
       ...rows(d.returns).map((t) => "Returned  " + item(t.verdict).reason + "  [" + t.artifact + "]"),

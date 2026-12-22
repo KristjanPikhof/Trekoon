@@ -10,7 +10,7 @@ Tested `b06a62ed67a547090a29aa9132f81e67c67e4978` with its bundled skill on macO
 | Older writer | Before migration 16, 9.1.0 accepted an explicitly rejected revision. After migration, the old write failed and the new lead still saw the return action. A restored pre-upgrade backup recovered the exact pending submission. |
 | Source and package | Type checking and build passed. All 997 repository tests and 15 installed-launcher tests passed. The bundled skill matched the source, its quickstart closed a disposable epic and all three scripted cases passed. |
 | Independent review | Six installed scenarios and four additional checks passed across JSON and TOON. Missing proof recorded zero close events. The corrected submission required fresh approval. Repeated closure recorded one event. The final IDs matched the accepted tasks. |
-| Cost and usability | See [reply counts](benchmark.md) and [blind trial results](renewal-scoring.md). The single-task example costs more. A syntactically valid reference can still describe a wrong result. The lead must inspect the evidence. |
+| Cost and usability | See [reply counts](benchmark.md) and [blind trial results](renewal-scoring.md). The earlier single-task run cost more. The compact workflow now saves tokens at all three tested sizes. A syntactically valid reference can still describe a wrong result. The lead must inspect the evidence. |
 
 The interrupted renewal passed at `integrated-v2`. Two callbacks sent `read-17` once and cleared the saved action. Denial sent nothing, preserved the action and opened `/sign-in`. The independent reviewer matched the integrated trace to the corrected UI artifact.
 

@@ -58,6 +58,6 @@ Check the outcome, criteria, and readiness holds. When the plan matches what you
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Compare the two fingerprints. On a mismatch inspect the saved plan before assigning work. For step-by-step help with a role, use `trekoon --toon pilot resume <epic-id> --view guided`.
+Compare the two fingerprints. On a mismatch inspect the saved plan before assigning work. Use `pilot claim <epic-id> --task <task> --summary` with the assigned role. Follow `data.guidance` and fill the returned `data.template` for submission. For step-by-step help, use `trekoon --toon pilot resume <epic-id> --view guided`.
 
 Take the returned epic ID to the [lead and worker commands](commands.md#pilot) to issue the first lead role, claim the example task, and review the result. For storage recovery, backups, or sync across branches, see the [command reference](commands.md#storage-and-durability).

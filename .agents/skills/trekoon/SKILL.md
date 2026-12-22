@@ -5,20 +5,22 @@ description: Plan, execute, and inspect Trekoon epics using lead review. Use for
 
 # Trekoon
 
-Use the lead-reviewed workflow for every new plan. Include a top-level `pilot` object in the import. The lead assigns work, reviews the evidence for each submission, and closes the epic with proof of the agreed outcome.
+Plan with a top-level `pilot` object. The lead assigns tasks, reviews evidence and closes the epic with proof of the agreed outcome.
 
 | Request | What to do |
 | --- | --- |
-| `trekoon brainstorm: <topic>` | Explore the design using [brainstorming](reference/brainstorming.md). Create a plan once the user accepts the design and requests planning. |
-| `trekoon plan <goal>` | Read [planning](reference/planning.md), dry-run the file, then create the epic from that file. Return its ID, outcome, and any open decisions. Stop after planning unless execution was requested. |
-| `trekoon <id>` or `analyze` | Read `epic show <epic-id>` for the plan. With an existing role, use `pilot resume <epic-id>` for current assignments, verdicts, and holds. Use `session --item <id>` to resolve a task or subtask to its epic. |
-| `trekoon <id> execute` | Read [roles and handoffs](reference/harness-primitives.md) and [execution](reference/execution.md). Continue until the epic is accepted or progress needs a specific decision or unavailable input. |
-| `trekoon code-review: <scope>` | Use [code review](reference/code-review.md) and report findings. Make fixes when requested. |
+| `trekoon brainstorm: <topic>` | [Explore the design](reference/brainstorming.md). Plan when the user accepts it and requests a plan. |
+| `trekoon plan <goal>` | Follow [planning](reference/planning.md). Dry-run and import the same file. Report the epic ID, outcome and open decisions. Stop unless asked to execute. |
+| `trekoon <id>` or `analyze` | Read `epic show <epic-id>`. With a role, use `pilot resume <epic-id> --summary`. Resolve task or subtask IDs with `session --item <id>`. |
+| `trekoon <id> execute` | Read [roles and handoffs](reference/harness-primitives.md) and [execution](reference/execution.md). Continue until verified closure or a missing decision or input blocks all work. |
+| `trekoon code-review: <scope>` | Follow [code review](reference/code-review.md). Report findings. Fix them when asked. |
 
-For “execute this”, use the epic just agreed in the conversation. If the ID is ambiguous, ask which epic the user means. In a fresh session without a role, read `trekoon --toon epic show <epic-id>`. Its `data.pilot` field identifies a lead-reviewed plan. If `data.pilot` is absent, read the saved tree with `epic show <epic-id> --all`. Use `epic export <epic-id>` for a Markdown copy. Report the remaining work and ask before creating a separate reviewed plan. Keep the original epic ID as a reference.
+For “execute this”, use the agreed epic. Ask if the ID is unclear. Without a role, check `epic show <epic-id>`. If `data.pilot` is absent, inspect the saved tree with `--all` or use `epic export <epic-id>` for Markdown. Report remaining work and ask before creating a reviewed plan. Reference the original ID.
 
-Follow `data.guidance` on claim or resume. For extra steps, use `trekoon --toon pilot resume <epic-id> --view guided`. Keep working on independent tasks while a decision is pending.
+Use `trekoon --toon` for replies or `--json` when needed. Input files are JSON.
 
-During execution, create the requested JSON files yourself. For `submission.json`, copy `data.template` from `pilot brief <epic-id> --task <task> --view guided`. Save test output to disk for file evidence. Fill every field and submit. As lead, continue through review, acceptance, a fresh integrated check and closure. A missing input file you can create is your next step.
+Claim once with `pilot claim <epic-id> --task <task> --summary`. Follow `data.guidance`. Verify each criterion. Save the evidence and create `submission.json` from `data.template` before running submit. After a return or interruption, resume with `--summary`. For step-by-step help, use `pilot resume <epic-id> --view guided`.
 
-Pass `--toon` explicitly on agent CLI calls. Keep tracker state in Trekoon and follow the host repository’s Git rules. If storage diagnostics report `recoveryRequired` or a sync conflict, consult [sync and recovery](reference/sync.md).
+As lead, review the submission. After acceptance, rerun the whole feature. In `proof.json`, set `revision` to the implementation path, full commit or verified run ID. Point `proof` at the new results. Close and verify.
+
+Keep tracker state in Trekoon. Follow the host’s Git rules. For `recoveryRequired` or a sync conflict, see [sync and recovery](reference/sync.md).

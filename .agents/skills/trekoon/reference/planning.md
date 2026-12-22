@@ -44,7 +44,7 @@ name exactly which behavior needs more proof.
 
 Use `proofKind` when you need a specific kind of proof. For example, require `"proofKind":"file"` for a request trace. Give the worker the check and the expected count. “It works” and “Checked” leave both unclear.
 
-Save the JSON in `.trekoon/plans/plan.json`. JSON is the input format. Use TOON for agent replies.
+Save the JSON in `.trekoon/plans/plan.json`. The input file stays in JSON whether replies use `--toon` or `--json`.
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
