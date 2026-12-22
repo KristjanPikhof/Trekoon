@@ -22,7 +22,7 @@ export function createReviewedDetail(container) {
   return {
     update(review, epicId, origin, options) {
       const field = container.querySelector("textarea");
-      if (currentId) {
+      if (currentId && field) {
         drafts.set(currentId, {
           instruction: field?.value || "",
           revision: field?.value.trim() ? Number(field.form.dataset.draftRevision) : undefined,

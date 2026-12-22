@@ -66,7 +66,7 @@ function reference(value, label) {
 }
 
 function submissionSection(task, submission, historical) {
-  const verdict = task.submissionVerdict;
+  const verdict = historical ? null : task.submissionVerdict;
   const review = verdict ? `${verdict.decision === "accept" ? "Accepted" : "Returned"} by ${verdict.actor} · ${verdict.reason}` :
     (task.state === "review" && !historical ? "Awaiting lead review" : "");
   return `<section><h3>${historical ? "Previous submission" : "Latest submission"}</h3>
@@ -106,14 +106,23 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
   const stale = draftRevision !== task.revision;
   const submission = task.submission;
   const latest = submission || task.previousSubmission;
+  const review = task.review;
+  const next = task.state === "review" && review?.required && !review.decision
+    ? review.reviewer || "Lead assigns a reviewer"
+    : ["active", "returned", "assigned"].includes(task.state) ? task.worker : task.state === "accepted" ? null : "Lead";
   return `<div class="board-pilot reader-review-body">
     <p class="reader-byline">${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · ${task.worker ? "Owned by " + escapeHtml(task.worker) : "Unassigned"} · Revision ${escapeHtml(task.revision)}</p>
+    ${next ? `<p>Next · ${escapeHtml(next)}</p>` : ""}
+    ${review?.required || review?.reviewer || review?.decision ? `<p>Independent review · ${escapeHtml(review.decision === "request-changes" ? "changes requested" : review.decision === "approve" ? "approved" : (review.required ? "required" : "optional"))}
+      ${review.actor ? " by " + escapeHtml(review.actor) : ""}
+      ${review.reason && !review.criterion ? " · " + escapeHtml(review.reason) : ""}</p>` : ""}
     ${task.outcome ? `<section><h3>Expected result</h3><p>${escapeHtml(task.outcome)}</p></section>` : ""}
     ${latest ? submissionSection(task, latest, !submission) : ""}
     <section><h3>Acceptance criteria</h3>
       <dl class="board-pilot-criteria">${task.criteria.map(criterion => {
         const evidence = submission?.evidence[criterion.id];
-        return `<div><dt>${escapeHtml(criterion.outcome)}</dt>
+        return `<div><dt>${escapeHtml(criterion.id)} · ${escapeHtml(criterion.outcome)}</dt>
+          ${review?.criterion === criterion.id ? `<dd>Reviewer · ${escapeHtml(review.reason)}</dd>` : ""}
           <dd>Expected proof · ${escapeHtml(criterion.proof)}</dd>
           <dd>${evidence ? `Submitted proof · ${reference(evidence, "submitted proof")}` : "No evidence submitted"}</dd>
         </div>`;

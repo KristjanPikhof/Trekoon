@@ -160,6 +160,7 @@ export function reviewAction(
       work.worker = assign(who.name, "");
       mutations.updateTask(spec.id, { owner: who.name });
     }
+    if (last) work.superseded = last.id;
     work.state = stateAfterChange(work);
     work.review = null;
     work.availableAt = null;

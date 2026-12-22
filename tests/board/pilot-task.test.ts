@@ -52,3 +52,15 @@ test("superseded evidence remains separate from the current criteria and links o
   expect(html).not.toContain('href="https://user:pass');
   expect(html).not.toContain("Submitted proof ·");
 });
+
+test("the current independent finding belongs to its criterion, separate from lead acceptance", () => {
+  const task = { id: "ui", title: "Resume", state: "review", revision: 3, feedback: [], blockers: [],
+    criteria: [{ id: "resume", outcome: "One request", proof: "Trace" }],
+    review: { required: true, reviewer: "Sam", decision: "request-changes", actor: "Sam",
+      criterion: "resume", reason: "Two requests <observed>" } };
+  const html = renderPilotTask(task, "epic");
+  expect(html).toContain("Next · Lead");
+  expect(html).toContain("Independent review · changes requested");
+  expect(html).toContain("Reviewer · Two requests &lt;observed&gt;");
+  expect(html).not.toContain("Accepted by");
+});

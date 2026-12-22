@@ -176,13 +176,21 @@ function buildDependencyIndexes(dependenciesBySourceId: Map<string, readonly Dep
   return { dependencies, dependencyIdsBySource, blockedByIdsBySource, dependentIdsByTarget, blocksByTarget };
 }
 
+// Historical evidence can predate validation of artifact URLs.
+function publicText(text: string): string {
+  return text.replace(/https?:\/\/[^\s<>"']+/gi, ref => {
+    const url = URL.canParse(ref) ? new URL(ref) : null;
+    return url && !url.username && !url.password && !url.search && !url.hash ? ref : "[private URL]";
+  });
+}
+
 function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof buildDependencyIndexes>): BoardSnapshotSubtask {
   return {
     id: subtask.id,
     kind: "subtask",
     taskId: subtask.taskId,
-    title: subtask.title,
-    description: subtask.description,
+    title: publicText(subtask.title),
+    description: publicText(subtask.description),
     status: subtask.status,
     owner: subtask.owner ?? null,
     createdAt: subtask.createdAt,
@@ -201,8 +209,8 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
     id: task.id,
     kind: "task",
     epicId: task.epicId,
-    title: task.title,
-    description: task.description,
+    title: publicText(task.title),
+    description: publicText(task.description),
     status: task.status,
     owner: task.owner ?? null,
     createdAt: task.createdAt,
@@ -225,14 +233,16 @@ function mapSnapshotEpic(
   previouslyStarted: ReadonlySet<string>,
   conversationVersion: number,
 ): BoardSnapshotEpic {
-  const pilot = domain.readPilotOverview(epic.id);
+  const overview = domain.readPilotOverview(epic.id);
+  const pilot: typeof overview = overview && JSON.parse(JSON.stringify(overview, (_key, value: unknown) =>
+    typeof value === "string" ? publicText(value) : value));
   return {
     ...(pilot ? { pilot } : {}),
     conversationVersion,
     progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted),
     id: epic.id,
-    title: epic.title,
-    description: epic.description,
+    title: publicText(epic.title),
+    description: publicText(epic.description),
     status: epic.status,
     createdAt: epic.createdAt,
     updatedAt: epic.updatedAt,

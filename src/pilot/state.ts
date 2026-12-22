@@ -25,6 +25,7 @@ export interface Work {
     decision?: "approve" | "request-changes";
     criterion?: string;
   } | null;
+  superseded?: string;
   submissions: Submission[];
   verdicts: Verdict[];
   pause: string | null;
@@ -95,7 +96,7 @@ export function stateAfterChange(work: Work): Work["state"] {
 
 export function currentSubmission(work: Work): Submission | null {
   const last = work.submissions.at(-1);
-  return last && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision
+  return last && last.id !== work.superseded && last.assignment === work.worker?.id && last.criteriaRevision === work.criteriaRevision
     ? last
     : null;
 }
