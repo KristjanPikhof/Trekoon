@@ -13,3 +13,26 @@ export function renewalPlan() {
   plan.pilot.tasks.docs.criteria[0]!.outcome = "Readers can explain success and denial.";
   return plan;
 }
+
+export function runRenewal(contract: { renewed: number; denied: number }, route: string, deduplicate = true) {
+  function attempt(status: number) {
+    const requests: string[] = [];
+    let saved: string | null = "read-17";
+    const callback = () => {
+      if (status !== 200 || !saved) return;
+      requests.push(saved);
+      if (deduplicate) saved = null;
+    };
+    callback();
+    callback();
+    return { requests, saved, route: status === 401 ? route : null };
+  }
+  return { resume: attempt(contract.renewed), denial: attempt(contract.denied) };
+}
+
+// Check observed effects independently of the tracker or the implementation's status.
+export function validTrace(trace: ReturnType<typeof runRenewal>): boolean {
+  return trace.resume.requests.length === 1 && trace.resume.requests[0] === "read-17" &&
+    trace.resume.saved === null && trace.resume.route === null && trace.denial.requests.length === 0 &&
+    trace.denial.saved === "read-17" && trace.denial.route === "/sign-in";
+}

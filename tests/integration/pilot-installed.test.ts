@@ -1,14 +1,16 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { decode } from "@toon-format/toon";
 import { expect, test } from "bun:test";
+import { renewalPlan, runRenewal, validTrace } from "../fixtures/pilot/renewal";
 import plan from "../fixtures/pilot/session-renewal.json";
 
 const launcher = process.env.TREKOON_TEST_LAUNCHER ?? fileURLToPath(new URL("../../bin/trekoon", import.meta.url));
 
-function installedProject() {
+function installedProject(format = "--json") {
   const cwd = mkdtempSync(join(tmpdir(), "trekoon-installed-"));
   const path = (name: string) => join(cwd, name);
   const file = (name: string, value: unknown) => {
@@ -19,7 +21,7 @@ function installedProject() {
     const env = { ...process.env };
     delete env.TREKOON_ROLE_FILE;
     if (role) env.TREKOON_ROLE_FILE = path(role);
-    const proc = Bun.spawn([launcher, "--json", ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([launcher, format, ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
     const [stdout, stderr, code] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
@@ -30,8 +32,9 @@ function installedProject() {
       expect(stderr).toContain(failure);
       return {};
     }
-    if (code !== 0) throw Error(stderr);
-    return JSON.parse(stdout).data;
+    if (code !== 0) throw Error(args.slice(0, 2).join(" ") + " failed: " + stderr);
+    const json = format === "--toon" ? JSON.stringify(decode(stdout)) : stdout;
+    return JSON.parse(json).data;
   }
   return { cwd, path, file, run };
 }
@@ -242,3 +245,129 @@ test(
   },
   30000,
 );
+
+for (const mode of ["--json", "--toon"]) {
+  for (const scenario of ["delivery", "negative review", "missing proof", "changed scope", "broken handoff",
+    "role change and competing writes", "no runnable work"]) {
+    test(mode + " renewal · " + scenario, async () => {
+      const { cwd, run, path, file } = installedProject(mode);
+      try {
+        const input = renewalPlan();
+        if (scenario === "no runnable work") input.pilot.questions[0]!.tasks = [];
+        const created = await run(null, ["epic", "create", "--from-file", file("plan.json", input), "--summary"]);
+        const epic = created.epic.id;
+        const pilot = (role: string | null, op: string, args: string[] = [], failure?: string) =>
+          run(role, ["pilot", op, epic, ...args], failure);
+        await pilot(null, "lead", ["--name", "Lead", "--role-out", path("lead")]);
+        const lead = (op: string, ...args: string[]) => pilot("lead", op, args);
+        const resolve = () => lead("resolve", "--ref", "0", "--text", "/sign-in");
+        if (scenario === "no runnable work") {
+          const paused = await lead("resume");
+          expect(paused).toMatchObject({ next: "resolve", readyKeys: [], guidance: {
+            reason: input.pilot.questions[0]!.text, actor: "Lead", command: expect.stringMatching(/--ref 0$/),
+          } });
+          await resolve();
+        }
+        expect((await lead("resume")).readyKeys).toEqual(["api", "docs"]);
+        for (const key of ["api", "docs"]) {
+          await lead("self", "--task", key);
+          await lead("claim", "--task", key);
+        }
+        const contract = { renewed: 200, denied: 401 };
+        const target = file("contract.json", contract);
+        const guide = file("guide.json", ["Renew once", "Keep the action on denial"]);
+        const submit = async (role: string, key: string, artifact: string, evidence: Record<string, string>) => {
+          const brief = await pilot(role, "brief", ["--task", key]);
+          expect(brief.criteria.map((c: { id: string }) => c.id).sort()).toEqual(Object.keys(evidence).sort());
+          const body = { criteriaRevision: brief.criteriaRevision, summary: "Checked " + key, artifact, evidence };
+          return (await pilot(role, "submit", ["--task", key, "--file", file("submission.json", body)])).submission;
+        };
+        const api = await submit("lead", "api", target, { contract: target });
+        const docs = await submit("lead", "docs", guide, { guide });
+        await lead("accept", "--task", "docs", "--ref", docs, "--text", "Read both passages.");
+        await lead("accept", "--task", "api", "--ref", api, "--text", "Checked both responses.");
+        if (scenario !== "no runnable work") await resolve();
+        expect((await lead("resume")).guidance.action).toBe("deliver");
+        await lead("deliver", "--task", "api", "--ref", api, "--target", target);
+        await lead("assign", "--task", "ui", "--name", "Client", "--role-out", path("client"));
+        if (scenario === "broken handoff") {
+          rmSync(target);
+          await pilot("client", "claim", [], "held");
+          file("contract.json", { ...contract, denied: 200 });
+          await pilot("client", "claim", [], "held");
+          file("contract.json", contract);
+        }
+        let worker = "client";
+        if (scenario === "role change and competing writes") {
+          const rev = (await pilot(worker, "resume")).revision;
+          await lead("assign", "--task", "ui", "--ref", String(rev), "--name", "Peer", "--role-out", path("peer"));
+          await pilot(worker, "claim", [], "revoked");
+          worker = "peer";
+        }
+        const claim = await pilot(worker, "claim");
+        expect(claim.dependencies[0].submissionId).toBe(api);
+        expect(claim.worker).toBe(worker === "client" ? "Client" : "Peer");
+        const exercise = (fixed: boolean) => runRenewal(JSON.parse(readFileSync(claim.dependencies[0].availableAt, "utf8")),
+          claim.decisions[0].answer, fixed);
+        const send = (fixed: boolean) => {
+          const trace = exercise(fixed);
+          expect(validTrace(trace)).toBe(fixed);
+          return submit(worker, "ui", file("both.json", trace), {
+            resume: file("resume.log", trace.resume), denial: file("denial.log", trace.denial),
+          });
+        };
+        await lead("reviewer", "--task", "ui", "--name", "Reader", "--role-out", path("review"));
+        let ref = await send(scenario !== "negative review");
+        const accept = () => ["--task", "ui", "--ref", ref, "--text", "Checked both traces."];
+        const correction = () => ["--task", "ui", "--ref", ref, "--criterion", "resume", "--text", "Two requests. Expect one."];
+        const approve = () => pilot("review", "review", [...accept(), "--decision", "approve"]);
+        if (scenario === "negative review") {
+          await pilot("review", "review", [...correction(), "--decision", "request-changes"]);
+          await pilot("lead", "accept", accept(), "requested changes");
+          await lead("return", ...correction());
+          expect(await pilot(worker, "resume")).toMatchObject({ feedback: { criterion: "resume", reason: "Two requests. Expect one." } });
+          ref = await send(true);
+          await pilot("lead", "accept", accept(), "independent");
+        }
+        await approve();
+        if (scenario === "changed scope") {
+          input.pilot.tasks.ui.criteria[0]!.outcome += " Preserve the action ID.";
+          await lead("amend", "--ref", String((await lead("resume")).version), "--file", file("edited.json", input), "--text", "Confirm ID");
+          await pilot("lead", "accept", accept(), "stale");
+          expect((await lead("brief", "--task", "docs")).submissionId).toBe(docs);
+          ref = await send(true);
+          await approve();
+        }
+        if (scenario === "role change and competing writes") {
+          const race = await Promise.allSettled([lead("accept", ...accept()), lead("return", ...correction())]);
+          expect(race.filter(r => r.status === "fulfilled")).toHaveLength(1);
+          const history = await lead("history", "--task", "ui");
+          expect(history.verdicts).toHaveLength(1);
+          if (history.verdicts[0].decision === "return") {
+            ref = await send(true);
+            await approve();
+          }
+        }
+        await lead("accept", ...accept());
+        const closing = await lead("resume", "--view", "guided");
+        expect(closing.guidance).toMatchObject({ action: "close", actor: "Lead" });
+        const trace = exercise(true);
+        const proof = file("journey.log", trace);
+        const close = ["--file", file("proof.json", { ...closing.template, revision: "integrated-v2",
+          observed: "One read-17 request. Denial preserved read-17 and opened /sign-in.", proof: { journey: proof } })];
+        if (scenario === "missing proof") {
+          rmSync(proof);
+          await pilot("lead", "close", close, "journey");
+          expect((await lead("resume")).featureProof).toBeNull();
+          file("journey.log", trace);
+        }
+        expect(validTrace(JSON.parse(readFileSync(proof, "utf8")))).toBeTrue();
+        await lead("close", ...close);
+        await lead("close", ...close);
+        expect(await lead("resume")).toMatchObject({ next: "complete", featureProof: { journey: proof },
+          closure: { submissions: { api, docs, ui: ref }, verifiedBy: "Lead" } });
+        expect((await lead("history")).history.filter((h: { action: string }) => h.action === "close")).toHaveLength(1);
+      } finally { rmSync(cwd, { force: true, recursive: true }); }
+    }, 30_000);
+  }
+}

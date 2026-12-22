@@ -49,7 +49,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@toon-format/toon": "^2.1.0"
+    "@toon-format/toon": "2.1.0"
   },
   "engines": {
     "bun": ">=1.2.0"
