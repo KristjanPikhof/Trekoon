@@ -197,9 +197,15 @@ test(
       }
       await command("fresh", "close", [
         "--file",
-        file("feature-proof", { journey: "Both journeys passed in recording-v4." }),
+        file("feature-proof", {
+          version: (await command("fresh", "resume")).version, revision: "recording-v4",
+          observed: "One retry on success. Denial preserved the action and opened sign-in.",
+          proof: { journey: file("journey.log", { success: 1, denial: 0, route: "/sign-in" }) },
+        }),
       ]);
-      expect((await command("fresh", "resume")).next).toBe("complete");
+      expect(await command("fresh", "resume")).toMatchObject({
+        next: "complete", closure: { revision: "recording-v4", verifiedBy: "Morgan" },
+      });
     } finally {
       rmSync(cwd, { force: true, recursive: true });
     }

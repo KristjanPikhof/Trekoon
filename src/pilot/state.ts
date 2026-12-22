@@ -57,6 +57,15 @@ export interface Workflow {
   history: { actor: string; action: string; task: string | null; detail: string; at: number }[];
   answers: Record<string, string>;
   featureProof: Record<string, string> | null;
+  closure?: {
+    version: number;
+    revision: string;
+    observed: string;
+    verifiedBy: string;
+    submissions: Record<string, string>;
+    snapshots: Record<string, string>;
+    external?: Submission["external"];
+  };
 }
 
 export function newWorkflow(): Workflow {

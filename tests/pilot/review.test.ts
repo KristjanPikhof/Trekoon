@@ -63,7 +63,28 @@ test("review the exact revision, return one criterion, release a usable dependen
       f.call(f.lead, "submit", { task: "docs", input: payload({ guide: "guide@2" }) }).submission,
     );
     accept("docs", docs);
-    expect(f.call(f.lead, "close", { input: { journey: "renewal and denial.mov" } }).state).toBe("accepted");
+    const ready = f.call(f.lead, "resume");
+    expect(ready.featureCriteria).toEqual(fixture.pilot.criteria);
+    const input = { version: ready.version, revision: "integrated-v2", observed: "One renewal, denial opens sign-in",
+      proof: { journey: "./journey.log" } };
+    const close = (data: unknown) => f.call(f.lead, "close", { input: data });
+    const events = () => f.db.query("SELECT count(*) AS n FROM events").get();
+    const before = events();
+    for (const proof of [{}, { journey: "./missing.log" }, { ...input.proof, extra: "unsupported" }]) {
+      expect(() => close({ ...input, proof })).toThrow();
+    }
+    expect(() => close({ ...input, proof: { journey: "All tasks approved" } })).toThrow("integrated run");
+    expect(f.call(f.lead, "resume")).toEqual(ready);
+    expect(events()).toEqual(before);
+    writeFileSync(join(f.cwd, "journey.log"), input.observed);
+    expect(() => close({ ...input, version: 0 })).toThrow("version");
+    const done = close(input);
+    expect(done).toMatchObject({ state: "accepted", closure: { verifiedBy: "lead", submissions: { ui: second, docs } } });
+    const recorded = events();
+    expect(close(input)).toEqual(done);
+    expect(() => close({ ...input, revision: "different" })).toThrow("Already closed");
+    expect(events()).toEqual(recorded);
+    expect(f.call(f.lead, "resume").closure).toEqual(done.closure);
     f.call(f.lead, "reopen", { task: "api", text: "Changed response format." });
     expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === ui.taskId)?.state).toBe("paused");
   } finally {

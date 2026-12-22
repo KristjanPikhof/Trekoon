@@ -168,6 +168,9 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       goal: overview.goal,
       lead: p.row.lead_name,
       featureProof: p.state.featureProof,
+      ...(p.state.closure ? { closure: p.state.closure } : {}),
+      ...(!p.state.featureProof && overview.tasks.every(t => t.state === "accepted")
+        ? { featureCriteria: overview.criteria } : {}),
       version: overview.version,
       plan: "trekoon epic show " + epicId,
       returns: overview.tasks.filter((t) => p.state.tasks[t.id]?.state === "returned").map((t) => {

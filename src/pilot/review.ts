@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Database } from "bun:sqlite";
 import { isProofKind, type PilotTaskPlan, pilotReadiness } from "../planning/pilot-plan";
 import { DomainError } from "../domain/types";
@@ -18,6 +19,7 @@ import {
   requiredText,
   objectInput,
   proofMap,
+  verifyReferences,
 } from "./submission";
 import { effectivePlan, type Pilot, taskFor, taskHolds } from "./workflow";
 
@@ -90,21 +92,54 @@ export function reviewAction(
 ): Record<string, unknown> {
   if (action === "close") {
     requireLead(who);
-    if (p.state.featureProof) return { state: "accepted", proof: p.state.featureProof, next: "complete" };
-    const readiness = pilotReadiness(effectivePlan(p));
-    if (readiness.holds.length) throw Error("Resolve the plan before closing: " + readiness.holds.join(" / "));
-    for (const [key, spec] of Object.entries(p.plan.tasks)) {
-      const work = p.state.tasks[spec.id]!;
-      if (work.state !== "accepted" || taskHolds(p, key, work).length) {
-        throw Error("Resolve and accept every promised result before closing.");
+    const previous = p.state.closure;
+    const submits: Record<string, string> = Object.create(null);
+    if (!p.state.featureProof) {
+      const readiness = pilotReadiness(effectivePlan(p));
+      if (readiness.holds.length) throw Error("Resolve the plan before closing: " + readiness.holds.join(" / "));
+      for (const [key, spec] of Object.entries(p.plan.tasks)) {
+        const work = p.state.tasks[spec.id]!;
+        const last = currentSubmission(work);
+        const holds = taskHolds(p, key, work);
+        if (!last || work.state !== "accepted" || holds.length || work.verdicts.at(-1)?.submissionId !== last.id ||
+          work.verdicts.at(-1)?.decision !== "accept") {
+          throw Error("Resolve and accept every promised result. Check " + key + ". " + holds.join(" / "));
+        }
+        const blockers = acceptanceBlockers(db, cwd, spec, work, last);
+        if (blockers.length) throw Error(key + " cannot close. " + blockers.join(" / "));
+        submits[key] = last.id;
       }
     }
-    const proof = proofMap(args.input, p.plan.criteria);
+    const input = objectInput(args.input);
+    const proof = proofMap(input.proof ?? input, p.plan.criteria);
     checkCoverage(p.plan.criteria, proof);
+    if (p.state.featureProof) {
+      if (!previous || previous.version !== input.version || previous.revision !== requiredText(input.revision, "revision") ||
+        previous.observed !== requiredText(input.observed, "observed") || !isDeepStrictEqual({ ...p.state.featureProof }, { ...proof }) ||
+        !isDeepStrictEqual(previous.external ?? {}, input.external ?? {})) {
+        throw Error("Already closed with different or historical proof. Resume to inspect it.");
+      }
+      return { state: "accepted", proof, closure: previous, next: "complete" };
+    }
+    const checked = verifyReferences(cwd, p.plan.criteria, proof, input.external);
+    if (input.version !== p.row.version) throw Error("Refresh pilot resume and verify the current version before closing.");
+    const revision = requiredText(input.revision, "revision of the integrated run");
+    const observed = requiredText(input.observed, "observed results of the integrated run");
+    const run = verifyReferences(cwd, [], {}, input.external, revision);
+    const files = [...checked.files ?? [], ...run.files ?? []];
+    if (!files.length && !checked.external && !run.external && !/^(?:git:)?(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(revision)) {
+      throw Error("Pin the integrated run to a file, verified external reference or full Git revision.");
+    }
+    const closure = {
+      version: p.row.version, revision, observed, verifiedBy: who.name, submissions: submits,
+      snapshots: Object.fromEntries(files.map(file => [file.ref, file.sha256])),
+      ...(checked.external || run.external ? { external: { ...checked.external, ...run.external } } : {}),
+    };
     p.state.featureProof = proof;
+    p.state.closure = closure;
     mutations.updateEpic(p.row.epic_id, { status: "done" });
-    note(p, who.name, "close", null, "Verified the feature against its criteria.");
-    return { state: "accepted", proof, next: "complete" };
+    note(p, who.name, "close", null, "Verified the integrated feature at " + revision);
+    return { state: "accepted", proof, closure, next: "complete" };
   }
   const { spec, key, work } = taskFor(p, args.task ?? who.taskId ?? undefined);
   const criteria = work.criteria ?? spec.criteria;
@@ -130,6 +165,7 @@ export function reviewAction(
     work.availableAt = null;
     delete work.delivery;
     p.state.featureProof = null;
+    delete p.state.closure;
     work.revision++;
     notifyAssignment(p, who.name, spec.id, action, reason);
     note(p, who.name, action, spec.id, reason);

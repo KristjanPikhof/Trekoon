@@ -110,6 +110,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   }
   (p.state.planHistory ??= []).push({ at: Date.now(), actor: who.name, reason: args.text, plan: old });
   p.state.featureProof = null;
+  delete p.state.closure;
   p.plan = revised;
   db.query("UPDATE pilot_epics SET plan=? WHERE epic_id=?").run(JSON.stringify(revised), p.row.epic_id);
   mutations.updateEpic(p.row.epic_id, {
