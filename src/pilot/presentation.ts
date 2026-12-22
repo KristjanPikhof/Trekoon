@@ -2,29 +2,40 @@ import type { PilotOverview, readPilotBrief } from "./workflow";
 
 type PilotBrief = NonNullable<ReturnType<typeof readPilotBrief>>;
 
-/** Both the terminal and exported plan put intent and decisions ahead of tracker metadata. */
-export function pilotSections(pilot: PilotOverview): { heading: string; lines: string[] }[] {
+function criterionLine(c: PilotOverview["criteria"][number]) {
+  return `${c.id} · ${c.outcome} Proof${c.proofKind ? " (" + c.proofKind + ")" : ""} · ${c.proof}`;
+}
+
+export function pilotSections(pilot: PilotOverview) {
   return [
-    { heading: "Current behavior", lines: [pilot.presentBehavior] },
     { heading: "Goal", lines: [pilot.goal] },
+    { heading: "Current behavior", lines: [pilot.presentBehavior] },
     { heading: "Constraints", lines: [...pilot.constraints] },
     { heading: "Decisions", lines: [...pilot.decisions] },
-    { heading: "Open questions", lines: pilot.questions.map((q) => q.text) },
-    { heading: "Success criteria", lines: pilot.criteria.map((c) => `${c.id} — ${c.outcome} Proof: ${c.proof}`) },
-    {
-      heading: "Deliverables",
-      lines: pilot.tasks.flatMap((task) => [
-        `${task.title} (${task.state}) — ${task.outcome}`,
-        ...task.dependencies.map((d) => `  Needs ${d.title} to supply ${d.result}`),
-        ...task.blockers.map((hold) => `  Waiting: ${hold}`),
-      ]),
-    },
-  ].filter((section) => section.lines.length > 0);
+    { heading: "Open questions", lines: pilot.questions.map(q => q.text) },
+    { heading: "Success criteria", lines: pilot.criteria.map(criterionLine) },
+  ].filter(section => section.lines.length > 0);
+}
+
+export function taskLines(task: PilotOverview["tasks"][number]): string[] {
+  const { review, submission, previousSubmission, submissionVerdict } = task;
+  return [
+    task.outcome,
+    ...task.dependencies.map(d => `Needs ${d.title} to supply ${d.result}${d.availableAt ? " at " + d.availableAt : ""}`),
+    ...task.holds.map(hold => "On hold · " + hold),
+    ...task.criteria.map(c => criterionLine(c) + (submission?.evidence[c.id] ? " Submitted · " + submission.evidence[c.id] : "")),
+    review.required ? "Independent review required before lead acceptance." : "Lead review required.",
+    ...(review.decision ? [[review.actor, review.decision, review.criterion, review.reason].filter(Boolean).join(" · ")] : []),
+    ...(submission ? ["Submission " + submission.id + " · " + submission.artifact] : []),
+    ...(submission && submissionVerdict ? [[submissionVerdict.decision, submissionVerdict.criterion, submissionVerdict.reason].filter(Boolean).join(" · ")] : []),
+    ...(previousSubmission ? ["Historical submission " + previousSubmission.id + " · " + previousSubmission.artifact] : []),
+  ];
 }
 
 export function formatPilotOverview(pilot: PilotOverview): string {
-  const sections = pilotSections(pilot).map((s) => [s.heading, ...s.lines].join("\n"));
-  return [pilot.title, ...sections, `Epic ID: ${pilot.epicId}`].join("\n\n");
+  const sections = pilotSections(pilot).map(s => [s.heading, ...s.lines].join("\n"));
+  const tasks = pilot.tasks.map(t => [t.title + " (" + t.state + ")", ...taskLines(t)].join("\n"));
+  return [pilot.title, ...sections, "Deliverables", ...tasks, "Epic ID " + pilot.epicId].join("\n\n");
 }
 
 export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): string {
@@ -36,7 +47,7 @@ export function formatPilotBrief(brief: PilotBrief, nextCommand?: string): strin
     ...brief.openSubtasks.map(step => "Verify  " + step.title + " [" + step.id + "]  " + step.description),
     ...brief.decisions.map((d) => d.question + " " + d.answer),
     ...brief.constraints.map((c) => `Constraint: ${c}`),
-    ...brief.criteria.map((c) => `${c.id} — ${c.outcome} Proof: ${c.proof}`),
+    ...brief.criteria.map(criterionLine),
     ...brief.dependencies.filter((d) => !d.held).map((d) =>
       `Needs ${d.title}: ${d.result}${d.availableAt ? ` (${d.availableAt})` : ""}`
     ),

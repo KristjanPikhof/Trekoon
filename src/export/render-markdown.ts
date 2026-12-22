@@ -1,4 +1,4 @@
-import { pilotSections } from "../pilot/presentation";
+import { pilotSections, taskLines } from "../pilot/presentation";
 import type { ExportBundle, ExportStatusCounts } from "./types";
 import type { SubtaskRecord, TaskRecord } from "../domain/types";
 
@@ -10,17 +10,27 @@ export function renderMarkdown(bundle: ExportBundle): string {
   if (bundle.pilot) {
     for (const section of pilotSections(bundle.pilot)) {
       lines.push("## " + section.heading, "");
-      for (const line of section.lines) {
-        const nested = section.heading === "Deliverables" && line.startsWith("  ");
-        lines.push((nested ? "  - " : "- ") + escapeInlineText(nested ? line.slice(2) : line));
-      }
+      for (const line of section.lines) lines.push("- " + escapeInlineText(line));
       lines.push("");
     }
+    lines.push("## Deliverables", "");
+    for (const item of bundle.pilot.tasks) {
+      const task = bundle.tasks.find(task => task.id === item.id)!;
+      lines.push(`<a id="${taskAnchor(task)}"></a>`, "", "### " + escapeInlineText(item.title) + " (" + item.state + ")", "");
+      for (const line of taskLines(item)) lines.push("- " + escapeInlineText(line));
+      lines.push("");
+      if (task.description && task.description !== item.outcome) lines.push(escapeBlockText(task.description), "");
+      for (const child of bundle.subtasks.filter(s => s.taskId === task.id)) renderSingleSubtask(lines, child, bundle);
+      lines.push("Task reference · `" + task.id + "`", "");
+    }
+    renderSummaryTable(lines, bundle);
+    renderTaskIndex(lines, bundle);
+  } else {
+    renderSummaryTable(lines, bundle);
+    renderDescription(lines, bundle);
+    renderTaskIndex(lines, bundle);
+    renderTaskDetails(lines, bundle);
   }
-  renderSummaryTable(lines, bundle);
-  renderDescription(lines, bundle);
-  renderTaskIndex(lines, bundle);
-  renderTaskDetails(lines, bundle);
   renderDependencies(lines, bundle);
   renderExternalNodes(lines, bundle);
   renderWarnings(lines, bundle);
@@ -138,7 +148,8 @@ function renderTaskIndex(lines: string[], bundle: ExportBundle): void {
   for (const [i, task] of bundle.tasks.entries()) {
     const subtaskCount = bundle.subtasks.filter((s) => s.taskId === task.id).length;
     const anchor = taskAnchor(task);
-    lines.push(`| ${i + 1} | [${escapeTableCell(escapeInlineText(task.title))}](#${anchor}) | ${task.status} | ${subtaskCount} |`);
+    const state = bundle.pilot?.tasks.find(t => t.id === task.id)?.state ?? task.status;
+    lines.push(`| ${i + 1} | [${escapeTableCell(escapeInlineText(task.title))}](#${anchor}) | ${state} | ${subtaskCount} |`);
   }
   lines.push("");
 }
