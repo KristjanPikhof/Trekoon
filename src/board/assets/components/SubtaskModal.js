@@ -84,7 +84,7 @@ export function createSubtaskModal() {
       if (currentSubtaskId === props.subtask.id) {
         preserveFormState(container, () => {
           container.innerHTML = render(props);
-        });
+        }, { resetFormIds: props.resetFormIds });
       } else {
         container.innerHTML = render(props);
         currentSubtaskId = props.subtask.id;

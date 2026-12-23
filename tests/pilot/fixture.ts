@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEpicFilePlan } from "../../src/commands/epic-from-file";
@@ -13,8 +13,10 @@ export function approval(task: string, ref: unknown) {
   return { task, ref: String(ref), input: renewalChecks(task, String(ref)) };
 }
 
-export function openFixture(data: unknown = fixture) {
-  const cwd = mkdtempSync(join(tmpdir(), "trekoon-workflow-"));
+export function openFixture(data: unknown = fixture, workspace = "") {
+  const root = mkdtempSync(join(tmpdir(), "trekoon-workflow-"));
+  const cwd = join(root, workspace);
+  if (workspace) mkdirSync(cwd);
   const storage = openTrekoonDatabase(cwd);
   const parsed = parseEpicFilePlan(JSON.stringify(data));
   if (!parsed.ok) throw Error(JSON.stringify(parsed.issues));
@@ -40,7 +42,7 @@ export function openFixture(data: unknown = fixture) {
     worker,
     close: () => {
       storage.close();
-      rmSync(cwd, { force: true, recursive: true });
+      rmSync(root, { force: true, recursive: true });
     },
   };
 }

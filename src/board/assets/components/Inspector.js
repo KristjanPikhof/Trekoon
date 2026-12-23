@@ -1,3 +1,6 @@
+import { STATUS, taskPosition } from "../state/task-groups.js";
+import { frameIcon } from "./FrameIcon.js";
+import { prose, timestamp } from "./PilotReview.js";
 import {
   buttonClasses,
   escapeHtml,
@@ -8,7 +11,6 @@ import {
   readNodeLabel,
   readStatusLabel,
   renderDescriptionPreview,
-  renderReadingBrief,
   renderStatusBadge,
   renderStatusSelect,
   secondaryPanelClasses,
@@ -144,7 +146,7 @@ function renderSubtaskSection(task, isMutating) {
     <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${shouldOpen ? "open" : ""}>
       <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
         <span>Subtasks</span>
-        <span class="${neutralChipClasses()}">${task.subtasks.length}</span>
+        ${task.subtasks.length ? `<span class="${neutralChipClasses()}">${task.subtasks.length}</span>` : ""}
       </summary>
       <div class="mt-4 space-y-4">
         ${renderSubtaskItems(visible)}
@@ -167,8 +169,6 @@ function renderSubtaskSection(task, isMutating) {
 function renderTaskStatusCorrection(task, isMutating) {
   return `
     <form class="board-status-correction grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]" data-form-id="task-status:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
-      <input type="hidden" name="title" value="${escapeHtml(task.title)}" />
-      <input type="hidden" name="description" value="${escapeHtml(task.description)}" />
       <label class="grid gap-2">
         <span class="${sectionLabelClasses()}">Status correction</span>
         ${renderStatusSelect("status", task.status, isMutating)}
@@ -200,35 +200,38 @@ function renderIdReference(task) {
 // Task detail shown in the modal
 // ---------------------------------------------------------------------------
 
+export function taskBadge(state) {
+  return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(STATUS[state] || state)}</span>`;
+}
+
+function introduction(task, epic, state, index, review) {
+  const progress = epic.progress?.tasks[task.id];
+  const owner = progress ? progress.owner : task.owner;
+  const row = (icon, label, html) => `<div><dt>${frameIcon(icon)}${label}</dt><dd>${html}</dd></div>`;
+  const description = task.description || review?.outcome;
+  return `<div class="task-index">${frameIcon("task")} Task ${index + 1} of ${epic.taskIds?.length || 1}</div>
+    <h2 id="board-task-modal-title" tabindex="-1">${escapeHtml(task.title)}</h2>
+    <dl class="task-meta">
+      ${row("status", "Status", taskBadge(state))}
+      ${row("person", "Assignee", owner ? escapeHtml(owner) : "Unassigned")}
+      ${row("clock", "Updated", timestamp(progress?.updatedAt || task.updatedAt))}
+      ${review?.review?.reviewer ? row("person", "Reviewer", escapeHtml(review.review.reviewer)) : ""}
+    </dl>
+    ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${description.trim().split(/\n\s*\n/u)
+      .map((paragraph, i) => `<p data-reading-key="brief-${i}">${prose(paragraph)}</p>`).join("")}</section>` : ""}`;
+}
+
 export function renderTaskSurface(props) {
-  const { task, epics, snapshot, isMutating = false } = props;
-  const epic = epics.find((c) => c.id === task.epicId) ?? null;
-  const progress = epic?.progress?.tasks[task.id];
+  const { task, epics, review, snapshot, isMutating = false } = props;
+  const epic = props.epic || epics.find(c => c.id === task.epicId) || {};
+  const progress = epic.progress?.tasks[task.id];
+  const intro = introduction(task, epic, taskPosition(epic, task, review).status, epic.taskIds?.indexOf(task.id) ?? 0, review);
+  if (review) return intro;
   const waiting = progress?.unfinishedPrerequisiteIds ?? task.blockedBy.filter(id => lookupNode(snapshot, id)?.status !== "done");
   const holds = progress?.holds ?? [];
-  const owner = progress ? progress.owner : task.owner;
-  const state = progress?.state ?? task.status;
-  const stateLabel = { blocked: "Waiting", ready: "Ready", done: "Completed" }[state] ?? readStatusLabel(state);
-  return `
-    <div class="board-detail-surface board-detail-surface--modal grid h-full min-h-0 grid-rows-[auto_1fr] overflow-hidden">
-      <header class="board-detail-surface__header board-drawer__header border-b border-[var(--board-border)] pb-5">
-        <div class="board-detail-surface__hero flex flex-col gap-4">
-          <div class="board-detail-surface__title-row flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="min-w-0">
-              ${epic?.title ? `<p class="task-detail-epic">${escapeHtml(epic.title)}</p>` : ""}
-              <h3 id="board-task-modal-title" class="mt-2 text-2xl font-semibold tracking-tight text-[var(--board-text)]">${escapeHtml(task.title)}</h3>
-            </div>
-            <button type="button" class="${buttonClasses()} shrink-0" data-close-task aria-label="Close">Close</button>
-          </div>
-          <div class="board-detail-surface__meta flex flex-wrap gap-2">
-            ${renderStatusBadge(state, stateLabel)}
-            <span class="task-detail-owner">${owner ? "Owner · " + escapeHtml(owner) : "Unassigned"}</span>
-          </div>
-        </div>
-      </header>
-      <div class="board-detail-surface__body board-drawer__body min-h-0 overflow-y-auto overscroll-contain pt-5 pr-1" data-scroll-surface="task-modal">
-        <div class="board-detail-surface__stack space-y-4">
-          ${task.description?.trim() ? `<section class="task-detail-brief"><h4>Work brief</h4>${renderReadingBrief(task.description, "Full task brief")}</section>` : ""}
+
+  return intro + `
+    <div class="board-detail-surface--modal board-detail-surface__stack">
           ${waiting.length || holds.length ? `<section class="task-detail-wait"><h4>Waiting on</h4><ul>${[...waiting.map(id => lookupNode(snapshot, id)?.title ?? id), ...holds].map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></section>` : ""}
           ${renderDependencySection(task, snapshot, isMutating)}
           ${renderSubtaskSection(task, isMutating)}
@@ -256,8 +259,6 @@ export function renderTaskSurface(props) {
             </form>
           </details>
           <div class="task-detail-footnote">Updated ${escapeHtml(formatDate(task.updatedAt))}${task.blocks.length ? ` · ${task.blocks.length} dependent ${task.blocks.length === 1 ? "item" : "items"}` : ""}${renderIdReference(task)}</div>
-        </div>
-      </div>
     </div>
   `;
 }

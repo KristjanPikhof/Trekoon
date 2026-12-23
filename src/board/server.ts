@@ -231,10 +231,11 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
         }
 
         if (assetPath.endsWith("/index.html")) {
-          const rawHtml = readFileSync(assetPath, "utf8");
           const html = isAuthenticated
-            ? injectBoardBootstrap(rawHtml, buildBoardBootstrapPayload(database, token))
-            : rawHtml;
+            ? injectBoardBootstrap(readFileSync(assetPath, "utf8"), buildBoardBootstrapPayload(database, token))
+            : `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Trekoon · Board access required</title><main><h1>Board access required</h1>
+              <p>Your session is missing or expired. Run <code>trekoon board open</code> in this project to reopen the board.</p></main></html>`;
           return new Response(html, {
             status: isAuthenticated ? 200 : 401,
             headers: {

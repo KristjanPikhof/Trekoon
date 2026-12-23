@@ -56,7 +56,7 @@ export interface Workflow {
   planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
   tasks: Record<string, Work>;
   messages: Message[];
-  history: { actor: string; action: string; task: string | null; detail: string; at: number }[];
+  history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string }[];
   answers: Record<string, string>;
   featureProof: Record<string, string> | null;
   closure?: {

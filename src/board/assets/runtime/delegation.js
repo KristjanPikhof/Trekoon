@@ -17,9 +17,17 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleClick(event) {
     const { target } = event;
+    if (!target.closest("[data-customize]")) {
+      const customize = rootElement.querySelector?.("[data-customize][open]");
+      if (customize) customize.open = false;
+    }
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
+    if (target.closest("[data-toggle-sidebar]") || target.matches?.('[data-slot="drawer"]')) {
+      actions.toggleSidebar();
+      return;
+    }
     if (target.closest("[data-skip-content]")) {
       event.preventDefault();
       actions.skipContent();
@@ -36,7 +44,9 @@ export function createDelegation(rootElement, actions) {
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }
     if (target.closest("[data-thread-reload]")) { actions.thread.refresh(); return; }
 
-    if (target.closest("[data-return-review]")) { actions.returnReview(); return; }
+    const taskPane = target.closest("[data-task-pane]");
+    if (taskPane) { actions.taskPane(taskPane.dataset.taskPane); return; }
+    if (target.closest("[data-retry-review]")) { actions.retryReview(); return; }
     const child = target.closest("[data-review-subtask]");
     if (child) { actions.reviewSubtask(child.dataset.reviewSubtask); return; }
     const count = target.closest("[data-review-subtasks]");
@@ -102,13 +112,7 @@ export function createDelegation(rootElement, actions) {
     }
 
     const closeTaskEl = target.closest("[data-close-task]");
-    if (closeTaskEl) {
-      if (
-        closeTaskEl.classList.contains("board-task-modal-backdrop") &&
-        target !== closeTaskEl
-      ) {
-        return;
-      }
+    if (closeTaskEl && (target === closeTaskEl || !closeTaskEl.classList.contains("board-task-modal-backdrop"))) {
       actions.closeTask();
       return;
     }
@@ -133,22 +137,23 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
-    // -- Status filter pills ---------------------------------------------------
-    const taskFilterEl = target.closest("[data-toggle-task-status-filter]");
-    if (taskFilterEl) {
-      actions.toggleTaskStatusFilter(taskFilterEl.dataset.toggleTaskStatusFilter);
+    const movement = target.closest("[data-move-action]");
+    if (movement) {
+      actions.moveAction(movement.dataset.moveAction);
       return;
     }
-
-    const resetTaskFilterEl = target.closest("[data-reset-task-filter]");
-    if (resetTaskFilterEl) {
+    const group = target.closest("[data-board-toggle-group]");
+    if (group) {
+      actions.toggleBoardGroup(group.dataset.boardToggleGroup);
+      return;
+    }
+    const accepted = target.closest("[data-toggle-accepted]");
+    if (accepted) {
+      actions.setBoardOption("hideAccepted", accepted.getAttribute("aria-pressed") === "true");
+      return;
+    }
+    if (target.closest("[data-reset-task-filter]")) {
       actions.resetTaskFilter();
-      return;
-    }
-
-    const loadMoreDoneTasksEl = target.closest("[data-load-more-done-tasks]");
-    if (loadMoreDoneTasksEl) {
-      actions.loadMoreDoneTasks();
       return;
     }
 
@@ -159,9 +164,8 @@ export function createDelegation(rootElement, actions) {
       actions.setPane(pane.dataset.pane);
       return;
     }
-    const scope = target.closest("[data-scope-task]");
-    if (scope) {
-      actions.scopeTask(scope.dataset.scopeTask);
+    if (target.closest("[data-epic-activity]")) {
+      actions.showEpicActivity();
       return;
     }
     const navEl = target.closest("[data-nav]");
@@ -222,14 +226,14 @@ export function createDelegation(rootElement, actions) {
   }
 
   // ---------------------------------------------------------------------------
-  // Change delegation (#board-epic-select)
+  // Change delegation
   // ---------------------------------------------------------------------------
   function handleChange(event) {
-    if (event.target.id === "board-epic-select") {
-      actions.selectEpic(event.target.value || null);
+    const option = event.target.dataset?.boardOption;
+    if (option) {
+      actions.setBoardOption(option, event.target.type === "checkbox" ? event.target.checked : event.target.value);
       return;
     }
-
     const epicStatusForm = event.target.closest("[data-epic-status-form]");
     if (epicStatusForm) {
       if (actions.isMutating()) return;

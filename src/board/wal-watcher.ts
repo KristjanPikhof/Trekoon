@@ -722,6 +722,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     }
 
     options.eventBus.publishSnapshotDelta({
+      repositoryId: domain.repositoryId(),
       generatedAt: Date.now(),
       source: "wal-watcher",
       epics: publishEpicsDiff.upserted,
@@ -839,6 +840,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     }
 
     options.eventBus.publishSnapshotDelta({
+      repositoryId: domain.repositoryId(),
       generatedAt: Date.now(),
       source: "wal-watcher",
       epics: publishEpicsDiff.upserted,

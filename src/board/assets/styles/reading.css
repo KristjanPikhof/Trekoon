@@ -23,110 +23,42 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 .reader-shell :where(h1,h2,h3,strong) {letter-spacing: -.022em}
 .reader-shell :where(button,h1,h2,h3,p,small) {overflow-wrap: anywhere}
-.reader-top {border-bottom: 1px solid var(--line); background: var(--paper)}
-.reader-top-inner, .reader-hero, .reader-layout, .reader-tools, .reader-chooser {max-width: 1456px; margin-inline: auto}
-.reader-top-inner {min-height: 48px; padding-inline: var(--reader-page-gutter); display: flex; align-items: center; justify-content: space-between; gap: 8px}
-.reader-brand, .reader-top nav, .reader-top-actions {display: flex; align-items: center; gap: 12px}
-.reader-brand {font-size: 1.05rem; font-weight: 700; letter-spacing: -.04em; min-width: 0}
-.reader-brand svg {width: 28px; flex: none}
-.reader-repo {font-size: .88rem; color: var(--mute); font-weight: 500; letter-spacing: 0; border-left: 1px solid var(--line); padding-left: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
-.reader-top-actions {gap: .5rem; flex: none}
-.reader-top-actions > button {font-size: .875rem; border: 1px solid var(--line)}
-.reader-top nav button {font-size: .875rem; min-height: 44px}
-.reader-hero {padding: 14px var(--reader-page-gutter)}
-.reader-hero h1 {font-size: clamp(1.5rem,2.3vw,2rem); line-height: 1.15; letter-spacing: -.025em}
-.reader-chooser h1 {font-size: clamp(1.8rem,3.4vw,3rem); line-height: 1.1; letter-spacing: -.052em}
-.reader-hero .reader-summary {margin-top: 4px; font-size: 1rem}
 .reader-summary {font-size: 1.03rem; line-height: 1.5; color: var(--mute); margin-top: 8px; white-space: pre-line}
-.reader-progress {display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .87rem; font-weight: 650}
-@media(min-width:761px) {
-  .reader-hero {display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 24px}
-  .reader-hero > * {grid-column: 1}
-  .reader-hero .reader-progress {grid-area: 1 / 2; align-self: center; margin: 0}
-}
-.reader-bars {display: flex; gap: 3px}
-.reader-bars:empty {display: none}
-.reader-bars i {background: var(--line); height: 5px; width: 13px; border-radius: 4px}
-.reader-bars .filled {background: var(--fill)}
-.reader-layout {display: grid; grid-template-columns: minmax(0,1fr) clamp(295px,29vw,396px); border-top: 1px solid var(--line); min-height: calc(100dvh - 225px)}
-.reader-reading {min-width: 0; padding: 24px clamp(22px,4vw,68px) 32px}
-.reader-inner {max-width: 830px; margin-inline: auto}
-.reader-sectionhead, .reader-chooser header {display: flex; align-items: center; gap: 12px; justify-content: space-between}
-.reader-sectionhead h2, .reader-plan h2 {font-size: 1.4rem}
-.reader-plan {min-width: 0; border-left: 1px solid var(--line); background: var(--side)}
-@media(min-width:761px) {
-  .reader-plan-inner {position: sticky; top: 0; box-sizing: border-box; max-height: 100dvh; overflow-y: auto; padding: 24px clamp(14px,2vw,32px) 35px}
-}
+.reader-reading, .reader-plan {padding: 20px clamp(14px, 3vw, 36px) 36px}
+.reader-inner, .reader-plan-inner {max-width: 860px; margin-inline: auto}
+.reader-sectionhead h2, .reader-plan h2 {font-size: 1.2rem}
 .reader-plan h3 {color: var(--mute); font-size: .82rem; font-weight: 650; margin: 19px 0 4px}
-.reader-row {display: grid; grid-template-columns: 19px 1fr; gap: 7px; width: 100%; text-align: left; border: 1px solid transparent; padding: 9px 8px; font-weight: 590; line-height: 1.35}
-
-.reader-row[aria-current=true] {border-color: var(--fill); background: var(--picked); color: var(--accent)}
-.reader-row small, .reader-detail small, .reader-epic small {display: block; color: var(--mute); font-size: .81rem; font-weight: 450; margin-top: 2px}
-.reader-whole {margin-top: 14px}
-.reader-link, .reader-tools-link, .reader-chooser header button {color: var(--accent); min-height: 44px}
+.reader-detail small {display: block; color: var(--mute); font-size: .81rem; font-weight: 450; margin-top: 2px}
+.reader-link {color: var(--accent); min-height: 44px}
 .reader-link {padding-inline: 0}
-.reader-tools-link {margin-top: 16px}
 .reader-detail {background: var(--side); border-radius: 10px; padding: 15px 18px; margin: 10px 0 18px}
 .reader-detail h2 {font-size: 1.3rem}
 .reader-detail p {color: var(--ink)}
 .reader-detail small {margin-top: 6px}
-.reader-detail summary, .reader-hero summary {width: fit-content}
+.reader-detail summary {width: fit-content}
 .reader-expandable-brief:has(> details[open]) > .reader-summary {display: none}
 .reader-brief {white-space: pre-wrap; line-height: 1.5; max-width: 80ch}
 .reader-reason {font-size: .9rem; margin-top: 8px}
-.reader-chooser, .reader-tools {padding: 22px var(--reader-page-gutter)}
-.reader-search {display: grid; gap: .3rem; margin: .8rem 0; color: var(--mute); font-size: .875rem; font-weight: 570}
-.reader-search input {width: min(100%,32rem)}
-.reader-chooser h2 {font-size: 1rem; margin: 1.35rem 0 .4rem}
-.reader-epic {display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: start; width: 100%; padding: .8rem 0; border-bottom: 1px solid var(--line); border-radius: 0}
-.reader-epic small {flex: none}
-.reader-phone {display: none}
-@media(max-width:760px) {
-  .reader-shell {--reader-page-gutter: 16px}
-  .reader-repo, .reader-desktop {display: none}
-  .reader-top-inner {min-height: 44px}
-  .reader-reading, .reader-plan {padding: 18px 16px 28px}
-  .reader-layout {display: block; min-height: auto}
-  .reader-plan {display: none; border: 0}
-  .reader-phone {display: inline-flex; align-items: center; min-height: 44px}
-  .reader-layout[data-pane=plan] .reader-reading, .reader-layout[data-task=true] .reader-sectionhead .reader-phone {display: none}
-  .reader-layout[data-pane=plan] .reader-plan {display: block; min-height: 60vh}
-  .reader-hero {padding-block: 10px 12px}
-  .reader-plan h2 {margin-block: 7px}
-  .reader-row {min-height: 44px}
-  .reader-epic {display: block}
-}
 @media(prefers-reduced-motion: reduce) {
   .reader-shell *, .reader-shell *::before, .reader-shell *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
 }
 @media(prefers-reduced-transparency: reduce) {
-  .reader-shell :is(.board-task-modal-backdrop, .board-modal-backdrop, .board-confirm-backdrop, .board-toast) {background: var(--side); backdrop-filter: none}
+  .reader-shell :is(.board-task-modal-backdrop, .board-modal-backdrop, .board-confirm-backdrop) {background: var(--side); backdrop-filter: none}
 }
 
 /* Task details share the reading pane's typography and spacing. */
-.board-task-modal .board-detail-surface__title-row {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 10px}
-.task-detail-epic, .task-detail-owner, .task-detail-footnote {color: var(--mute); font-size: .875rem}
-.task-detail-epic {margin: 0 0 5px}
-.board-task-modal .board-detail-surface__meta {align-items: center; gap: 12px}
+.task-detail-footnote {color: var(--mute); font-size: .875rem}
 .board-task-modal .board-detail-surface__stack {display: grid; align-content: start; gap: 0}
 .board-task-modal .board-detail-surface__stack > * {min-width: 0; margin: 0}
 .board-task-modal .board-detail-surface__stack > .board-detail-card {border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0; background: transparent}
 .board-task-modal .board-detail-card > summary, .board-detail-add > summary {display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; cursor: pointer; font-size: .94rem; font-weight: 600; list-style: none}
 .board-task-modal .board-detail-card[open] {padding-bottom: 12px}
-.task-detail-brief, .task-detail-wait {padding-bottom: 18px}
-.task-detail-brief h4, .task-detail-wait h4 {font-size: .9rem; font-weight: 650; margin: 0 0 5px}
-.task-detail-brief .reader-summary, .task-detail-wait li {max-width: 70ch; font-size: 1rem; line-height: 1.55; color: var(--ink)}
-.task-detail-brief summary {min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer}
+.task-detail-wait {padding-bottom: 18px}
+.task-detail-wait h4 {font-size: .9rem; font-weight: 650; margin: 0 0 5px}
+.task-detail-wait li {max-width: 70ch; font-size: 1rem; line-height: 1.55; color: var(--ink)}
 .task-detail-wait ul {margin: 0; padding-inline-start: 20px}
 .board-detail-add > summary {width: fit-content; color: var(--accent)}
 .task-detail-footnote {padding-top: 16px; border-top: 1px solid var(--line)}
-@media(min-width:761px) {
-  .board-task-modal {width: min(84vw, 820px) !important}
-}
-@media(max-width:760px) {
-  .board-task-modal .board-detail-surface {min-height: 0}
-}
-
 /* Shared controls for the reader, board tools and their dialogs. */
 .board-section-label {
   font-size: .875rem;
@@ -208,8 +140,7 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 .reader-shell details > summary:dir(rtl)::before {transform: rotate(90deg)}
 .reader-shell details[open] > summary::before {transform: none}
-.reader-shell .reader-row, .reader-shell .reader-epic {min-height: 48px}
-.reader-shell :is(.thread-mode, .board-view-switch) {
+.reader-shell :is(.thread-mode) {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -219,7 +150,7 @@ button, input, textarea, select, summary {font-family: inherit}
   border-radius: 8px;
   background: var(--paper);
 }
-.reader-shell :is(.thread-mode button, .board-view-switch__tab, .board-filter-pill) {
+.reader-shell :is(.thread-mode button) {
   min-height: 34px;
   padding: .3rem .6rem;
   border: 1px solid transparent;
@@ -232,7 +163,7 @@ button, input, textarea, select, summary {font-family: inherit}
   text-transform: none;
   opacity: 1;
 }
-.reader-shell :is([aria-current="true"], button[aria-pressed="true"], .board-wh__notes-btn--active) {
+.reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {
   background: var(--picked);
   border-color: var(--accent);
   color: var(--accent);
@@ -265,7 +196,7 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .reader-shell :is(button, summary, .board-field, input[type="search"], .thread-mode button, .board-view-switch__tab, .board-filter-pill) {
+  .reader-shell :is(button, summary, .board-field, input[type="search"], .thread-mode button) {
     min-height: 44px;
     min-width: 44px;
   }
@@ -286,71 +217,30 @@ button, input, textarea, select, summary {font-family: inherit}
 
 .reader-skip:not(:focus) {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
 .reader-skip:focus {position: fixed; top: .5rem; left: .5rem; z-index: 50; padding: .7rem; background: var(--paper); color: var(--accent)}
-.reader-switcher {width: auto; max-width: 15rem; field-sizing: content}
-.board-pilot-workspace {margin-top: .6rem; gap: 1.45rem; overflow: visible}
-.board-pilot-workspace .board-pilot-heading {align-items: start}
-.board-pilot-heading h1 {flex: 1 1 20rem; min-width: 0; font-size: clamp(1.5rem,2.3vw,2rem); line-height: 1.18}
-.board-pilot-workspace .reader-summary {max-width: 74ch; margin-top: -.75rem}
-.board-pilot-workspace h2 {font-size: 1.35rem; margin-bottom: .4rem}
-.board-pilot-workspace details > h3 {margin-block: .85rem .2rem}
-.board-pilot-workspace details > :is(p, ul) {max-width: 80ch}
-.reader-shell .board-pilot-task-row {
-  display: grid; grid-template-columns: minmax(0,1fr) minmax(8rem,auto); gap: .6rem 1rem;
-  align-items: baseline; width: 100%; min-height: 48px; text-align: start;
-  padding: .65rem .5rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-}
-.board-pilot-task-row small {color: var(--mute); font-size: .875rem; font-weight: 450}
-.board-pilot-task-row span small {display: block; margin-top: .2rem}
-.board-pilot-task-row > small {text-align: end}
-@media (max-width: 760px) {
-  .reader-shell .board-pilot-task-row {grid-template-columns: minmax(0,1fr); gap: .2rem}
-  .board-pilot-task-row > small {text-align: start}
-}
-
-/* Ordinary workspaces use the same reading width and type as the plan. */
-.reader-tools .board-workspace:not(.board-pilot) {border: 0; background: transparent; padding: 12px 0; box-shadow: none}
-.reader-tools .board-wh__title {white-space: normal; overflow-wrap: anywhere; max-width: 62ch; font-size: clamp(1.5rem, 2vw, 2rem)}
-.reader-tools .board-workspace-header {gap: 12px; padding-block-end: 14px}
-.reader-tools .board-wh__controls {gap: 12px}
-.reader-tools .board-column__header {align-items: baseline; justify-content: flex-start; gap: 8px}
-.reader-tools .board-column__header h3 {margin: 0; font-size: 1.05rem}
-.reader-tools .board-column__count {font-variant-numeric: tabular-nums; color: var(--mute)}
-.reader-tools :is(.board-task-card, .board-list-row) {color: var(--ink); border: 1px solid var(--line); background: var(--paper); box-shadow: none}
-.reader-tools .board-task-card__eyebrow {font-size: .8125rem; color: var(--mute); text-transform: none; letter-spacing: normal}
-.reader-tools .board-column__tasks {min-height: 4rem; align-content: start}
-@media(min-width: 761px) {
-  .reader-tools .board-kanban {grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: start}
-}
 .board-confirm-panel {width: min(100%, 28rem); max-height: calc(100dvh - 2rem); overflow: auto; overflow-wrap: anywhere; padding: 1.5rem}
 .board-confirm-panel h3 {margin: 0; font-size: 1.375rem; color: var(--ink)}
 .board-confirm-panel p {margin: .625rem 0 1rem; color: var(--mute); line-height: 1.5}
 .reader-shell .board-confirm-actions {display: flex; justify-content: flex-end; gap: .5rem}
 .reader-shell .board-confirm-actions button {width: auto}
 [data-overlay-root] > [data-slot="notice"] {position: absolute; z-index: 2}
-.reader-shell .board-toast__message {overflow-wrap: anywhere}
-.reader-shell .board-toast__content button {margin-top: .5rem}
 
-.reader-review-nav {display: flex; align-items: center; justify-content: space-between; gap: 1rem}
-[data-reviewed-detail] h2 {font-size: clamp(1.45rem, 2.1vw, 1.9rem); line-height: 1.2}
-.reader-review-body {max-width: 76ch; overflow: visible; overflow-wrap: anywhere; gap: 1.3rem; padding-block: .5rem 1.5rem}
-.reader-review-body h3 {font-size: 1.15rem; margin-bottom: .35rem}
-.reader-review-body p + p {margin-top: .35rem}
-.reader-review-body :is(section,details,form) {min-width: 0}
-.reader-review-body .reader-byline, .reader-proof small {color: var(--mute); font-size: .875rem}
-.reader-proof, .reader-proof a, .reader-subtask {overflow-wrap: anywhere; white-space: normal}
-.reader-proof a {color: var(--accent); text-decoration: underline}
-.reader-shell .reader-proof button {padding: .2rem .4rem}
-.reader-subtask {border-bottom: 1px solid var(--line); padding-block: .2rem .4rem}
 .reader-detail button + button {margin-inline-start: .8rem}
-.reader-path {display: inline-grid; max-width: 100%; vertical-align: middle}
-.reader-path small {overflow-wrap: anywhere}
 
-@media (max-width: 760px), (pointer: coarse) {
-  .reader-proof > a {
-    display: inline-grid;
-    align-items: center;
-    max-width: 100%;
-    min-height: 44px;
-    vertical-align: middle;
-  }
+.reader-plan-inner {font-size: 14px; line-height: 1.55; overflow-wrap: anywhere}
+.reader-plan-inner .reader-summary {font-size: 15px; color: var(--text)}
+.reader-plan-inner h3 {color: var(--text); font-size: 15px; margin: 24px 0 6px}
+.reader-plan-inner ul {margin: 0; padding: 0; list-style: none}
+.reader-plan-inner li {border-bottom: 1px solid var(--line); padding-block: 9px; white-space: pre-line}
+.reader-plan-inner li div {color: var(--muted); font-size: 13px}
+.reader-plan-inner li > div:has(+ div) {display: inline; margin-inline-start: 10px}
+.reader-plan-inner .overview-link {padding: 0; min-height: 24px; font-size: inherit; text-align: left; color: var(--accent)}
+.reader-plan-inner .overview-link:hover {text-decoration: underline}
+.reader-plan-inner .overview-result {margin-top: 20px; border-left: 3px solid var(--amber); border-radius: 0 8px 8px 0; background: var(--panel); padding: 14px 18px}
+.overview-result[data-phase=closed] {border-left-color: var(--green)}
+.overview-result > h3 {margin-top: 0}
+.overview-result p {margin-block: 8px; white-space: pre-line}
+.overview-result a {color: var(--accent)}
+@media (max-width: 720px) {
+  .reader-plan-inner .overview-link {min-height: 36px}
+  .reader-plan-inner li > div:has(+ div) {display: block; margin-inline-start: 0}
 }

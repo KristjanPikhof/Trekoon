@@ -9,11 +9,16 @@ interface Task {
   readonly id: string;
   readonly status: string;
   readonly owner: string | null;
+  readonly updatedAt: number;
+  readonly version: number;
   readonly subtasks: readonly { id: string; status: string }[];
 }
 
 interface TaskProgress {
   readonly state: string;
+  readonly activityVersion: number;
+  readonly reason: string | null;
+  readonly updatedAt: number;
   readonly isReady: boolean;
   readonly owner: string | null;
   readonly questionRecipient: QuestionRecipient;
@@ -31,7 +36,7 @@ export interface EpicProgress {
   readonly tasks: Record<string, TaskProgress>;
 }
 
-function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTask): TaskProgress {
+function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTask, conversation?: { count: number; updatedAt: number }): TaskProgress {
   const resolved = prerequisites.get(task.id);
   const unfinished = pilot
     ? pilot.dependencies.filter(edge => edge.held).map(edge => edge.id)
@@ -43,17 +48,25 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   const owner = pilot ? pilot.worker : task.owner;
   let state = pilot?.state ?? task.status;
   if (pilot?.state === "active") state = "in_progress";
-  if (pilot?.state === "paused") state = "blocked";
+  if (pilot?.state === "returned" && pilot.reopenReason) state = "reopened";
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";
+  const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
+  const reason = state === "reopened" ? pilot?.reopenReason
+    : state === "returned" && pilot?.submissionVerdict?.decision === "return" ? pilot.submissionVerdict.reason
+    : holds[0] ?? pilot?.blockers[0];
   return {
     state,
+    reason: reason ?? null,
+    // All four counters advance independently, including during same-millisecond updates.
+    activityVersion: task.version + (pilot?.revision ?? 0) + (pilot?.publicReplyCount ?? 0) + (conversation?.count ?? 0),
+    updatedAt: Math.max(task.updatedAt, pilot?.updatedAt ?? 0, conversation?.updatedAt ?? 0),
     isReady,
     owner,
     questionRecipient: pilot?.questionRecipient ?? questionRecipient(null, task.id, task.owner),
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
     unfinishedPrerequisiteIds: unfinished,
     completedPrerequisiteIds: completed,
-    holds: pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []),
+    holds,
   };
 }
 
@@ -63,6 +76,7 @@ export function epicProgress(
   prerequisites: Prerequisites,
   pilot: PilotOverview | null,
   previouslyStarted: ReadonlySet<string>,
+  conversations: ReturnType<TrackerDomain["conversationActivity"]>["tasks"],
 ): EpicProgress {
   const pilotTasks = new Map(pilot?.tasks.map(task => [task.id, task]));
   const work: Record<string, TaskProgress> = {};
@@ -71,7 +85,7 @@ export function epicProgress(
   let current = status === "in_progress" || status === "blocked";
 
   for (const task of tasks) {
-    const progress = taskProgress(task, prerequisites, pilotTasks.get(task.id));
+    const progress = taskProgress(task, prerequisites, pilotTasks.get(task.id), conversations.get(task.id));
     work[task.id] = progress;
     if (progress.state === unit) completed++;
     // Merely assigning future work or holding an unstarted plan isn't execution.

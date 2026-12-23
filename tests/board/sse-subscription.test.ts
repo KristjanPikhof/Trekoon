@@ -292,6 +292,16 @@ describe("subscribeSnapshotStream", () => {
     handle.dispose();
   });
 
+  test("a closed stream explains how to reopen after session expiry", () => {
+    const { Ctor, instances } = createMockEventSourceCtor();
+    const model = createMockModel();
+    subscribeSnapshotStream(model, { EventSourceCtor: Ctor });
+    instances[0]!.readyState = 2;
+    instances[0]!.onerror?.();
+    expect(model.store.notice?.message).toContain("trekoon board open");
+    expect(instances[0]!.closed).toBe(true);
+  });
+
   test("onerror escalates after sustained reconnect failures and closes the stream", () => {
     const { Ctor, instances } = createMockEventSourceCtor();
     const model = createMockModel();

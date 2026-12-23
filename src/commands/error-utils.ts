@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import { DomainError } from "../domain/types";
 import { failResult } from "../io/output";
 import { type CliResult } from "../runtime/command-types";
@@ -34,11 +36,11 @@ function readErrorMessage(error: unknown): string | null {
 // Handles formats: key=val, key: val, key="val", 'key':'val', "key":"val",
 // Authorization: Bearer val, Authorization: Basic val.
 const SENSITIVE_KEY_PATTERN =
-  /(["']?)(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id)(["']?\s*[:=]\s*(?:Bearer\s+|Basic\s+)?["']?)([^\s"',;&\]}{)<>]+)/giu;
+  /(["']?)(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id|trekoon_board_session)(["']?\s*[:=]\s*(?:Bearer\s+|Basic\s+)?["']?)([^\s"',;&\]}{)<>]+)/giu;
 
 // Tag-style sensitive values: <key>value</key>.
 const SENSITIVE_TAG_PATTERN =
-  /(<\s*(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id)\s*>)([^<]+)/giu;
+  /(<\s*(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id|trekoon_board_session)\s*>)([^<]+)/giu;
 
 // Standalone "Bearer xyz" / "Basic xyz" anywhere in the message.
 // SENSITIVE_KEY_PATTERN runs first and consumes Authorization: Bearer/Basic forms; this
@@ -52,7 +54,7 @@ const STANDALONE_AUTH_SCHEME_PATTERN = /\b(Bearer|Basic)\s+([A-Za-z0-9._\-+/=]+)
 // (e.g. raw token pasted into an error message without an "Authorization:" prefix).
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_\-]+\.eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/gu;
 
-export function redactSensitive(input: string): string {
+export function redactSensitive(input: string, context: "error" | "prose" = "error"): string {
   const keyRedacted = input.replace(
     SENSITIVE_KEY_PATTERN,
     (_match, open, key, sep) => `${open}${key}${sep}REDACTED`,
@@ -63,7 +65,12 @@ export function redactSensitive(input: string): string {
   );
   const authRedacted = tagRedacted.replace(
     STANDALONE_AUTH_SCHEME_PATTERN,
-    (_match, scheme) => `${scheme} REDACTED`,
+    (match, scheme: string, value: string) => {
+      // "Basic exercises" is ordinary prose. A standalone Basic credential encodes user:password.
+      // Authorization headers have already been masked, including malformed ones.
+      if (context === "prose" && scheme.toLowerCase() === "basic" && !Buffer.from(value, "base64").includes(":")) return match;
+      return `${scheme} REDACTED`;
+    },
   );
   return authRedacted.replace(JWT_PATTERN, "REDACTED");
 }

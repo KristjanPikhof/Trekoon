@@ -199,6 +199,7 @@ export function normalizeSnapshot(rawSnapshot) {
     const normalizedEpic = {
       ...(epic.pilot ? { pilot: epic.pilot } : {}),
       conversationVersion: epic.conversationVersion ?? 0,
+      conversationUpdatedAt: epic.conversationUpdatedAt ?? 0,
       ...(epic.progress ? { progress: epic.progress } : {}),
       id: epicId,
       title: String(epic.title ?? "Untitled epic"),
@@ -259,6 +260,7 @@ export function normalizeSnapshot(rawSnapshot) {
   }
 
   return {
+    repositoryId: rawSnapshot?.repositoryId ?? null,
     generatedAt: rawSnapshot?.generatedAt ?? null,
     epics: epics.map((epic) => ({
       ...epic,
@@ -273,6 +275,16 @@ export function normalizeSnapshot(rawSnapshot) {
     subtasks,
     dependencies,
   };
+}
+
+// A queued response may arrive after a newer stream event. Task activity can
+// advance an epic's progress without changing the epic row itself.
+function isOlderRecord(current, incoming) {
+  if (current.version > incoming.version || current.pilot?.version > incoming.pilot?.version ||
+      current.conversationVersion > incoming.conversationVersion) return true;
+  const tasks = current.progress?.tasks;
+  if (!tasks || !incoming.progress?.tasks) return false;
+  return Object.entries(incoming.progress.tasks).some(([id, next]) => tasks[id]?.activityVersion > next.activityVersion);
 }
 
 function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
@@ -292,8 +304,7 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
       continue;
     }
 
-    // The steering reply and an external worker's SSE update can arrive out of order.
-    if (nextRecords[existingIndex].pilot?.version > record.pilot?.version) continue;
+    if (isOlderRecord(nextRecords[existingIndex], record)) continue;
     nextRecords[existingIndex] = record;
   }
 
@@ -310,6 +321,7 @@ export function applySnapshotDelta(snapshot, delta) {
   }
 
   return {
+    repositoryId: baseSnapshot.repositoryId,
     generatedAt: delta.generatedAt ?? baseSnapshot.generatedAt ?? null,
     epics: mergeRecordsById(baseSnapshot.epics ?? [], normalizeArray(delta.epics), normalizeArray(delta.deletedEpicIds)),
     tasks: mergeRecordsById(baseSnapshot.tasks ?? [], normalizeArray(delta.tasks), normalizeArray(delta.deletedTaskIds)),

@@ -1,341 +1,99 @@
 import { rememberControl } from "../runtime/control-focus.js";
+import { ORDINARY, REVIEWED_FILTERS, STATUS } from "../state/task-groups.js";
+import { getSelectableStatuses } from "../state/utils.js";
 import { preserveDetailsState } from "./Component.js";
-import { renderPilotWorkspace } from "./PilotReview.js";
-import { renderTaskCard } from "./TaskCard.js";
-import {
-  cx,
-  escapeHtml,
-  fieldClasses,
-  formatDate,
-  hasLongTaskTitle,
-  neutralChipClasses,
-  panelClasses,
-  readStatusLabel,
-  renderCheckIcon,
-  renderCopyIcon,
-  renderEmptyState,
-  renderEpicSwitcher,
-  renderIcon,
-  renderStatusBadge,
-  renderTaskMeta,
-  sectionLabelClasses,
-  STATUS_LABELS,
-} from "./helpers.js";
-import { ACTIVE_STATUS_ORDER, DEFAULT_STATUS_FILTER } from "../state/store.js";
-import { getSelectableStatuses, VIEW_MODES } from "../state/utils.js";
+import { frameIcon } from "./FrameIcon.js";
+import { renderTaskCard, taskSymbol } from "./TaskCard.js";
+import { escapeHtml, renderCheckIcon, renderCopyIcon } from "./helpers.js";
 
-// ---------------------------------------------------------------------------
-// Workspace header
-// ---------------------------------------------------------------------------
-
-function renderViewModeIcon(viewId) {
-  if (viewId === "kanban") {
-    return `
-      <svg class="board-view-switch__icon" aria-hidden="true" viewBox="0 0 16 16" fill="none">
-        <rect x="2.25" y="3" width="3" height="10" rx="1.1" fill="currentColor"></rect>
-        <rect x="6.5" y="5" width="3" height="8" rx="1.1" fill="currentColor" opacity="0.92"></rect>
-        <rect x="10.75" y="4" width="3" height="9" rx="1.1" fill="currentColor" opacity="0.8"></rect>
-      </svg>
-    `;
-  }
-
-  return `
-    <svg class="board-view-switch__icon" aria-hidden="true" viewBox="0 0 16 16" fill="none">
-      <circle cx="3" cy="4" r="1" fill="currentColor"></circle>
-      <circle cx="3" cy="8" r="1" fill="currentColor"></circle>
-      <circle cx="3" cy="12" r="1" fill="currentColor"></circle>
-      <path d="M6 4H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
-      <path d="M6 8H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
-      <path d="M6 12H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
-    </svg>
-  `;
+function selector(key, label, icon, options, labels) {
+  const value = options[key];
+  const active = key === "group" || (key === "filter" && value !== "all");
+  return `<label class="task-tool${active ? " is-active" : ""}" title="${label}">
+    ${frameIcon(icon)}<span>${key === "group" ? "Group: " : ""}${labels[value]}</span>${key === "group" ? frameIcon("chevron") : ""}
+    <select aria-label="${label}" data-board-option="${key}">
+      ${Object.entries(labels).map(([id, title]) =>
+        `<option value="${id}" ${value === id ? "selected" : ""}>${id === "all" ? "All tasks" : title}</option>`).join("")}
+    </select>
+  </label>`;
 }
 
-function renderWorkspaceHeader(props) {
-  const {
-    selectedEpic,
-    snapshotEpics,
-    store,
-  } = props;
-
-  const taskStatusFilter = store.taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const isTaskFilterNonDefault = ACTIVE_STATUS_ORDER.some(s => taskStatusFilter[s] !== DEFAULT_STATUS_FILTER[s]);
-
-  const description = selectedEpic.description?.trim() || "";
-  const inlineSelect = fieldClasses();
-  const epicStatusTooltip = "Change this epic's overall status.";
-  const notesTooltip = "Show or hide this epic's description.";
-  const copyTooltip = "Copy this epic's UUID.";
-  const copyLabel = `Copy epic UUID for ${selectedEpic.title}`;
-  const isCopied = store.copyFeedback?.epicId === selectedEpic.id;
-  const notesPanelId = `board-notes-panel-${selectedEpic.id}`;
-
-  return `
-    <header class="board-workspace-header">
-      <div class="board-wh__row-1">
-        <h2 class="board-wh__title">${escapeHtml(selectedEpic.title)}</h2>
-        <div class="board-wh__controls">
-          <form class="inline-flex" data-epic-status-form="${escapeHtml(selectedEpic.id)}">
-            <label class="board-wh__control-label">
-              <span class="board-wh__control-text">Epic status</span>
-              <select class="${inlineSelect}" name="status" aria-label="Epic status" title="${escapeHtml(epicStatusTooltip)}" ${store.isMutating ? "disabled" : ""}>
-                ${getSelectableStatuses(selectedEpic.status).map(s => `<option value="${escapeHtml(s)}" ${selectedEpic.status === s ? 'selected' : ''}>${escapeHtml(STATUS_LABELS[s] ?? s)}</option>`).join('')}
-              </select>
-            </label>
-          </form>
-          <span class="board-wh__sep" aria-hidden="true"></span>
-          ${renderEpicSwitcher(selectedEpic.id, snapshotEpics, store.isMutating)}
-        </div>
-      </div>
-
-      <div class="board-wh__row-2">
-        <div class="board-filter-bar">
-          ${ACTIVE_STATUS_ORDER.map(status => {
-            const active = taskStatusFilter[status] !== false;
-            const count = selectedEpic.counts?.[status] ?? 0;
-            return `<button type="button" class="board-filter-pill ${active ? 'board-filter-pill--active' : 'board-filter-pill--inactive'} board-filter-pill--${status}" data-toggle-task-status-filter="${status}" aria-pressed="${active}" title="${active ? 'Hide' : 'Show'} ${STATUS_LABELS[status]} tasks">${STATUS_LABELS[status]} (${count})</button>`;
-          }).join('')}
-          ${isTaskFilterNonDefault ? `<button type="button" class="board-filter-pill board-filter-pill--reset" data-reset-task-filter title="Reset filters to defaults">Reset</button>` : ''}
-        </div>
-        <div class="board-wh__actions">
-          <div class="board-wh__action-group">
-            <button type="button" class="board-copy-btn ${isCopied ? "board-copy-btn--active" : ""}" data-copy-epic-id="${escapeHtml(selectedEpic.id)}" aria-label="${escapeHtml(isCopied ? `Copied epic UUID for ${selectedEpic.title}` : copyLabel)}" title="${escapeHtml(isCopied ? "Epic UUID copied." : copyTooltip)}">
-              ${isCopied ? renderCheckIcon() : renderCopyIcon()}
-              <span class="board-copy-btn__label">${isCopied ? "Copied" : "Copy ID"}</span>
-            </button>
-            ${description ? `
-              <button type="button" class="board-wh__notes-btn ${store.notesPanelOpen ? "board-wh__notes-btn--active" : ""}" data-toggle-notes aria-label="Toggle epic notes" aria-expanded="${store.notesPanelOpen}" aria-controls="${escapeHtml(notesPanelId)}" title="${escapeHtml(notesTooltip)}">
-                ${renderIcon("subject", "text-[16px]")}
-                <span>Description</span>
-              </button>
-            ` : ""}
-            <div class="board-view-switch" role="group" aria-label="Board views">
-              ${store.viewModes.map((view) => {
-                const icon = renderViewModeIcon(view.id);
-                return `<button class="${cx(
-                   "board-view-switch__tab",
-                   view.active
-                     ? "board-view-switch__tab--active"
-                     : "",
-                  )}" type="button" aria-label="${escapeHtml(view.label)} view" aria-pressed="${view.active}" data-view="${view.id}" title="${escapeHtml(`Switch to the ${view.label.toLowerCase()} view.`)}" ${store.isMutating ? "disabled" : ""}>${icon}<span class="board-view-switch__label">${escapeHtml(view.label)}</span></button>`;
-              }).join("")}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      ${description ? `
-        <div class="board-wh__notes-panel" id="${escapeHtml(notesPanelId)}" data-notes-panel ${store.notesPanelOpen ? "" : "hidden"}>
-          <div class="board-wh__notes-body">${escapeHtml(description)}</div>
-        </div>
-      ` : ""}
-    </header>
-  `;
-}
-
-// ---------------------------------------------------------------------------
-// Kanban columns
-// ---------------------------------------------------------------------------
-
-function renderKanbanColumns(props) {
-  const { activeTaskGroups, selectedTaskId, isMutating, taskStatusFilter, dragFeedback } = props;
-  const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const visibleGroups = activeTaskGroups.filter((group) => filter[group.status] !== false);
-  const columnsMarkup = visibleGroups
-    .map((group) => {
-    const status = group.status;
-    const columnTasks = group.items;
-    const columnTitle = readStatusLabel(status);
-    const content = columnTasks.length === 0
-      ? `<div class="board-column-empty">${renderEmptyState(`No ${columnTitle.toLowerCase()} work`, "This lane is clear for the current search.")}</div>`
-      : columnTasks.map((task) => renderTaskCard({ task, selected: selectedTaskId === task.id, isMutating })).join("");
-
-    // Re-apply drag-feedback class from store so a rerender during drag does
-    // not silently wipe the visual feedback that was set by handleDragover.
-    const feedbackClass = dragFeedback?.targetStatus === status
-      ? (dragFeedback.kind === "valid" ? " board-drop-valid" : " board-drop-invalid")
-      : "";
-
-    return `
-      <section class="board-column board-column--dense flex min-w-0 flex-col" aria-labelledby="column-${status}">
-        <header class="board-column__header flex items-start justify-between gap-3">
-          <h3 id="column-${status}">${escapeHtml(columnTitle)}</h3>
-          <span class="board-column__count">${group.count}</span>
-        </header>
-        <div class="board-column__tasks grid min-h-0 flex-1 content-start gap-2.5 overflow-auto pr-1 overscroll-contain${feedbackClass}" data-drop-status="${escapeHtml(status)}">${content}</div>
-      </section>
-    `;
-  }).join("");
-
-  if (visibleGroups.length === 0) {
-    return `
-      <div class="board-kanban board-kanban--dense min-h-0 min-w-0 overflow-y-auto pr-1">
-        <div class="board-kanban-empty">
-          ${renderEmptyState("No lanes selected", "Reset filters to show active work.", "/")}
-          <button type="button" class="board-filter-pill board-filter-pill--reset board-kanban-empty__reset" data-reset-task-filter>Reset filters</button>
-        </div>
-      </div>
-    `;
-  }
-
-  return `<div class="board-kanban board-kanban--dense min-h-0 min-w-0 overflow-y-auto pr-1">${columnsMarkup}</div>`;
-}
-
-function renderRecentlyDoneTasks(props) {
-  const { recentlyDoneTasks: doneState, selectedTaskId, isMutating } = props;
-
-  if (doneState.totalCount === 0) {
-    return "";
-  }
-
-  const cards = doneState.items.map((task) => renderTaskCard({
-    task,
-    selected: selectedTaskId === task.id,
-    isMutating,
-  })).join("");
-
-  return `
-    <section class="board-recent-done" aria-labelledby="board-recent-done-title">
-      <header class="board-recent-done__header">
-        <div>
-          <p class="${sectionLabelClasses()}" id="board-recent-done-title">Recently Done</p>
-          <p class="board-recent-done__summary">${doneState.visibleCount} of ${doneState.totalCount} completed task${doneState.totalCount === 1 ? "" : "s"} shown</p>
-        </div>
-        ${doneState.hasMore ? `
-          <button type="button" class="board-recent-done__load" data-load-more-done-tasks ${isMutating ? "disabled" : ""}>
-            Load more
-            <span class="board-recent-done__hidden">${doneState.hiddenCount} more</span>
-          </button>
-        ` : ""}
-      </header>
-      <div class="board-recent-done__tasks">${cards}</div>
-    </section>
-  `;
-}
-
-// ---------------------------------------------------------------------------
-// List rows
-// ---------------------------------------------------------------------------
-
-function renderListRow(task, selected) {
-  const longTitle = hasLongTaskTitle(task.title);
-  const taskTooltip = `Open task details for ${task.title}.`;
-
-  return `
-    <button
-      type="button"
-      class="board-list-row ${cx(
-        "w-full text-left grid gap-3 rounded-xl border px-3.5 py-3 transition duration-200 lg:grid-cols-[minmax(0,2fr)_150px_minmax(0,210px)_150px] lg:items-start",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-[var(--board-surface)]",
-        selected
-          ? "border-[var(--board-border-strong)] bg-[var(--board-accent-soft)] shadow-focus"
-          : "border-[var(--board-border)] bg-white/[0.02] hover:border-[var(--board-border-strong)] hover:bg-white/[0.04]",
-      )}"
-      data-task-id="${escapeHtml(task.id)}"
-      aria-pressed="${selected}"
-      aria-label="${escapeHtml(task.title)}"
-      title="${escapeHtml(taskTooltip)}"
-    >
-      <div class="board-list-row__summary min-w-0">
-        <div class="board-list-row__summary-head flex min-w-0 flex-wrap items-start justify-between gap-2">
-          <strong class="board-list-row__title block min-w-0 text-sm font-semibold text-[var(--board-text)] sm:text-[0.98rem]">${escapeHtml(task.title)}</strong>
-          ${longTitle ? `<span class="board-list-row__cue ${neutralChipClasses()}">Open</span>` : ""}
-        </div>
-        ${task.description?.trim() ? `<p class="board-list-row__description mt-2 text-sm leading-5 text-[var(--board-text-muted)] board-clamped-text__preview board-clamped-text__preview--2">${escapeHtml(task.description.trim())}</p>` : ""}
-      </div>
-      <div class="board-list-row__status">${renderStatusBadge(task.status)}</div>
-      <div class="board-list-row__meta flex min-w-0 flex-wrap gap-2">${renderTaskMeta(task)}</div>
-      <span class="board-list-row__updated text-sm text-[var(--board-text-muted)]">${escapeHtml(formatDate(task.updatedAt))}</span>
+function toolbar(epic, store) {
+  const options = store.boardOptions;
+  const copied = store.copyFeedback?.epicId === epic.id;
+  const statuses = epic.pilot ? REVIEWED_FILTERS : ORDINARY;
+  const filters = { all: "Filter", changed: "Changed", ...Object.fromEntries(statuses.map(key => [key, STATUS[key]])) };
+  const finished = epic.pilot ? "Accepted" : "Done";
+  const toggleLabel = (options.hideAccepted ? "Show " : "Hide ") + finished + " tasks";
+  return `<div class="task-toolbar">
+    ${selector("group", "Group tasks", "layers", options, { status: "Status", detailed: "Detailed", assignee: "Assignee" })}
+    ${selector("sort", "Sort tasks", "sort", options, { updated: "Updated", title: "Title", plan: "Plan order" })}
+    ${selector("filter", "Filter tasks", "filter", options, filters)}
+    <button class="task-tool${options.hideAccepted ? " is-active" : ""}" type="button" data-toggle-accepted aria-label="${toggleLabel}" title="${toggleLabel}" aria-pressed="${!options.hideAccepted}">
+      ${frameIcon(options.hideAccepted ? "hidden" : "checked")}<span>${options.hideAccepted ? "Hidden" : finished}</span>
     </button>
-  `;
-}
-
-function renderListView(props) {
-  const { activeTasks, recentlyDoneTasks, selectedTaskId, isMutating, taskStatusFilter } = props;
-  const filter = taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-  const activeRows = activeTasks.filter((task) => filter[task.status] !== false);
-
-  const rows = activeRows.length === 0
-    ? renderEmptyState("No active tasks", "No active lane matches the current search.", "/")
-    : activeRows.map((task) => renderListRow(task, selectedTaskId === task.id)).join("");
-  const recentlyDoneMarkup = renderRecentlyDoneTasks({
-    recentlyDoneTasks,
-    selectedTaskId,
-    isMutating,
-  });
-
-  return `
-    <div class="board-list board-list--dense grid min-h-0 gap-4 grid-rows-[auto_1fr]">
-      <div class="board-list__header hidden gap-3 px-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--board-text-soft)] lg:grid lg:grid-cols-[minmax(0,2fr)_150px_minmax(0,210px)_150px]">
-        <span>Task</span>
-        <span>Status</span>
-        <span>Workflow</span>
-        <span>Updated</span>
+    <details data-customize>
+      <summary class="task-tool" id="customize-view" aria-label="Customize" title="Customize view">${frameIcon("settings")}<span>Customize</span></summary>
+      <div class="task-options">
+        <label><input type="checkbox" data-board-option="descriptions" ${options.descriptions ? "checked" : ""}>Task descriptions</label>
+        ${!epic.pilot ? `
+        <form data-epic-status-form="${escapeHtml(epic.id)}">
+          <label>Epic status <select name="status" ${store.isMutating ? "disabled" : ""}>
+            ${getSelectableStatuses(epic.status).map(status => `<option value="${status}" ${epic.status === status ? "selected" : ""}>${escapeHtml(STATUS[status] ?? status)}</option>`).join("")}
+          </select></label>
+        </form>` : ""}
+        <button type="button" data-copy-epic-id="${escapeHtml(epic.id)}">
+          ${copied ? renderCheckIcon() : renderCopyIcon()}${copied ? "Copied" : "Copy epic ID"}
+        </button>
+        ${epic.description?.trim() ? `
+          <button type="button" data-toggle-notes aria-expanded="${store.notesPanelOpen}" aria-controls="board-notes-panel">${frameIcon("file")}Epic description</button>
+          <div id="board-notes-panel" ${store.notesPanelOpen ? "" : "hidden"}>${escapeHtml(epic.description)}</div>` : ""}
       </div>
-      <div class="board-list__rows min-h-0 space-y-3 overflow-auto pr-1 overscroll-contain">${rows}</div>
-      ${recentlyDoneMarkup}
-    </div>
-  `;
+    </details>
+    <button class="task-tool" type="button" data-pane="plan" title="Epic details" aria-label="Epic details">${frameIcon("file")}<span>Epic details</span></button>
+  </div>`;
 }
 
-// ---------------------------------------------------------------------------
-// Workspace component
-// ---------------------------------------------------------------------------
+function renderGroup(group, { selectedEpic, selectedTask, store }) {
+  const { key, label, items, status, collapsed } = group;
+  const list = store.view === "list";
+  const dropStatus = !list && group.dropStatus;
+  const feedback = dropStatus && store.dragFeedback?.targetStatus === dropStatus
+    ? (store.dragFeedback.kind === "valid" ? " board-drop-valid" : " board-drop-invalid") : "";
+  const heading = `<button type="button" class="task-heading" data-board-toggle-group="${escapeHtml(key)}" aria-expanded="${!collapsed}"
+      title="${collapsed ? "Expand" : "Collapse"} ${escapeHtml(label)}">
+    <span class="task-badge">${taskSymbol(status)}${escapeHtml(label)}</span>
+    <span class="task-count">${items.length}</span>${frameIcon(collapsed || !list ? "hide" : "chevron")}
+  </button>`;
+  const cards = collapsed ? "" : items.map(item => renderTaskCard({
+    ...item, list, selected: selectedTask?.id === item.task.id,
+    tagged: item.status !== status, descriptions: store.boardOptions.descriptions,
+    reviewed: Boolean(selectedEpic.pilot), canDrag: store.boardOptions.group !== "assignee", isMutating: store.isMutating,
+  })).join("");
+  return `<section class="task-group${collapsed ? " is-collapsed" : ""}" data-status="${escapeHtml(status ?? "person")}" aria-label="${escapeHtml(label)}">
+    ${heading}
+    ${collapsed ? "" : `<div class="task-items${feedback}" ${dropStatus ? `data-drop-status="${dropStatus}"` : ""} ${!list ? `data-board-scroll="${escapeHtml(key)}"` : ""}>
+      ${list ? '<div class="task-labels"><span>Task name</span><span>Assignee</span><span>Details</span><span>Updated</span></div>' : ""}
+      ${cards || '<span class="task-empty-group">No tasks</span>'}
+    </div>`}
+  </section>`;
+}
 
 function render(props) {
-  const {
-    selectedEpic,
-    selectedTask,
-    snapshotEpics,
-    store,
-    activeTaskGroups,
-    activeTasks,
-    recentlyDoneTasks,
-  } = props;
-
-  if (selectedEpic.pilot) return renderPilotWorkspace(selectedEpic, snapshotEpics, store.search);
-
-  const selectedTaskId = selectedTask?.id ?? null;
-
-  const viewModes = VIEW_MODES.map((view) => ({
-    active: store.view === view,
-    id: view,
-    label: view === "kanban" ? "Board" : "List",
-  }));
-
-  const headerMarkup = renderWorkspaceHeader({
-    selectedEpic,
-    snapshotEpics,
-    store: {
-      copyFeedback: store.copyFeedback,
-      notesPanelOpen: store.notesPanelOpen,
-      isMutating: store.isMutating,
-      viewModes,
-      taskStatusFilter: store.taskStatusFilter,
-    },
-  });
-
-  const mainMarkup = store.view === "kanban"
-    ? renderKanbanColumns({ activeTaskGroups, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter, dragFeedback: store.dragFeedback ?? null })
-    : renderListView({ activeTasks, recentlyDoneTasks, selectedTaskId, isMutating: store.isMutating, taskStatusFilter: store.taskStatusFilter });
-  const contentMarkup = store.view === "kanban"
-    ? `<div class="board-workspace-stack">${mainMarkup}${renderRecentlyDoneTasks({ recentlyDoneTasks, selectedTaskId, isMutating: store.isMutating })}</div>`
-    : mainMarkup;
-
-  return `
-    <section class="board-workspace ${panelClasses("grid min-h-0 min-w-0 overflow-hidden p-5 sm:p-6")}" aria-label="Workspace">
-      ${headerMarkup}
-      <div data-search-host></div>
-      <div class="board-content mt-4 min-h-0 min-w-0 overflow-hidden">
-        ${contentMarkup}
-      </div>
-    </section>
-  `;
+  const { selectedEpic, taskGroups, store } = props;
+  const list = store.view === "list";
+  const count = taskGroups.reduce((total, group) => total + group.items.length, 0);
+  const filtered = store.searchQuery || store.boardOptions.filter !== "all" || store.boardOptions.hideAccepted;
+  const groups = taskGroups.map(group => renderGroup(group, props)).join("");
+  const content = !count && filtered
+    ? '<div class="task-empty">No tasks match this view.<button type="button" data-reset-task-filter>Show all tasks</button></div>'
+    : !groups ? '<div class="task-empty">No tasks in this epic.</div>'
+    : list ? `<div class="task-list" data-board-scroll="list"><div>
+      <div class="task-list-title">${frameIcon("list")} ${count} task${count === 1 ? "" : "s"}</div>${groups}</div></div>`
+    : `<div class="task-board" data-board-scroll="kanban">${groups}</div>`;
+  return `<section class="board-workspace" aria-label="Workspace">${toolbar(selectedEpic, store)}${content}</section>`;
 }
 
-/**
- * Workspace component — workspace header + content (kanban or list view).
- */
 export function createWorkspace() {
   let container = null;
   let lastHtml = null;

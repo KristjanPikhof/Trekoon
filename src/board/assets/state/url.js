@@ -9,11 +9,10 @@
 const DEFAULT_VIEW = "kanban";
 
 function toHistoryState(state) {
-  const reviewed = state.selectedTaskId && state.snapshot?.epics?.find(epic => epic.id === state.selectedEpicId)
-    ?.pilot?.tasks.some(task => task.id === state.selectedTaskId);
   return {
-    reviewTask: reviewed ? state.selectedTaskId : null,
-    reviewSubtask: reviewed ? state.selectedSubtaskId : null,
+    task: state.selectedTaskId || null,
+    subtask: state.selectedSubtaskId || null,
+    revision: state.selectedRevision || null,
     screen: state.screen || "epics",
     selectedEpicId: state.selectedEpicId || null,
     view: state.view || DEFAULT_VIEW,
@@ -28,8 +27,9 @@ function shouldPushHistoryEntry(previousState, nextState) {
   }
 
   return previousState.selectedEpicId !== nextState.selectedEpicId
-    || previousState.reviewTask !== nextState.reviewTask
-    || previousState.reviewSubtask !== nextState.reviewSubtask
+    || previousState.task !== nextState.task
+    || previousState.subtask !== nextState.subtask
+    || previousState.revision !== nextState.revision
     || previousState.screen !== nextState.screen
     || previousState.view !== nextState.view
     || previousState.pane !== nextState.pane
@@ -55,33 +55,28 @@ export function stateToHash(state) {
     params.set("epic", state.selectedEpicId);
   }
   if (state.focusTaskId) params.set("focus", state.focusTaskId);
-  if (state.pane && state.pane !== "conversation") params.set("pane", state.pane);
+  if (state.pane === "tools" && state.focusTaskId) params.set("pane", "tools");
+  if (state.pane === "archive") params.set("pane", "archive");
+  if (state.pane === "plan") params.set("pane", "overview");
+  if (state.pane === "conversation" && state.screen === "tasks") params.set("pane", "activity");
   if (state.selectedTaskId) {
     params.set("task", state.selectedTaskId);
+    if (state.selectedRevision) params.set("revision", String(state.selectedRevision));
   }
   if (state.selectedSubtaskId) {
     params.set("subtask", state.selectedSubtaskId);
   }
-  if (state.screen === "epics" && state.selectedEpicId) {
+  if (state.screen === "epics" && state.pane !== "archive") {
     params.set("screen", "epics");
   }
   if (state.search && state.search.trim().length > 0) {
     params.set("search", state.search);
   }
-  if ((!state.pane || state.pane === "tools") && state.view && state.view !== DEFAULT_VIEW) {
+  if (state.screen !== "epics" && state.view && state.view !== DEFAULT_VIEW) {
     params.set("view", state.view);
   }
 
-  const hash = params.toString();
-  return hash;
-}
-
-// Browser Back from a phone task should land on the plan row that opened it.
-export function rememberPlanRow(state, taskId) {
-  const hash = stateToHash({ ...state, focusTaskId: taskId });
-  const url = new URL(window.location.href);
-  url.hash = hash;
-  window.history.replaceState({ boardHash: hash }, "", url);
+  return params.toString();
 }
 
 /**
@@ -100,19 +95,24 @@ export function hashToState(hash) {
   const screenParam = params.get("screen");
   const search = params.get("search") || "";
   const view = params.get("view") || DEFAULT_VIEW;
-  const screen = screenParam === "epics" || screenParam === "tasks"
-    ? screenParam
-    : epicId || taskId || subtaskId
-      ? "tasks"
-      : "epics";
+  const focusTaskId = params.get("focus") || null;
+  const requestedPane = params.get("pane");
+  const screen = requestedPane === "archive" || screenParam === "epics"
+    ? "epics"
+    : epicId || taskId || subtaskId || focusTaskId || screenParam === "tasks" ? "tasks" : "epics";
+  let pane = screen === "tasks" ? "tools" : "conversation";
+  if (requestedPane === "archive") pane = "archive";
+  else if (requestedPane === "overview" || requestedPane === "plan") pane = "plan";
+  else if (requestedPane === "activity" || requestedPane === "conversation" || (!requestedPane && focusTaskId)) pane = "conversation";
 
   // Deep-linking with task=/subtask= must open the corresponding modals so the
   // booted page actually renders the deep-linked dialog instead of just
   // selecting a row in the workspace.
   return {
     selectedEpicId: epicId,
-    pane: params.get("pane") || (screen === "tasks" && params.has("view") ? "tools" : "conversation"),
-    focusTaskId: params.get("focus") || null,
+    pane,
+    focusTaskId,
+    selectedRevision: params.has("revision") ? Number(params.get("revision")) : null,
     selectedTaskId: taskId,
     selectedSubtaskId: subtaskId,
     taskModalOpen: Boolean(taskId || subtaskId),
@@ -127,8 +127,8 @@ export function hashToState(hash) {
  * Set up bidirectional URL hash synchronization with a store.
  *
  * - On store changes, pushes history for major navigation changes and replaces
- *   the current entry for noisy state like transient selection/search.
- * - On hashchange (browser back/forward), reads the hash and updates store state.
+ *   the current entry for search edits.
+ * - On popstate (browser back/forward), reads the hash and updates store state.
  *
  * @param {object} store - Observable store from createStore
  * @param {object} [options]

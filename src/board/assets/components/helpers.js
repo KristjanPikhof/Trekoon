@@ -1,4 +1,4 @@
-import { orderEpicsNewestFirst } from "../state/store.js";
+import { STATUS } from "../state/task-groups.js";
 import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus } from "../state/utils.js";
 
 export { escapeHtml, formatDate };
@@ -6,13 +6,6 @@ export { escapeHtml, formatDate };
 // ---------------------------------------------------------------------------
 // Status labels & styles
 // ---------------------------------------------------------------------------
-
-export const STATUS_LABELS = {
-  todo: "Todo",
-  blocked: "Blocked",
-  in_progress: "In progress",
-  done: "Done",
-};
 
 const STATUS_BADGE_STYLES = {
   todo: "board-status-badge--todo",
@@ -70,10 +63,6 @@ function statusBadgeClasses(status) {
 // Render helpers
 // ---------------------------------------------------------------------------
 
-export function renderIcon(name, className = "") {
-  return `<span class="${cx("material-symbols-rounded shrink-0", className)}" aria-hidden="true">${name}</span>`;
-}
-
 export function renderCopyIcon(className = "") {
   return `
     <svg class="${cx("board-inline-icon", className)}" aria-hidden="true" viewBox="0 0 16 16" fill="none">
@@ -96,19 +85,11 @@ export function readStatusLabel(rawStatus) {
     return "Unknown";
   }
 
-  return STATUS_LABELS[normalizeStatus(rawStatus)];
+  return STATUS[normalizeStatus(rawStatus)];
 }
 
 export function renderStatusBadge(rawStatus, label = readStatusLabel(rawStatus)) {
   return `<span class="${statusBadgeClasses(rawStatus)}">${escapeHtml(label)}</span>`;
-}
-
-export function renderEpicSwitcher(currentId, epics, disabled = false) {
-  const others = orderEpicsNewestFirst(epics).filter(epic => epic.id !== currentId);
-  return `<select id="board-epic-select" aria-label="Switch epic" class="board-field reader-switcher" ${disabled || !others.length ? "disabled" : ""}>
-    <option value="" selected disabled>Switch epic</option>
-    ${others.map(epic => `<option value="${escapeHtml(epic.id)}">${escapeHtml(epic.title)}</option>`).join("")}
-  </select>`;
 }
 
 export function renderStatusSelect(name, selectedStatus, disabled = false) {
@@ -116,7 +97,7 @@ export function renderStatusSelect(name, selectedStatus, disabled = false) {
   return `
     <select class="${fieldClasses()}" name="${escapeHtml(name)}" ${disabled ? "disabled" : ""}>
       ${statuses.map((status) => `
-        <option value="${escapeHtml(status)}" ${selectedStatus === status ? "selected" : ""}>${escapeHtml(STATUS_LABELS[status] ?? status)}</option>
+        <option value="${escapeHtml(status)}" ${selectedStatus === status ? "selected" : ""}>${escapeHtml(STATUS[status] ?? status)}</option>
       `).join("")}
     </select>
   `;

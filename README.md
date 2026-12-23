@@ -39,9 +39,9 @@ For a shorter planning reply, compare the fingerprint from `epic create --from-f
 trekoon board open
 ```
 
-Select a task to see its brief, owner, and blockers. Ask a question in the epic conversation or on the task. The recipient sees it at their next check-in, and their reply appears in the thread.
+Trekoon opens **Board** for the most recently created active epic. Choose another epic in the sidebar or search **All epics**. Switch to **List** to scan tasks, **Activity** to catch up on decisions, or **Overview** to see what needs attention.
 
-<img width="auto" height="900" alt="Trekoon board preview" src="https://github.com/user-attachments/assets/5f201161-1772-4abe-88ad-9b284887d7f0" />
+Open a task to see who owns it, what blocks it and how the lead checked the work. [Follow a moving task or find a closed epic](docs/quickstart.md#follow-along-on-the-board).
 
 The board runs locally. The tracker uses one gitignored SQLite database per repository, shared across its Git worktrees.
 

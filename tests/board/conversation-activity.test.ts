@@ -43,9 +43,9 @@ test("the worker submission and lead acceptance are separate recorded events", (
 
     const events = readConversationActivity(fixture.db, fixture.id).filter(event => event.taskId === worker.taskId);
     expect(events.filter(event => event.actor).map(({ status, actor }) => [status, actor])).toEqual([
-      ["submit", "Mira"], ["accept", fixture.lead.name],
+      ["assign", fixture.lead.name], ["claim", "Mira"], ["submit", "Mira"], ["accept", fixture.lead.name],
     ]);
-    expect(events.some(event => event.status === "done")).toBe(true);
+    expect(events.some(event => event.status === "done")).toBe(false);
   } finally {
     fixture.close();
   }

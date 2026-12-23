@@ -1,50 +1,54 @@
-import {
-  cx,
-  escapeHtml,
-  formatDate,
-  renderStatusBadge,
-  renderTaskMeta,
-} from "./helpers.js";
+import { STATUS } from "../state/task-groups.js";
+import { frameIcon } from "./FrameIcon.js";
+import { escapeHtml } from "./helpers.js";
 
-/**
- * Render a kanban task card.
- *
- * @param {object} props
- * @param {object} props.task
- * @param {boolean} props.selected
- * @param {boolean} props.isMutating
- * @returns {string}
- */
-export function renderTaskCard(props) {
-  const { task, selected = false, isMutating = false } = props;
+const shortTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "long" });
 
-  return `
-    <button
-      type="button"
-      class="board-task-card ${cx(
-        "w-full text-left rounded-xl border p-3 transition duration-200",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--board-border-strong)] focus-visible:ring-offset-[var(--board-surface)]",
-        selected
-          ? "border-[var(--board-border-strong)] bg-[var(--board-accent-soft)] shadow-focus"
-          : "border-[var(--board-border)] bg-[var(--board-surface-2)] hover:border-[var(--board-border-strong)] hover:bg-white/[0.04]",
-      )}"
-      draggable="${isMutating ? "false" : "true"}"
-      data-task-id="${escapeHtml(task.id)}"
-      ${isMutating ? "" : `data-draggable-task="true"`}
-      aria-pressed="${selected}"
-      aria-label="${escapeHtml(task.title)}"
-    >
-      <div class="board-task-card__header flex items-start justify-between gap-3">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          ${renderStatusBadge(task.status)}
-          <span class="board-task-card__eyebrow text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--board-text-soft)]">${escapeHtml(formatDate(task.updatedAt))}</span>
-        </div>
-      </div>
-      <div class="board-task-card__body mt-3 grid gap-3">
-        <strong class="board-task-card__title block text-sm font-semibold leading-5 text-[var(--board-text)] sm:text-[0.95rem]">${escapeHtml(task.title)}</strong>
-        ${task.description?.trim() ? `<p class="board-task-card__description text-sm leading-5 text-[var(--board-text-muted)] board-clamped-text__preview board-clamped-text__preview--2">${escapeHtml(task.description.trim())}</p>` : ""}
-      </div>
-      <div class="board-task-card__footer mt-3 flex flex-wrap items-center gap-2.5">${renderTaskMeta(task)}</div>
-    </button>
-  `;
+export function taskSymbol(status) {
+  if (status === "accepted" || status === "done") return frameIcon("checked");
+  if (["needs", "paused", "returned", "reopened", "blocked"].includes(status)) return frameIcon("alert");
+  if (status === "assigned" || status === null) return frameIcon("person");
+  if (status === "review") return frameIcon("activity");
+  return frameIcon("circle");
+}
+
+function renderTime(timestamp) {
+  if (!Number.isFinite(timestamp)) return '<span class="task-time">No updates</span>';
+  const full = escapeHtml("Updated " + exactTime.format(timestamp));
+  return `<time class="task-time" datetime="${new Date(timestamp).toISOString()}" title="${full}" aria-label="${full}">${frameIcon("clock")}${shortTime.format(timestamp)}</time>`;
+}
+
+function renderOwner(owner) {
+  const avatar = owner ? `<span aria-hidden="true">${escapeHtml(Array.from(owner)[0].toUpperCase())}</span>` : frameIcon("person");
+  return `<span class="task-person">${avatar}${escapeHtml(owner || "Unassigned")}</span>`;
+}
+
+export function renderTaskCard({
+  task, status = task.status, reason, prerequisites = [], updatedAt = task.updatedAt, owner = task.owner,
+  selected = false, isMutating = false, reviewed = false, list = false, tagged = false,
+  changed = false, descriptions = false, canDrag = true,
+}) {
+  const draggable = !isMutating && !reviewed && !list && canDrag;
+  const title = `<span class="task-title">${changed ? '<span class="task-changed">Changed</span>' : ""}${escapeHtml(task.title)}</span>`;
+  const preview = descriptions && task.description?.trim()
+    ? `<span class="task-description board-clamped-text__preview board-clamped-text__preview--2">${escapeHtml(task.description.trim())}</span>` : "";
+  const tag = tagged ? `<span class="task-tag">${escapeHtml(STATUS[status])}</span>` : "";
+  const message = reason ? `<span class="task-reason" title="${escapeHtml(reason)}">${escapeHtml(reason)}</span>` : "";
+  const waiting = prerequisites.map(title => `<span class="task-dependency">${frameIcon("link")}<span>${escapeHtml(title)}</span></span>`).join("");
+  const details = message + waiting;
+  const person = renderOwner(owner);
+  const time = renderTime(updatedAt);
+
+  return `<button type="button" class="${list ? "board-list-row" : "board-task-card"}" data-status="${escapeHtml(status)}"
+      data-task-id="${escapeHtml(task.id)}" ${reviewed ? 'data-pilot-opener="tasks"' : ""}
+      draggable="${draggable}" ${draggable ? 'data-draggable-task="true"' : ""} aria-pressed="${selected}">
+    ${list ? `
+      <span class="task-name">${taskSymbol(status)}<span>${title}${preview}</span></span>${person}
+      <span class="task-message">${tag}${details || (!tag ? escapeHtml(STATUS[status]) : "")}</span>${time}` : `
+      ${title}${preview}
+      ${details ? `<span class="task-message">${details}</span>` : ""}
+      <span class="task-footer">${person}${tag}${time}</span>
+      <span class="task-expand">${frameIcon("expand")}</span>`}
+    </button>`;
 }

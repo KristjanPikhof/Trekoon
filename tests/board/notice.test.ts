@@ -84,8 +84,18 @@ describe("board notice", () => {
     const notice = createNotice().mount(container);
     notice.update({ notice: { type: "warning", message: "Reconnecting to the server." } });
     expect(getHtml()).toContain("board-toast--warning");
-    expect(getHtml()).toContain(">warning</span>");
+    expect(getHtml()).toContain('<svg class="frame-icon" aria-hidden="true"');
+    expect(getHtml()).not.toContain(">warning<");
     expect(getHtml()).toContain(">Warning</p>");
+  });
+
+  test("keeps stale-link guidance dismissible without offering a mutation retry", () => {
+    const { container, getHtml } = createMockContainer();
+    createNotice().mount(container).update({
+      notice: { code: "invalid_link", type: "warning", message: "Choose another epic." },
+    });
+    expect(getHtml()).toContain('data-action="dismiss-notice"');
+    expect(getHtml()).not.toContain("data-board-notice-retry");
   });
 
   test("rebinds retry handlers for repeated identical notices", () => {

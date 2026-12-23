@@ -96,11 +96,28 @@ export function listConversation(db: Database, epicId: string, taskId?: string):
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
 }
 
-export function conversationVersions(db: Database): Map<string, number> {
-  const counts = db.query<{ epicId: string; count: number }, []>(
-    "SELECT epic_id AS epicId, COUNT(*) AS count FROM conversation_messages GROUP BY epic_id",
+interface ConversationActivity {
+  count: number;
+  updatedAt: number;
+}
+
+export function conversationActivity(db: Database) {
+  const rows = db.query<ConversationActivity & { epicId: string; taskId: string | null }, []>(
+    `SELECT epic_id AS epicId, task_id AS taskId, COUNT(*) AS count, MAX(created_at) AS updatedAt
+     FROM conversation_messages GROUP BY epic_id, task_id`,
   ).all();
-  return new Map(counts.map(row => [row.epicId, row.count]));
+  const epics = new Map<string, ConversationActivity>();
+  const tasks = new Map<string, ConversationActivity>();
+  for (const { epicId, taskId, count, updatedAt } of rows) {
+    const epic = epics.get(epicId);
+    epics.set(epicId, { count: (epic?.count ?? 0) + count, updatedAt: Math.max(epic?.updatedAt ?? 0, updatedAt) });
+    if (taskId) tasks.set(taskId, { count, updatedAt });
+  }
+  return { epics, tasks };
+}
+
+export function conversationVersions(db: Database): Map<string, number> {
+  return new Map(Array.from(conversationActivity(db).epics, ([id, activity]) => [id, activity.count]));
 }
 
 function deliveryFor(question: ConversationMessage, actor: ConversationActor, taskOwner: string | null, pilot: Pilot | null): "addressed" | "lead_fallback" | null {

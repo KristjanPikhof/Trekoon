@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { describe, expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -14,18 +11,30 @@ describe("task card styling", () => {
     description: "",
     subtasks: [],
     blockedBy: [],
-    updatedAt: 1_700_000_000,
+    updatedAt: 1_700_000_000_000,
   };
 
-  test("uses a rounded class that is defined in the board stylesheet", () => {
-    const html = renderTaskCard({
-      task,
-    });
-    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+  test("shows the named owner, exact update time, changed marker and optional preview in both views", () => {
+    for (const list of [true, false]) {
+      const props = { task: { ...task, description: "<Brief>" }, owner: "Jo & Alex", changed: true, list };
+      const html = renderTaskCard(props);
+      expect(html).toContain(list ? "board-list-row" : "board-task-card");
+      expect(html).toContain("Jo &amp; Alex");
+      expect(html).toContain("Changed");
+      expect(html).toContain('datetime="2023-11-14T22:13:20.000Z"');
+      expect(html).toContain('title="Updated ');
+      expect(html).not.toContain("Brief");
+      expect(renderTaskCard({ ...props, descriptions: true })).toContain("&lt;Brief&gt;");
+    }
+  });
 
-    expect(html).toContain("board-task-card");
-    expect(html).toContain("rounded-xl");
-    expect(cssSource).toMatch(/\.rounded-xl\s*\{\s*border-radius:\s*0\.75rem;\s*\}/);
+  test("labels unassigned work and protects reviewed and list tasks from dragging", () => {
+    for (const props of [{ reviewed: true }, { list: true }]) {
+      const html = renderTaskCard({ task, ...props });
+      expect(html).toContain("Unassigned");
+      expect(html).not.toContain("data-draggable-task");
+      expect(html).toContain('data-task-id="task-1"');
+    }
   });
 
   test("keeps mutable cards natively draggable for status drop", () => {

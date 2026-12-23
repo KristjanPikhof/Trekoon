@@ -6,6 +6,8 @@ import { createBoardActions } from "../../src/board/assets/state/actions.js";
 import { createStore } from "../../src/board/assets/state/store.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { syncUrlHash } from "../../src/board/assets/state/url.js";
+// @ts-expect-error Untyped browser asset modules are exercised directly in tests.
+import { createBoardScroll } from "../../src/board/assets/runtime/board-scroll.js";
 
 type StorageShape = {
   getItem: (key: string) => string | null;
@@ -225,6 +227,85 @@ function createMockSearchInput() {
 }
 
 describe("board URL/store integration", () => {
+  test("All epics and archive share pending search while each epic keeps its own task query", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    globalThis.window = createMockWindow().window as unknown as Window & typeof globalThis;
+    const model = createStore(createSnapshot());
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model);
+    actions.openEpic("epic-1");
+    actions.updateSearch("Luna");
+    actions.showEpics();
+    expect(model.store.search).toBe("");
+    actions.updateSearch("handbook");
+    actions.setPane("archive");
+    expect(model.store.search).toBe("handbook");
+    expect(window.location.hash).toContain("search=handbook");
+    actions.updateSearch("autumn");
+    actions.showEpics();
+    expect(model.store.search).toBe("autumn");
+    actions.openEpic("epic-2");
+    expect(model.store.search).toBe("");
+    actions.openEpic("epic-1");
+    expect(model.store.search).toBe("Luna");
+    cleanup();
+  });
+
+  test("Changed survives filters, windows, views and a deep-link reload until navigation out of the epic", () => {
+    globalThis.document = createMockDocument();
+    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    window.location.hash = "#epic=epic-2";
+    const base = createSnapshot();
+    const data = {
+      ...base, repositoryId: "test",
+      epics: base.epics.map(epic => ({ ...epic, progress: { phase: "current" } })),
+      tasks: [...base.tasks, { ...base.tasks[1]!, id: "another" }].map(task => ({ ...task, version: 1, updatedAt: 200 })),
+    };
+    const model = createStore(data);
+    const cleanup = syncUrlHash(model);
+    const actions = createActions(model);
+    expect(model.store.firstVisit).toBe(true);
+    expect(model.store.changedTaskIds.size).toBe(0);
+    const since = model.store.visitSince;
+    model.applySnapshotDelta({ tasks: [{ ...data.tasks[1], version: 2 }] });
+    expect(model.getBoardState().changedTaskIds).toEqual(new Set(["task-2"]));
+    actions.setBoardOption("filter", "changed");
+    actions.updateSearch("another");
+    actions.setView("list");
+    actions.selectTask("task-2");
+    model.applySnapshotDelta({ tasks: [{ ...data.tasks[2], version: 2 }] });
+    const expected = new Set(["task-2", "another"]);
+    expect(model.store.changedTaskIds).toEqual(expected);
+    actions.closeTask();
+    for (const pane of ["conversation", "plan", "tools"]) {
+      actions.setPane(pane);
+      expect(model.getBoardState()).toMatchObject({ visitSince: since, changedTaskIds: expected });
+    }
+    actions.setView("kanban");
+    cleanup();
+    const reload = createStore(model.store.snapshot);
+    const stop = syncUrlHash(reload);
+    const nav = createActions(reload);
+    expect(reload.store.changedTaskIds).toEqual(expected);
+    nav.showEpics();
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    nav.openEpic("epic-2");
+    expect(reload.store.firstVisit).toBe(false);
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    reload.applySnapshotDelta({ tasks: [{ ...data.tasks[0], version: 2 }, { ...data.tasks[1], version: 3 }] });
+    expect(reload.store.changedTaskIds).toEqual(new Set(["task-2"]));
+    nav.openEpic("epic-1");
+    expect(reload.store.firstVisit).toBe(true);
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    window.location.hash = "#epic=epic-2";
+    browser.emit("popstate");
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    stop();
+  });
+
   test("round-trips selected epic overview separately from board view", () => {
     globalThis.document = createMockDocument();
     globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
@@ -236,7 +317,7 @@ describe("board URL/store integration", () => {
     const actions = createActions(model);
     const cleanup = syncUrlHash(model);
 
-    expect(mockWindow.calls).toEqual([]);
+    expect(mockWindow.calls).toEqual([{ mode: "replace", url: "/board#screen=epics" }]);
 
     actions.openEpic("epic-1");
     expect(mockWindow.calls.at(-1)).toEqual({ mode: "push", url: "/board#epic=epic-1" });
@@ -384,6 +465,7 @@ describe("board URL/store integration", () => {
     expect(searchInput.blurred).toBe(true);
     expect(model.getBoardState().search).toBe("");
     expect(mockWindow.calls).toEqual([
+      { mode: "replace", url: "/board#screen=epics" },
       { mode: "push", url: "/board#epic=epic-1" },
     ]);
 
@@ -420,6 +502,7 @@ describe("board URL/store integration", () => {
       search: "",
     });
     expect(mockWindow.calls).toEqual([
+      { mode: "replace", url: "/board#screen=epics" },
       { mode: "push", url: "/board#epic=epic-1" },
     ]);
 
@@ -533,24 +616,109 @@ describe("board URL/store integration", () => {
     expect(model.getBoardState().subtaskModalOpen).toBe(true);
   });
 
-  test("conflicting epic and task deep links canonicalize to the task owning epic", () => {
-    globalThis.document = createMockDocument();
-    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
-    globalThis.localStorage = createMockStorage() as Storage;
-    const mockWindow = createMockWindow();
-    mockWindow.window.location.hash = "#epic=epic-2&task=task-1";
-    globalThis.window = mockWindow.window as unknown as Window & typeof globalThis;
+  test("a fresh root ignores remembered selection while explicit links and history restore their own context", () => {
+    globalThis.localStorage = createMockStorage({
+      "trekoon-board-state": JSON.stringify({ lastCurrentEpicId: "epic-2", view: "list" }),
+    }) as Storage;
+    const browser = createMockWindow();
+    let top = 0;
+    globalThis.window = {
+      ...browser.window,
+      get scrollY() { return top; },
+      scrollTo(options: ScrollToOptions) { top = options.top ?? 0; },
+    } as unknown as Window & typeof globalThis;
+    const snapshot = createSnapshot();
+    snapshot.epics.push({ id: "older", title: "Older", status: "in_progress", createdAt: 80 });
+    const data = {
+      ...snapshot,
+      epics: snapshot.epics.map(epic => ({
+        ...epic, updatedAt: epic.id === "older" ? 999 : epic.createdAt,
+        progress: { phase: "current" }, pilot: { tasks: [{ id: "task-1", submissionNumber: 3 }] },
+      })),
+      subtasks: [{ id: "child", taskId: "task-2", title: "Child", status: "todo" }],
+    };
+    const model = createStore(data);
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model);
+    const lane = { dataset: { boardScroll: "accepted" }, scrollLeft: 0, scrollTop: 0 };
+    const preserve = createBoardScroll({ scrollLeft: 0, scrollTop: 0, querySelectorAll: () => [lane] });
+    const render = () => preserve(model.store)();
+    render();
+    model.subscribe(render);
+    expect(window.location.hash).toBe("#epic=epic-1");
+    actions.setView("list");
+    actions.setBoardOption("filter", "changed");
+    actions.updateSearch("first");
+    top = 180;
+    lane.scrollTop = 320;
+    actions.selectEpic("epic-2");
+    expect(lane.scrollTop).toBe(0);
+    expect(model.store).toMatchObject({ view: "kanban", search: "", boardOptions: { filter: "all" } });
+    lane.scrollTop = 110;
+    actions.updateSearch("second");
+    actions.openEpic("epic-1");
+    expect(top).toBe(180);
+    expect(lane.scrollTop).toBe(320);
+    expect(window.location.hash).toBe("#epic=epic-1&search=first&view=list");
+    expect(model.store.boardOptions.filter).toBe("changed");
 
-    const model = createStore(createSnapshot());
-    syncUrlHash(model);
+    actions.selectTask("task-1", null, "tools", 2);
+    const linked = window.location.hash;
+    expect(linked).toContain("task=task-1&revision=2");
+    const back = browser.calls.at(-2)!.url.slice("/board".length);
+    const restore = (hash: string) => {
+      window.location.hash = hash;
+      browser.emit("popstate");
+    };
+    const count = browser.calls.length;
+    restore(back);
+    expect(model.store).toMatchObject({ selectedTaskId: null, selectedRevision: null, view: "list", search: "first" });
+    restore(linked);
+    expect(model.store).toMatchObject({ selectedTaskId: "task-1", selectedRevision: 2, taskModalOpen: true });
+    expect(browser.calls).toHaveLength(count);
+    actions.closeTask();
+    actions.openEpic("epic-2");
+    expect(lane.scrollTop).toBe(110);
+    expect(model.store.search).toBe("second");
+    restore("#subtask=child");
+    expect(model.store).toMatchObject({ selectedEpicId: "epic-2", selectedTaskId: "task-2", subtaskModalOpen: true });
+    restore("#pane=archive");
+    expect(model.store).toMatchObject({ screen: "epics", pane: "archive", selectedEpicId: null });
+    cleanup();
 
-    expect(model.getBoardState()).toMatchObject({
-      screen: "tasks",
-      selectedEpicId: "epic-1",
-      selectedTaskId: "task-1",
+    window.location.hash = linked;
+    const reload = createStore(data);
+    syncUrlHash(reload);
+    expect(reload.store).toMatchObject({
+      selectedEpicId: "epic-1", selectedTaskId: "task-1", taskModalOpen: true, selectedRevision: 2,
+      view: "list", search: "first", boardOptions: { filter: "changed" },
     });
-    expect(mockWindow.calls).toEqual([
-      { mode: "replace", url: "/board#epic=epic-1&task=task-1" },
-    ]);
+  });
+
+  test("stale or conflicting links never open unrelated work and a valid selection clears the warning", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    window.location.hash = "#epic=gone&search=stale";
+    const snapshot = createSnapshot();
+    const model = createStore({
+      ...snapshot,
+      epics: snapshot.epics.map(epic => ({ ...epic, progress: { phase: "current" } })),
+      subtasks: [{ id: "child", taskId: "task-2", title: "Child", status: "todo" }],
+    });
+    syncUrlHash(model);
+    expect(model.store).toMatchObject({ screen: "epics", selectedEpicId: null, search: "", notice: { code: "invalid_link" } });
+    expect(window.location.hash).toBe("#screen=epics");
+    for (const hash of ["#epic=epic-2&task=task-1", "#epic=epic-2&task=missing", "#epic=epic-2&task=task-1&subtask=child"]) {
+      window.location.hash = hash;
+      browser.emit("popstate");
+      expect(model.store).toMatchObject({
+        selectedEpicId: "epic-2", selectedTaskId: null, taskModalOpen: false, subtaskModalOpen: false,
+        notice: { code: "invalid_link" },
+      });
+      expect(window.location.hash).toBe("#epic=epic-2");
+    }
+    createActions(model).openEpic("epic-1");
+    expect(model.store.notice).toBeNull();
   });
 });

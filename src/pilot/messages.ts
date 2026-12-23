@@ -127,6 +127,6 @@ export function steerPilot(
     message.at = nextEventTimestamp(db);
     work.pause = instruction;
     work.revision++;
-    note(p, "board user", "paused", spec.id, instruction);
+    note(p, "board user", "paused", spec.id, instruction, { messageId: message.id });
   });
 }

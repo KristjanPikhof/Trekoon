@@ -1,44 +1,69 @@
-.thread-date, .thread-secondary, .thread-by small, .thread-by time, .thread-route, .thread-history summary, .thread-event, .thread-feedback, .thread-connection, .thread-load {color: var(--mute); font-size: .83rem}
-.thread-date {margin: 20px 0 14px; font-weight: 600}
-.thread-entry {display: flex; align-items: flex-start; gap: 12px; margin: 15px 0 21px}
-.thread-avatar {flex: 0 0 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--side); font-size: .73rem; font-weight: 700}
+/* The activity page and the task window share one independently scrolling feed. */
+.reader-layout[data-pane="conversation"],
+.reader-layout[data-pane="conversation"] :is(.reader-reading, .reader-inner, [data-reader-conversation]) {height: 100%; min-height: 0}
+.reader-layout[data-pane="conversation"] .reader-reading {padding: 20px clamp(4px, 2vw, 32px) 0}
+[data-reader-conversation], .thread-panel {display: flex; flex-direction: column; min-width: 0; min-height: 0}
+[data-reader-conversation] .reader-sectionhead {padding-inline: 18px}
+.thread-panel {flex: 1; position: relative; font-size: 13.5px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere}
+.thread-feed {flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; padding: 6px 18px 12px}
+.thread-date {display: flex; align-items: center; gap: 12px; color: var(--muted); margin: 14px 0 8px; font-size: 12px; font-weight: 500}
+.thread-date::before, .thread-date::after {content: ""; height: 1px; background: var(--line); flex: 1}
+.thread-date span {border: 1px solid var(--line); border-radius: 20px; padding: 3px 10px}
+.thread-entry {display: flex; align-items: flex-start; gap: 9px; padding-block: 8px; --tone: var(--muted)}
+.thread-entry:is([data-kind="reopen"], [data-kind="return"], [data-kind="request-changes"]) {--tone: var(--red)}
+.thread-entry:is([data-kind="paused"], [data-kind="instruction"], [data-kind="blocked"]) {--tone: var(--amber)}
+.thread-entry:is([data-kind="continue"], [data-kind="accept"], [data-kind="approve"], [data-kind="close"], [data-kind="done"]) {--tone: var(--green)}
+.thread-entry:is([data-kind="submit"], [data-kind="question"], [data-kind="reply"]) {--tone: var(--blue)}
+.thread-avatar {flex: 0 0 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, currentColor 18%, transparent); font-size: 12px; font-weight: 640}
 .thread-words {flex: 1; min-width: 0}
-.thread-by {display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere}
-.thread-by strong {font-size: .96rem}
-.thread-by time {margin-inline-start: auto; font-variant-numeric: tabular-nums}
-.thread-entry .thread-text {margin-top: 5px; max-width: 70ch; white-space: pre-wrap; line-height: 1.52}
-.thread-addressed {border-inline-start: 2px solid var(--fill); padding-inline-start: 12px}
-.thread-address {margin: 5px 0; color: var(--accent); font-size: .83rem; font-weight: 600}
-.thread-reply {border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px}
-.thread-link, .thread-history summary {padding: 6px 0; text-align: start}
-.thread-link {color: var(--accent)}
-.thread-event {margin: 14px 0 15px 44px; line-height: 1.5; border-inline-start: 2px solid var(--line); padding-inline-start: 10px}
-.thread-event .thread-link {font: inherit; font-weight: 600}
-.thread-archive, .thread-empty, .thread-load, .thread-connection {margin-block: 18px; line-height: 1.5}
-.thread-archive h3 {margin-bottom: 8px}
-.thread-empty {color: var(--mute)}
-.thread-history summary {width: fit-content}
-.thread-compose {border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 8px 12px 10px; margin-top: 22px}
+.thread-by, .thread-links, .thread-change, .thread-foot {display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px}
+.thread-by {min-height: 22px}
+.thread-by strong {font-weight: 600}
+.thread-by time, .thread-history summary span {margin-inline-start: auto; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--dim); white-space: nowrap}
+.thread-tag, .thread-count {font-size: 11.5px; line-height: 18px; font-weight: 550; padding: 0 7px; border-radius: 5px}
+.thread-tag {color: var(--tone); background: color-mix(in srgb, currentColor 14%, transparent)}
+.thread-count {font-variant-numeric: tabular-nums; color: var(--muted); background: var(--hover); font-size: 12px}
+.thread-note, .thread-route, .thread-feedback, .thread-empty, .thread-connection, .thread-load {font-size: 12px; color: var(--muted)}
+.thread-entry p {margin-top: 3px}
+.thread-text {white-space: pre-wrap; max-width: 78ch; color: color-mix(in srgb, var(--text) 80%, var(--muted))}
+.thread-panel .thread-link {display: inline; border: 0; padding: 2px 0; font-size: 12.5px; font-weight: 500; text-align: start; color: var(--accent); min-height: 24px; min-width: 0}
+.thread-link code, .thread-link span {display: inline-block; font-size: 11.5px}
+.thread-link:hover {text-decoration: underline}
+.thread-connection, .thread-load, .thread-empty {padding: 10px 16px}
+.thread-history {margin-block: 2px; color: var(--muted)}
+.thread-history[open] {margin-bottom: 6px}
+.thread-panel .thread-history summary {padding: 6px; min-height: 30px; font-size: 12px; font-weight: 480; color: var(--muted)}
+.thread-history[open] summary {background: var(--shade)}
+.thread-history .thread-entry {padding: 6px; font-size: 12.5px}
+.thread-history .thread-avatar {background: var(--shade); color: var(--muted)}
+.thread-recap {border: 1px solid var(--line); padding: 12px 16px; border-radius: 9px; background: var(--panel); margin-top: 8px}
+.thread-recap h3 {font-size: 15px; font-weight: 600}
+.thread-change {border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-size: 12px; color: var(--muted)}
+.thread-change .thread-link {color: var(--text); font-size: 13px}
+.thread-change .thread-note {color: var(--accent); margin-inline-end: auto}
+.thread-compose {flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 7px 11px; margin: 8px 12px 12px; max-height: 47%; overflow-y: auto}
 .thread-compose:focus-within {border-color: var(--accent)}
-.thread-foot {display: flex; align-items: center; flex-wrap: wrap}
-.thread-compose textarea {display: block; width: 100%; min-height: 56px; resize: vertical; margin-block: .5rem; line-height: 1.5}
-.thread-compose textarea::placeholder {color: var(--mute)}
-.thread-foot {justify-content: space-between; gap: 8px; margin-top: 6px}
-.thread-route {flex: 1 1 11rem; line-height: 1.4}
-.thread-feedback:not(:empty) {margin-top: 10px}
-.thread-new {position: sticky; top: 8px; z-index: 2; height: 0; display: flex; justify-content: center; align-items: flex-start}
+.thread-panel .thread-compose textarea {display: block; width: 100%; margin: 5px 0; min-height: 42px; resize: vertical; padding: 2px; border: 0; background: transparent; color: inherit; font: 13.5px/1.45 var(--font)}
+.thread-panel .thread-mode {padding: 0; background: transparent; border: 0}
+.thread-panel .thread-mode button, .thread-panel .thread-send, .thread-panel .thread-new button {padding: 4px 8px; min-height: 28px; font-size: 12px; border-radius: 6px}
+.thread-panel .thread-mode button {color: var(--muted)}
+.thread-panel .thread-mode button[aria-pressed=true] {background: var(--hover); color: var(--text); border-color: transparent}
+.thread-route {flex: 1 1 11rem; line-height: 1.35}
+.thread-feedback:not(:empty) {margin-top: 7px}
+.thread-new {position: absolute; top: 8px; z-index: 1; align-self: center}
+.task-conversation .thread-new {top: -38px; inset-inline-end: 12px}
+.task-conversation:has([data-thread-latest]:not([hidden])) > h3 {padding-inline-end: 116px}
 .thread-new button {background: var(--picked); border: 1px solid var(--fill); color: var(--accent); box-shadow: 0 2px 6px #0002}
-@media(prefers-reduced-motion:no-preference) {
-  .thread-mode button, .thread-compose {transition: background-color .12s ease-out, border-color .12s ease-out}
-  .thread-new button {animation: thread-appear .16s ease-out}
-  @keyframes thread-appear {from {opacity: 0; transform: translateY(-3px)}}
+@media(max-width: 875px) {
+  .thread-feed {padding-inline: 11px}
+  .thread-entry {gap: 7px; padding-block: 7px}
+  .thread-by {gap: 4px 5px}
+  .thread-compose {margin: 6px}
 }
-@media(max-width:760px) {
-  .thread-entry {gap: 9px}
-  .thread-avatar {flex-basis: 26px; height: 26px; font-size: .64rem}
-  .thread-by {gap: 5px}
-  .thread-event {margin-inline-start: 35px}
-  .thread-text {font-size: 1.0625rem}
-  .thread-compose {padding: 8px}
-  .thread-mode button, .thread-send, .thread-link, .thread-new button, .thread-history summary {min-height: 44px}
+@media(max-width: 690px), (pointer: coarse) {
+  .reader-layout[data-pane="conversation"] .reader-reading {padding-top: 10px}
+  .thread-panel {font-size: 14px}
+  .thread-panel .thread-compose textarea {font-size: 16px}
+  .thread-panel .thread-history summary, .thread-panel .thread-link, .thread-panel .thread-mode button, .thread-panel .thread-send {min-height: 36px}
+  .thread-recap {padding: 10px}
 }

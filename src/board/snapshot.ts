@@ -1,8 +1,8 @@
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
-import { publicText } from "../io/public-text";
 
 import { epicProgress, type EpicProgress } from "./progress";
+import { publicBoardText } from "./public-text";
 
 type BoardStatus = "todo" | "blocked" | "in_progress" | "done";
 
@@ -67,6 +67,7 @@ interface BoardSnapshotTask {
 interface BoardSnapshotEpic {
   readonly progress: EpicProgress;
   readonly conversationVersion: number;
+  readonly conversationUpdatedAt: number;
   readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
   readonly id: string;
   readonly title: string;
@@ -81,6 +82,7 @@ interface BoardSnapshotEpic {
 }
 
 export interface BoardSnapshot {
+  readonly repositoryId: string;
   readonly generatedAt: number;
   readonly epics: readonly BoardSnapshotEpic[];
   readonly tasks: readonly BoardSnapshotTask[];
@@ -178,14 +180,16 @@ function buildDependencyIndexes(dependenciesBySourceId: Map<string, readonly Dep
 }
 
 function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof buildDependencyIndexes>): BoardSnapshotSubtask {
+  const title = publicBoardText(subtask.title);
+  const description = publicBoardText(subtask.description);
   return {
     id: subtask.id,
     kind: "subtask",
     taskId: subtask.taskId,
-    title: publicText(subtask.title),
-    description: publicText(subtask.description),
+    title,
+    description,
     status: subtask.status,
-    owner: subtask.owner ?? null,
+    owner: subtask.owner ? publicBoardText(subtask.owner) : null,
     createdAt: subtask.createdAt,
     updatedAt: subtask.updatedAt,
     version: subtask.version,
@@ -193,19 +197,21 @@ function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof b
     blocks: indexes.blocksByTarget.get(subtask.id) ?? [],
     dependencyIds: indexes.dependencyIdsBySource.get(subtask.id) ?? [],
     dependentIds: indexes.dependentIdsByTarget.get(subtask.id) ?? [],
-    searchText: [subtask.title, subtask.description, subtask.status].join(" ").toLowerCase(),
+    searchText: [title, description, subtask.status].join(" ").toLowerCase(),
   };
 }
 
 function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotSubtask[], indexes: ReturnType<typeof buildDependencyIndexes>): BoardSnapshotTask {
+  const title = publicBoardText(task.title);
+  const description = publicBoardText(task.description);
   return {
     id: task.id,
     kind: "task",
     epicId: task.epicId,
-    title: publicText(task.title),
-    description: publicText(task.description),
+    title,
+    description,
     status: task.status,
-    owner: task.owner ?? null,
+    owner: task.owner ? publicBoardText(task.owner) : null,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     version: task.version,
@@ -214,7 +220,7 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
     dependencyIds: indexes.dependencyIdsBySource.get(task.id) ?? [],
     dependentIds: indexes.dependentIdsByTarget.get(task.id) ?? [],
     subtasks: taskSubtasks,
-    searchText: [task.title, task.description, task.status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
+    searchText: [title, description, task.status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
   };
 }
 
@@ -224,23 +230,26 @@ function mapSnapshotEpic(
   epicTasks: readonly BoardSnapshotTask[],
   prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
   previouslyStarted: ReadonlySet<string>,
-  conversationVersion: number,
+  conversations: ReturnType<TrackerDomain["conversationActivity"]>,
 ): BoardSnapshotEpic {
-  const pilot = domain.readPilotOverview(epic.id);
+  const pilot = domain.readPilotOverview(epic.id, true);
+  const title = publicBoardText(epic.title);
+  const description = publicBoardText(epic.description);
   return {
     ...(pilot ? { pilot } : {}),
-    conversationVersion,
-    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted),
+    conversationVersion: conversations.epics.get(epic.id)?.count ?? 0,
+    conversationUpdatedAt: conversations.epics.get(epic.id)?.updatedAt ?? 0,
+    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted, conversations.tasks),
     id: epic.id,
-    title: publicText(epic.title),
-    description: publicText(epic.description),
+    title,
+    description,
     status: epic.status,
     createdAt: epic.createdAt,
     updatedAt: epic.updatedAt,
     version: epic.version,
     taskIds: epicTasks.map((task) => task.id),
     counts: deriveFlatCounts(epicTasks),
-    searchText: [epic.title, epic.description, ...epicTasks.map((task) => task.searchText)].join(" ").toLowerCase(),
+    searchText: [title, description, ...epicTasks.map((task) => task.searchText)].join(" ").toLowerCase(),
   };
 }
 
@@ -267,6 +276,7 @@ export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: Snapsh
   const subtasks = [...domain.listSubtasksByTaskIds(tasks.map(task => task.id)).values()].flat();
   const records = mapSnapshotRecords(domain, epics, tasks, subtasks);
   return {
+    repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
     epics: records.epics,
     tasks: records.tasks.filter(task => requestedTaskIds.has(task.id)),
@@ -305,13 +315,13 @@ function mapSnapshotRecords(
     snapshotTasksByEpicId.set(task.epicId, existing);
   }
 
-  const conversationVersions = domain.conversationVersions();
+  const conversations = domain.conversationActivity();
   const previouslyStarted = domain.previouslyStartedNodes(
     [...tasks, ...subtasks].filter(node => node.status === "blocked").map(node => node.id),
   );
   const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversationVersions.get(epic.id) ?? 0)),
+    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations)),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,
@@ -324,6 +334,7 @@ export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
   const subtasks = domain.listSubtasks();
   const records = mapSnapshotRecords(domain, epics, tasks, subtasks);
   return {
+    repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
     ...records,
     counts: {

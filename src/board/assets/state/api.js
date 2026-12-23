@@ -6,6 +6,8 @@
  * reverts on error.
  */
 
+export const BOARD_SESSION_HELP = "Board access expired. Run trekoon board open in this project to reopen the board.";
+
 function cloneSnapshot(snapshot) {
   if (typeof structuredClone === "function") {
     return structuredClone(snapshot);
@@ -22,45 +24,9 @@ const COLLECTION_TO_DELETED_KEY = {
   dependencies: "deletedDependencyIds",
 };
 
-function arraysShallowEqual(left, right) {
-  if (left === right) return true;
-  if (!Array.isArray(left) || !Array.isArray(right)) return false;
-  if (left.length !== right.length) return false;
-  for (let i = 0; i < left.length; i += 1) {
-    if (left[i] !== right[i]) return false;
-  }
-  return true;
-}
-
-/**
- * Shallow equality on plain board records.
- *
- * Board records are flat objects whose values are primitives or arrays of
- * primitives (e.g. dependency-id arrays). A field-by-field shallow comparison
- * is therefore equivalent to a structural deep-equal but avoids the
- * O(snapshot) JSON.stringify cost the previous implementation paid on every
- * rollback. Cross-realm values and odd nested objects fall back to
- * reference equality, which is a safe over-restore (worst case: an unchanged
- * record is included in the inverse delta).
- */
-function recordsShallowEqual(left, right) {
-  if (left === right) return true;
-  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  for (const key of leftKeys) {
-    const leftValue = left[key];
-    const rightValue = right[key];
-    if (leftValue === rightValue) continue;
-    if (Array.isArray(leftValue) || Array.isArray(rightValue)) {
-      if (!arraysShallowEqual(leftValue, rightValue)) return false;
-      continue;
-    }
-    return false;
-  }
-  return true;
-}
+// Nested progress and pilot records are server-owned. normalizeSnapshot
+// rebuilds counts, search text and relationships when it applies the inverse.
+const EDITABLE_FIELDS = ["title", "description", "status", "owner", "updatedAt"];
 
 function indexById(records) {
   const map = new Map();
@@ -108,16 +74,10 @@ export function computeInverseDelta(previousSnapshot, optimisticSnapshot) {
       }
     }
 
-    // Entities present in both but mutated -> restore the previous version.
-    // cloneSnapshot/normalizeSnapshot always produce fresh references for
-    // every record in the optimistic snapshot, so plain reference inequality
-    // would flag every entity. Use a shallow field-by-field equality check
-    // instead — equivalent to a structural compare for these flat records but
-    // O(field) per record rather than O(snapshot) JSON.stringify on each
-    // rollback (P2 perf finding).
+    // A cloned record can have new object identities without any edits.
     for (const [id, afterRecord] of after) {
       const beforeRecord = before.get(id);
-      if (beforeRecord && beforeRecord !== afterRecord && !recordsShallowEqual(beforeRecord, afterRecord)) {
+      if (beforeRecord && EDITABLE_FIELDS.some(key => beforeRecord[key] !== afterRecord[key])) {
         restored.push(beforeRecord);
       }
     }
@@ -213,7 +173,7 @@ async function readJsonPayload(response) {
 
 function buildRequestError(method, path, response, payload) {
   const code = payload?.error?.code;
-  const routeMessage = payload?.error?.message;
+  const routeMessage = response.status === 401 ? BOARD_SESSION_HELP : payload?.error?.message;
   const message = routeMessage
     ? `${method} ${path} failed (${response.status}${code ? ` ${code}` : ""}): ${routeMessage}`
     : `${method} ${path} failed with ${response.status} ${response.statusText || "unknown error"}`;
@@ -348,6 +308,7 @@ export function createMutationQueue(model, rerender) {
     if (processing || queue.length === 0) return;
     processing = true;
     model.store.isMutating = true;
+    const resetFormIds = [];
 
     while (queue.length > 0) {
       const mutation = queue.shift();
@@ -399,6 +360,7 @@ export function createMutationQueue(model, rerender) {
         if (typeof mutation.onSuccess === "function") {
           mutation.onSuccess(data);
         }
+        if (mutation.formId) resetFormIds.push(mutation.formId);
 
         model.store.notice = mutation.successMessage
           ? { type: "success", message: mutation.successMessage }
@@ -455,7 +417,7 @@ export function createMutationQueue(model, rerender) {
     if (typeof model.invalidateBoardStateMemo === "function") {
       model.invalidateBoardStateMemo();
     }
-    rerender();
+    rerender({ resetFormIds });
     resolveFlushes();
   }
 
@@ -571,8 +533,9 @@ export function createApi(model, options) {
     return payload.data;
   }
 
-  function patchEntity(kind, id, updates, optimistic, successMessage) {
+  function patchEntity(kind, id, updates, optimistic, successMessage, formId) {
     enqueueMutation({
+      formId,
       optimistic,
       successMessage,
       resolveIfMatch: () => getCurrentVersion(model.store, kind, id),
@@ -596,6 +559,14 @@ export function createApi(model, options) {
       }
       enqueueMutation(lastFailedMutation);
       return true;
+    },
+
+    readClosure(epicId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/closure`);
+    },
+
+    readTaskReviews(epicId, taskId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/tasks/${encodeURIComponent(taskId)}/reviews`);
     },
 
     readConversation(epicId) {
@@ -645,15 +616,15 @@ export function createApi(model, options) {
       patchEntity("epic", epicId, updates, optimistic, "Epic saved.");
     },
 
-    patchTask(taskId, updates, optimistic) {
-      patchEntity("task", taskId, updates, optimistic, "Task saved.");
+    patchTask(taskId, updates, optimistic, formId) {
+      patchEntity("task", taskId, updates, optimistic, "Task saved.", formId);
     },
 
-    patchSubtask(subtaskId, updates, optimistic) {
-      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.");
+    patchSubtask(subtaskId, updates, optimistic, formId) {
+      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.", formId);
     },
 
-    createSubtask(input, optimistic) {
+    createSubtask(input, optimistic, formId) {
       const clientRequestId = createClientRequestId();
       const optimisticId = createOptimisticId("subtask", clientRequestId);
       enqueueMutation({
@@ -661,6 +632,7 @@ export function createApi(model, options) {
           ? (snapshot) => optimistic(snapshot, optimisticId)
           : optimistic,
         successMessage: "Subtask added.",
+        formId,
         request: async () => {
           const data = await request("/api/subtasks", {
             method: "POST",
@@ -693,7 +665,7 @@ export function createApi(model, options) {
       });
     },
 
-    addDependency(sourceId, dependsOnId, optimistic) {
+    addDependency(sourceId, dependsOnId, optimistic, formId) {
       const clientRequestId = createClientRequestId();
       const optimisticId = createOptimisticId("dependency", clientRequestId);
       enqueueMutation({
@@ -701,6 +673,7 @@ export function createApi(model, options) {
           ? (snapshot) => optimistic(snapshot, optimisticId)
           : optimistic,
         successMessage: "Dependency added.",
+        formId,
         request: async () => {
           const data = await request("/api/dependencies", {
             method: "POST",
@@ -837,17 +810,17 @@ export function subscribeSnapshotStream(model, options) {
     consecutiveErrors += 1;
     if (model.store && typeof model.store === "object") {
       const existing = model.store.notice;
-      const disabled = consecutiveErrors >= 5;
+      const disabled = eventSource.readyState === 2 || consecutiveErrors >= 5;
       model.store.liveConnection = disabled ? "disabled" : "reconnecting";
       const nextCode = disabled ? "live_updates_disabled" : "live_updates_disconnected";
       if (!existing || existing.code !== nextCode) {
         model.store.notice = {
           type: "warning",
           code: nextCode,
-          title: disabled ? "Live updates disabled" : "Live updates disconnected",
+          title: disabled ? "Live updates stopped" : "Reconnecting to the server",
           message: disabled
-            ? "Refresh the board to resume live updates from other sessions."
-            : "Reconnecting to the server. Changes from other sessions may be delayed.",
+            ? "Refresh the board to resume live updates. If access expired, run trekoon board open in this project."
+            : "Changes from other sessions may be delayed.",
         };
         if (typeof rerender === "function") rerender();
       }

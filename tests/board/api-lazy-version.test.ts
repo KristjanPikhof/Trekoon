@@ -150,6 +150,28 @@ describe("lazy If-Match resolution via normalized store", () => {
     expect(JSON.parse(String(init.body))).toEqual({ status: "in_progress" });
   });
 
+  test("editing a task or subtask never writes back unchanged redacted text", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const fields = { title: "Check [local file]", description: "See [local file]", status: "todo" };
+    const model = createStore({
+      epics: [{ id: "epic-1", title: "E" }],
+      tasks: [{ id: "task-1", epicId: "epic-1", ...fields }],
+      subtasks: [{ id: "sub-1", taskId: "task-1", ...fields }],
+    });
+    const patches: unknown[] = [];
+    const patch = (_id: string, updates: unknown) => patches.push(updates);
+    const actions = createBoardActions({ model, api: { patchTask: patch, patchSubtask: patch }, normalizeStatus });
+    const form = new FormData();
+    for (const [field, value] of Object.entries(fields)) form.set(field, value);
+    actions.submitTaskForm("task-1", form);
+    form.set("status", "in_progress");
+    actions.submitTaskForm("task-1", form);
+    form.set("status", "todo");
+    form.set("description", "");
+    actions.submitSubtaskForm("sub-1", form);
+    expect(patches).toEqual([{ status: "in_progress" }, { description: "" }]);
+  });
+
   test("switching epics closes an open notes panel", () => {
     globalThis.localStorage = createMockStorage() as Storage;
     const model = createStore({

@@ -127,7 +127,7 @@ function subtaskVerifications(history: Workflow["history"]) {
   return byTask;
 }
 
-function reviewStatus(spec: PilotTaskPlan, work: Work) {
+export function reviewStatus(spec: PilotTaskPlan, work: Work) {
   const review = work.review;
   const current = review && review.submissionId === currentSubmission(work)?.id && review.decision;
   return {
@@ -149,12 +149,16 @@ export interface PilotOverview {
   decisions: readonly string[];
   criteria: readonly Criterion[];
   version: number;
+  closure?: { at: number | null; verifiedBy: string; observed: string; revision: string; proof: Record<string, string> | null };
   tasks: {
     id: string;
     title: string;
     outcome: string;
     state: string;
     revision: number;
+    updatedAt?: number;
+    publicReplyCount?: number;
+    reopenReason?: string;
     criteria: readonly Criterion[];
     blockers: string[];
     holds: string[];
@@ -180,11 +184,65 @@ export interface PilotOverview {
     feedback: string[];
   }[];
 }
-export function readPilotOverview(db: Database, epicId: string): PilotOverview | null {
+export function readPilotOverview(db: Database, epicId: string, includeHistory = false): PilotOverview | null {
   return db.transaction(() => {
     const p = loadPilot(db, epicId);
-    return p && buildPilotOverview(p);
+    if (!p) return null;
+    const overview = buildPilotOverview(p);
+    if (includeHistory) addPublicHistory(overview, p.state);
+    return overview;
   })();
+}
+
+export const PUBLIC_TASK_ACTIONS = new Set([
+  "assign", "self", "claim", "reviewer", "submit", "review", "accept", "return", "reopen", "criteria", "plan changed",
+  "paused", "prerequisite reopened", "continue", "verified subtask", "delivered", "removed", "inherited assignment",
+]);
+
+// Keep role messages and access receipts out of the board, including its change timestamps.
+function addPublicHistory(overview: PilotOverview, state: Workflow): void {
+  const tasks = new Map(overview.tasks.map(task => [task.id, task]));
+  for (const task of overview.tasks) {
+    // Historical findings belong to the selected task's review rounds only.
+    task.feedbackHistory = [];
+    task.feedback = [];
+    if (!task.submission) task.submissionVerdict = null;
+    const visible = task.submission ?? task.previousSubmission;
+    if (visible) {
+      delete visible.external;
+      const files = state.tasks[task.id]?.submissions.at(-1)?.files ?? [];
+      const label = (ref: string) => files.some(file => file.ref === ref) ? "[local file]" : ref;
+      visible.artifact = label(visible.artifact);
+      visible.evidence = Object.fromEntries(Object.entries(visible.evidence).map(([id, ref]) => [id, label(ref)]));
+    }
+    for (const edge of task.dependencies) {
+      const delivery = state.tasks[edge.id]?.delivery;
+      if (edge.availableAt && delivery?.kind === "file") edge.availableAt = "[local file]";
+    }
+  }
+  for (const event of state.history) {
+    const task = event.task && tasks.get(event.task);
+    if (!task || !PUBLIC_TASK_ACTIONS.has(event.action)) continue;
+    task.updatedAt = event.at;
+    if (["reopen", "criteria", "plan changed"].includes(event.action)) task.reopenReason = event.detail;
+    if (event.action === "submit" || event.action === "return") delete task.reopenReason;
+  }
+  // Steering replies live in the pilot log, separately from ordinary board replies.
+  for (const message of state.messages) {
+    if (message.kind !== "instruction" || message.sender !== "board user" || message.to !== "lead" ||
+      !message.from.startsWith("human/") || !message.answer || !message.answeredBy) continue;
+    const task = tasks.get(message.from.slice("human/".length));
+    if (!task) continue;
+    task.publicReplyCount = (task.publicReplyCount ?? 0) + 1;
+    task.updatedAt = Math.max(task.updatedAt ?? 0, message.answeredAt ?? 0);
+  }
+  if (state.closure) {
+    const { verifiedBy, observed, revision, snapshots } = state.closure;
+    const label = (ref: string) => Object.hasOwn(snapshots ?? {}, ref) ? "[local file]" : ref;
+    overview.closure = { verifiedBy, observed, revision: label(revision),
+      proof: state.featureProof && Object.fromEntries(Object.entries(state.featureProof).map(([id, ref]) => [id, label(ref)])),
+      at: state.history.findLast(event => event.action === "close")?.at ?? null };
+  }
 }
 
 export function buildPilotOverview(p: Pilot): PilotOverview {

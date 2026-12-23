@@ -146,6 +146,7 @@ describe("board URL state sync", () => {
     expect(hashToState(hash)).toEqual({
       pane: "tools",
       focusTaskId: null,
+      selectedRevision: null,
       selectedEpicId: "epic-1",
       selectedTaskId: "task-1",
       selectedSubtaskId: null,
@@ -163,6 +164,19 @@ describe("board URL state sync", () => {
     expect(hashToState("#epic=a&view=list")).toMatchObject({ pane: "tools", view: "list" });
   });
 
+  test("round-trips Board, Activity, Overview and legacy links with optional submission numbers", () => {
+    expect(hashToState("#epic=a")).toMatchObject({ pane: "tools", view: "kanban" });
+    for (const [legacy, canonical] of [["conversation", "activity"], ["plan", "overview"]]) {
+      const state = hashToState(`#epic=a&pane=${legacy}&task=t&revision=2`);
+      expect(state).toMatchObject({ pane: legacy, selectedRevision: 2, taskModalOpen: true });
+      expect(stateToHash(state)).toBe(`epic=a&pane=${canonical}&task=t&revision=2`);
+      expect(hashToState(stateToHash(state))).toEqual(state);
+    }
+    expect(hashToState("#epic=a&focus=t")).toMatchObject({ pane: "conversation", focusTaskId: "t" });
+    expect(hashToState("#epic=a&pane=tools")).toMatchObject({ pane: "tools" });
+    expect(hashToState("#pane=archive")).toMatchObject({ pane: "archive", screen: "epics" });
+  });
+
   test("serializes selected epic overview distinctly from board view", () => {
     const hash = stateToHash({
       screen: "epics",
@@ -176,6 +190,7 @@ describe("board URL state sync", () => {
     expect(hashToState(hash)).toEqual({
       pane: "conversation",
       focusTaskId: null,
+      selectedRevision: null,
       selectedEpicId: "epic-1",
       selectedTaskId: null,
       selectedSubtaskId: null,
@@ -246,7 +261,7 @@ describe("board URL state sync", () => {
     mockStore.store.selectedTaskId = "task-1";
     mockStore.emit();
     expect(mockWindow.calls.at(-1)).toEqual({
-      mode: "replace",
+      mode: "push",
       url: "/board#epic=epic-1&task=task-1&search=ship",
     });
 

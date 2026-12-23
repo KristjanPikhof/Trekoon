@@ -270,6 +270,21 @@ describe("task detail review surface", () => {
     dependencies: [],
   };
 
+  test("shows the board label while keeping the original status in the editor", () => {
+    for (const [state, raw, prerequisite, label] of [
+      ["ready", "todo", false, "To do"],
+      ["blocked", "todo", true, "Waiting"],
+      ["blocked", "blocked", false, "Blocked"],
+      ["done", "done", false, "Done"],
+    ] as const) {
+      const progress = { state, unfinishedPrerequisiteIds: prerequisite ? task.blockedBy : [] };
+      const epic = { progress: { tasks: { [task.id]: progress } } };
+      const html = renderTaskSurface({ task: { ...task, status: raw }, epic, snapshot });
+      expect(html).toContain(`>${label}</span></dd>`);
+      expect(html).toContain(`<option value="${raw}" selected>`);
+    }
+  });
+
   test("renders work brief, blockers, and subtasks before the full editor", () => {
     const html = renderTaskSurface({
       task,
@@ -298,6 +313,8 @@ describe("task detail review surface", () => {
     });
 
     expect(html).toContain('data-form-id="task-status:task-1"');
+    expect(html).not.toContain('type="hidden" name="description"');
+    expect(html).not.toContain('type="hidden" name="title"');
     expect(html).toContain(">Update status</button>");
     expect(html).toContain('<details class="board-disclosure board-detail-edit');
     expect(html).not.toContain('<details class="board-disclosure board-detail-edit rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)] board-detail-card p-4" open>');
