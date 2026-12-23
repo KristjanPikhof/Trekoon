@@ -16,7 +16,7 @@ import { pruneEvents } from "../../src/storage/events-retention";
 import { rollbackDatabase } from "../../src/storage/migrations";
 import { syncPull } from "../../src/sync/service";
 import pilotPlan from "../fixtures/pilot/session-renewal.json";
-import { openFixture } from "../pilot/fixture";
+import { approval, openFixture } from "../pilot/fixture";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -174,7 +174,7 @@ test("lead transfer routes questions on accepted self-work to the successor and 
     f.call(role, "claim", { task });
     const input = { criteriaRevision: 1, summary: "Verified", artifact: "fixture-v1", evidence: { [criterion]: "fixture-v1" } };
     const submission = f.call(role, "submit", { task, input }).submission;
-    f.call(f.lead, "accept", { task, ref: String(submission), text: "Reviewed results." });
+    f.call(f.lead, "accept", approval(task, submission));
   }
   const selfBefore = ask(selfId, "self before transfer");
   const normalBefore = ask(normalId, "normal before transfer");

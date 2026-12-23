@@ -1,5 +1,12 @@
 import original from "./session-renewal.json";
 
+export function renewalChecks(task: string, submissionId: string) {
+  const checks = task === "api" ? { contract: { pass: "Renewal 200, denial 401" } }
+    : task === "ui" ? { resume: { pass: "One saved request" }, denial: { pass: "Sign-in keeps the action" } }
+    : { guide: { pass: "Explains both renewal and denial" } };
+  return { submissionId, checks };
+}
+
 export function renewalPlan() {
   const plan = structuredClone(original);
   plan.pilot.outcome = "Resume once after renewal. On denial keep the saved action and open the agreed sign-in route.";

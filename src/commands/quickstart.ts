@@ -13,7 +13,8 @@ const EXECUTION = [
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot assign <epic-id> --task <task> --name <worker> --role-out "$roles/worker"',
   'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim <epic-id> --task <task> --summary',
   'TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit <epic-id> --task <task> --file submission.json',
-  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot accept <epic-id> --task <task> --ref <submission-id> --text "<review note>"',
+  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot brief <epic-id> --task <task> --summary',
+  'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot resume <epic-id> --summary',
   'TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot close <epic-id> --file proof.json',
 ];
@@ -42,7 +43,8 @@ const QUICKSTART_TEXT = [
   "",
   "Follow data.guidance. Fill data.template from claim for submission.json and from the final resume for proof.json.",
   "Submit evidence for each task criterion. Use pilot subtask to verify any planned subtasks before acceptance.",
-  "The lead can return a submission with a criterion and a correction. Review the new submission by its ID.",
+  'Inspect the submitted work. In the brief template for checks.json, fill each criterion with {"pass":"what you saw"}',
+  'or {"fix":"what failed and how to fix it"}. Any fix returns the task. Wake the worker and recheck each new submission.',
   "For independent review use --decision approve or --decision request-changes with --criterion. Deliver the accepted revision",
   "with --target or pilot deliver when another task needs it. Close with proof for every feature criterion.",
   "",
@@ -94,6 +96,7 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "Do not commit .trekoon/trekoon.db; remove the tracked DB and keep .trekoon ignored",
       ],
       powerUserCommands: [
+        "trekoon --toon pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json",
         "trekoon --toon pilot brief <epic-id> --task <task> --view guided",
         "trekoon --toon epic show <epic-id>",
         "trekoon --toon pilot history <epic-id> --task <task>",

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { decode } from "@toon-format/toon";
 import { expect, test } from "bun:test";
-import { renewalPlan, runRenewal, validTrace } from "../fixtures/pilot/renewal";
+import { renewalChecks, renewalPlan, runRenewal, validTrace } from "../fixtures/pilot/renewal";
 import plan from "../fixtures/pilot/session-renewal.json";
 
 const launcher = process.env.TREKOON_TEST_LAUNCHER ?? fileURLToPath(new URL("../../bin/trekoon", import.meta.url));
@@ -107,8 +107,8 @@ test(
         "api",
         "--ref",
         a.submission,
-        "--text",
-        "Read both fixture outcomes.",
+        "--file",
+        file("api-checks.json", renewalChecks("api", a.submission)),
         "--target",
         "schema-v1.json",
       ]);
@@ -196,10 +196,12 @@ test(
       expect((await command("client", "history")).submissions).toHaveLength(4);
       await command("client", "submit", [...retry, "--text", "conflict"], "different write");
       accept[3] = final.submission;
+      accept[4] = "--file";
+      accept[5] = file("ui-checks.json", renewalChecks("ui", final.submission));
       await command("fresh", "accept", accept);
       const docs = await submit("writer", "docs", 1, { guide: "reader-guide-v1" }, "guide-v1");
       const competingVerdicts = await Promise.allSettled([
-        command("fresh", "accept", ["--task", "docs", "--ref", docs.submission, "--text", "Read the guide."]),
+        command("fresh", "accept", ["--task", "docs", "--ref", docs.submission, "--file", file("docs-checks.json", renewalChecks("docs", docs.submission))]),
         command("fresh", "return", [
           "--task",
           "docs",
@@ -221,8 +223,8 @@ test(
           "docs",
           "--ref",
           corrected.submission,
-          "--text",
-          "Verified v2.",
+          "--file",
+          file("docs-checks.json", renewalChecks("docs", corrected.submission)),
         ]);
       }
       const closure = (await command("fresh", "resume", ["--view", "guided"])).template;
@@ -273,7 +275,9 @@ for (const mode of ["--json", "--toon"]) {
           const assigned = await lead("self", "--task", key, "--summary");
           expect(assigned).toMatchObject({ state: "assigned", claimed: false, guidance: { action: "claim", actor: "Lead" } });
           expect(assigned.criteria).toBeUndefined();
-          const started = await lead("claim", "--task", assigned.taskId);
+          const started = await lead("claim", "--task", assigned.taskId, "--summary");
+          expect(started.review).toBeUndefined();
+          expect(started.boardInbox).toBeUndefined();
           expect(started.criteria).toEqual(input.pilot.tasks[key].criteria);
           expect(started.claimed).toBeTrue();
         }
@@ -288,8 +292,8 @@ for (const mode of ["--json", "--toon"]) {
         };
         const api = await submit("lead", "api", target, { contract: target });
         const docs = await submit("lead", "docs", guide, { guide });
-        await lead("accept", "--task", "docs", "--ref", docs, "--text", "Read both passages.");
-        await lead("accept", "--task", "api", "--ref", api, "--text", "Checked both responses.");
+        await lead("accept", "--task", "docs", "--ref", docs, "--file", file("docs-checks.json", renewalChecks("docs", docs)));
+        await lead("accept", "--task", "api", "--ref", api, "--file", file("api-checks.json", renewalChecks("api", api)));
         if (scenario !== "no runnable work") await resolve();
         expect((await lead("resume")).guidance.action).toBe("deliver");
         await lead("deliver", "--task", "api", "--ref", api, "--target", target);
@@ -329,9 +333,12 @@ for (const mode of ["--json", "--toon"]) {
         expect(check).toMatchObject({ submission: { id: ref, evidence: { resume: path("resume.log") } },
           review: { required: true, reviewer: "Reader" }, guidance: { action: "wait", actor: "Reader" } });
         expect(check.acceptanceBlockers.length).toBeGreaterThan(0);
-        const accept = () => ["--task", "ui", "--ref", ref, "--text", "Checked both traces."];
+        expect(check.submissionId).toBeUndefined();
+        expect(check.latestArtifact).toBeUndefined();
+        expect(check.submission.artifact).toBeTruthy();
+        const accept = () => ["--task", "ui", "--ref", ref, "--file", file("checks.json", renewalChecks("ui", ref))];
         const correction = () => ["--task", "ui", "--ref", ref, "--criterion", "resume", "--text", "Two requests. Expect one."];
-        const approve = () => pilot("review", "review", [...accept(), "--decision", "approve"]);
+        const approve = () => pilot("review", "review", ["--task", "ui", "--ref", ref, "--text", "Checked both traces.", "--decision", "approve"]);
         if (scenario === "negative review") {
           await pilot("review", "review", [...correction(), "--decision", "request-changes"]);
           await pilot("lead", "accept", accept(), "requested changes");
@@ -363,7 +370,15 @@ for (const mode of ["--json", "--toon"]) {
             await approve();
           }
         }
-        await lead("accept", ...accept());
+        const evaluation = await lead("brief", "--task", "ui", "--summary");
+        if (evaluation.state === "review") {
+          expect(evaluation.guidance.action).toBe("verify");
+          expect(evaluation.template).toEqual({ submissionId: ref, checks: { resume: null, denial: null } });
+          await pilot("lead", "accept", ["--task", "ui", "--ref", ref, "--text", "Looks good"], "checks.json");
+          const args = evaluation.guidance.command.split(" ").slice(2);
+          const checked = await run("lead", [...args, "--file", file("checks.json", renewalChecks("ui", ref))]);
+          expect(checked.state).toBe("accepted");
+        }
         const closing = await lead("resume", "--view", "guided");
         expect(closing.guidance).toMatchObject({ action: "close", actor: "Lead" });
         expect(closing.guidance.reason).toContain("implementation file path");

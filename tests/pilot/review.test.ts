@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readRole } from "../../src/pilot/role";
 import { readPilotOverview } from "../../src/pilot/workflow";
 import fixture from "../fixtures/pilot/session-renewal.json";
-import { openFixture } from "./fixture";
+import { approval, openFixture } from "./fixture";
 
 test("review the exact revision, return one criterion, release a usable dependency and close with proof", () => {
   const f = openFixture();
@@ -20,8 +20,8 @@ test("review the exact revision, return one criterion, release a usable dependen
     const apiSub = String(f.call(api, "submit", { input: payload({ contract: "note: Verified both responses" }) }).submission);
     f.call(f.lead, "resolve", { ref: "0", text: "Use /sign-in." });
     const accept = (task: string, ref: string) =>
-      f.call(f.lead, "accept", { task, ref, text: "Inspected the pinned artifact." });
-    expect(() => f.call(api, "accept", { task: "api", ref: apiSub, text: "pass" })).toThrow("lead");
+      f.call(f.lead, "accept", approval(task, ref));
+    expect(() => f.call(api, "accept", approval("api", apiSub))).toThrow("lead");
     accept("api", apiSub);
     expect(() => f.worker("ui")).toThrow("held");
     expect(() => f.call(f.lead, "deliver", { task: "api", ref: apiSub, target: "fixture-v2.json" })).toThrow(
@@ -163,8 +163,8 @@ test("revised criteria require fresh evidence and a separate reviewer when plann
     expect(f.call(reviewer, "review", approved)).toEqual(recorded);
     expect(() => f.call(reviewer, "review", { ...approved, text: "Different" })).toThrow("different write");
     expect(events()).toEqual(count);
-    expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "accept or return" });
-    expect(f.call(f.lead, "accept", args).state).toBe("accepted");
+    expect(brief()).toMatchObject({ acceptanceBlockers: [], next: "verify" });
+    expect(f.call(f.lead, "accept", approval(args.task, args.ref)).state).toBe("accepted");
     expect(f.call(reviewer, "resume")).toMatchObject({ next: "complete", guidance: { action: "complete" } });
   } finally {
     f.close();
@@ -186,14 +186,14 @@ test("a lead cannot accept a local proof file replaced after submission", () => 
       },
     });
     writeFileSync(join(f.cwd, "responses.json"), "unreviewed replacement");
-    expect(() => f.call(f.lead, "accept", { task: "api", ref: String(result.submission), text: "Reviewed v1" }))
+    expect(() => f.call(f.lead, "accept", approval("api", result.submission)))
       .toThrow("evidence changed");
     expect(f.call(api, "resume").state).toBe("review");
     expect(readPilotOverview(f.db, f.id)!.tasks.find((t) => t.id === api.taskId)?.submission).not.toHaveProperty(
       "files",
     );
     writeFileSync(join(f.cwd, "responses.json"), "renewal v1");
-    f.call(f.lead, "accept", { task: "api", ref: String(result.submission), text: "Reviewed v1" });
+    f.call(f.lead, "accept", approval("api", result.submission));
     writeFileSync(join(f.cwd, "other.json"), "unrelated file");
     expect(() => f.call(f.lead, "deliver", { task: "api", ref: String(result.submission), target: "other.json" }))
       .toThrow("exact copy");
@@ -214,7 +214,7 @@ test("closing twice compares the external receipt that was verified, including i
     f.call(worker, "claim");
     const result = f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: "guide-v1",
       summary: "Checked", evidence: { guide: "Both responses" } } });
-    f.call(f.lead, "accept", { task: "docs", ref: String(result.submission), text: "Verified" });
+    f.call(f.lead, "accept", approval("docs", result.submission));
     const url = "https://example.test/trace";
     const version = f.call(f.lead, "resume").version;
     const close = (revision: string) => f.call(f.lead, "close", { input: {

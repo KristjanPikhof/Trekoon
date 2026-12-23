@@ -6,7 +6,12 @@ import { MutationService } from "../../src/domain/mutation-service";
 import { type PilotArgs, runPilotAction } from "../../src/pilot/actions";
 import { type PilotRole, readRole } from "../../src/pilot/role";
 import { openTrekoonDatabase } from "../../src/storage/database";
+import { renewalChecks } from "../fixtures/pilot/renewal";
 import fixture from "../fixtures/pilot/session-renewal.json";
+
+export function approval(task: string, ref: unknown) {
+  return { task, ref: String(ref), input: renewalChecks(task, String(ref)) };
+}
 
 export function openFixture(data: unknown = fixture) {
   const cwd = mkdtempSync(join(tmpdir(), "trekoon-workflow-"));

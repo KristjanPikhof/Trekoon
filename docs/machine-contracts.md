@@ -58,9 +58,11 @@ submission ID when recording a review, return or acceptance. See the
 
 `pilot self --summary` returns the task ID, revision, state, claim flag, guidance, next action and inbox. Unflagged self-assignment and claim keep the full brief.
 
+On `pilot brief` with lead action `verify`, `data.template` contains `submissionId` and a `checks` map. Replace every null with one `{"pass":"observed result"}` or `{"fix":"failure and correction"}`. Pass the same ID as `--ref`. The resulting state is `accepted` or `returned`. History retains the checks. On return, use `worker` and `handoff` to resume the assigned agent through the host.
+
 Follow `data.guidance` on claim, brief and resume. For submission, subtask verification or closure, `data.template` contains the current revision and proof keys. Replace nulls with verified results. Add `--view guided` to brief or resume for `steps`.
 
-On those three commands, `--summary` omits the legacy `next` label, reference commands, recent activity, the full plan and empty optional fields. It preserves current criteria, dependencies, blockers, inbox messages, evidence and templates. Omit the flag for the full reply.
+On those three commands, `--summary` omits the legacy `next` label, reference commands, recent activity, the full plan and empty optional fields. It preserves current criteria, dependencies, blockers, inbox messages, evidence and templates. When `submission` is present, read `submission.id` and `submission.artifact` there. Empty board inboxes and unused optional reviews are omitted. Omit the flag for the full reply.
 
 An epic without `data.pilot` is an earlier tracker record. Its saved tree and dependencies remain available through `epic show <id> --all` and `epic waves`. See [earlier epics and scripts](commands.md#earlier-epics-and-scripts) when updating an integration.
 

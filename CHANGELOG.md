@@ -2,7 +2,19 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## Unreleased
+## 10.0.0-rc.2
+
+### Added
+
+- `pilot verify` records the lead’s checks for the exact submission. Any failed criterion returns the task with all corrections. The brief includes a checklist for the next review.
+
+### Changed
+
+- `pilot accept` now requires the same checklist with all results passing. Replace `--text` with `--file checks.json`. Upgrade all writers together. For open epics, reopen tasks accepted without checks and verify fresh submissions.
+- The skill tells Git workers to commit each verified subtask under the repository’s rules. Leads review the submitted diffs and recheck all criteria after corrections.
+- Short replies omit empty board inboxes, unused optional reviews and duplicate submission fields. When `submission` is present, use `submission.id` and `submission.artifact`.
+
+## 10.0.0-rc.1
 
 ### Added
 

@@ -10,7 +10,7 @@ import { runTask } from "../../src/commands/task";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import type { EpicProgress } from "../../src/board/progress";
-import { openFixture } from "../pilot/fixture";
+import { approval, openFixture } from "../pilot/fixture";
 
 async function compareCli(cwd: string, epicId: string, progress: EpicProgress): Promise<void> {
   const cli = await runTask({ cwd, mode: "json", args: ["ready", "--epic", epicId] });
@@ -114,7 +114,7 @@ test("pilot progress follows assignment, claim, review, acceptance, and delivery
     expect(read().tasks[api!.id]).toMatchObject({ state: "review", isReady: false });
     await compareCli(f.cwd, f.id, read());
 
-    f.call(f.lead, "accept", { task: "api", ref: String(submission), text: "Matched both responses." });
+    f.call(f.lead, "accept", approval("api", submission));
     f.call(f.lead, "resolve", { ref: "0", text: "Use the usual route." });
     expect(read().completed).toBe(1);
     expect(read().tasks[api!.id]?.state).toBe("accepted");

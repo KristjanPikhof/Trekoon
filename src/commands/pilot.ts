@@ -2,12 +2,14 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 
+import type { BoardInbox } from "../domain/conversation";
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
 import { publicPilotData } from "../io/public-text";
 import { formatPilotAction } from "../pilot/human-result";
 import { type PilotArgs, runPilotAction } from "../pilot/actions";
 import { readRole } from "../pilot/role";
+import type { PilotOverview } from "../pilot/workflow";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase } from "../storage/database";
 import { safeErrorMessage } from "./error-utils";
@@ -25,6 +27,7 @@ const ACTIONS = new Set([
   "submit",
   "return",
   "accept",
+  "verify",
   "review",
   "close",
   "resolve",
@@ -48,7 +51,7 @@ function readInput(path: string, action: string): unknown {
   try {
     fd = openSync(path, "r");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "close"].includes(action)) throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !["submit", "verify", "accept", "close"].includes(action)) throw error;
     throw Error("Input file missing. Copy data.template from the guided view, fill it with actual results and save it at the --file path. Then retry.");
   }
   try {
@@ -78,6 +81,15 @@ async function confirmRecovery(epicId: string): Promise<boolean> {
 /** Trim only the outer reply. Nested evidence and template keys belong to the plan. */
 function summaryView(data: Record<string, unknown>) {
   const { next, references, recent, plan, ...result } = data;
+  if (result.submission) {
+    // The full submitted revision already includes its ID and artifact.
+    delete result.submissionId;
+    delete result.latestArtifact;
+  }
+  const review = result.review as PilotOverview["tasks"][number]["review"] | undefined;
+  if (review && !review.required && !review.reviewer && !review.decision) delete result.review;
+  const board = result.boardInbox as BoardInbox | undefined;
+  if (board && !board.questions.length) delete result.boardInbox;
   for (const key of ["feedback", "latestArtifact", "inbox", "holds", "changes", "dependencies", "openSubtasks",
     "constraints", "sharedDecisions", "decisions", "returns", "reviews", "questions", "pendingQuestions"]) {
     const value = result[key];
@@ -151,7 +163,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
   } catch (error) {
     const message = safeErrorMessage(error, "Pilot action failed.");
     const task = parsed.options.get("task");
-    const scope = action === "submit" && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
+    const scope = ["submit", "verify", "accept"].includes(action ?? "") && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
     return failResult({
       command,
       data: {

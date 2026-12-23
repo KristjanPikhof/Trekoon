@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 import { decode } from "@toon-format/toon";
 
-import { renewalPlan, validTrace } from "./renewal";
+import { renewalChecks, renewalPlan, validTrace } from "./renewal";
 
 const launcher = resolve(process.env.TREKOON_TEST_LAUNCHER ?? "bin/trekoon");
 const handler = `export function renew(status, state, send) {
@@ -116,9 +116,11 @@ function scripted(cwd: string, epic: string, scenario: string) {
         view = call(submitted.next.split(" ").slice(2));
         continue;
       }
-      case "accept":
+      case "verify":
         assert(validTrace(JSON.parse(readFileSync(join(cwd, view.latestArtifact), "utf8"))));
-        call([...args, "--text", "Verified one request and preserved action on denial."]);
+        assert.deepEqual(view.template, { submissionId: view.submission.id, checks: { resume: null, denial: null } });
+        const decision = call([...args, "--file", file("checks.json", renewalChecks("ui", view.submission.id))]);
+        assert.equal(decision.state, "accepted");
         break;
       case "close": {
         const trace = exercise();

@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { renewalChecks } from "./renewal";
 import original from "./session-renewal.json";
 
 assert(process.argv[2], "Pass the 9.1.0 launcher");
@@ -70,7 +71,7 @@ for (const scenario of ["draft", "returned", "closed", "review"]) {
         call(candidate, "lead", ["pilot", "close", id, "--file", historical], "historical");
         run(candidate, "reopen", "--task", "ui", "--text", "Verify again.");
         const fresh = run(candidate, "submit", "--task", "ui", "--file", file);
-        run(candidate, "accept", "--task", "ui", "--ref", fresh.submission, "--text", "Checked again.");
+        run(candidate, "accept", "--task", "ui", "--ref", fresh.submission, "--file", save("checks.json", renewalChecks("ui", fresh.submission)));
         call(candidate, "lead", ["pilot", "close", id, "--file", historical], "journey");
         assert.equal(run(candidate, "resume").featureProof, null);
       } else {

@@ -4,7 +4,7 @@ The agent running the epic acts as lead. It owns the plan, assigns ready work, r
 
 ## Install the skill
 
-For the 10.0.0-rc.1 candidate, use the skill included with that exact CLI. [Back up the shared tracker and upgrade every writer together](commands.md#upgrading-from-910).
+For 10.0.0-rc.2, use the skill bundled with that CLI. [Back up the shared tracker and upgrade every writer together](commands.md#upgrading-from-910).
 
 Run `trekoon skills install` in the project. It writes the instructions under `.agents/skills/trekoon/`. If your editor needs a link, choose its name, for example:
 
@@ -32,7 +32,7 @@ Agents pass `--toon` on CLI calls. Inspect the saved plan with `epic show <epic-
 
 | Participant | At the start of work | After implementation |
 | --- | --- | --- |
-| Lead | Issue the lead role once. Resume with that role and assign a ready task. To take the task yourself, use `pilot self` with `--summary` and then `pilot claim` with `--summary` for the brief and template. | Inspect the submitted artifact and evidence. Return a specific criterion or accept the exact submission. Deliver its result to dependent workers. |
+| Lead | Issue the lead role once. Assign ready tasks and launch workers through the host. To take the task yourself, use `pilot self` with `--summary` and then `pilot claim` with `--summary` for the brief and template. | Inspect the submitted artifact and evidence. Run focused checks where needed. Record each result with `pilot verify`. Deliver its result to dependent workers. |
 | Worker | Receive the epic ID, task ID and path to your private role file. Claim the assignment to read its brief. | Verify planned subtasks and submit the artifact, current criteria revision, and evidence for each criterion. Address returns in a new submission. |
 | Independent reviewer | Receive a reviewer role scoped to the task. | Inspect the submitted revision and record the review against its submission ID. |
 
@@ -40,7 +40,9 @@ Set `TREKOON_ROLE_FILE` to the participant’s own file outside Git. Keep role c
 
 Use `--quality strict --dry-run` then `--quality strict --summary` with the same JSON file. Compare the fingerprints before assigning work. Follow `data.guidance`. Fill the claim’s `data.template` for submission. For extra steps, use `pilot resume <epic-id> --view guided`. A reviewer must record `--decision approve` or `--decision request-changes --criterion <id>` with the reason and exact submission ID. Keep the same request ID when retrying an unchanged write.
 
-The lead closes the epic when all tasks have been accepted and every feature criterion has proof. The [command reference](commands.md#pilot) gives the commands and file formats. The installed skill has the [planning example](../.agents/skills/trekoon/reference/planning.md) and [execution instructions](../.agents/skills/trekoon/reference/execution.md).
+In the lead’s brief template keep `submissionId` and replace each null with `{"pass":"observed result"}` or `{"fix":"failure and correction"}`. Run `pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json`. If any check fails, wake the same worker to resume, fix, retest and resubmit. Repeat every check on the new revision. Deliver accepted results to dependent workers.
+
+Once all tasks pass, the lead tests the whole feature and closes with fresh proof for every feature criterion. The [command reference](commands.md#pilot) gives the commands and file formats. The installed skill has the [planning example](../.agents/skills/trekoon/reference/planning.md) and [execution instructions](../.agents/skills/trekoon/reference/execution.md).
 
 ## Answer a board question
 

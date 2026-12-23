@@ -18,6 +18,18 @@ The single task gets a supplied contract. The three-task example adds the API an
 - Failure includes a bad submission, negative review and return. Recovery covers the corrected submission, stale acceptance attempt, reread, fresh review and acceptance. Execution includes setup, delivery, integrated proof and confirmation.
 - A reread repeats an identical read command. The two retries are the corrected submission and corrected acceptance. Full create and summary isolate field selection with the same quality checks. Neither comparison row adds to totals.
 
+## Per-criterion verification at `da90fa07`
+
+All three builds ran the same 20-task delegated renewal scenario. For `4a06e97b`, use the benchmark script from that commit. The lead used one verification command per decision. See the [live worker trials](delegation.md) for how the lead handled a regression.
+
+| Build | Calls | JSON tokens | TOON tokens |
+| --- | ---: | ---: | ---: |
+| 9.1.0 | 120 | 38,392 | 40,324 |
+| Before verification, `4a06e97b` | 119 | 32,195 | 34,455 |
+| Checked submissions, `da90fa07` | 119 | 31,988 | 34,131 |
+
+Reply tokens stayed within 1% of the previous build in both formats. The small difference can vary with generated IDs. These counts exclude the checklist input and the work of inspecting evidence.
+
 ## Compact replies at `75fc269b`
 
 The benchmark fails if the 20-task delegated run uses as many tokens as 9.1.0 or more in either encoding. It also checks that the worker can fill the template from the first claim and that the reviewer and lead see the intended submission ID.
