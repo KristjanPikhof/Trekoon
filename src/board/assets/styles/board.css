@@ -1075,8 +1075,10 @@ textarea,
   .frame-tabs {gap: 10px; padding: 0 10px}
   #board-shell .frame-tabs button {font-size: 12px; height: 40px}
 }
-@media (max-width: 600px) {
+@media (max-width: 690px) {
   #board-shell .frame-top {grid-template-columns: auto minmax(0,1fr) auto}
+}
+@media (max-width: 600px) {
   .frame-brand span:last-child, .frame-search kbd {display: none}
   .frame-tabs {justify-content: space-between; gap: 2px; padding-inline: 6px}
   #board-shell .frame-action {height: 36px; width: 36px}

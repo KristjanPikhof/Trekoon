@@ -15,7 +15,7 @@ function render({ theme }) {
   return `<a href="#board-runtime-root" class="reader-skip" data-skip-content>Skip to content</a>
     <header class="frame-top">
       <div>
-        <button class="frame-brand" data-nav="epics" title="All epics"><span class="frame-logo">T</span><span>Trekoon</span></button>
+        <button class="frame-brand" data-nav="epics" aria-label="Trekoon, all epics" title="All epics"><span class="frame-logo">T</span><span>Trekoon</span></button>
         <button class="frame-action" data-toggle-sidebar aria-controls="epic-sidebar" aria-label="Toggle epic sidebar" title="Toggle epic sidebar">${frameIcon("sidebar")}</button>
       </div>
       <div class="frame-search">${frameIcon("search")}<div data-search-host></div><kbd>/</kbd></div>

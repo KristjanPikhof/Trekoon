@@ -52,6 +52,7 @@
 .thread-feedback:not(:empty) {margin-top: 7px}
 .thread-new {position: absolute; top: 8px; z-index: 1; align-self: center}
 .task-conversation .thread-new {top: -38px; inset-inline-end: 12px}
+.task-conversation:has([data-thread-latest]:not([hidden])) > h3 {padding-inline-end: 116px}
 .thread-new button {background: var(--picked); border: 1px solid var(--fill); color: var(--accent); box-shadow: 0 2px 6px #0002}
 @media(max-width: 875px) {
   .thread-feed {padding-inline: 11px}
