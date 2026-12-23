@@ -58,7 +58,9 @@ describe("board navigation and scoped search", () => {
 });
 
 test("keeps one live count and one selected tab as progress, total and closure change", () => {
-  const target = { innerHTML: "" };
+  const phase = { dataset: {}, textContent: "" };
+  const count = { textContent: "" };
+  const target = { innerHTML: "", querySelector: () => ({ children: [phase, count] }) };
   const heading = createEpicHeader().mount(target);
   const title = "A long epic title with <shared> changes & details".repeat(4);
   for (const [pane, view, tab, completed, total, status] of [
@@ -77,8 +79,8 @@ test("keeps one live count and one selected tab as progress, total and closure c
     expect(markup.match(/<h1 /g)).toHaveLength(1);
     expect(markup.match(/role="status"/g)).toHaveLength(1);
     expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(markup).toContain(status);
-    expect(markup).toContain(`${completed}/${total} accepted`);
+    expect(phase.textContent).toBe(status);
+    expect(count.textContent).toBe(`${completed}/${total} accepted`);
     expect(markup).not.toContain("frame-meter");
     expect(markup).toMatch(new RegExp(`aria-current="page"[^]*?</svg></span>${tab}</button>`));
     const rail = { innerHTML: "" };

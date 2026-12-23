@@ -40,23 +40,39 @@ export function createRail() {
     <hr><button data-pane="archive" aria-label="Archived epics" title="Archived epics" ${state.pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
 }
 
+function renderHeading({ state, workspaceName }) {
+  const epic = state.screen === "tasks" && state.selectedEpic;
+  const title = escapeHtml(epic ? epic.title : state.pane === "archive" ? "Archived epics" : "All epics");
+  return `<div class="frame-crumb">
+    <button data-nav="epics" class="frame-project" title="All epics">${frameIcon("folder")}<span>${escapeHtml(workspaceName)}</span></button>
+    <span class="frame-slash">/</span>
+    <span class="frame-symbol">${frameIcon(epic ? "layers" : "grid")}</span>
+    <h1 tabindex="-1" title="${title}">${title}</h1>
+    ${epic ? '<div class="frame-progress" role="status" aria-atomic="true"><span class="frame-state"></span><span></span></div>' : ""}
+  </div>
+  ${epic ? `<nav class="frame-tabs" aria-label="Epic views">${renderTabs(state)}</nav>` : ""}`;
+}
+
 export function createEpicHeader() {
-  return createSimpleComponent(({ state, workspaceName }) => {
-    const epic = state.screen === "tasks" && state.selectedEpic;
-    const title = escapeHtml(epic ? epic.title : state.pane === "archive" ? "Archived epics" : "All epics");
-    const status = epic && epicStatus(epic);
-    return `<div class="frame-crumb">
-      <button data-nav="epics" class="frame-project" title="All epics">${frameIcon("folder")}<span>${escapeHtml(workspaceName)}</span></button>
-      <span class="frame-slash">/</span>
-      <span class="frame-symbol">${frameIcon(epic ? "layers" : "grid")}</span>
-      <h1 tabindex="-1" title="${title}">${title}</h1>
-      ${epic ? `<div class="frame-progress" role="status" aria-atomic="true">
-        <span class="frame-state" data-phase="${status.phase}">${status.label}</span>
-        <span>${progressText(epic)}</span>
-      </div>` : ""}
-    </div>
-    ${epic ? `<nav class="frame-tabs" aria-label="Epic views">${renderTabs(state)}</nav>` : ""}`;
-  });
+  const heading = createSimpleComponent(renderHeading);
+  let container;
+  return {
+    mount(el) { container = el; heading.mount(el); return this; },
+    update(props) {
+      // Keep the live region and focused tab mounted while the numbers change.
+      heading.update(props);
+      const progress = container.querySelector(".frame-progress");
+      if (!progress) return;
+      const epic = props.state.selectedEpic;
+      const { phase, label } = epicStatus(epic);
+      const count = progressText(epic);
+      const [status, total] = progress.children;
+      status.dataset.phase = phase;
+      if (status.textContent !== label) status.textContent = label;
+      if (total.textContent !== count) total.textContent = count;
+    },
+    unmount() { heading.unmount(); container = null; },
+  };
 }
 
 export function createTopBar() {
