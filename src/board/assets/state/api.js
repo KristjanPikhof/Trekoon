@@ -6,6 +6,8 @@
  * reverts on error.
  */
 
+export const BOARD_SESSION_HELP = "Board access expired. Run trekoon board open in this project to reopen the board.";
+
 function cloneSnapshot(snapshot) {
   if (typeof structuredClone === "function") {
     return structuredClone(snapshot);
@@ -213,7 +215,7 @@ async function readJsonPayload(response) {
 
 function buildRequestError(method, path, response, payload) {
   const code = payload?.error?.code;
-  const routeMessage = payload?.error?.message;
+  const routeMessage = response.status === 401 ? BOARD_SESSION_HELP : payload?.error?.message;
   const message = routeMessage
     ? `${method} ${path} failed (${response.status}${code ? ` ${code}` : ""}): ${routeMessage}`
     : `${method} ${path} failed with ${response.status} ${response.statusText || "unknown error"}`;
@@ -837,7 +839,7 @@ export function subscribeSnapshotStream(model, options) {
     consecutiveErrors += 1;
     if (model.store && typeof model.store === "object") {
       const existing = model.store.notice;
-      const disabled = consecutiveErrors >= 5;
+      const disabled = eventSource.readyState === 2 || consecutiveErrors >= 5;
       model.store.liveConnection = disabled ? "disabled" : "reconnecting";
       const nextCode = disabled ? "live_updates_disabled" : "live_updates_disconnected";
       if (!existing || existing.code !== nextCode) {
@@ -846,7 +848,7 @@ export function subscribeSnapshotStream(model, options) {
           code: nextCode,
           title: disabled ? "Live updates disabled" : "Live updates disconnected",
           message: disabled
-            ? "Refresh the board to resume live updates from other sessions."
+            ? "Refresh the board to resume live updates. If access expired, run trekoon board open in this project."
             : "Reconnecting to the server. Changes from other sessions may be delayed.",
         };
         if (typeof rerender === "function") rerender();

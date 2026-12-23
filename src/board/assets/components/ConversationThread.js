@@ -1,3 +1,4 @@
+import { BOARD_SESSION_HELP } from "../state/api.js";
 import { renderConversationFeed } from "./ConversationFeed.js";
 
 const EPIC_LEAD = { kind: "lead", name: "lead" };
@@ -117,7 +118,7 @@ export function createConversationThread({ api, model }) {
   }
 
   function showLoadError(error) {
-    loadStatus.firstChild.textContent = error?.status === 401 ? "Board access expired." : "Couldn’t load the conversation.";
+    loadStatus.firstChild.textContent = error?.status === 401 ? BOARD_SESSION_HELP : "Couldn’t load the conversation.";
     loadStatus.querySelector("button").hidden = false;
     loadStatus.hidden = false;
   }
@@ -208,6 +209,7 @@ export function createConversationThread({ api, model }) {
         const changed = error?.code === "precondition_failed";
         const forbidden = error?.status === 401 || error?.status === 403;
         finish(changed ? "The recipient changed. Review the recipient before sending again."
+          : error?.status === 401 ? BOARD_SESSION_HELP
           : forbidden ? "Board access denied. Reopen the authenticated board to send."
           : "Send failed. Your draft is here. Retry when you’re ready.", false, !changed && !forbidden);
       },

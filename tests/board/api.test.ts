@@ -46,6 +46,17 @@ function waitForQueueTurn() {
   return new Promise((resolve) => setTimeout(resolve, 5));
 }
 
+test("expired access explains how to reopen without echoing the server message", async () => {
+  globalThis.fetch = (async () => Response.json({
+    ok: false, error: { code: "unauthorized", message: "private-message" },
+  }, { status: 401 })) as unknown as typeof fetch;
+  const api = createApi(createStore({}), { rerender() {} });
+  await expect(api.readConversation("epic")).rejects.toMatchObject({
+    status: 401, code: "unauthorized",
+    message: expect.stringMatching(/^GET .*401.*trekoon board open/),
+  });
+});
+
 describe("mutation queue", () => {
   test("flush resolves after the pending mutation queue drains", async () => {
     let resolveRequest: (value?: { snapshot?: Snapshot }) => void = () => {};
