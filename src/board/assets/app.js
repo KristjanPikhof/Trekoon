@@ -151,7 +151,6 @@ export async function bootBoard(appElement) {
     const model = createStore(snapshotPayload);
     const slots = createBoardShell(appElement);
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName || "Repository";
-    const reader = createReadingWorkspace(slots.reader);
     const boardSearch = createBoardSearch();
     const preserveScroll = createBoardScroll(slots.tasksRoot);
 
@@ -475,6 +474,7 @@ export async function bootBoard(appElement) {
 
     const api = createApi(model, { rerender });
 
+    const reader = createReadingWorkspace(slots.reader, api);
     const thread = createConversationThread({ api, model }).mount(reader.threadHost);
 
     // Subscribe to /api/snapshot/stream so external CLI writes (picked up by

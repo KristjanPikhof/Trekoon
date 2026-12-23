@@ -600,6 +600,10 @@ export function createApi(model, options) {
       return true;
     },
 
+    readClosure(epicId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/closure`);
+    },
+
     readConversation(epicId) {
       return request(`/api/epics/${encodeURIComponent(epicId)}/conversation`);
     },

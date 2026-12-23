@@ -7,7 +7,7 @@ import { renderConversationFeed } from "../../src/board/assets/components/Conver
 import { composerSubmitLabel, restoreEntryFocus } from "../../src/board/assets/components/ConversationThread.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { renderPlan, renderTaskReadingSummary } from "../../src/board/assets/components/ReadingWorkspace.js";
+import { renderTaskReadingSummary } from "../../src/board/assets/components/ReadingWorkspace.js";
 
 const scope = { epic: { id: "e", title: "Door trial", progress: { tasks: {} } }, snapshot: { tasks: [] } };
 const original = {
@@ -18,7 +18,7 @@ const reply = {
   ...original, id: "hold/answer", kind: "reply", replyTo: "hold", author: "Mira", text: "Trial finished", createdAt: 200,
 };
 
-test("a waiting task names its own owner separately from the prerequisite in both reading views", () => {
+test("a waiting task names its own owner separately from the prerequisite in the task summary", () => {
   const mobile = { id: "mobile", title: "Restore on mobile", description: "Restore the saved position.", subtasks: [] };
   const matching = { ...mobile, id: "matching", title: "Match paragraphs" };
   const active = { state: "in_progress", owner: "Mira", unfinishedPrerequisiteIds: [], holds: [] };
@@ -26,10 +26,6 @@ test("a waiting task names its own owner separately from the prerequisite in bot
   const epic = { taskIds: [mobile.id, matching.id], progress: { tasks: { mobile: waiting, matching: active } } };
   const nodes = new Map([[mobile.id, mobile], [matching.id, matching]]);
 
-  const plan = renderPlan(epic, mobile, nodes);
-  const mobileRow = plan.match(/data-scope-task="mobile"[^]*?<\/button>/)?.[0];
-  expect(mobileRow).toContain("<small>Owned by Leo</small><small>Waiting on Match paragraphs</small>");
-  expect(mobileRow).not.toContain("Mira");
   const summary = renderTaskReadingSummary(epic, mobile, nodes);
   expect(summary).toContain("Waiting · Owned by Leo");
   expect(summary).toContain('<p class="reader-reason">Waiting on Match paragraphs</p>');

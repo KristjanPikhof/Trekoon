@@ -288,3 +288,22 @@ button, input, textarea, select, summary {font-family: inherit}
     vertical-align: middle;
   }
 }
+
+.reader-plan-inner {font-size: 14px; line-height: 1.55; overflow-wrap: anywhere}
+.reader-plan-inner .reader-summary {font-size: 15px; color: var(--text)}
+.reader-plan-inner h3 {color: var(--text); font-size: 15px; margin: 24px 0 6px}
+.reader-plan-inner ul {margin: 0; padding: 0; list-style: none}
+.reader-plan-inner li {border-bottom: 1px solid var(--line); padding-block: 9px; white-space: pre-line}
+.reader-plan-inner li div {color: var(--muted); font-size: 13px}
+.reader-plan-inner li > div:has(+ div) {display: inline; margin-inline-start: 10px}
+.reader-plan-inner .overview-link {padding: 0; min-height: 24px; font-size: inherit; text-align: left; color: var(--accent)}
+.reader-plan-inner .overview-link:hover {text-decoration: underline}
+.reader-plan-inner .overview-result {margin-top: 20px; border-left: 3px solid var(--amber); border-radius: 0 8px 8px 0; background: var(--panel); padding: 14px 18px}
+.overview-result[data-phase=closed] {border-left-color: var(--green)}
+.overview-result > h3 {margin-top: 0}
+.overview-result p {margin-block: 8px; white-space: pre-line}
+.overview-result a {color: var(--accent)}
+@media (max-width: 720px) {
+  .reader-plan-inner .overview-link {min-height: 36px}
+  .reader-plan-inner li > div:has(+ div) {display: block; margin-inline-start: 0}
+}

@@ -1,0 +1,67 @@
+import { expect, test } from "bun:test";
+
+// @ts-expect-error The browser component is plain JavaScript.
+import { renderOverview } from "../../src/board/assets/components/Overview.js";
+import { buildBoardSnapshot } from "../../src/board/snapshot";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { openWorksheetFixture } from "./worksheet-fixture";
+
+test("Overview names the next actor and keeps each prerequisite addressable", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("returned");
+    const snapshot = buildBoardSnapshot(new TrackerDomain(f.db));
+    const epic = snapshot.epics.find(row => row.id === f.id)!;
+    const question = { kind: "question", recipient: "Luna", recipientKind: "owner", id: "q",
+      text: "Which <paper> size?", taskId: f.ids.export };
+    const pending = renderOverview(epic, snapshot, { messages: [question] });
+    expect(pending).toContain("Luna · Which &lt;paper&gt; size?");
+    expect(pending).toContain("Rae awaiting submission");
+    expect(pending).toContain("Move the last exercise onto a new page.");
+    expect(pending).toContain("Ready to assign");
+    const blocked = pending.split("Publish the teacher guide")[1].split("</li>")[0];
+    for (const id of [f.ids.preview, f.ids.save]) expect(blocked).toContain(`data-task-id="${id}"`);
+
+    f.advanceTo("corrected");
+    const next = buildBoardSnapshot(new TrackerDomain(f.db));
+    const html = renderOverview(next.epics.find(e => e.id === f.id), next,
+      { messages: [question, { kind: "reply", replyTo: "q" }] });
+    expect(html).not.toContain("Which");
+    expect(html).toContain("Approved by Rae · Awaiting lead acceptance");
+    expect(html).not.toContain("Rae awaiting submission");
+    expect(html).not.toContain("Move the last exercise");
+  } finally { f.close(); }
+});
+
+test("only the lead closes the worksheet and task proof stays separate from integrated proof", () => {
+  const f = openWorksheetFixture({ discussion: false });
+  try {
+    const read = () => {
+      const snapshot = buildBoardSnapshot(new TrackerDomain(f.db));
+      const epic = snapshot.epics.find(e => e.id === f.id)!;
+      return { snapshot, epic };
+    };
+    f.advanceTo("accepted");
+    const before = read();
+    const waiting = renderOverview(before.epic, before.snapshot, { messages: [] });
+    expect(waiting).toContain("Awaiting lead closure");
+    expect(waiting).toContain("2026-12-23T16:41:49.000Z");
+    expect(waiting).not.toContain("Closed by");
+
+    f.advanceTo("closed");
+    const { epic, snapshot } = read();
+    const closure = { ...epic.pilot?.closure,
+      proof: { print: { status: "available", href: "/api/epics/one/closure/1/files/0", label: "print.txt" } } };
+    const html = renderOverview(epic, snapshot, { messages: [], closure });
+    for (const text of ["Closed by lead", "2026-12-23T16:48:18.000Z", "Physical printers were not tested.",
+      "Worksheet build 3", "Integrated checks", "Download print.txt", "Last acceptance", f.ids.publish, "View full activity"]) {
+      expect(html).toContain(text);
+    }
+    const legacy = { ...epic, pilot: { ...epic.pilot, closure: null } };
+    expect(renderOverview(legacy, snapshot, { messages: [] })).toContain("Lead closure evidence unavailable");
+    const plain = snapshot.epics.find(e => e.id === f.ordinary.id)!;
+    const ordinary = renderOverview(plain, snapshot, { messages: [] });
+    expect(ordinary).not.toContain("lead closure");
+    expect(ordinary).toContain("Save reading position");
+  } finally { f.close(); }
+});
