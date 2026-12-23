@@ -227,6 +227,30 @@ function createMockSearchInput() {
 }
 
 describe("board URL/store integration", () => {
+  test("All epics and archive share pending search while each epic keeps its own task query", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    globalThis.window = createMockWindow().window as unknown as Window & typeof globalThis;
+    const model = createStore(createSnapshot());
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model);
+    actions.openEpic("epic-1");
+    actions.updateSearch("Luna");
+    actions.showEpics();
+    expect(model.store.search).toBe("");
+    actions.updateSearch("handbook");
+    actions.setPane("archive");
+    expect(model.store.search).toBe("handbook");
+    expect(window.location.hash).toContain("search=handbook");
+    actions.updateSearch("autumn");
+    actions.showEpics();
+    expect(model.store.search).toBe("autumn");
+    actions.openEpic("epic-2");
+    expect(model.store.search).toBe("");
+    actions.openEpic("epic-1");
+    expect(model.store.search).toBe("Luna");
+    cleanup();
+  });
+
   test("Changed survives filters, windows, views and a deep-link reload until navigation out of the epic", () => {
     globalThis.document = createMockDocument();
     globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;

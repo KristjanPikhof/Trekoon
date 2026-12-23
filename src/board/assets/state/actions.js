@@ -217,7 +217,6 @@ export function createBoardActions(options) {
         screen: "epics",
         pane: "conversation",
         focusTaskId: null,
-        search: "",
         selectedTaskId: null,
         selectedSubtaskId: null,
         taskModalOpen: false,
@@ -225,7 +224,7 @@ export function createBoardActions(options) {
     },
     setPane(pane, selection = {}) {
       if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
-      transition({ pane, ...(pane === "archive" ? { screen: "epics", search: "" } : {}), ...selection });
+      transition({ pane, ...(pane === "archive" ? { screen: "epics" } : {}), ...selection });
     },
     scopeTask(id) {
       const task = id ? getTaskById(id) : null;
