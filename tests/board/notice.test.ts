@@ -88,6 +88,15 @@ describe("board notice", () => {
     expect(getHtml()).toContain(">Warning</p>");
   });
 
+  test("keeps stale-link guidance dismissible without offering a mutation retry", () => {
+    const { container, getHtml } = createMockContainer();
+    createNotice().mount(container).update({
+      notice: { code: "invalid_link", type: "warning", message: "Choose another epic." },
+    });
+    expect(getHtml()).toContain('data-action="dismiss-notice"');
+    expect(getHtml()).not.toContain("data-board-notice-retry");
+  });
+
   test("rebinds retry handlers for repeated identical notices", () => {
     const { container, clickRetry } = createMockContainer();
     const notice = createNotice().mount(container);

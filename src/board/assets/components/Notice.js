@@ -52,6 +52,8 @@ export function createNotice() {
         return;
       }
 
+      const retryLabel = typeof notice.retryLabel === "string" ? notice.retryLabel.trim() : "";
+      const persistent = notice.code === "invalid_link" || notice.code === "live_updates_disabled";
       const tone = ["error", "warning"].includes(notice.type) ? notice.type : "success";
       const defaultTitle = { error: "Action blocked", warning: "Warning", success: "Saved" };
       const noticeTitle = typeof notice.title === "string" && notice.title.trim().length > 0
@@ -67,9 +69,8 @@ export function createNotice() {
             <div class="board-toast__content">
               <p class="board-toast__title" id="board-notice-title">${escapeHtml(noticeTitle)}</p>
               <p class="board-toast__message">${escapeHtml(notice.message)}</p>
-              ${typeof notice.retryLabel === "string" && notice.retryLabel.trim().length > 0
-    ? `<button type="button" class="${buttonClasses()}" data-board-notice-retry>${escapeHtml(notice.retryLabel.trim())}</button> <button type="button" class="${buttonClasses()}" data-action="dismiss-notice">Dismiss</button>`
-    : ""}
+              ${retryLabel ? `<button type="button" class="${buttonClasses()}" data-board-notice-retry>${escapeHtml(retryLabel)}</button>` : ""}
+              ${retryLabel || persistent ? `<button type="button" class="${buttonClasses()}" data-action="dismiss-notice">Dismiss</button>` : ""}
             </div>
           </section>
         </div>
@@ -84,7 +85,7 @@ export function createNotice() {
       if (retryButton && typeof retryButton.addEventListener === "function" && typeof onRetry === "function") {
         retryButton.addEventListener("click", onRetry);
       }
-      if (!retryButton && typeof onDismiss === "function") {
+      if (!persistent && !retryButton && typeof onDismiss === "function") {
         dismissTimer = setTimeout(() => {
           onDismiss();
           dismissTimer = null;
