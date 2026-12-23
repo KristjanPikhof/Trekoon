@@ -69,7 +69,7 @@ function renderGroup(group, { selectedEpic, selectedTask, store }) {
   const cards = collapsed ? "" : items.map(item => renderTaskCard({
     ...item, list, selected: selectedTask?.id === item.task.id,
     tagged: status === "needs" || !status, descriptions: store.boardOptions.descriptions,
-    reviewed: Boolean(selectedEpic.pilot), canDrag: Boolean(dropStatus), isMutating: store.isMutating,
+    reviewed: Boolean(selectedEpic.pilot), canDrag: store.boardOptions.group !== "assignee", isMutating: store.isMutating,
   })).join("");
   return `<section class="task-group${collapsed ? " is-collapsed" : ""}" data-status="${escapeHtml(status ?? "person")}" aria-label="${escapeHtml(label)}">
     ${heading}
