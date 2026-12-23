@@ -5,7 +5,7 @@ export const STATUS = {
 };
 const ATTENTION = ["reopened", "returned", "paused"];
 const ORDINARY = ["todo", "in_progress", "blocked", "done"];
-const REVIEWED = ["waiting", "needs", "draft", "ready", "assigned", "in_progress", "review", "accepted"];
+const REVIEWED = ["waiting", "needs", "assigned", "in_progress", "review", "draft", "ready", "accepted"];
 
 export function boardOptions(raw) {
   return {
@@ -31,7 +31,7 @@ export function groupTasks(store, epic) {
   const { group, sort, filter, hideAccepted, collapsed } = store.boardOptions;
   const { tasks, subtasks } = store.snapshot;
   const pilot = epic.pilot;
-  const plan = new Map(pilot?.tasks.map((task, index) => [task.id, { task, index }]));
+  const plan = new Map(pilot?.tasks?.map((task, index) => [task.id, { task, index }]));
   const titles = new Map([...tasks, ...subtasks].map(task => [task.id, task.title]));
   const groups = new Map();
   const order = pilot ? REVIEWED : ["waiting", ...ORDINARY];
@@ -52,16 +52,17 @@ export function groupTasks(store, epic) {
     if (!pilot && status === "ready") status = "todo";
     const category = ATTENTION.includes(status) ? "needs" : status;
     const changed = store.changedTaskIds.has(task.id);
-    if (hideAccepted && (status === "accepted" || status === "done")) continue;
-    if (filter !== "all" && !(filter === "changed" ? changed : filter === category || filter === status)) continue;
+    const complete = status === "accepted" || status === "done";
+    const matches = filter === "all" || (filter === "changed" ? changed : filter === category || filter === status);
     const owner = progress ? progress.owner : pilot ? work?.worker : task.owner;
     const reason = status === "review" ? reviewNext(work?.review)
       : status === "waiting" && prerequisites.length ? null : progress?.reason;
-    if (query && ![task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
-      ...prerequisites, ...work?.blockers ?? [], ...work?.criteria?.map(item => item.outcome) ?? []]
-      .some(value => value?.toLowerCase().includes(query))) continue;
+    const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
+      ...prerequisites, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
+      .some(value => value?.toLowerCase().includes(query));
 
     const key = group === "assignee" ? owner || "" : group === "detailed" ? status : category;
+    if (!matches || !found || (hideAccepted && complete)) continue;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({
       task, status, owner, reason, prerequisites, changed,

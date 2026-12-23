@@ -1175,7 +1175,7 @@ textarea,
 .task-board .is-collapsed {flex: 0 0 36px; padding: 7px}
 #board-shell .task-board .is-collapsed .task-heading {writing-mode: vertical-rl; padding: 0}
 .task-board .is-collapsed .task-badge {padding: 6px 1px; white-space: nowrap}
-.task-board .task-items {display: grid; gap: 7px; overflow: auto; min-height: 0; overscroll-behavior: contain}
+.task-board .task-items {display: grid; grid-auto-rows: max-content; gap: 7px; overflow: auto; min-height: 0; overscroll-behavior: contain}
 .task-board .task-group:only-child:not(.is-collapsed) {max-width: none}
 .task-board .task-group:only-child .task-items {grid-template-columns: repeat(auto-fill, minmax(min(252px, 100%), 1fr)); align-items: start}
 .task-empty-group {padding: 12px; color: var(--dim); font-size: 12px}
@@ -1225,8 +1225,11 @@ textarea,
 .task-labels span:last-child {text-align: right}
 
 /* Urgent work precedes long waiting queues when the lanes cannot fit side by side. */
+.task-board:has(.task-group:nth-child(5)) .task-group[data-status="waiting"],
+.task-list .task-group[data-status="waiting"]:has(.board-list-row:nth-child(10)) {order: 1}
 @container (max-width: 935px) {
   .task-group[data-status="waiting"] {order: 1}
+  .task-group:is([data-status="draft"], [data-status="ready"]) {order: 2}
   .task-board {gap: 7px; padding-inline: 10px}
   .task-board .task-group:not(.is-collapsed) {flex-basis: max(206px, (100cqw - 38px)/3)}
 }
