@@ -102,6 +102,23 @@ describe("board state store reconciliation", () => {
     } finally { f.close(); }
   });
 
+  test("a delayed save cannot undo a live move or its progress, even at the same timestamp", () => {
+    const records = (version: number, status: string) => ({
+      generatedAt: 200,
+      epics: [{ id: "e", version: 1, progress: { phase: "current", tasks: { t: { activityVersion: version, state: status } } } }],
+      tasks: [{ id: "t", epicId: "e", version, status }],
+      subtasks: [{ id: "s", taskId: "t", version, status }],
+    });
+    const model = createStore(records(2, "todo"));
+    model.applySnapshotDelta(records(3, "in_progress"));
+    const delayed = records(2, "todo");
+    model.applySnapshotDelta({ ...delayed, tasks: [...delayed.tasks, { id: "other", epicId: "e", version: 1 }] });
+    expect(model.getTaskById("t").version).toBe(3);
+    expect(model.getSubtaskById("s").version).toBe(3);
+    expect(model.getBoardState().selectedEpic.progress.tasks.t.state).toBe("in_progress");
+    expect(model.getTaskById("other")).toBeTruthy();
+  });
+
   test("duplicate, stale and cross-repository updates do not erase or spread markers", () => {
     globalThis.localStorage = createMockStorage() as Storage;
     const snapshot = (repositoryId: string, version: number) => ({

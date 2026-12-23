@@ -277,6 +277,16 @@ export function normalizeSnapshot(rawSnapshot) {
   };
 }
 
+// A queued response may arrive after a newer stream event. Task activity can
+// advance an epic's progress without changing the epic row itself.
+function isOlderRecord(current, incoming) {
+  if (current.version > incoming.version || current.pilot?.version > incoming.pilot?.version ||
+      current.conversationVersion > incoming.conversationVersion) return true;
+  const tasks = current.progress?.tasks;
+  if (!tasks || !incoming.progress?.tasks) return false;
+  return Object.entries(incoming.progress.tasks).some(([id, next]) => tasks[id]?.activityVersion > next.activityVersion);
+}
+
 function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
   const deletedIdSet = new Set(deletedIds);
   const nextRecords = existingRecords.filter((record) => !deletedIdSet.has(record.id));
@@ -294,8 +304,7 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
       continue;
     }
 
-    // The steering reply and an external worker's SSE update can arrive out of order.
-    if (nextRecords[existingIndex].pilot?.version > record.pilot?.version) continue;
+    if (isOlderRecord(nextRecords[existingIndex], record)) continue;
     nextRecords[existingIndex] = record;
   }
 
