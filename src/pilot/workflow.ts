@@ -157,6 +157,7 @@ export interface PilotOverview {
     state: string;
     revision: number;
     updatedAt?: number;
+    publicReplyCount?: number;
     reopenReason?: string;
     criteria: readonly Criterion[];
     blockers: string[];
@@ -211,6 +212,15 @@ function addPublicHistory(overview: PilotOverview, state: Workflow): void {
     task.updatedAt = event.at;
     if (["reopen", "criteria", "plan changed"].includes(event.action)) task.reopenReason = event.detail;
     if (event.action === "submit" || event.action === "return") delete task.reopenReason;
+  }
+  // Steering replies live in the pilot log, separately from ordinary board replies.
+  for (const message of state.messages) {
+    if (message.kind !== "instruction" || message.sender !== "board user" || message.to !== "lead" ||
+      !message.from.startsWith("human/") || !message.answer || !message.answeredBy) continue;
+    const task = tasks.get(message.from.slice("human/".length));
+    if (!task) continue;
+    task.publicReplyCount = (task.publicReplyCount ?? 0) + 1;
+    task.updatedAt = Math.max(task.updatedAt ?? 0, message.answeredAt ?? 0);
   }
   if (state.closure) {
     const { verifiedBy, observed, revision } = state.closure;

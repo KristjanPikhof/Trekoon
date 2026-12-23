@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { Database } from "bun:sqlite";
 
@@ -33,7 +33,7 @@ import {
   VALID_TRANSITIONS,
   type ValidStatus,
 } from "./types";
-import { conversationVersions } from "./conversation";
+import { conversationActivity } from "./conversation";
 import { assertNonEmpty, normalizeOwner } from "./validation";
 import { collectSearchMatches, summarizeMatches } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
@@ -242,8 +242,13 @@ export class TrackerDomain {
     this.#db = db;
   }
 
-  conversationVersions(): Map<string, number> {
-    return conversationVersions(this.#db);
+  repositoryId(): string {
+    // Worktrees share this file. Never send its local path to a browser.
+    return createHash("sha256").update(this.#db.filename).digest("hex");
+  }
+
+  conversationActivity(): ReturnType<typeof conversationActivity> {
+    return conversationActivity(this.#db);
   }
 
   readPilotOverview(epicId: string, includeHistory = false): PilotOverview | null {
