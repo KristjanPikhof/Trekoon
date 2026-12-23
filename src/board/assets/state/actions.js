@@ -95,6 +95,21 @@ export function createBoardActions(options) {
     searchFocusKeys,
   } = options;
   const { store, persist, getBoardState, getTaskById, syncState } = model;
+  function editedFields(item, form) {
+    if (!item) return null;
+    // Board text can contain redactions. Only send fields the user changed.
+    const updates = {};
+    if (!form.get("__form_id")?.startsWith("task-status:")) {
+      for (const key of ["title", "description"]) {
+        const value = form.get(key)?.trim();
+        if (value !== undefined && value !== item[key].trim().replaceAll("\r\n", "\n")) updates[key] = value;
+      }
+    }
+    const status = normalizeStatus(form.get("status"));
+    if (form.has("status") && status !== item.status) updates.status = status;
+    return Object.keys(updates).length ? updates : null;
+  }
+
   const transition = (patch = {}, options = {}) => {
     const { persistState = true, rerenderBoard = true } = options;
     const boardState = syncState(patch);
@@ -300,15 +315,8 @@ export function createBoardActions(options) {
       transition({ selectedSubtaskId: null, subtaskModalOpen: false }, { persistState: false });
     },
     submitTaskForm(taskId, formData) {
-      const formId = String(formData.get("__form_id") || "");
-      const isStatusOnly = formId.startsWith("task-status:");
-      const updates = isStatusOnly
-        ? { status: normalizeStatus(String(formData.get("status") || "todo")) }
-        : {
-            title: String(formData.get("title") || "").trim(),
-            description: String(formData.get("description") || "").trim(),
-            status: normalizeStatus(String(formData.get("status") || "todo")),
-          };
+      const updates = editedFields(getTaskById(taskId), formData);
+      if (!updates) return;
       // No eager version capture: api.patchTask resolves the If-Match version
       // lazily at queue fire time so back-to-back edits on the same task see
       // the post-success version landed via mutation response or SSE delta.
@@ -319,11 +327,8 @@ export function createBoardActions(options) {
       );
     },
     submitSubtaskForm(subtaskId, formData) {
-      const updates = {
-        title: String(formData.get("title") || "").trim(),
-        description: String(formData.get("description") || "").trim(),
-        status: normalizeStatus(String(formData.get("status") || "todo")),
-      };
+      const updates = editedFields(model.getSubtaskById(subtaskId), formData);
+      if (!updates) return;
       syncState({ selectedSubtaskId: subtaskId });
       api.patchSubtask(
         subtaskId,
