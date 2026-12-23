@@ -15,7 +15,7 @@ export interface BoardStatusChange {
   readonly reason: string | null;
   readonly relatedTaskId?: string;
   readonly submissionNumber?: number;
-  readonly progress?: { before: number; after: number; total: number };
+  readonly progress?: { before: number; after: number; total: number; previousTotal?: number };
 }
 
 /** Only report a transition when the retained event history contains both states. */
@@ -51,6 +51,9 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     .map((submission, index) => [submission.id, { number: index + 1, summary: submission.summary }] as const)));
   const latest = new Map<string, number>();
   const accepted = new Set<string>();
+  // An accepted consumer stops counting until the lead clears its final recheck.
+  const suspended = new Map<string, Set<string>>();
+  const completed = () => accepted.size - suspended.size;
   const plans = [...(state.planHistory ?? []).map(entry => entry.plan), plan];
   let revision = 0;
   let total = Object.keys(plans[0]!.tasks).length;
@@ -62,7 +65,8 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   for (const [index, event] of state.history.entries()) {
     const { task: taskId, detail, action, actor, at: createdAt } = event;
     if (taskId ? !PUBLIC_TASK_ACTIONS.has(action) : !["close", "amend", "resolve"].includes(action)) continue;
-    const before = accepted.size;
+    const before = completed();
+    const previousTotal = total;
     let status = action;
     let reason: string | null = detail || null;
     let relatedTaskId = event.relatedTaskId;
@@ -82,6 +86,7 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {
       submissionNumber = latest.get(taskId);
       accepted.delete(taskId);
+      suspended.delete(taskId);
     } else if (action === "prerequisite reopened") {
       status = "paused";
       // Before related IDs were recorded only a unique matching result is safe.
@@ -91,10 +96,16 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
           detail === "Recheck " + edge.result + " after " + pilot.titles.get(current.tasks[edge.dependsOn]!.id) + " was reopened.");
         if (matches.length === 1) relatedTaskId = current.tasks[matches[0]!.dependsOn]!.id;
       }
+      if (taskId && accepted.has(taskId)) {
+        const holds = suspended.get(taskId) ?? new Set<string>();
+        holds.add(relatedTaskId ?? detail);
+        suspended.set(taskId, holds);
+      }
     } else if (action === "continue") {
       const first = detail.split(" ", 1)[0]!;
       if (Object.hasOwn(state.tasks, first)) {
         relatedTaskId = first;
+        if (taskId && suspended.get(taskId)?.delete(first) && !suspended.get(taskId)?.size) suspended.delete(taskId);
         reason = detail.slice(first.length + 1) || null;
       }
     } else if (action === "amend") {
@@ -110,7 +121,9 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       taskId, status, actor, createdAt, reason,
       ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
       ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
-      ...(complete && before !== accepted.size && { progress: { before, after: accepted.size, total } }),
+      ...(complete && (before !== completed() || previousTotal !== total) && {
+        progress: { before, after: completed(), total, ...(previousTotal !== total && { previousTotal }) },
+      }),
     });
   }
   return changes.sort((a, b) => a.createdAt - b.createdAt);
