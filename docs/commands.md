@@ -50,9 +50,9 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 ### Upgrading from 9.1.0
 
-Pair the **10.0.0-rc.2 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install the candidate for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
+Pair the **10.0.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.0.0 for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
 
-If you already use rc.1, update every writer too. Both candidates use migration 16. Switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
+If you used either release candidate, update every writer even though the migration number stays at 16. Switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
 
 Use `pilot resume` with the saved role. A pending text-only review still needs an explicit verdict on that submission. Historical closures keep their original proof. Reopened work must satisfy current checks. Older epics remain readable.
 

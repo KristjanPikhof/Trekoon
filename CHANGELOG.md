@@ -2,6 +2,14 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.0.0
+
+Trekoon 10 includes the lead review and worker handoff changes from both release candidates. [Back up the tracker and upgrade all writers together](docs/commands.md#upgrading-from-910).
+
+### Fixed
+
+- Standardized the CLI entry path so npm packages the `trekoon` command without a warning.
+
 ## 10.0.0-rc.2
 
 ### Added
