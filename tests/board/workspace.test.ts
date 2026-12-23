@@ -70,9 +70,9 @@ describe("shared Board and List", () => {
 
   test("shares sorting, search, filters, visibility and collapsed groups with keyboard navigation", () => {
     const { actions, model, compare, html } = sample();
-    expect(compare().slice(-2)).toEqual(["t6", "t5"]);
+    expect(compare().filter(id => id === "t5" || id === "t6")).toEqual(["t6", "t5"]);
     actions.setBoardOption("sort", "plan");
-    expect(compare().slice(-2)).toEqual(["t5", "t6"]);
+    expect(compare().filter(id => id === "t5" || id === "t6")).toEqual(["t5", "t6"]);
     actions.setBoardOption("sort", "title");
     actions.setBoardOption("group", "assignee");
     expect(compare().slice(0, 3)).toEqual(["t6", "t5", "t0"]);

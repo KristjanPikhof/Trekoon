@@ -1,5 +1,5 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
-import { boardOptions, groupTasks } from "./task-groups.js";
+import { boardOptions, revealTaskPatch } from "./task-groups.js";
 import { isValidTransition } from "./utils.js";
 
 function normalizeArray(value) {
@@ -432,17 +432,10 @@ export function createBoardActions(options) {
     },
     revealTask(id) {
       const { selectedEpic } = getBoardState();
-      const options = { ...store.boardOptions };
-      const findGroup = (searchQuery, filter = options.filter, hideAccepted = options.hideAccepted) =>
-        groupTasks({ ...store, searchQuery, boardOptions: { ...options, filter, hideAccepted } }, selectedEpic)
-          .find(group => group.items.some(item => item.task.id === id));
-      const target = findGroup("", "all", false);
-      if (!target) return;
-      if (!findGroup("", "all")) options.hideAccepted = false;
-      if (!findGroup("")) options.filter = "all";
-      options.collapsed = options.collapsed.filter(key => key !== target.key);
+      const task = getTaskById(id);
+      if (!task || !selectedEpic || task.epicId !== selectedEpic.id) return;
       cancelPendingSearch({ syncInput: false });
-      transition({ search: findGroup(store.searchQuery) ? store.search : "", boardOptions: options, pane: "tools" });
+      transition(revealTaskPatch(store, selectedEpic, task));
     },
     handleKeydown(event) {
       const boardState = getBoardState();

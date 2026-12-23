@@ -25,14 +25,63 @@ function reviewNext(review) {
   return review?.required ? "Lead assigns reviewer" : "Lead review";
 }
 
+function taskPresentation(store, epic, task, work, titles) {
+  const { group, filter } = store.boardOptions;
+  const query = store.searchQuery;
+  const pilot = epic.pilot;
+  const progress = epic.progress?.tasks?.[task.id];
+  const prerequisites = (progress?.unfinishedPrerequisiteIds ?? []).map(id => titles.get(id) ?? id);
+  let status = progress?.state ?? work?.state ?? task.status;
+  if (status === "active") status = "in_progress";
+  if (status === "blocked" && (pilot || prerequisites.length)) status = "waiting";
+  if (!pilot && status === "ready") status = "todo";
+  const category = ATTENTION.includes(status) ? "needs" : status;
+  const changed = store.changedTaskIds.has(task.id);
+  const complete = status === "accepted" || status === "done";
+  const matches = filter === "all" || (filter === "changed" ? changed : filter === category || filter === status);
+  const owner = progress ? progress.owner : pilot ? work?.worker : task.owner;
+  const reason = status === "review" ? reviewNext(work?.review)
+    : status === "waiting" && prerequisites.length ? null : progress?.reason;
+  const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
+    ...prerequisites, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
+    .some(value => value?.toLowerCase().includes(query));
+
+  const key = group === "assignee" ? owner || "" : group === "detailed" ? status : category;
+  return {
+    key, matches, found, complete,
+    item: { task, status, owner, reason, prerequisites, changed, updatedAt: progress?.updatedAt ?? task.updatedAt },
+  };
+}
+
+function taskTitles({ tasks, subtasks }) {
+  return new Map([...tasks, ...subtasks].map(task => [task.id, task.title]));
+}
+
+// A move can put a task behind several controls. Preserve every setting that still includes it.
+export function revealTaskPatch(store, epic, task) {
+  const work = epic.pilot?.tasks.find(item => item.id === task.id);
+  const { key, matches, found, complete } = taskPresentation(store, epic, task, work, taskTitles(store.snapshot));
+  const options = store.boardOptions;
+  return {
+    pane: "tools",
+    search: found ? store.search : "",
+    boardOptions: {
+      ...options,
+      filter: matches ? options.filter : "all",
+      hideAccepted: !complete && options.hideAccepted,
+      collapsed: options.collapsed.filter(item => item !== options.group + ":" + key),
+    },
+  };
+}
+
 // Filtering, grouping and keyboard order use the same snapshot, including live workflow updates.
 export function groupTasks(store, epic) {
   if (!epic) return [];
   const { group, sort, filter, hideAccepted, collapsed } = store.boardOptions;
-  const { tasks, subtasks } = store.snapshot;
+  const { tasks } = store.snapshot;
   const pilot = epic.pilot;
   const plan = new Map(pilot?.tasks?.map((task, index) => [task.id, { task, index }]));
-  const titles = new Map([...tasks, ...subtasks].map(task => [task.id, task.title]));
+  const titles = taskTitles(store.snapshot);
   const groups = new Map();
   const order = pilot ? REVIEWED : ["waiting", ...ORDINARY];
   const statuses = group === "detailed" ? order.flatMap(key => key === "needs" ? ATTENTION : key) : order;
@@ -44,30 +93,10 @@ export function groupTasks(store, epic) {
   for (const task of tasks) {
     if (task.epicId !== epic.id) continue;
     const work = plan.get(task.id)?.task;
-    const progress = epic.progress?.tasks?.[task.id];
-    const prerequisites = (progress?.unfinishedPrerequisiteIds ?? []).map(id => titles.get(id) ?? id);
-    let status = progress?.state ?? work?.state ?? task.status;
-    if (status === "active") status = "in_progress";
-    if (status === "blocked" && (pilot || prerequisites.length)) status = "waiting";
-    if (!pilot && status === "ready") status = "todo";
-    const category = ATTENTION.includes(status) ? "needs" : status;
-    const changed = store.changedTaskIds.has(task.id);
-    const complete = status === "accepted" || status === "done";
-    const matches = filter === "all" || (filter === "changed" ? changed : filter === category || filter === status);
-    const owner = progress ? progress.owner : pilot ? work?.worker : task.owner;
-    const reason = status === "review" ? reviewNext(work?.review)
-      : status === "waiting" && prerequisites.length ? null : progress?.reason;
-    const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
-      ...prerequisites, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
-      .some(value => value?.toLowerCase().includes(query));
-
-    const key = group === "assignee" ? owner || "" : group === "detailed" ? status : category;
+    const { key, matches, found, complete, item } = taskPresentation(store, epic, task, work, titles);
     if (!matches || !found || (hideAccepted && complete)) continue;
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({
-      task, status, owner, reason, prerequisites, changed,
-      updatedAt: progress?.updatedAt ?? task.updatedAt,
-    });
+    groups.get(key).push(item);
   }
 
   const result = [];
@@ -86,5 +115,7 @@ export function groupTasks(store, epic) {
     });
   }
   if (group === "assignee") result.sort((a, b) => a.label.localeCompare(b.label));
+  // Keep the recently active lanes in view when several columns compete for space.
+  if (result[0]?.status === "waiting" && (result.length > 4 || result[0].items.length > 8)) result.push(result.shift());
   return result;
 }
