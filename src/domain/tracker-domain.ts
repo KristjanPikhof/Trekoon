@@ -246,8 +246,8 @@ export class TrackerDomain {
     return conversationVersions(this.#db);
   }
 
-  readPilotOverview(epicId: string): PilotOverview | null {
-    const overview = readPilotOverview(this.#db, epicId);
+  readPilotOverview(epicId: string, includeHistory = false): PilotOverview | null {
+    const overview = readPilotOverview(this.#db, epicId, includeHistory);
     return overview && publicPilotData(overview);
   }
 

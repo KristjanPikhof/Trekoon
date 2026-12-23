@@ -226,7 +226,7 @@ function mapSnapshotEpic(
   previouslyStarted: ReadonlySet<string>,
   conversationVersion: number,
 ): BoardSnapshotEpic {
-  const pilot = domain.readPilotOverview(epic.id);
+  const pilot = domain.readPilotOverview(epic.id, true);
   return {
     ...(pilot ? { pilot } : {}),
     conversationVersion,

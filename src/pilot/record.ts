@@ -6,8 +6,8 @@ import { resolveGitContext } from "../sync/git-context";
 import { assign, type Work } from "./state";
 import { loadPilot, type Pilot } from "./workflow";
 
-export function note(p: Pilot, actor: string, action: string, task: string | null, detail: string): void {
-  p.state.history.push({ actor, action, task, detail, at: Date.now() });
+export function note(p: Pilot, actor: string, action: string, task: string | null, detail: string, relatedTaskId?: string): void {
+  p.state.history.push({ actor, action, task, detail, at: Date.now(), ...(relatedTaskId && { relatedTaskId }) });
 }
 
 /** Accepted self-assignments retain their original author until the work needs another submission. */

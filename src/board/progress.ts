@@ -9,11 +9,14 @@ interface Task {
   readonly id: string;
   readonly status: string;
   readonly owner: string | null;
+  readonly updatedAt: number;
   readonly subtasks: readonly { id: string; status: string }[];
 }
 
 interface TaskProgress {
   readonly state: string;
+  readonly reason: string | null;
+  readonly updatedAt: number;
   readonly isReady: boolean;
   readonly owner: string | null;
   readonly questionRecipient: QuestionRecipient;
@@ -43,17 +46,23 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   const owner = pilot ? pilot.worker : task.owner;
   let state = pilot?.state ?? task.status;
   if (pilot?.state === "active") state = "in_progress";
-  if (pilot?.state === "paused") state = "blocked";
+  if (pilot?.state === "returned" && pilot.reopenReason) state = "reopened";
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";
+  const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
+  const reason = state === "reopened" ? pilot?.reopenReason
+    : state === "returned" && pilot?.submissionVerdict?.decision === "return" ? pilot.submissionVerdict.reason
+    : holds[0] ?? pilot?.blockers[0];
   return {
     state,
+    reason: reason ?? null,
+    updatedAt: Math.max(task.updatedAt, pilot?.updatedAt ?? 0),
     isReady,
     owner,
     questionRecipient: pilot?.questionRecipient ?? questionRecipient(null, task.id, task.owner),
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
     unfinishedPrerequisiteIds: unfinished,
     completedPrerequisiteIds: completed,
-    holds: pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []),
+    holds,
   };
 }
 

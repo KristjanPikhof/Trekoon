@@ -82,7 +82,7 @@ function flagConsumers(p: Pilot, source: string, actor: string, visited = new Se
       (consumer.work.rechecks ??= {})[producer.spec.id] = reason;
       consumer.work.revision++;
       notifyAssignment(p, actor, consumer.spec.id, "prerequisite", reason);
-      note(p, actor, "prerequisite reopened", consumer.spec.id, reason);
+      note(p, actor, "prerequisite reopened", consumer.spec.id, reason, producer.spec.id);
       flagConsumers(p, edge.source, actor, visited);
     }
   }

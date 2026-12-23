@@ -149,12 +149,15 @@ export interface PilotOverview {
   decisions: readonly string[];
   criteria: readonly Criterion[];
   version: number;
+  closure?: { at: number | null; verifiedBy: string; observed: string; revision: string; proof: Record<string, string> | null };
   tasks: {
     id: string;
     title: string;
     outcome: string;
     state: string;
     revision: number;
+    updatedAt?: number;
+    reopenReason?: string;
     criteria: readonly Criterion[];
     blockers: string[];
     holds: string[];
@@ -180,11 +183,36 @@ export interface PilotOverview {
     feedback: string[];
   }[];
 }
-export function readPilotOverview(db: Database, epicId: string): PilotOverview | null {
+export function readPilotOverview(db: Database, epicId: string, includeHistory = false): PilotOverview | null {
   return db.transaction(() => {
     const p = loadPilot(db, epicId);
-    return p && buildPilotOverview(p);
+    if (!p) return null;
+    const overview = buildPilotOverview(p);
+    if (includeHistory) addPublicHistory(overview, p.state);
+    return overview;
   })();
+}
+
+// Keep role messages and access receipts out of the board, including its change timestamps.
+function addPublicHistory(overview: PilotOverview, state: Workflow): void {
+  const tasks = new Map(overview.tasks.map(task => [task.id, task]));
+  for (const task of overview.tasks) {
+    if (task.submission) delete task.submission.external;
+    if (task.previousSubmission) delete task.previousSubmission.external;
+  }
+  for (const event of state.history) {
+    const task = event.task && tasks.get(event.task);
+    if (!task || !["assign", "self", "claim", "reviewer", "submit", "review", "accept", "return", "reopen",
+      "criteria", "plan changed", "paused", "prerequisite reopened", "continue", "verified subtask", "delivered"].includes(event.action)) continue;
+    task.updatedAt = event.at;
+    if (["reopen", "criteria", "plan changed"].includes(event.action)) task.reopenReason = event.detail;
+    if (event.action === "submit" || event.action === "return") delete task.reopenReason;
+  }
+  if (state.closure) {
+    const { verifiedBy, observed, revision } = state.closure;
+    overview.closure = { verifiedBy, observed, revision, proof: state.featureProof,
+      at: state.history.findLast(event => event.action === "close")?.at ?? null };
+  }
 }
 
 export function buildPilotOverview(p: Pilot): PilotOverview {
