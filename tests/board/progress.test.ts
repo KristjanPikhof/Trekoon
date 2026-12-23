@@ -5,10 +5,13 @@ import { expect, test } from "bun:test";
 
 // @ts-expect-error The browser normalizer is a plain JavaScript module.
 import { applySnapshotDelta, normalizeSnapshot } from "../../src/board/assets/state/utils.js";
+// @ts-expect-error The browser store is a plain JavaScript module.
+import { createStore } from "../../src/board/assets/state/store.js";
 import { buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
 import { runTask } from "../../src/commands/task";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { readRole } from "../../src/pilot/role";
 import type { EpicProgress } from "../../src/board/progress";
 import { approval, openFixture } from "../pilot/fixture";
 
@@ -61,6 +64,10 @@ test("ordinary progress matches CLI readiness, preserves siblings in deltas and 
     mutations.updateTask(upstream.id, { status: "in_progress" });
     mutations.updateTask(upstream.id, { status: "done" });
     const delta = buildBoardSnapshotDelta(domain, { taskIds: [upstream.id] });
+    const visit = createStore(first);
+    visit.syncState({ screen: "tasks", selectedEpicId: planned.id });
+    visit.applySnapshotDelta(delta);
+    expect(visit.store.changedTaskIds).toEqual(new Set([plan.id]));
     const merged = normalizeSnapshot(applySnapshotDelta(normalizeSnapshot(first), delta));
     const fresh = buildBoardSnapshot(domain);
     for (const id of [epic.id, planned.id]) {
@@ -114,7 +121,18 @@ test("pilot progress follows assignment, claim, review, acceptance, and delivery
     expect(read().tasks[api!.id]).toMatchObject({ state: "review", isReady: false });
     await compareCli(f.cwd, f.id, read());
 
+    const reviewer = join(f.cwd, "reviewer.role");
+    f.call(f.lead, "reviewer", { task: "api", name: "Rae", roleOut: reviewer });
+    const visit = createStore(buildBoardSnapshot(domain));
+    const before = read().tasks[api!.id]!.activityVersion;
+    f.call(readRole(reviewer), "review", { ref: String(submission), decision: "approve", text: "Both responses match." });
+    expect(read().tasks[api!.id]!.activityVersion).toBeGreaterThan(before);
+    visit.replaceSnapshot(buildBoardSnapshot(domain));
+    expect(visit.store.changedTaskIds).toEqual(new Set([api!.id]));
+    visit.syncState({ screen: "epics" });
     f.call(f.lead, "accept", approval("api", submission));
+    visit.replaceSnapshot(buildBoardSnapshot(domain));
+    expect(visit.syncState({ screen: "tasks" }).changedTaskIds).toEqual(new Set([api!.id]));
     f.call(f.lead, "resolve", { ref: "0", text: "Use the usual route." });
     expect(read().completed).toBe(1);
     expect(read().tasks[api!.id]?.state).toBe("accepted");
