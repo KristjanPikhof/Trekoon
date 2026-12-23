@@ -315,7 +315,7 @@ export function createBoardActions(options) {
         taskId,
         updates,
         (snapshot) => updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot),
-        "form:" + formData.get("__form_id"),
+        "form:" + (formData.get("__form_id") || "task-edit:" + taskId),
       );
     },
     submitSubtaskForm(subtaskId, formData) {
@@ -326,6 +326,7 @@ export function createBoardActions(options) {
         subtaskId,
         updates,
         (snapshot) => updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeSnapshot),
+        "subtask:" + subtaskId,
       );
     },
     submitCreateSubtask(taskId, formData) {
@@ -342,7 +343,9 @@ export function createBoardActions(options) {
         return;
       }
 
-      api.createSubtask(input, (snapshot, optimisticId) => createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, optimisticId));
+      api.createSubtask(input,
+        (snapshot, optimisticId) => createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, optimisticId),
+        "form:task-create-subtask:" + taskId);
     },
     deleteSubtask(subtaskId) {
       if (!subtaskId) {
@@ -359,7 +362,9 @@ export function createBoardActions(options) {
         return;
       }
 
-      api.addDependency(sourceId, dependsOnId, (snapshot, optimisticId) => addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot, optimisticId));
+      api.addDependency(sourceId, dependsOnId,
+        (snapshot, optimisticId) => addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot, optimisticId),
+        "form:task-dependency:" + sourceId);
     },
     removeDependency(sourceId, dependsOnId) {
       api.removeDependency(sourceId, dependsOnId, (snapshot) => removeDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot));

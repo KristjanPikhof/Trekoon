@@ -620,11 +620,11 @@ export function createApi(model, options) {
       patchEntity("task", taskId, updates, optimistic, "Task saved.", formId);
     },
 
-    patchSubtask(subtaskId, updates, optimistic) {
-      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.", "subtask:" + subtaskId);
+    patchSubtask(subtaskId, updates, optimistic, formId) {
+      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.", formId);
     },
 
-    createSubtask(input, optimistic) {
+    createSubtask(input, optimistic, formId) {
       const clientRequestId = createClientRequestId();
       const optimisticId = createOptimisticId("subtask", clientRequestId);
       enqueueMutation({
@@ -632,7 +632,7 @@ export function createApi(model, options) {
           ? (snapshot) => optimistic(snapshot, optimisticId)
           : optimistic,
         successMessage: "Subtask added.",
-        formId: "form:task-create-subtask:" + input.taskId,
+        formId,
         request: async () => {
           const data = await request("/api/subtasks", {
             method: "POST",
@@ -665,7 +665,7 @@ export function createApi(model, options) {
       });
     },
 
-    addDependency(sourceId, dependsOnId, optimistic) {
+    addDependency(sourceId, dependsOnId, optimistic, formId) {
       const clientRequestId = createClientRequestId();
       const optimisticId = createOptimisticId("dependency", clientRequestId);
       enqueueMutation({
@@ -673,7 +673,7 @@ export function createApi(model, options) {
           ? (snapshot) => optimistic(snapshot, optimisticId)
           : optimistic,
         successMessage: "Dependency added.",
-        formId: "form:task-dependency:" + sourceId,
+        formId,
         request: async () => {
           const data = await request("/api/dependencies", {
             method: "POST",
