@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { startBoardServer } from "../../src/board/server";
 
@@ -48,6 +48,7 @@ describe("board server auth", (): void => {
       expect(response.status).toBe(401);
       expect(body).not.toContain("secret-token-value");
       expect(body).not.toContain("trekoon-board-bootstrap");
+      expect(body).toContain("trekoon board open");
       expect(body).not.toContain('"snapshot":');
       expect(body).not.toContain('"token":');
     } finally {
@@ -68,6 +69,7 @@ describe("board server auth", (): void => {
       expect(response.status).toBe(401);
       expect(body).not.toContain("deep-route-token");
       expect(body).not.toContain("trekoon-board-bootstrap");
+      expect(body).toContain("trekoon board open");
       expect(body).not.toContain('"snapshot":');
     } finally {
       boardServer.stop();
@@ -86,7 +88,9 @@ describe("board server auth", (): void => {
 
       expect(response.status).toBe(401);
       expect(body).not.toContain("valid-token");
+      expect(body).not.toContain("wrong-token");
       expect(body).not.toContain("trekoon-board-bootstrap");
+      expect(body).toContain("trekoon board open");
     } finally {
       boardServer.stop();
     }
@@ -185,6 +189,7 @@ describe("board server auth", (): void => {
     const { assetRoot } = prepareBoardAssets(workspace);
 
     const boardServer = startBoardServer({ cwd: workspace, token: "real-token", assetRootOverride: assetRoot });
+    const logs = [spyOn(console, "log"), spyOn(console, "warn"), spyOn(console, "error")];
 
     try {
       const response = await fetch(boardServer.fallbackUrl, {
@@ -196,7 +201,15 @@ describe("board server auth", (): void => {
 
       expect(response.status).toBe(401);
       expect(body).not.toContain("real-token");
+      const api = await fetch(`${boardServer.origin}/api/snapshot`, {
+        headers: { cookie: "trekoon_board_session=fake-cookie" },
+      });
+      expect(api.status).toBe(401);
+      const error = await api.text();
+      expect(JSON.parse(error)).toMatchObject({ ok: false, error: { code: "unauthorized" } });
+      expect(error).not.toMatch(/real-token|fake-cookie|snapshot|trekoon-board-bootstrap/);
       expect(body).not.toContain("trekoon-board-bootstrap");
+      expect(body).toContain("trekoon board open");
     } finally {
       boardServer.stop();
     }
