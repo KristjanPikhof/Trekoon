@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { computeInverseDelta, createMutationQueue } from "../../src/board/assets/state/api.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
-import { applySnapshotDelta } from "../../src/board/assets/state/utils.js";
+import { applySnapshotDelta, normalizeSnapshot } from "../../src/board/assets/state/utils.js";
 
 interface TestSnapshot {
   generatedAt: number | null;
@@ -44,6 +44,22 @@ function createTestModel(initial: TestSnapshot): TestModel {
 }
 
 describe("computeInverseDelta", () => {
+  test("a renamed task never rolls back derived progress or unrelated nested rows", () => {
+    const previous = normalizeSnapshot({
+      epics: [{ id: "epic-1", progress: { tasks: { other: { isReady: false } } } }],
+      tasks: [makeTask("mine", "Original"), makeTask("other", "Other")],
+      subtasks: [makeSubtask("child", "Child", "other")],
+    });
+    const edited = structuredClone(previous);
+    edited.tasks[0].title = "Renamed";
+    const inverse = computeInverseDelta(previous, normalizeSnapshot(edited));
+    expect(inverse).toEqual({ tasks: [previous.tasks[0]] });
+    const live = { ...previous.epics[0], progress: { tasks: { other: { isReady: true } } } };
+    const rolledBack = normalizeSnapshot(applySnapshotDelta({ ...edited, epics: [live] }, inverse));
+    expect(rolledBack.epics[0].progress.tasks.other.isReady).toBe(true);
+    expect(rolledBack.tasks[0].title).toBe("Original");
+  });
+
   test("captures restored entities for in-place mutations", () => {
     const previous: TestSnapshot = {
       ...emptySnapshot(),
