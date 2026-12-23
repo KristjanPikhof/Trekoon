@@ -1,12 +1,15 @@
+import { STATUS_ORDER } from "./utils.js";
+
 export const STATUS = {
-  draft: "Draft", ready: "Ready", todo: "To do", assigned: "Assigned", in_progress: "In progress",
+  todo: "To do", ready: "Ready", assigned: "Assigned", in_progress: "In progress",
   waiting: "Waiting", blocked: "Blocked", needs: "Needs attention", reopened: "Reopened",
   paused: "Paused", returned: "Returned", review: "In review", accepted: "Accepted", done: "Done",
 };
-const ATTENTION = ["reopened", "returned", "paused"];
-const ORDINARY = ["todo", "in_progress", "blocked", "done"];
-const REVIEWED = ["waiting", "needs", "assigned", "in_progress", "review", "draft", "ready", "accepted"];
-const COMPACT_REVIEWED = ["needs", "review", "in_progress", "assigned", "waiting", "draft", "ready", "accepted"];
+export const ORDINARY = ["todo", "in_progress", "blocked", "waiting", "done"];
+const REVIEWED = ["todo", "in_progress", "review", "needs", "waiting", "accepted"];
+const MEMBERS = { todo: ["ready", "assigned"], needs: ["reopened", "returned", "paused"] };
+const DETAILED = REVIEWED.flatMap(key => MEMBERS[key] ?? key);
+export const REVIEWED_FILTERS = REVIEWED.flatMap(key => [key, ...(MEMBERS[key] ?? [])]);
 
 export function boardOptions(raw) {
   return {
@@ -42,7 +45,7 @@ function taskPresentation(store, epic, task, work, titles) {
   const progress = epic.progress?.tasks?.[task.id];
   const prerequisites = (progress?.unfinishedPrerequisiteIds ?? []).map(id => titles.get(id) ?? id);
   const { status, owner } = taskPosition(epic, task, work);
-  const category = ATTENTION.includes(status) ? "needs" : status;
+  const category = MEMBERS.todo.includes(status) ? "todo" : MEMBERS.needs.includes(status) ? "needs" : status;
   const changed = store.changedTaskIds.has(task.id);
   const complete = status === "accepted" || status === "done";
   const matches = filter === "all" || (filter === "changed" ? changed : filter === category || filter === status);
@@ -89,12 +92,9 @@ export function groupTasks(store, epic) {
   const plan = new Map(pilot?.tasks?.map((task, index) => [task.id, { task, index }]));
   const titles = taskTitles(store.snapshot);
   const groups = new Map();
-  // Use one order for layout, Tab and arrow navigation, including on phones.
-  const reviewed = store.compact ? COMPACT_REVIEWED : REVIEWED;
-  const order = pilot ? reviewed : store.compact ? [...ORDINARY, "waiting"] : ["waiting", ...ORDINARY];
-  const statuses = group === "detailed" ? order.flatMap(key => key === "needs" ? ATTENTION : key) : order;
   const query = store.searchQuery;
   if (group !== "assignee") {
+    const statuses = !pilot ? ORDINARY : group === "detailed" ? DETAILED : REVIEWED;
     for (const status of statuses) groups.set(status, []);
   }
 
@@ -110,7 +110,7 @@ export function groupTasks(store, epic) {
   const result = [];
   for (const [name, items] of groups) {
     // Keep ordinary drop destinations reachable even when the column is empty.
-    const dropStatus = !pilot && group !== "assignee" && ORDINARY.includes(name) ? name : null;
+    const dropStatus = !pilot && group !== "assignee" && STATUS_ORDER.includes(name) ? name : null;
     if (!items.length && (!dropStatus || query || filter !== "all" || (hideAccepted && name === "done"))) continue;
     if (sort === "updated") items.sort((a, b) => b.updatedAt - a.updatedAt);
     if (sort === "title") items.sort((a, b) => a.task.title.localeCompare(b.task.title));
@@ -123,7 +123,5 @@ export function groupTasks(store, epic) {
     });
   }
   if (group === "assignee") result.sort((a, b) => a.label.localeCompare(b.label));
-  // Keep the recently active lanes in view when several columns compete for space.
-  if (result[0]?.status === "waiting" && (result.length > 4 || result[0].items.length > 8)) result.push(result.shift());
   return result;
 }

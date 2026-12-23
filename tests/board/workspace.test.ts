@@ -51,12 +51,30 @@ function sample(review = { required: true, decision: "approve", reviewer: "Quinn
 }
 
 describe("shared Board and List", () => {
-  test("keeps urgent groups first on phones in both visual and keyboard order", () => {
-    const { model, compare } = sample();
-    model.syncState({ compact: true });
-    expect(compare().slice(0, 5)).toEqual(["t2", "t1", "t0", "t3", "t4"]);
-    model.syncState({ compact: false });
-    expect(compare().slice(0, 5)).toEqual(["t2", "t1", "t0", "t4", "t3"]);
+  test("orders tasks by workflow and keeps Ready and Assigned visible within To do", () => {
+    const { model, actions, html, compare } = sample();
+    const epic = model.getBoardState().selectedEpic;
+    const { tasks } = epic.progress;
+    model.applySnapshotDelta({ epics: [{ ...epic, progress: { ...epic.progress, tasks: {
+      ...tasks, t7: { state: "ready", updatedAt: 107 }, t8: { state: "active", updatedAt: 108 },
+    } } }] });
+    expect(compare()).toHaveLength(12);
+    expect(model.getBoardState().taskGroups.map((group: { label: string }) => group.label)).toEqual([
+      "To do", "In progress", "In review", "Needs attention", "Waiting", "Accepted",
+    ]);
+    for (const view of ["kanban", "list"]) {
+      const text = html(view);
+      expect(text).toContain('aria-label="To do"');
+      expect(text).not.toContain('value="draft"');
+      for (const label of ["Ready", "Assigned"]) expect(text).toContain(`class="task-tag">${label}<`);
+    }
+    actions.setBoardOption("filter", "todo");
+    expect(compare()).toEqual(["t7", "t4"]);
+    actions.setBoardOption("group", "detailed");
+    expect(html("kanban")).toContain('aria-label="Ready"');
+    expect(html("list")).toContain('aria-label="Assigned"');
+    actions.setBoardOption("filter", "assigned");
+    expect(compare()).toEqual(["t4"]);
   });
 
   test("shows distinct stopped states, reasons and each prerequisite as a separate unit", () => {
@@ -169,12 +187,16 @@ describe("shared Board and List", () => {
   });
 
   test("ordinary work retains its status edit, copy and drag permissions including empty targets", () => {
-    const model = createStore({ epics: [{ id: "e", title: "Notes", status: "in_progress" }],
-      tasks: [{ id: "a", epicId: "e", title: "Write notes", status: "todo" }] });
+    const progress = { tasks: { b: { state: "blocked", unfinishedPrerequisiteIds: ["a"] } } };
+    const model = createStore({ epics: [{ id: "e", title: "Notes", status: "in_progress", progress }],
+      tasks: [{ id: "a", epicId: "e", title: "Write notes", status: "todo" },
+        { id: "b", epicId: "e", title: "Share notes", status: "todo" }] });
     const state = model.syncState({ screen: "tasks", selectedEpicId: "e" });
     const container = { innerHTML: "" };
     model.store.copyFeedback = { epicId: "e" };
     createWorkspace().mount(container).update({ ...state, store: model.store });
+    expect(state.taskGroups.map((group: { status: string }) => group.status)).toEqual(["todo", "in_progress", "blocked", "waiting", "done"]);
+    expect(container.innerHTML).not.toContain('data-drop-status="waiting"');
     for (const control of ["data-epic-status-form", "data-copy-epic-id", "Copied", "data-draggable-task",
       'data-drop-status="in_progress"', "No tasks", 'data-pane="plan"', "Customize"]) expect(container.innerHTML).toContain(control);
   });

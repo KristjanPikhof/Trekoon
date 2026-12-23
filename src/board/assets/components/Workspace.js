@@ -1,5 +1,5 @@
 import { rememberControl } from "../runtime/control-focus.js";
-import { STATUS } from "../state/task-groups.js";
+import { ORDINARY, REVIEWED_FILTERS, STATUS } from "../state/task-groups.js";
 import { getSelectableStatuses } from "../state/utils.js";
 import { preserveDetailsState } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
@@ -21,8 +21,7 @@ function selector(key, label, icon, options, labels) {
 function toolbar(epic, store) {
   const options = store.boardOptions;
   const copied = store.copyFeedback?.epicId === epic.id;
-  const statuses = epic.pilot ? ["waiting", "needs", "reopened", "returned", "paused", "draft", "ready", "assigned", "in_progress", "review", "accepted"]
-    : ["todo", "waiting", "in_progress", "blocked", "done"];
+  const statuses = epic.pilot ? REVIEWED_FILTERS : ORDINARY;
   const filters = { all: "Filter", changed: "Changed", ...Object.fromEntries(statuses.map(key => [key, STATUS[key]])) };
   const finished = epic.pilot ? "Accepted" : "Done";
   const toggleLabel = (options.hideAccepted ? "Show " : "Hide ") + finished + " tasks";
@@ -68,7 +67,7 @@ function renderGroup(group, { selectedEpic, selectedTask, store }) {
   </button>`;
   const cards = collapsed ? "" : items.map(item => renderTaskCard({
     ...item, list, selected: selectedTask?.id === item.task.id,
-    tagged: status === "needs" || !status, descriptions: store.boardOptions.descriptions,
+    tagged: item.status !== status, descriptions: store.boardOptions.descriptions,
     reviewed: Boolean(selectedEpic.pilot), canDrag: store.boardOptions.group !== "assignee", isMutating: store.isMutating,
   })).join("");
   return `<section class="task-group${collapsed ? " is-collapsed" : ""}" data-status="${escapeHtml(status ?? "person")}" aria-label="${escapeHtml(label)}">
