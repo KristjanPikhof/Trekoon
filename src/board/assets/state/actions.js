@@ -181,7 +181,7 @@ export function createBoardActions(options) {
     cancelPendingSearch({ syncInput: false });
     syncState({ search: nextSearch });
     persist();
-    rerender({ preserveFocus: false });
+    rerender();
   };
 
   const openEpic = (epicId) => {
