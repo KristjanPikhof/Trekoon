@@ -92,6 +92,24 @@ describe("task modal visibility actions", () => {
     expect(model.getBoardState().taskModalOpen).toBe(true);
   });
 
+  test("reviewed and ordinary tasks share the same modal flags and clear the submission when leaving", () => {
+    const { model, actions } = buildHarness();
+    model.applySnapshotDelta({ epics: [{
+      id: "epic-1", title: "Epic 1", pilot: { tasks: [{ id: "task-1", submissionNumber: 2 }] },
+    }] });
+    actions.selectTask("task-1", null, "tools", 1);
+    expect(shouldUseTaskModal(model.getBoardState())).toBe(true);
+    expect(model.getBoardState().selectedRevision).toBe(1);
+    actions.selectTask("task-2");
+    expect(shouldUseTaskModal(model.getBoardState())).toBe(true);
+    expect(model.getBoardState().selectedRevision).toBeNull();
+    actions.selectTask("task-1", null, "tools", 3);
+    expect(model.getBoardState().selectedRevision).toBeNull();
+    expect(model.store.notice.message).toContain("submission is unavailable");
+    actions.closeTask();
+    expect(shouldUseTaskModal(model.getBoardState())).toBe(false);
+  });
+
   test("closeTask clears taskModalOpen and selectedTaskId", () => {
     const { model, actions } = buildHarness();
     actions.selectTask("task-1");

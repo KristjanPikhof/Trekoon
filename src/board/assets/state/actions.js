@@ -119,14 +119,6 @@ export function createBoardActions(options) {
   let pendingSearchValue = null;
   let copyFeedbackTimer = null;
 
-  const closeNotesPanel = () => {
-    if (store.notesPanelOpen !== true) {
-      return;
-    }
-    store.notesPanelOpen = false;
-    invalidateMemo();
-  };
-
   const syncSearchInputToState = () => {
     const input = document.querySelector("#board-search-input");
     if (input instanceof HTMLInputElement) {
@@ -185,6 +177,20 @@ export function createBoardActions(options) {
     rerender({ preserveFocus: false });
   };
 
+  const openEpic = (epicId) => {
+    if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+    transition({
+      screen: "tasks",
+      selectedEpicId: epicId || null,
+      pane: "tools",
+      focusTaskId: null,
+      selectedTaskId: null,
+      selectedSubtaskId: null,
+      taskModalOpen: false,
+      subtaskModalOpen: false,
+    });
+  };
+
   return {
     toggleTheme() {
       store.theme = store.theme === "dark" ? "light" : "dark";
@@ -211,36 +217,10 @@ export function createBoardActions(options) {
       commitSearch("");
     },
     cancelPendingSearch,
-    openEpic(epicId) {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
-      closeNotesPanel();
-      transition({
-        screen: "tasks",
-        selectedEpicId: epicId || null,
-        pane: "conversation",
-        focusTaskId: null,
-        search: "",
-        selectedTaskId: null,
-        selectedSubtaskId: null,
-        taskModalOpen: false,
-      });
-    },
-    selectEpic(epicId) {
-      cancelPendingSearch({ syncInput: false });
-      closeNotesPanel();
-      transition({
-        screen: "tasks",
-        selectedEpicId: epicId || null,
-        pane: "conversation",
-        focusTaskId: null,
-        search: "",
-        selectedTaskId: null,
-        selectedSubtaskId: null,
-        taskModalOpen: false,
-      });
-    },
+    openEpic,
+    selectEpic: openEpic,
     showEpics() {
-      cancelPendingSearch({ syncInput: false });
+      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
       transition({
         screen: "epics",
         pane: "conversation",
@@ -252,8 +232,8 @@ export function createBoardActions(options) {
       });
     },
     setPane(pane, selection = {}) {
-      cancelPendingSearch({ syncInput: false });
-      transition({ pane, search: "", ...selection });
+      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      transition({ pane, ...(pane === "archive" ? { screen: "epics", search: "" } : {}), ...selection });
     },
     scopeTask(id) {
       const task = id ? getTaskById(id) : null;
@@ -265,7 +245,8 @@ export function createBoardActions(options) {
       });
     },
     setView(view) {
-      transition({ view });
+      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      transition({ view, pane: "tools" });
     },
     async copyEpicId(epicId) {
       const normalizedEpicId = typeof epicId === "string" ? epicId.trim() : "";
@@ -298,7 +279,7 @@ export function createBoardActions(options) {
 
       rerender();
     },
-    selectTask(taskId, subtaskId = null, pane = store.pane) {
+    selectTask(taskId, subtaskId = null, pane = store.pane, selectedRevision = null) {
       const task = getTaskById(taskId);
       if (!task) {
         return;
@@ -306,7 +287,7 @@ export function createBoardActions(options) {
       transition({
         screen: "tasks",
         selectedEpicId: task.epicId,
-        pane, selectedTaskId: taskId, selectedSubtaskId: subtaskId, subtaskModalOpen: Boolean(subtaskId),
+        pane, selectedRevision, selectedTaskId: taskId, selectedSubtaskId: subtaskId, subtaskModalOpen: Boolean(subtaskId),
         taskModalOpen: true,
       });
     },

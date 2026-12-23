@@ -66,6 +66,32 @@ describe("board state store reconciliation", () => {
     ]);
   });
 
+  test("fresh visits choose the newest current epic by creation time and break ties by ID", () => {
+    globalThis.localStorage = createMockStorage({
+      "trekoon-board-state": JSON.stringify({ lastCurrentEpicId: "old", selectedEpicId: "old", view: "list" }),
+    }) as Storage;
+    const epics = [
+      { id: "old", createdAt: 1, updatedAt: 100, progress: { phase: "current" } },
+      { id: "b", createdAt: 5, progress: { phase: "current" } },
+      { id: "a", createdAt: 5, progress: { phase: "current" } },
+      { id: "future", createdAt: 8, progress: { phase: "planned" } },
+      { id: "past", createdAt: 9, progress: { phase: "completed" } },
+    ];
+    const model = createStore({ epics });
+    expect(model.store).toMatchObject({ screen: "tasks", selectedEpicId: "a", pane: "tools", view: "kanban" });
+    model.applySnapshotDelta({ epics: [{ ...epics[0], id: "new", createdAt: 10 }] });
+    expect(model.store.selectedEpicId).toBe("a");
+    model.replaceSnapshot({ epics: [{ ...epics[0], createdAt: 11 }, ...epics.slice(1)] });
+    expect(model.store.selectedEpicId).toBe("a");
+    for (const remaining of [epics.slice(3), []]) {
+      const chooser = createStore({ epics: remaining });
+      expect(chooser.store).toMatchObject({ screen: "epics", selectedEpicId: null });
+      const container = { innerHTML: "" };
+      createEpicsOverview().mount(container).update({ store: chooser.store });
+      expect(container.innerHTML).toContain(remaining.length ? 'data-open-epic="future"' : "No epics yet.");
+    }
+  });
+
   test("overview search matches epic, task, and subtask content", () => {
     globalThis.localStorage = createMockStorage() as Storage;
 
@@ -184,7 +210,7 @@ describe("board state store reconciliation", () => {
     expect(store.store.selectedSubtaskId).toBeNull();
   });
 
-  test("canonicalizes conflicting selectedEpicId to the selected task owner", () => {
+  test("retains an explicit epic and explains an unrelated task", () => {
     globalThis.localStorage = createMockStorage() as Storage;
 
     const store = createStore({
@@ -205,17 +231,19 @@ describe("board state store reconciliation", () => {
       selectedTaskId: "task-1",
     });
 
-    expect(reconciled.selectedEpicId).toBe("epic-1");
-    expect(reconciled.selectedTaskId).toBe("task-1");
-    expect(reconciled.selectedTask).toMatchObject({
-      id: "task-1",
-      epicId: "epic-1",
-    });
-    expect(store.store).toMatchObject({
-      screen: "tasks",
-      selectedEpicId: "epic-1",
-      selectedTaskId: "task-1",
-    });
+    expect(reconciled).toMatchObject({ selectedEpicId: "epic-2", selectedTaskId: null, taskModalOpen: false });
+    expect(store.store.notice).toMatchObject({ code: "invalid_link", message: expect.stringContaining("another epic") });
+  });
+
+  test("notifies on invalid links and recovery even when the visible selection stays the same", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const model = createStore({ epics: [{ id: "current", progress: { phase: "current" } }] });
+    const notices: (string | null)[] = [];
+    model.subscribe(() => notices.push(model.store.notice?.code ?? null));
+    model.syncState({ selectedTaskId: "gone", taskModalOpen: true });
+    model.syncState({ selectedEpicId: "current" });
+    expect(notices).toEqual(["invalid_link", null]);
+    expect(model.store).toMatchObject({ selectedEpicId: "current", selectedTaskId: null, taskModalOpen: false });
   });
 
   test("keeps recently done task selection when done filter is off", () => {
