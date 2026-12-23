@@ -16,6 +16,9 @@ const FORM_ROOT_SELECTOR = [
   "[data-dependency-form]",
 ].join(", ");
 
+// An optimistic render can temporarily make a draft look like the saved value.
+const pendingEdits = new WeakSet();
+
 function getFormRoot(el) {
   if (!el) return null;
   return el.matches(FORM_ROOT_SELECTOR) ? el : el.closest(FORM_ROOT_SELECTOR);
@@ -141,7 +144,7 @@ export function preserveFormState(container, writeFn, options = {}) {
     return {
       identity,
       value: el.value,
-      edited: el.value !== initialValue,
+      edited: pendingEdits.has(el) || el.value !== initialValue,
       selectionStart,
       selectionEnd,
     };
@@ -164,8 +167,9 @@ export function preserveFormState(container, writeFn, options = {}) {
     }
     const form = formsByIdentity.get(formId) ?? container;
     const restored = getManagedControls(form, controlCache).find((control) => getControlIdentity(control, form, controlCache) === controlId);
-    if (restored && state.edited && restored.value !== state.value) {
-      restored.value = state.value;
+    if (restored && state.edited) {
+      if (restored.disabled) pendingEdits.add(restored);
+      if (restored.value !== state.value) restored.value = state.value;
     }
 
     if (restored && activeElement === container.ownerDocument?.body) {

@@ -179,6 +179,22 @@ afterEach(() => {
 });
 
 describe("preserveFormState with cached getManagedControls", () => {
+  test("a pending edit survives rejection even when the optimistic value matched the draft", () => {
+    globalThis.document = { activeElement: null } as Document;
+    const form = (value: string): FormSeed => ({
+      identity: "task-edit:1", controls: [{ tagName: "INPUT", name: "title", value }],
+    });
+    const { container, getControl } = createMockContainer([form("Draft")]);
+    const title = () => getControl("task-edit:1", "title");
+    Object.assign(title(), { defaultValue: "Original" });
+    preserveFormState(container, () => {
+      container.setForms([form("Draft")]);
+      Object.assign(title(), { defaultValue: "Draft", disabled: true });
+    });
+    preserveFormState(container, () => container.setForms([form("Original")]));
+    expect(title().value).toBe("Draft");
+  });
+
   test("live edits update untouched fields without disturbing a draft", () => {
     globalThis.document = { activeElement: null } as Document;
     const edit = (description: string, status: string): FormSeed => ({
