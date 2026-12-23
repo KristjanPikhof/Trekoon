@@ -81,14 +81,13 @@ function earlierWarning(task) {
   return `<p class="task-warning">Earlier evidence does not verify the current task. ${prose(task.reopenReason || "")}</p>`;
 }
 
-function revision(task, round, history) {
+function revision(task, round, currentSubmissionNumber, links = []) {
   const { submissionNumber: n, review, verdict, resolvedBy } = round;
-  const current = n === history.currentSubmissionNumber;
+  const current = n === currentSubmissionNumber;
   const accepted = verdict?.decision === "accept";
   const state = verdict ? (accepted ? "Accepted" : "Returned") : !current ? "Superseded"
     : review.required && !review.decision ? "Awaiting independent review" : "Awaiting lead review";
   const criteria = round.criteria ?? Object.keys(round.evidence).map(id => ({ id }));
-  const links = history.rounds.filter(item => item.resolvedBy === n);
   return `<section class="task-revision" tabindex="-1" data-submission="${n}" data-reading-key="round-${n}">
     <div class="task-row"><strong>${current ? "Submission" : "Earlier submission"} <code>${n}</code></strong>
       <span class="detail-badge ${accepted ? "pass" : verdict ? "issue" : ""}">${state}</span>
@@ -142,6 +141,7 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
   const stale = draftRevision !== task.revision;
   const unsent = !task.submission;
   const missing = !history && !unsent;
+  const findings = history && Map.groupBy(history.rounds, round => round.resolvedBy);
 
   return `<div class="task-review">
     <h3>Requirements &amp; evidence <span>${task.criteria.length}</span></h3>
@@ -151,7 +151,8 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
     ${unsent || unavailable ? task.criteria.map((item, index) => requirement(item, index, null, false, unavailable)).join("") : ""}
     ${unavailable && task.submissionVerdict?.decision === "return"
       ? line("Reason for return · Submission " + task.submissionNumber, prose(task.submissionVerdict.reason), "issue") : ""}
-    ${history ? [...history.rounds].reverse().map(round => revision(task, round, history)).join("") : ""}
+    ${history ? history.rounds.toReversed().map(round =>
+      revision(task, round, history.currentSubmissionNumber, findings.get(round.submissionNumber))).join("") : ""}
     ${related(task, tasks)}
     ${subtaskSection(task, subtasks, selectedSubtaskId)}
     ${task.blockers.length ? `<section><h3>Blocking this task</h3>${task.blockers.map(prose).join("<br>")}</section>` : ""}
