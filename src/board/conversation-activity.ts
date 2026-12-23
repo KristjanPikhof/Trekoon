@@ -50,6 +50,9 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const submissions = new Map(Object.values(state.tasks).flatMap(work => work.submissions
     .map((submission, index) => [submission.id, { number: index + 1, summary: submission.summary }] as const)));
   const latest = new Map<string, number>();
+  const instructions = state.messages.filter(message => message.kind === "instruction" && message.sender === "board user" &&
+    message.to === "lead" && message.from.startsWith("human/"));
+  let instructionIndex = 0;
   const accepted = new Set<string>();
   // An accepted consumer stops counting until the lead clears its final recheck.
   const suspended = new Map<string, Set<string>>();
@@ -67,6 +70,7 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     if (taskId ? !PUBLIC_TASK_ACTIONS.has(action) : !["close", "amend", "resolve"].includes(action)) continue;
     const before = completed();
     const previousTotal = total;
+    let id = `review/${row.epic_id}/${String(index).padStart(10, "0")}`;
     let status = action;
     let reason: string | null = detail || null;
     let relatedTaskId = event.relatedTaskId;
@@ -87,6 +91,10 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       submissionNumber = latest.get(taskId);
       accepted.delete(taskId);
       suspended.delete(taskId);
+    } else if (action === "paused") {
+      // The public steering message and this action should appear once in a merged timeline.
+      const message = instructions[instructionIndex++];
+      if (message?.from === "human/" + taskId && message.text === detail) id = message.id;
     } else if (action === "prerequisite reopened") {
       status = "paused";
       // Before related IDs were recorded only a unique matching result is safe.
@@ -117,8 +125,7 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       reason = null;
     }
     changes.push({
-      id: `review/${row.epic_id}/${String(index).padStart(10, "0")}`,
-      taskId, status, actor, createdAt, reason,
+      id, taskId, status, actor, createdAt, reason,
       ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
       ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
       ...(complete && (before !== completed() || previousTotal !== total) && {
