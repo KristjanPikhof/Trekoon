@@ -185,7 +185,7 @@ function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof b
     title: publicText(subtask.title),
     description: publicText(subtask.description),
     status: subtask.status,
-    owner: subtask.owner ?? null,
+    owner: subtask.owner ? publicText(subtask.owner) : null,
     createdAt: subtask.createdAt,
     updatedAt: subtask.updatedAt,
     version: subtask.version,
@@ -193,7 +193,7 @@ function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof b
     blocks: indexes.blocksByTarget.get(subtask.id) ?? [],
     dependencyIds: indexes.dependencyIdsBySource.get(subtask.id) ?? [],
     dependentIds: indexes.dependentIdsByTarget.get(subtask.id) ?? [],
-    searchText: [subtask.title, subtask.description, subtask.status].join(" ").toLowerCase(),
+    searchText: [publicText(subtask.title), publicText(subtask.description), subtask.status].join(" ").toLowerCase(),
   };
 }
 
@@ -205,7 +205,7 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
     title: publicText(task.title),
     description: publicText(task.description),
     status: task.status,
-    owner: task.owner ?? null,
+    owner: task.owner ? publicText(task.owner) : null,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     version: task.version,
@@ -214,7 +214,7 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
     dependencyIds: indexes.dependencyIdsBySource.get(task.id) ?? [],
     dependentIds: indexes.dependentIdsByTarget.get(task.id) ?? [],
     subtasks: taskSubtasks,
-    searchText: [task.title, task.description, task.status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
+    searchText: [publicText(task.title), publicText(task.description), task.status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
   };
 }
 
@@ -240,7 +240,7 @@ function mapSnapshotEpic(
     version: epic.version,
     taskIds: epicTasks.map((task) => task.id),
     counts: deriveFlatCounts(epicTasks),
-    searchText: [epic.title, epic.description, ...epicTasks.map((task) => task.searchText)].join(" ").toLowerCase(),
+    searchText: [publicText(epic.title), publicText(epic.description), ...epicTasks.map((task) => task.searchText)].join(" ").toLowerCase(),
   };
 }
 

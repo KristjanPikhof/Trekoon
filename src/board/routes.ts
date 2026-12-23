@@ -5,6 +5,7 @@ import { listConversation, postConversation } from "../domain/conversation";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
+import { publicText } from "../io/public-text";
 import { PilotConflict, steerPilot } from "../pilot/messages";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
@@ -45,8 +46,18 @@ function compactIds(ids: readonly string[]): string[] {
   return ids.filter((id) => id.length > 0);
 }
 
+// Cover mutation echoes and conversation text as well as snapshot and stream frames.
+function boardJson(data: unknown): string {
+  return JSON.stringify(data, (_key, value: unknown) => {
+    if (typeof value !== "string") return value;
+    return redactSensitive(publicText(value)).replace(
+      /(?<![a-z0-9])(?:file:\/\/)?\/(?:Users|home|private|tmp|var\/folders)\/[^\s<>"']+/giu, "[local file]",
+    );
+  });
+}
+
 function jsonResponse(status: number, data: unknown): Response {
-  return new Response(JSON.stringify(data), {
+  return new Response(boardJson(data), {
     status,
     headers: {
       "cache-control": "no-store",
@@ -210,7 +221,7 @@ function publishSnapshotDeltaIfPresent(
 
 function formatSseEvent(eventName: string, data: unknown, id?: number): string {
   const idLine = id === undefined ? "" : `id: ${id}\n`;
-  return `${idLine}event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
+  return `${idLine}event: ${eventName}\ndata: ${boardJson(data)}\n\n`;
 }
 
 // SSE backpressure thresholds (P1 finding 5).
