@@ -11,6 +11,7 @@ export interface Submission {
   id: string;
   assignment: string;
   criteriaRevision: number;
+  requirements?: { criteria: readonly Criterion[]; independentReview: boolean };
   author: string;
   summary: string;
   evidence: Record<string, string>;
@@ -224,6 +225,6 @@ export function checkSubmittedFiles(cwd: string, submission: Submission, criteri
 
 export function publicSubmission(submission: Submission | null) {
   if (!submission) return null;
-  const { files, ...result } = submission;
+  const { files, requirements, ...result } = submission;
   return result;
 }

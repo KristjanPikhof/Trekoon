@@ -237,6 +237,8 @@ export function reviewAction(
       next = orientation(who, p.row.epic_id, spec.id);
     } else {
       const submitted = makeSubmission(cwd, args.input, criteria, work.criteriaRevision, work.worker!.id, who.name);
+      // Later amendments can replace the criteria and the review requirement.
+      submitted.requirements = { criteria, independentReview: spec.independentReview };
       work.submissions.push(submitted);
       work.state = "review";
       work.review = null;
