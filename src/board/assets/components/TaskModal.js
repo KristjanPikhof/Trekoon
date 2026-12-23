@@ -6,20 +6,22 @@ import { renderPilotTask } from "./PilotReview.js";
 import { createReviewReader, rememberParagraph } from "./ReviewedDetail.js";
 import { escapeHtml } from "./helpers.js";
 
-function toolbar(task, epic, state, index) {
+function toolbar(task, epic, index) {
   function arrow(offset, label, icon) {
     const id = epic.taskIds[index + offset];
     return `<button type="button" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
   }
   return `${arrow(-1, "Previous", "previous")}${arrow(1, "Next", "next")}
     <span class="task-trail">${frameIcon("layers")}<strong>${escapeHtml(epic.title)}</strong><span>/</span>
-      <span class="detail-title">${escapeHtml(task.title)}</span></span><span role="status">${taskBadge(state)}</span>`;
+      <span class="detail-title">${escapeHtml(task.title)}</span></span>`;
 }
 
 function shell() {
   return `<div class="board-task-modal-backdrop" data-close-task>
     <section class="board-task-modal" role="dialog" aria-modal="true" aria-labelledby="board-task-modal-title" data-overlay-root tabindex="-1">
-      <header class="task-modal-toolbar"><div class="task-navigation"></div>
+      <header class="task-modal-toolbar"><div class="task-navigation">
+        <div class="task-arrows"></div><span role="status" aria-atomic="true"></span>
+      </div>
         <button type="button" data-overlay-initial-focus data-close-task aria-label="Close task">${frameIcon("close")}</button>
       </header>
       <nav class="task-tabs" aria-label="Task panes">
@@ -92,13 +94,15 @@ export function createTaskModal() {
     props = next;
     const state = epic.progress?.tasks[task.id]?.state || task.status;
     const index = epic.taskIds.indexOf(task.id);
-    const bar = toolbar(task, epic, state, index);
+    const bar = toolbar(task, epic, index);
     const active = document.activeElement;
     const restore = !changed && container.contains(active) && rememberControl(active);
     if (navigation !== bar) {
-      container.querySelector(".task-navigation").innerHTML = bar;
+      container.querySelector(".task-arrows").innerHTML = bar;
       navigation = bar;
     }
+    const status = container.querySelector(".task-navigation [role=status]");
+    if (status.firstElementChild?.dataset.state !== state) status.innerHTML = taskBadge(state);
 
     const draft = drafts.get(task.id);
     const result = reviews.read(next.api, epic.id, review);
@@ -126,7 +130,7 @@ export function createTaskModal() {
     }
     if (restore && !active.isConnected) {
       const target = restore() || (active.href && [...body.querySelectorAll("a[href]")].find(link => link.href === active.href));
-      target?.focus({ preventScroll: true });
+      (target && !target.disabled ? target : container.querySelector("[data-overlay-initial-focus]")).focus({ preventScroll: true });
     }
     jump();
   }
