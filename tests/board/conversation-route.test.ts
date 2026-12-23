@@ -69,6 +69,9 @@ test("response redaction keeps ordinary prose and safe links while hiding creden
       "Authorization: Bearer PRIVATE-MARKER",
       "trekoon_board_session=SYNTHETIC-CREDENTIAL",
       'Proof at "/Users/fake/Paper Studio/PRIVATE-MARKER/test.txt" is local.',
+      'Read "/Users/fake/Paper Studio/PRIVATE-MARKER.txt". Then continue.',
+      "See `/home/example/Paper Studio/PRIVATE-MARKER.txt` or '/tmp/Paper Studio/PRIVATE-MARKER.txt'!",
+      "Unquoted /Users/fake/Paper Studio/PRIVATE-MARKER/test.txt and /tmp/Paper\\ Studio/PRIVATE-MARKER.txt",
       "Basic dXNlcjpwYXNz",
     ].join("\n");
     const epic = tracker.createEpic({ title: "Basic exercises", description });
@@ -84,6 +87,7 @@ test("response redaction keeps ordinary prose and safe links while hiding creden
       expect(payload).toContain("Study basic fractions.");
       expect(payload).toContain("https://example.test/home/student");
       expect(payload).toContain("is local.");
+      expect(payload).toContain("Then continue.");
       expect(payload).not.toMatch(/PRIVATE-MARKER|SYNTHETIC-CREDENTIAL|dXNlcjpwYXNz|Paper Studio/iu);
     }
   } finally {
