@@ -1,4 +1,5 @@
 import { rememberControl } from "../runtime/control-focus.js";
+import { STATUS, taskPosition } from "../state/task-groups.js";
 import { preserveDetailsState } from "./Component.js";
 import { epicStatus } from "./EpicsOverview.js";
 import { escapeHtml as esc, renderReadingBrief } from "./helpers.js";
@@ -86,21 +87,21 @@ function remaining(epic, tasks, nodes, messages) {
       else if (review?.required || reviewer) next = reviewer ? `Awaiting review by ${esc(reviewer)}` : "Lead to assign a reviewer";
       pending.push(`${link(task)}<div>${next}</div>`);
     } else if (["blocked", "paused", "reopened", "returned"].includes(p.state)) {
-      const status = { blocked: p.unfinishedPrerequisiteIds.length ? "Waiting" : "Blocked", paused: "Paused", reopened: "Reopened", returned: "Returned" }[p.state];
+      const { status } = taskPosition(epic, task, pilot.get(task.id));
       const reasons = p.holds.length ? p.holds : p.reason && !p.unfinishedPrerequisiteIds.length ? [p.reason] : [];
       const prerequisites = p.unfinishedPrerequisiteIds.map(id => {
         const node = nodes.get(id);
         const parent = node?.taskId ? nodes.get(node.taskId) : node;
         return parent ? link(parent, node.title) : "Unavailable prerequisite";
       });
-      const group = p.state === "blocked" && prerequisites.length ? waiting : attention;
+      const group = status === "waiting" ? waiting : attention;
       const cause = prerequisites.length && p.state === "paused" ? ["Recheck", ...prerequisites]
         : [...reasons.map(esc), ...prerequisites];
-      group.push(`${row}<div>${status} · ${cause.join(" · ") || "Reason unavailable"}</div>`);
+      group.push(`${row}<div>${STATUS[status]} · ${cause.join(" · ") || "Reason unavailable"}</div>`);
     } else if (p.state === "ready") ready.push(row);
     else active.push(`${row}<div>${{ assigned: "Assigned", draft: "Draft" }[p.state] || "In progress"}</div>`);
   }
-  return section("Needs a decision", pending) + section("Ready to assign", ready) +
+  return section("Needs a decision", pending) + section(epic.pilot ? "Ready to assign" : STATUS.todo, ready) +
     section("Needs attention", attention) + section("Current work", active) + section("Waiting", waiting);
 }
 

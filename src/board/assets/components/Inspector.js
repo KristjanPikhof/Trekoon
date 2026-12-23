@@ -1,4 +1,4 @@
-import { STATUS } from "../state/task-groups.js";
+import { STATUS, taskPosition } from "../state/task-groups.js";
 import { frameIcon } from "./FrameIcon.js";
 import { prose, timestamp } from "./PilotReview.js";
 import {
@@ -227,7 +227,7 @@ export function renderTaskSurface(props) {
   const { task, epics, review, snapshot, isMutating = false } = props;
   const epic = props.epic || epics.find(c => c.id === task.epicId) || {};
   const progress = epic.progress?.tasks[task.id];
-  const intro = introduction(task, epic, progress?.state || task.status, epic.taskIds?.indexOf(task.id) ?? 0, review);
+  const intro = introduction(task, epic, taskPosition(epic, task, review).status, epic.taskIds?.indexOf(task.id) ?? 0, review);
   if (review) return intro;
   const waiting = progress?.unfinishedPrerequisiteIds ?? task.blockedBy.filter(id => lookupNode(snapshot, id)?.status !== "done");
   const holds = progress?.holds ?? [];

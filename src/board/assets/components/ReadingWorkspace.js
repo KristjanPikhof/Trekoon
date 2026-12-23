@@ -1,13 +1,7 @@
+import { STATUS, taskPosition } from "../state/task-groups.js";
 import { createOverview } from "./Overview.js";
 import { escapeHtml, renderReadingBrief } from "./helpers.js";
 import { preserveDetailsState } from "./Component.js";
-
-const STATES = [
-  ["in_progress", "In progress", "◐"], ["review", "In review", "◐"], ["returned", "Returned", "↩"],
-  ["reopened", "Reopened", "↩"], ["paused", "Paused", "Ⅱ"],
-  ["blocked", "Waiting", "◷"], ["assigned", "Assigned", "○"], ["ready", "Ready", "○"],
-  ["done", "Completed", "✓"], ["accepted", "Accepted", "✓"],
-];
 
 function waitingOn(progress, nodes) {
   const edges = progress.unfinishedPrerequisiteIds.map(id => nodes.get(id)?.title ?? id);
@@ -21,13 +15,12 @@ function ownerLabel(owner) {
 export function renderTaskReadingSummary(epic, task, nodes) {
   if (!task) return "";
   const progress = epic.progress?.tasks[task.id];
-  const label = STATES.find(([state]) => state === progress?.state)?.[1] || task.status;
   const reason = progress && waitingOn(progress, nodes);
   const pilot = epic.pilot?.tasks.find(item => item.id === task.id);
-  return `<button class="reader-phone reader-link" data-pane="plan">‹ Back to plan</button>
-    <button class="reader-desktop reader-link" data-scope-task="">‹ Epic conversation</button>
+  const { status, owner } = taskPosition(epic, task, pilot);
+  return `<button class="reader-link" data-scope-task="">‹ Epic activity</button>
     <section class="reader-detail"><h2 tabindex="-1" id="reader-task-heading">${escapeHtml(task.title)}</h2>
-    <small>${escapeHtml(label)} · ${ownerLabel(progress?.owner)}</small>
+    <small>${escapeHtml(STATUS[status])} · ${ownerLabel(owner)}</small>
     ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
     ${reason ? `<p class="reader-reason">${escapeHtml(reason)}</p>` : ""}
     <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${!pilot && task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button>

@@ -28,11 +28,7 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-inner, .reader-plan-inner {max-width: 860px; margin-inline: auto}
 .reader-sectionhead h2, .reader-plan h2 {font-size: 1.2rem}
 .reader-plan h3 {color: var(--mute); font-size: .82rem; font-weight: 650; margin: 19px 0 4px}
-.reader-row {display: grid; grid-template-columns: 19px 1fr; gap: 7px; width: 100%; text-align: left; border: 1px solid transparent; padding: 9px 8px; font-weight: 590; line-height: 1.35}
-
-.reader-row[aria-current=true] {border-color: var(--fill); background: var(--picked); color: var(--accent)}
-.reader-row small, .reader-detail small {display: block; color: var(--mute); font-size: .81rem; font-weight: 450; margin-top: 2px}
-.reader-whole {margin-top: 14px}
+.reader-detail small {display: block; color: var(--mute); font-size: .81rem; font-weight: 450; margin-top: 2px}
 .reader-link {color: var(--accent); min-height: 44px}
 .reader-link {padding-inline: 0}
 .reader-detail {background: var(--side); border-radius: 10px; padding: 15px 18px; margin: 10px 0 18px}
@@ -43,7 +39,6 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-expandable-brief:has(> details[open]) > .reader-summary {display: none}
 .reader-brief {white-space: pre-wrap; line-height: 1.5; max-width: 80ch}
 .reader-reason {font-size: .9rem; margin-top: 8px}
-.reader-phone {display: none}
 @media(prefers-reduced-motion: reduce) {
   .reader-shell *, .reader-shell *::before, .reader-shell *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
 }
@@ -145,7 +140,6 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 .reader-shell details > summary:dir(rtl)::before {transform: rotate(90deg)}
 .reader-shell details[open] > summary::before {transform: none}
-.reader-shell .reader-row {min-height: 48px}
 .reader-shell :is(.thread-mode) {
   display: inline-flex;
   align-items: center;
@@ -223,7 +217,6 @@ button, input, textarea, select, summary {font-family: inherit}
 
 .reader-skip:not(:focus) {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
 .reader-skip:focus {position: fixed; top: .5rem; left: .5rem; z-index: 50; padding: .7rem; background: var(--paper); color: var(--accent)}
-.reader-switcher {width: auto; max-width: 15rem; field-sizing: content}
 .board-confirm-panel {width: min(100%, 28rem); max-height: calc(100dvh - 2rem); overflow: auto; overflow-wrap: anywhere; padding: 1.5rem}
 .board-confirm-panel h3 {margin: 0; font-size: 1.375rem; color: var(--ink)}
 .board-confirm-panel p {margin: .625rem 0 1rem; color: var(--mute); line-height: 1.5}

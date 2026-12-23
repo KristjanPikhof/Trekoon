@@ -270,6 +270,21 @@ describe("task detail review surface", () => {
     dependencies: [],
   };
 
+  test("shows the board label while keeping the original status in the editor", () => {
+    for (const [state, raw, prerequisite, label] of [
+      ["ready", "todo", false, "To do"],
+      ["blocked", "todo", true, "Waiting"],
+      ["blocked", "blocked", false, "Blocked"],
+      ["done", "done", false, "Done"],
+    ] as const) {
+      const progress = { state, unfinishedPrerequisiteIds: prerequisite ? task.blockedBy : [] };
+      const epic = { progress: { tasks: { [task.id]: progress } } };
+      const html = renderTaskSurface({ task: { ...task, status: raw }, epic, snapshot });
+      expect(html).toContain(`>${label}</span></dd>`);
+      expect(html).toContain(`<option value="${raw}" selected>`);
+    }
+  });
+
   test("renders work brief, blockers, and subtasks before the full editor", () => {
     const html = renderTaskSurface({
       task,

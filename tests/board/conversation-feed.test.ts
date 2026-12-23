@@ -70,7 +70,7 @@ test("the task keeps replies and ordinary transitions in time order, even across
     { id: "finish", createdAt: 250, taskId: "t", status: "done" },
   ];
   const html = renderConversationFeed({ ...scope, task: { id: "t" } }, { messages: [comment, question, reply], activity });
-  expect(html).toMatch(/In progress[^]*Question to the epic lead[^]*Later comment[^]*Reply to board user[^]*Trial finished[^]*Completed/u);
+  expect(html).toMatch(/In progress[^]*Question to the epic lead[^]*Later comment[^]*Reply to board user[^]*Trial finished[^]*Done/u);
   expect(html).not.toContain("<details");
 });
 

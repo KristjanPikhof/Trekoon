@@ -1,3 +1,4 @@
+import { STATUS } from "../state/task-groups.js";
 import { escapeHtml } from "./helpers.js";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -10,7 +11,7 @@ const ACTIONS = {
   accept: "Accepted", return: "Returned", reopen: "Reopened", paused: "Paused", continue: "Resumed",
   criteria: "Requirements changed", "plan changed": "Plan changed", removed: "Removed",
   amend: "Plan amended", resolve: "Question resolved", close: "Closed the epic",
-  todo: "To do", in_progress: "In progress", blocked: "Waiting", done: "Completed",
+  todo: STATUS.todo, in_progress: STATUS.in_progress, blocked: STATUS.blocked, done: STATUS.done,
   question: "Question", instruction: "Paused", reply: "Reply", comment: "Comment",
 };
 

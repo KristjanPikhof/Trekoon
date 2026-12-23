@@ -4,7 +4,7 @@ import { getSelectableStatuses } from "../state/utils.js";
 import { preserveDetailsState } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { renderTaskCard, taskSymbol } from "./TaskCard.js";
-import { escapeHtml, renderCheckIcon, renderCopyIcon, STATUS_LABELS } from "./helpers.js";
+import { escapeHtml, renderCheckIcon, renderCopyIcon } from "./helpers.js";
 
 function selector(key, label, icon, options, labels) {
   const value = options[key];
@@ -40,7 +40,7 @@ function toolbar(epic, store) {
         ${!epic.pilot ? `
         <form data-epic-status-form="${escapeHtml(epic.id)}">
           <label>Epic status <select name="status" ${store.isMutating ? "disabled" : ""}>
-            ${getSelectableStatuses(epic.status).map(status => `<option value="${status}" ${epic.status === status ? "selected" : ""}>${escapeHtml(STATUS_LABELS[status] ?? status)}</option>`).join("")}
+            ${getSelectableStatuses(epic.status).map(status => `<option value="${status}" ${epic.status === status ? "selected" : ""}>${escapeHtml(STATUS[status] ?? status)}</option>`).join("")}
           </select></label>
         </form>` : ""}
         <button type="button" data-copy-epic-id="${escapeHtml(epic.id)}">

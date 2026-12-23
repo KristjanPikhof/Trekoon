@@ -1,5 +1,6 @@
 import { rememberControl } from "../runtime/control-focus.js";
 import { rememberParagraph } from "../runtime/reading.js";
+import { taskPosition } from "../state/task-groups.js";
 import { preserveFormState, preserveDetailsState } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { renderTaskSurface, taskBadge } from "./Inspector.js";
@@ -99,7 +100,7 @@ export function createTaskModal() {
         : selectedRevision ? `[data-submission="${selectedRevision}"]` : null;
     }
     props = next;
-    const state = epic.progress?.tasks[task.id]?.state || task.status;
+    const { status: state } = taskPosition(epic, task, review);
     const index = epic.taskIds.indexOf(task.id);
     const bar = toolbar(task, epic, index);
     const active = document.activeElement;
