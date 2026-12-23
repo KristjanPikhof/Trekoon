@@ -4,6 +4,11 @@ import { renderConversationFeed } from "./ConversationFeed.js";
 
 const EPIC_LEAD = { kind: "lead", name: "lead" };
 
+export function threadKey({ snapshot, epic, task }) {
+  // A reused local port can serve another checkout with the same imported IDs.
+  return "trekoon-thread:" + JSON.stringify([snapshot.repositoryId, epic.id, task?.id]);
+}
+
 function readDraft(key) {
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(key)); } catch { /* Storage may be unavailable. */ }
@@ -267,7 +272,7 @@ export function createConversationThread({ api, model }) {
       };
     },
     update(next) {
-      const key = next ? "trekoon-thread:" + next.epic.id + ":" + (next.task?.id || "epic") : "";
+      const key = next ? threadKey(next) : "";
       if (scopeKey !== key) {
         positionObserver?.disconnect();
         if (scope?.epic.id !== next?.epic.id) data = null;

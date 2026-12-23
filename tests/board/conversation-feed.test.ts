@@ -10,7 +10,7 @@ import { openWorksheetFixture } from "./worksheet-fixture";
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { composerSubmitLabel, restoreEntryFocus } from "../../src/board/assets/components/ConversationThread.js";
+import { composerSubmitLabel, restoreEntryFocus, threadKey } from "../../src/board/assets/components/ConversationThread.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
 import { renderTaskReadingSummary } from "../../src/board/assets/components/ReadingWorkspace.js";
@@ -35,6 +35,16 @@ test("a waiting task names its own owner separately from the prerequisite in the
   const summary = renderTaskReadingSummary(epic, mobile, nodes);
   expect(summary).toContain("Waiting · Owned by Leo");
   expect(summary).toContain('<p class="reader-reason">Waiting on Match paragraphs</p>');
+});
+
+test("drafts and retries are scoped by repository, epic and task across reloads", () => {
+  const first = { ...scope, snapshot: { repositoryId: "first" } };
+  const other = { ...scope, snapshot: { repositoryId: "other" } };
+  const task = { id: "same-task" };
+  expect(threadKey(first)).toBe(threadKey(structuredClone(first)));
+  expect(threadKey(first)).not.toBe(threadKey(other));
+  expect(threadKey(first)).not.toBe(threadKey({ ...first, task }));
+  expect(threadKey({ ...first, task })).not.toBe(threadKey({ ...other, task }));
 });
 
 test("the composer names the action and recipient and preserves delivery and retry feedback", () => {
