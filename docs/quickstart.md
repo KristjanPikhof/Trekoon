@@ -40,7 +40,15 @@ In a later chat, use `/trekoon <epic-id>` to check progress or `/trekoon <epic-i
 trekoon board open
 ```
 
-Open the epic conversation or select a task in **Plan**. On a phone, tap **Plan** to see tasks. **Task details** shows the brief, prerequisites, and subtasks. Use **Ask a question** for a reply from the lead or task owner. They see the question at their next CLI check-in. The reply appears beneath it.
+Check the epic name above the tabs. **Board** opens the most recently created active epic. Use the sidebar to switch epics. If none are active, start in **All epics**. A link to a specific item takes precedence. If the link no longer works, [reopen the board](commands.md#board-commands).
+
+Use **List** to scan owners and reasons for delays. **Activity** shows decisions even when nobody posted a comment. **Overview** shows the goal, open questions and what can start next.
+
+Open a task to read its brief and conversation. On a phone, tap **List**, choose a task and switch between **Details** and **Activity**. Use **Ask a question** to request a reply at the recipient's next CLI check-in.
+
+**Changed** marks tasks updated since you left the epic or during this visit, including new replies. Switching tabs, filtering or opening tasks keeps the marks. Leaving the epic clears them. If a task moves while you read it, close the window to see its new position. Choose **Restore filters** if the board temporarily changed your search or filters to show it.
+
+For reviewed work, compare **Worker evidence** with the lead's findings under **Requirements & evidence**. After the last acceptance, the epic can still say **Awaiting lead closure**. Once closed, find it under **Archived** or use **Search archive**. Open **Overview** for the lead's conclusion and **View full activity** for the history.
 
 The board runs on `127.0.0.1` using assets from the installed CLI. All linked worktrees share the repository’s gitignored `.trekoon/trekoon.db`.
 

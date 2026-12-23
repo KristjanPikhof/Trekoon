@@ -151,26 +151,26 @@ The lead can finish a draft or revise the task graph with `pilot amend <epic-id>
 
 ## Board commands
 
-`trekoon board open` starts a loopback-only server on `127.0.0.1` with a
-random port, opens the browser, and returns the board URL plus a manual
-fallback URL. An epic, task, or subtask link opens the linked item. On a
-fresh visit the board opens the only current epic. If several are current,
-it reopens your last active selection or asks you to choose. With no current
-work it shows planned epics and recent completions. Search Archive to find
-older work.
+`trekoon board open` starts a server on `127.0.0.1` and opens the browser.
+It reuses the previous port when available. Run it in the repository you want to inspect. The CLI
+serves its own HTML, JavaScript, CSS and fonts, so the board works offline.
 
-Board code (HTML, JS, CSS, fonts) comes from the running Trekoon install —
-a global install serves the global package assets; a project-local install
-serves the project-local package assets. Board data comes from the repo where
-`trekoon board open` is invoked. Updating Trekoon updates the board bundle;
-no per-repo asset copy is needed.
+On a fresh visit, **Board** opens the most recently created active epic.
+If there are no active epics, **All epics** shows plans and recent completions.
+Choose an epic in the sidebar or expand **Archived** and select **Search archive**.
 
-Security model:
+An epic, task, subtask or submission link takes precedence over the default.
+If the server has stopped or the page returns `401`, run `trekoon board open`
+again in the same repository. To return to the item, copy just the part
+starting with `#` from the old address to the end of the new board address,
+replacing its existing fragment. If you see **Link unavailable**, choose
+the epic in **All epics** and search for the task.
+
+### Board access
 
 - Every `board open` session gets a unique token
-- Initial board HTML bootstrap accepts `?token={token}` once, sets an
-  HttpOnly `trekoon_board_session` cookie, and redirects to the same URL
-  without the token query parameter
+- On launch, the server exchanges `?token={token}` for an HttpOnly
+  `trekoon_board_session` cookie and redirects to the URL without the token
 - Board API requests must authenticate with the session cookie,
   `Authorization: Bearer {token}`, or `x-trekoon-token` header
 - API routes reject token query parameters
@@ -178,21 +178,34 @@ Security model:
 - Invalid tokens return `401`
 - Static responses use `cache-control: no-store`
 
-The board is a self-hosted single-page app (vanilla JS, bundled CSS and fonts,
-no framework or CDN dependencies). Works fully offline. It is a human review
-and correction console for active agent work, not the execution surface agents
-should drive. Agents use the CLI to assign work, submit evidence, review revisions, and close the epic.
+### Follow and review work
 
-An epic opens with its goal, progress and conversation. The plan shows each
-task’s owner and any unfinished prerequisite. Select a task to read its brief
-and messages. On a phone, open Plan to choose a task, then use Back to plan
-to return to its row. Board tools provide the list, Kanban and editing views.
+Use **Board** or **List** to open a task. On a phone, switch between
+**Details** and **Activity** inside the task. The [board walkthrough](quickstart.md#follow-along-on-the-board)
+explains **Changed**, moved tasks and **Restore filters**.
 
-You can read without posting. **Post comment** adds a note. Select **Ask a
-question** to see who will receive it. The recipient sees the question at
-their next check-in and can reply in the same conversation.
+**Post comment** adds a note. **Ask a question** shows who can reply at
+their next check-in. To stop work and tell the lead why, use **Pause task
+and send instruction** when available. Agents use the [CLI](#pilot) for assignments,
+submissions, reviews and closure.
 
-Board API endpoints (all require token authentication):
+For a reviewed task, open **Requirements & evidence** to compare submissions,
+reviewer decisions and lead checks. **Fixed in submission** links a returned
+finding to its accepted correction. **Overview** shows the lead's conclusion
+and integrated checks after closure. **Activity** retains the recorded history.
+
+Use **Download** for available evidence. The board only serves files recorded
+with a submission or closure under `.trekoon/evidence/` in this worktree.
+Use a relative path, for example `.trekoon/evidence/print/check.txt`.
+Choose a regular file of at most 16 MiB. Avoid hidden names, symbolic links
+and extra hard links. The board verifies the recorded checksum and withholds
+files that trigger its privacy checks. For a local file, ask the author for a shareable copy.
+**File missing or changed** means the board couldn't verify the recorded copy.
+
+### Board API
+
+All endpoints require authentication. Use the returned `href` for available
+attachments. The server checks the recorded file again on each download.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -200,6 +213,9 @@ Board API endpoints (all require token authentication):
 | `GET` | `/api/snapshot/stream` | Server-sent events stream of `snapshot` and `snapshotDelta` events for live updates |
 | `GET` | `/api/epics/{id}/conversation` | Read board-visible messages and recorded status changes |
 | `POST` | `/api/epics/{id}/conversation` | Add a comment or ask a question about the epic or one of its tasks |
+| `GET` | `/api/epics/{id}/tasks/{taskId}/reviews` | Read submitted revisions, criteria, evidence and decisions for a reviewed task |
+| `GET` | `/api/epics/{id}/closure` | Read the lead's conclusion, tested revision and proof for a reviewed epic, or `closure: null` before closure |
+| `PATCH` | `/api/epics/{id}/tasks/{taskId}/steer` | Pause a reviewed task with an `instruction`, the task's pilot revision in `If-Match` and an `x-trekoon-idempotency-key` |
 | `PATCH` | `/api/epics/{id}` | Update epic title, description, or status |
 | `PATCH` | `/api/epics/{id}/cascade` | Atomically cascade an epic status update through descendants |
 | `PATCH` | `/api/tasks/{id}` | Update task title, description, status, or owner |
