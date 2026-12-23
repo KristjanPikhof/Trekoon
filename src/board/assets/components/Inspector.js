@@ -43,7 +43,7 @@ function renderDependencyItems(task, snapshot, isMutating, dependencyIds) {
       <article class="board-related-item grid gap-3 rounded-3xl border border-[var(--board-border)] bg-white/[0.03] px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
         <div class="min-w-0">
           <strong class="block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(readNodeLabel(dep?.kind ?? "task", dep?.title ?? depId))}</strong>
-          ${renderDescriptionPreview(dep?.description ?? "", "board-related-item__description mt-2 text-sm leading-6 text-[var(--board-text-muted)]")}
+          ${renderDescriptionPreview(dep?.description ?? "")}
         </div>
         <div class="board-related-actions">
           <span class="board-related-status">${renderStatusBadge(dep?.status ?? "todo", readStatusLabel(dep?.status ?? "Unknown"))}</span>
@@ -103,7 +103,7 @@ function renderSubtaskItems(subtasks) {
         <article class="board-related-item grid gap-3 rounded-3xl border border-[var(--board-border)] bg-white/[0.03] px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
           <div class="min-w-0">
             <strong class="block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(subtask.title)}</strong>
-            ${renderDescriptionPreview(subtask.description, "board-related-item__description mt-2 text-sm leading-6 text-[var(--board-text-muted)]")}
+            ${renderDescriptionPreview(subtask.description)}
           </div>
           <div class="board-related-actions">
             <span class="board-related-status">${renderStatusBadge(subtask.status)}</span>
