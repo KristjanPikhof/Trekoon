@@ -24,16 +24,21 @@ function saveDraft(key, draft) {
 }
 
 function entrySelector(element) {
-  const entry = element?.closest("[data-message-id], [data-event-id]");
-  if (entry?.dataset.messageId) return `[data-message-id="${CSS.escape(entry.dataset.messageId)}"]`;
-  if (entry?.dataset.eventId) return `[data-event-id="${CSS.escape(entry.dataset.eventId)}"]`;
-  return "";
+  const entry = element?.closest("[data-thread-link], [data-message-id], [data-event-id], [data-pilot-section]");
+  if (!entry) return "";
+  for (const key of ["data-thread-link", "data-message-id", "data-event-id", "data-pilot-section"]) {
+    if (entry.hasAttribute(key)) return `[${key}="${CSS.escape(entry.getAttribute(key))}"]`;
+  }
+}
+
+function openSections(feed) {
+  return new Set([...feed.querySelectorAll("details[open]")].map(el => el.dataset.pilotSection));
 }
 
 export function restoreEntryFocus(target) {
   if (!target) return;
   const history = target.closest("details");
-  if (history) history.open = true;
+  if (history && target.tagName !== "SUMMARY") history.open = true;
   target.focus({ preventScroll: true });
 }
 
@@ -51,7 +56,8 @@ export function createConversationThread({ api, model }) {
   let request = 0;
   let data = null;
   let markup = "";
-  let newestId = "";
+  let newestSelector = "";
+  let positionObserver;
   let lastConnection = "";
   const drafts = new Map();
 
@@ -63,18 +69,18 @@ export function createConversationThread({ api, model }) {
     if (!scope) return;
     const draft = drafts.get(scopeKey);
     const question = draft.mode === "question";
-    const recipient = question ? address() : null;
+    const recipient = question ? draft.attempt?.post.expectedRecipient || address() : null;
     const person = recipient?.kind === "lead" ? "the epic lead" : recipient?.name;
     const destination = scope.task ? `task “${scope.task.title}”` : `epic “${scope.epic.title}”`;
     for (const button of form.querySelectorAll("[data-conversation-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.conversationMode === draft.mode));
     }
     editor.placeholder = question ? `Ask ${person} a question…` : "Write a comment…";
-    editor.setAttribute("aria-label", question ? `Question for ${person}` : `Comment on ${destination}`);
-    route.textContent = question ? `To ${person} at their next check-in, on ${destination}.`
-      : `Posting to the ${scope.task ? "task" : "epic"} conversation for “${scope.task?.title || scope.epic.title}”.`;
+    editor.setAttribute("aria-label", question ? `Question for ${person} on ${destination}` : `Comment on ${destination}`);
+    route.textContent = question ? `To ${person} at their next check-in · ${destination}`
+      : `Comment on ${destination}`;
     if (question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner) {
-      route.textContent += " This task has no owner.";
+      route.textContent += " · No task owner";
     }
     send.textContent = composerSubmitLabel(draft, person);
     send.disabled = draft.sending || !draft.text.trim();
@@ -84,36 +90,39 @@ export function createConversationThread({ api, model }) {
 
   function paintFeed() {
     if (!data || !scope) return;
-    const html = renderConversationFeed(scope, data);
+    const html = renderConversationFeed(scope, data, model.store);
     if (html === markup) return;
     const active = document.activeElement;
-    const focusSelector = feed.contains(active) ? entrySelector(active) : "";
-    const taskLink = active?.dataset.scopeTask;
-    const summaryFocused = feed.contains(active) && active.tagName === "SUMMARY";
-    const historyOpen = feed.querySelector("details")?.open;
+    const focus = feed.contains(active) && entrySelector(active);
+    const first = !markup;
+    const previous = first && drafts.get(scopeKey).reading;
+    const expanded = previous ? previous.expanded : openSections(feed);
     const rect = feed.getBoundingClientRect();
-    const middle = window.innerHeight / 2;
-    const readingPoint = document.elementFromPoint(rect.left + Math.min(rect.width / 2, 100), middle);
-    const anchor = readingPoint?.closest("[data-message-id], [data-event-id]") ||
-      Array.from(feed.querySelectorAll("[data-message-id], [data-event-id]")).find(el => {
-        const box = el.getBoundingClientRect();
-        return box.top >= 0 && box.top < window.innerHeight;
-      });
-    const anchorSelector = entrySelector(anchor);
-    // When the composer is in view it can be the only reading anchor.
-    const before = (anchor || form).getBoundingClientRect();
-    const anchored = before.bottom > 0 && before.top < window.innerHeight && markup !== "";
+    const point = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const anchor = point?.closest("[data-message-id], [data-event-id], [data-pilot-section]");
+    const selector = markup && feed.scrollTop > 0 && feed.contains(anchor) && entrySelector(anchor);
+    const before = anchor?.getBoundingClientRect().top;
     feed.innerHTML = html;
     markup = html;
-    if (historyOpen && feed.querySelector("details")) feed.querySelector("details").open = true;
-    if (focusSelector) {
-      const entry = feed.querySelector(focusSelector);
-      const target = taskLink !== undefined ? entry?.querySelector(`[data-scope-task="${CSS.escape(taskLink)}"]`) : entry;
-      restoreEntryFocus(target);
-    } else if (summaryFocused) feed.querySelector("summary")?.focus({ preventScroll: true });
-    if (anchored) {
-      const after = anchorSelector ? feed.querySelector(anchorSelector) : form;
-      if (after) window.scrollBy({ top: after.getBoundingClientRect().top - before.top, behavior: "instant" });
+    for (const group of feed.querySelectorAll("details")) group.open = expanded.has(group.dataset.pilotSection);
+    if (focus) {
+      const entry = feed.querySelector(focus);
+      restoreEntryFocus(active.tagName === "SUMMARY" ? entry?.querySelector("summary") : entry);
+    }
+    const after = selector && feed.querySelector(selector);
+    if (after) feed.scrollTop += after.getBoundingClientRect().top - before;
+    if (first) {
+      // On phones the conversation can start hidden behind the Details tab.
+      const restore = () => {
+        if (!feed.clientHeight) return;
+        feed.scrollTop = previous ? previous.top : scope.task ? feed.scrollHeight : 0;
+        positionObserver?.disconnect();
+      };
+      if (feed.clientHeight) queueMicrotask(restore);
+      else {
+        positionObserver = new ResizeObserver(restore);
+        positionObserver.observe(feed);
+      }
     }
   }
 
@@ -129,20 +138,24 @@ export function createConversationThread({ api, model }) {
     try {
       const next = await api.readConversation(scope.epic.id);
       if (id !== request) return;
-      const seen = data && new Set(data.messages.map(item => item.id));
-      const incoming = seen && next.messages.filter(item => !seen.has(item.id) && (!scope.task || item.taskId === scope.task.id));
+      const seen = data && new Set([...data.messages, ...data.activity].map(item => item.id));
       data = next;
       loadStatus.hidden = true;
       paintFeed();
-      if (incoming?.length) {
-        const newest = incoming.at(-1);
-        const newId = newest.id;
-        announcement.textContent = `New ${newest.kind} from ${newest.author}.`;
-        const rect = feed.querySelector(`[data-message-id="${CSS.escape(newId)}"]`)?.getBoundingClientRect();
-        if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
-          newestId = newId;
-          latest.hidden = false;
-        }
+      if (!seen) return;
+      const incoming = [...next.messages, ...next.activity]
+        .filter(item => !seen.has(item.id) && (!scope.task || item.taskId === scope.task.id))
+        .sort((a, b) => a.createdAt - b.createdAt).at(-1);
+      if (incoming) {
+        const selector = `[data-message-id="${CSS.escape(incoming.id)}"], [data-event-id="${CSS.escape(incoming.id)}"]`;
+        const entry = feed.querySelector(selector);
+        if (!entry) return;
+        announcement.textContent = incoming.kind ? `New ${incoming.kind} from ${incoming.author}.` :
+          `New activity. ${entry.querySelector(".thread-tag").textContent}.`;
+        const rect = (entry.closest("details:not([open])") || entry).getBoundingClientRect();
+        const bounds = feed.getBoundingClientRect();
+        newestSelector = selector;
+        latest.hidden = rect.top >= bounds.top && rect.bottom <= bounds.bottom;
       }
     } catch (error) {
       if (id === request) showLoadError(error);
@@ -219,11 +232,13 @@ export function createConversationThread({ api, model }) {
   return {
     mount(element) {
       host = element;
+      host.classList.add("thread-panel");
+      host.hidden = true;
       host.innerHTML = `<p class="thread-connection" role="status" hidden></p>
         <span class="sr-only" data-thread-announcement role="status"></span>
-        <div class="thread-new"><button type="button" data-thread-latest hidden>View new messages</button></div>
+        <div class="thread-new"><button type="button" data-thread-latest hidden>New updates</button></div>
         <p class="thread-load" role="status"><span>Loading conversation…</span> <button data-thread-reload hidden type="button">Try again</button></p>
-        <section class="thread-feed" aria-label="Messages"></section>
+        <section class="thread-feed" aria-label="Conversation and decisions"></section>
         <form class="thread-compose" data-conversation-form aria-label="Compose a message">
           <div class="thread-mode" role="group" aria-label="Message type">
             <button type="button" data-conversation-mode="comment">Comment</button>
@@ -248,12 +263,12 @@ export function createConversationThread({ api, model }) {
     },
     update(next) {
       const key = next ? "trekoon-thread:" + next.epic.id + ":" + (next.task?.id || "epic") : "";
-      scope = next;
-      host.hidden = !next;
       if (scopeKey !== key) {
+        positionObserver?.disconnect();
+        if (scopeKey && markup && feed.clientHeight) drafts.get(scopeKey).reading = { top: feed.scrollTop, expanded: openSections(feed) };
+        if (scope?.epic.id !== next?.epic.id) data = null;
         ++request;
         scopeKey = key;
-        data = null;
         markup = "";
         version = "";
         feed.replaceChildren();
@@ -262,13 +277,19 @@ export function createConversationThread({ api, model }) {
         loadStatus.firstChild.textContent = "Loading conversation…";
         loadStatus.querySelector("button").hidden = true;
         loadStatus.hidden = false;
+        scope = next;
+        host.hidden = !next;
         if (!next) return;
+        feed.dataset.boardScroll = key;
         if (!drafts.has(key)) drafts.set(key, readDraft(key));
         editor.value = drafts.get(key).text;
+        if (data) loadStatus.hidden = true;
       }
+      scope = next;
       if (!scope) return;
       updateConnection();
       paintComposer();
+      if (!markup && data) paintFeed();
       const { epic, snapshot } = scope;
       const taskVersions = snapshot.tasks.filter(task => task.epicId === epic.id).map(task => [task.id, task.version]);
       const nextVersion = JSON.stringify([epic.version, epic.conversationVersion, epic.pilot?.version, taskVersions]);
@@ -281,16 +302,18 @@ export function createConversationThread({ api, model }) {
     submit,
     refresh,
     showLatest() {
-      const entry = feed.querySelector(`[data-message-id="${CSS.escape(newestId)}"]`);
+      const entry = newestSelector && feed.querySelector(newestSelector);
       if (!entry) return;
       latest.hidden = true;
-      entry.focus({ preventScroll: true });
+      restoreEntryFocus(entry);
       entry.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     },
     unmount() {
       ++request;
+      positionObserver?.disconnect();
       window.removeEventListener("online", updateConnection);
       window.removeEventListener("offline", updateConnection);
+      host.classList.remove("thread-panel");
       host.replaceChildren();
     },
   };

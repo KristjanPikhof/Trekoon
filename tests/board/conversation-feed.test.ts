@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
 
+import { readConversationActivity } from "../../src/board/conversation-activity";
+import { buildBoardSnapshot } from "../../src/board/snapshot";
+import { listConversation } from "../../src/domain/conversation";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { openWorksheetFixture } from "./worksheet-fixture";
+
 // @ts-expect-error Browser modules are plain JavaScript.
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 
@@ -39,7 +45,7 @@ test("the composer names the action and recipient and preserves delivery and ret
   expect(composerSubmitLabel({ mode: "question", attempt: {} }, "Leo")).toBe("Retry");
 });
 
-test("a projected instruction and answer share a source and render together once", () => {
+test("a projected instruction and answer share a source and each render once", () => {
   const html = renderConversationFeed(scope, { messages: [original, original, reply], activity: [
     { id: original.sourceId, status: "blocked", createdAt: 100, taskId: "t" },
   ] });
@@ -56,18 +62,98 @@ test("a question on a removed task preserves its original address and explains l
   expect(html).toContain("Question to Tom · Awaiting the epic lead at check-in");
 });
 
-test("answers stay inside their questions and earlier status changes stay collapsed", () => {
+test("the task keeps replies and ordinary transitions in time order, even across intervening comments", () => {
   const question = { ...original, kind: "question" };
   const comment = { ...original, kind: "comment", id: "next", sourceId: "next", createdAt: 150, text: "Later comment" };
   const activity = [
-    { id: "start", createdAt: 60, status: "in_progress" },
-    { id: "finish", createdAt: 250, status: "done" },
+    { id: "start", createdAt: 60, taskId: "t", status: "in_progress" },
+    { id: "finish", createdAt: 250, taskId: "t", status: "done" },
   ];
-  const html = renderConversationFeed(scope, { messages: [comment, question, reply], activity });
-  expect(html.indexOf('data-message-id="hold"')).toBeLessThan(html.indexOf('data-message-id="hold/answer"'));
-  expect(html.indexOf('data-message-id="hold/answer"')).toBeLessThan(html.indexOf('data-message-id="next"'));
-  expect(html).toContain("<summary>Earlier status changes (1)</summary>");
-  expect(html).toContain("moved to Completed.");
+  const html = renderConversationFeed({ ...scope, task: { id: "t" } }, { messages: [comment, question, reply], activity });
+  expect(html).toMatch(/In progress[^]*Question to the epic lead[^]*Later comment[^]*Reply to board user[^]*Trial finished[^]*Completed/u);
+  expect(html).not.toContain("<details");
+});
+
+test("activity retains the setback, its dependency and the recovery even with no net progress", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("six");
+    const visit = { visitSince: readConversationActivity(f.db, f.id).at(-1)!.createdAt, visitCompleted: 6,
+      visitTotal: 13, changedTaskIds: new Set([f.ids.preview, f.ids.export]) };
+    f.advanceTo("reopened");
+    const paused = buildBoardSnapshot(new TrackerDomain(f.db));
+    const interrupted = renderConversationFeed({
+      epic: paused.epics.find(epic => epic.id === f.id), snapshot: paused, task: { id: f.ids.export },
+    }, { activity: readConversationActivity(f.db, f.id), messages: [] });
+    expect(interrupted).toMatch(/Accepted[^]*Earlier revision[^]*Reopened/u);
+
+    f.advanceTo("recovered");
+    const snapshot = buildBoardSnapshot(new TrackerDomain(f.db));
+    const epic = snapshot.epics.find(epic => epic.id === f.id)!;
+    const data = { activity: readConversationActivity(f.db, f.id), messages: listConversation(f.db, f.id) };
+    const html = renderConversationFeed({ epic, snapshot }, data, visit);
+    expect(html).toContain("6/13 → 5/13 → 6/13 accepted");
+    expect(html).toContain("Reopened → Accepted");
+    expect(html).toContain("Paused → Resumed");
+    expect(html).toMatch(/Resumed[^]*5\/13 → 6\/13 accepted[^]*Resized the diagram[^]*6\/13 → 5\/13 accepted[^]*Landscape printing/u);
+    const pause = html.match(/data-kind="paused"[^]*?<\/article>/u)?.[0];
+    expect(pause).toContain(`data-task-id="${f.ids.preview}"`);
+    expect(pause).toContain(`data-task-id="${f.ids.export}"`);
+    expect(pause).toContain("Prerequisite");
+    const thread = renderConversationFeed({ epic, snapshot, task: { id: f.ids.export } }, data);
+    expect(thread).toMatch(/<details[^]*?Started work[^]*?<\/details>[^]*Question to Luna[^]*Reply to board user[^]*<details[^]*?Assigned reviewer[^]*?<\/details>/u);
+    const visible = thread.replace(/<details[^]*?<\/details>/gu, "");
+    expect(visible).toMatch(/Changes requested[^]*Returned[^]*Earlier revision[^]*Approved[^]*Accepted[^]*Reopened[^]*Submitted[^]*Approved[^]*Accepted/u);
+    expect(visible).toMatch(/Rae[^]*Reviewer[^]*Changes requested[^]*data-revision="1"[^]*Lead[^]*Returned[^]*data-revision="1"/u);
+    expect(visible).toMatch(/Reopened[^]*data-revision="2"[^]*Resized the diagram[^]*data-revision="3"/u);
+    expect(visible).not.toContain("Match preview to print");
+  } finally { f.close(); }
+});
+
+test("the current return explains the issue in Activity and links to the finding in the open task", () => {
+  const pilot = { tasks: [{ id: "t", submissionNumber: 1, submissionVerdict: { decision: "return" } }] };
+  const task = { id: "t", title: "Test door", epicId: scope.epic.id };
+  const context = { epic: { ...scope.epic, pilot }, snapshot: { tasks: [task] } };
+  const activity = [{ id: "return", taskId: task.id, status: "return", submissionNumber: 1,
+    actor: "Sam", createdAt: 100, reason: "Replace the handle." }];
+  expect(renderConversationFeed(context, { messages: [], activity })).toContain("Replace the handle.");
+  const thread = renderConversationFeed({ ...context, task }, { messages: [], activity });
+  expect(thread).toMatch(/Returned[^]*data-task-id="t" data-revision="1"/u);
+  expect(thread).not.toContain("Replace the handle.");
+  pilot.tasks[0]!.submissionNumber++;
+  expect(renderConversationFeed({ ...context, task }, { messages: [], activity })).toContain("Replace the handle.");
+});
+
+test("a comment-free archive keeps the two newest acceptances, closure and every available decision", () => {
+  const f = openWorksheetFixture({ discussion: false });
+  try {
+    f.advanceTo("closed");
+    const snapshot = buildBoardSnapshot(new TrackerDomain(f.db));
+    const epic = snapshot.epics.find(epic => epic.id === f.id)!;
+    const data = { activity: readConversationActivity(f.db, f.id), messages: listConversation(f.db, f.id) };
+    const html = renderConversationFeed({ epic, snapshot }, data);
+    expect(html).toMatch(/Closed the epic[^]*12\/13 → 13\/13 accepted[^]*Publish the teacher guide[^]*11\/13 → 12\/13 accepted[^]*Share a read-only copy/u);
+    expect(html).toContain("No board messages are available");
+    expect(html).toContain("Physical printers were not tested.");
+    expect(html).toContain('data-pane="plan"');
+    expect(renderConversationFeed({ epic, snapshot }, { ...data, activity: data.activity.slice(-1) }))
+      .toContain("Some earlier history is unavailable");
+    expect(html).not.toContain("No conversation");
+    expect(html.match(/data-event-id=/gu)).toHaveLength(data.activity.length);
+    expect(html).toMatch(/Resumed[^]*Reopened[^]*Paused[^]*Returned/u);
+  } finally { f.close(); }
+});
+
+test("total changes include both denominators and missing evidence never produces an invented revision or unsafe markup", () => {
+  const html = renderConversationFeed(scope, { messages: [], activity: [
+    { id: "accept", createdAt: 100, status: "accept", reason: "<script>", actor: "<actor>" },
+    { id: "amend", createdAt: 200, status: "amend", progress: { previousTotal: 13, total: 12, before: 6, after: 6 } },
+  ] });
+  expect(html).toContain("6/13 → 6/12 accepted");
+  expect(html).toContain("Some earlier history is unavailable");
+  expect(html).not.toContain("data-revision=");
+  expect(html).toContain("&lt;actor&gt;");
+  expect(html).toContain("&lt;script&gt;");
 });
 
 test("a live status update reveals the focused task link when its event moves into history", () => {

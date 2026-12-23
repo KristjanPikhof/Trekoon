@@ -1,96 +1,181 @@
 import { escapeHtml } from "./helpers.js";
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
-const statusNames = { todo: "To do", in_progress: "In progress", blocked: "Waiting", done: "Completed" };
+const ROUTINE = new Set(["assign", "self", "claim", "reviewer", "inherited assignment", "verified subtask", "delivered"]);
+const ACTIONS = {
+  assign: "Assigned", self: "Self-assigned", claim: "Started work", reviewer: "Assigned reviewer",
+  "inherited assignment": "Kept assignment", "verified subtask": "Verified subtask", delivered: "Delivered",
+  submit: "Submitted", review: "Reviewed", approve: "Approved", "request-changes": "Changes requested",
+  accept: "Accepted", return: "Returned", reopen: "Reopened", paused: "Paused", continue: "Resumed",
+  criteria: "Requirements changed", "plan changed": "Plan changed", removed: "Removed",
+  amend: "Plan amended", resolve: "Question resolved", close: "Closed the epic",
+  todo: "To do", in_progress: "In progress", blocked: "Waiting", done: "Completed",
+  question: "Question", instruction: "Paused", reply: "Reply", comment: "Comment",
+};
 
 function time(at) {
   return `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>`;
 }
 
-function taskLink(task) {
-  return `<button type="button" class="thread-link" data-scope-task="${escapeHtml(task.id)}">${escapeHtml(task.title)} ›</button>`;
+function taskLink(task, key, revision, inTask = false) {
+  const hasRevision = Number.isSafeInteger(revision) && revision > 0;
+  if (!task) return '<span class="thread-note">Task unavailable</span>';
+  const target = `type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}"`;
+  const title = inTask ? "" : `<button ${target} data-thread-link="${escapeHtml(key)}">${escapeHtml(task.title)} <span aria-hidden="true">↗</span></button>`;
+  if (!hasRevision) return title;
+  return title + `<button ${target} data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
+    aria-label="Revision ${revision} of ${escapeHtml(task.title)}"><code>Revision ${revision}</code> <span aria-hidden="true">↗</span></button>`;
 }
 
-function byline(message, label) {
-  return `<div class="thread-by"><strong>${escapeHtml(message.author)}</strong>
-    <small>${label}</small>${time(message.createdAt)}</div>`;
-}
-
-function messageEntry(message, replies, scope, tasks) {
-  const task = tasks.get(message.taskId);
-  const addressed = message.kind === "question" || message.kind === "instruction";
+function address(message, reply, scope) {
   const lead = message.recipientKind === "lead";
   const recipient = lead ? "the epic lead" : message.recipient;
   const current = scope.epic.progress?.tasks[message.taskId]?.questionRecipient;
-  const fallback = !lead && (replies.length ? replies[0].author !== message.recipient :
+  const fallback = !lead && (reply ? reply.author !== message.recipient :
     current?.kind !== "owner" || current.name !== message.recipient);
-  const state = replies.length ? (fallback ? "Answered by the epic lead" : "Answered")
+  const state = reply ? (fallback ? "Answered by the epic lead" : "Answered")
     : fallback ? "Awaiting the epic lead at check-in" : "Awaiting check-in";
-  const address = addressed ? `<p class="thread-address">${message.kind === "question" ? "Question" : "Pause instruction"} to ${escapeHtml(recipient)} · ${state}</p>` : "";
-  const label = message.kind === "instruction" ? "Pilot instruction" : message.kind === "comment" ? "Comment" : "";
-  return `<article class="thread-entry" data-message-id="${escapeHtml(message.id)}" tabindex="-1">
-    <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(message.author)[0]?.toUpperCase() || "•")}</span>
-    <div class="thread-words${addressed ? " thread-addressed" : ""}">
-      ${byline(message, label)}${address}<p class="thread-text">${escapeHtml(message.text)}</p>
-      ${!scope.task && task ? taskLink(task) : ""}
-      ${replies.map(reply => `<article class="thread-reply" data-message-id="${escapeHtml(reply.id)}" tabindex="-1">
-        ${byline(reply, "Reply")}<p class="thread-text">${escapeHtml(reply.text)}</p></article>`).join("")}
+  return `${message.kind === "question" ? "Question" : "Pause instruction"} to ${escapeHtml(recipient)} · ${state}`;
+}
+
+function messageContext(message, messages, replies, scope) {
+  if (message.kind === "question" || message.kind === "instruction") return address(message, replies.get(message.id), scope);
+  if (message.kind !== "reply") return "";
+  const original = messages.get(message.replyTo);
+  if (!original) return "Original message unavailable";
+  return `Reply to ${escapeHtml(original.author)} · ${escapeHtml(day.format(original.createdAt))} ${clock.format(original.createdAt)}`;
+}
+
+function entryHtml(entry, context) {
+  const { scope, tasks, revisions, messages, replies, currentReturn, superseded } = context;
+  const { taskId, status, kind, createdAt, submissionNumber, progress } = entry;
+  const action = kind || entry.decision || status;
+  const actor = entry.author || entry.actor;
+  const role = status === "review" ? "Reviewer" :
+    ["accept", "return", "reopen", "continue", "paused", "close", "amend", "resolve"].includes(status) ? "Lead" :
+    status === "submit" ? "Worker" : "";
+  const name = role && actor?.toLowerCase() === role.toLowerCase() ? role : actor;
+  const note = kind ? messageContext(entry, messages, replies, scope) : entry.criterion && `Requirement · ${escapeHtml(entry.criterion)}`;
+  const closure = scope.epic.pilot?.closure;
+  const closed = status === "close" && closure?.at === createdAt;
+  // The open task already shows the current finding next to its evidence.
+  const reason = status === "return" && submissionNumber && submissionNumber === currentReturn ? "" : entry.reason;
+  const body = entry.text || reason || (closed && closure.observed);
+  const earlier = submissionNumber && (submissionNumber < revisions.get(taskId) ||
+    (superseded.has(taskId) && ["submit", "review", "accept", "return"].includes(status)));
+  const links = taskId ? taskLink(tasks.get(taskId), entry.id, submissionNumber, scope.task)
+    : closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : "";
+  const related = entry.relatedTaskId ? `<span class="thread-note">Prerequisite</span> ${taskLink(tasks.get(entry.relatedTaskId), entry.id + "-related")}` : "";
+  return `<article class="thread-entry" data-${kind ? "message" : "event"}-id="${escapeHtml(entry.id)}" data-kind="${escapeHtml(action)}" tabindex="-1">
+    <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(name || "")[0]?.toUpperCase() || "•")}</span>
+    <div class="thread-words"><div class="thread-by">
+      ${name ? `<strong>${escapeHtml(name)}</strong>` : ""}
+      ${role && name !== role ? `<span class="thread-note">${role}</span>` : ""}
+      <span class="thread-tag">${escapeHtml(ACTIONS[action] || action)}</span>
+      ${!taskId && kind ? '<span class="thread-note">Epic</span>' : ""}
+      ${entry.assignee ? escapeHtml(entry.assignee) : ""}
+      ${progress ? `<span class="thread-count">${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted</span>` : ""}
+      ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}
+      ${time(createdAt)}</div>
+      ${note ? `<p class="thread-note">${note}</p>` : ""}
+      ${body ? `<p class="thread-text">${escapeHtml(body)}</p>` : ""}
+      ${links || related ? `<div class="thread-links">${links}${related}</div>` : ""}
     </div></article>`;
 }
 
-function archive(scope, tasks) {
-  const items = scope.task ? [scope.task] : [...tasks.values()];
-  const summaries = new Map(scope.epic.pilot?.tasks.map(work => [work.id, work.submission?.summary]));
-  const results = items.filter(task => summaries.get(task.id) || task.status === "done").map(task => {
-    const summary = summaries.get(task.id);
-    return `<li>${scope.task ? escapeHtml(task.title) : taskLink(task)} · ${summary ? escapeHtml(summary) : "Completed"}</li>`;
-  });
-  return `<section class="thread-archive"><h3>Results</h3>${results.length
-    ? `<ul>${results.join("")}</ul>` : "<p>No task results were recorded.</p>"}
-    <p class="thread-secondary">No conversation was recorded.</p></section>`;
+function recap(visit, timeline, tasks, progress) {
+  const { visitSince, firstVisit, visitCompleted, visitTotal, changedTaskIds } = visit;
+  if (visitSince == null || visitTotal == null || visitCompleted == null) return "";
+  const recent = timeline.filter(entry => entry.createdAt > visitSince);
+  const changed = [...(changedTaskIds || [])].filter(id => tasks.has(id));
+  const labels = new Map();
+  for (const entry of recent) {
+    if (!entry.taskId || ROUTINE.has(entry.status) || entry.status === "submit" || entry.status === "review") continue;
+    const label = ACTIONS[entry.kind || entry.status];
+    if (!label) continue;
+    const previous = labels.get(entry.taskId);
+    labels.set(entry.taskId, previous && previous !== label ? previous + " → " + label : label);
+  }
+  if (!recent.length && !changed.length && visitTotal === progress.total && visitCompleted === progress.completed) {
+    return firstVisit ? "" : '<p class="thread-note">No changes since your last visit.</p>';
+  }
+  const counts = [`${visitCompleted}/${visitTotal}`];
+  for (const { progress: change } of recent) {
+    if (change) counts.push(`${change.after}/${change.total}`);
+  }
+  const current = `${progress.completed}/${progress.total}`;
+  if (counts.at(-1) !== current) counts.push(current);
+  const rows = changed.map(id => `<div class="thread-change">${taskLink(tasks.get(id), "visit-" + id)}
+    <span class="thread-note">Changed</span><span>${labels.get(id) || ""}</span></div>`).join("");
+  return `<section class="thread-recap"><div class="thread-by">
+    <h3>${firstVisit ? "This visit" : "Since your last visit"}</h3>
+    <span class="thread-count">${counts.join(" → ")} ${progress.unit}</span></div>
+    ${changed.length > 3 ? `<details data-pilot-section="changed"><summary>${changed.length} changed tasks</summary>${rows}</details>` : rows}</section>`;
 }
 
-export function renderConversationFeed(scope, data) {
+function routineGroup(entries, context) {
+  const [first, last] = context.scope.task ? [entries[0], entries.at(-1)] : [entries.at(-1), entries[0]];
+  return `<details class="thread-history" data-pilot-section="${escapeHtml(first.id)}">
+    <summary>${entries.length} routine update${entries.length === 1 ? "" : "s"}
+      <span>${time(first.createdAt)}${first === last || first.createdAt === last.createdAt ? "" : "–" + time(last.createdAt)}</span></summary>
+    ${entries.map(entry => entryHtml(entry, context)).join("")}</details>`;
+}
+
+export function renderConversationFeed(scope, data, visit = {}) {
   const tasks = new Map(scope.snapshot.tasks.filter(task => task.epicId === scope.epic.id).map(task => [task.id, task]));
   const inScope = entry => !scope.task || entry.taskId === scope.task.id;
-  const messages = [...new Map(data.messages.filter(inScope).map(message => [message.id, message])).values()];
+  const messages = new Map(data.messages.filter(inScope).map(message => [message.id, message]));
   const replies = new Map();
-  const timeline = [];
-  for (const message of messages) {
-    if (message.kind === "reply") {
-      if (!replies.has(message.replyTo)) replies.set(message.replyTo, []);
-      replies.get(message.replyTo).push(message);
-    } else {
-      timeline.push(message);
-    }
+  const seen = new Set();
+  for (const message of messages.values()) {
+    if (message.kind === "reply") replies.set(message.replyTo, message);
+    seen.add(message.sourceId || message.id);
   }
-  if (!messages.length && scope.epic.progress?.phase === "completed") return archive(scope, tasks);
-  const seen = new Set(messages.map(message => message.sourceId || message.id));
-  const changes = data.activity.filter(change => {
-    if (!inScope(change) || seen.has(change.id)) return false;
+  const timeline = [...messages.values()];
+  const pilotTasks = scope.epic.pilot?.tasks || [];
+  const revisions = new Map(pilotTasks.map(work => [work.id, work.submissionNumber]));
+  const superseded = new Set(pilotTasks.filter(work => work.previousSubmission).map(work => work.id));
+  const submissions = new Map();
+  let incomplete = false;
+  for (const change of data.activity) {
+    if (!inScope(change) || seen.has(change.id)) continue;
     seen.add(change.id);
-    return true;
-  });
-  function activity(change) {
-    const task = tasks.get(change.taskId);
-    const subject = task && !scope.task ? taskLink(task) : escapeHtml(task?.title || scope.epic.title);
-    const actions = { submit: "submitted work for review", return: "requested changes", accept: "accepted the submission" };
-    const description = change.actor && actions[change.status]
-      ? `${subject} · ${escapeHtml(change.actor)} ${actions[change.status]}`
-      : `${subject} moved to ${escapeHtml(statusNames[change.status] || change.status)}`;
-    return `<p class="thread-event" data-event-id="${escapeHtml(change.id)}">${time(change.createdAt)} · ${description}.</p>`;
+    timeline.push(change);
+    if (change.status === "submit") submissions.set(change.taskId, (submissions.get(change.taskId) || 0) + 1);
+    if (change.submissionNumber) revisions.set(change.taskId, Math.max(revisions.get(change.taskId) || 0, change.submissionNumber));
+    if ((change.status === "accept" && !change.progress) ||
+      (["submit", "review", "accept", "return"].includes(change.status) && !change.submissionNumber)) incomplete = true;
   }
-  // Keep the latest status change in context. Older transitions are available on demand.
-  if (changes.length) timeline.push(changes.at(-1));
-  timeline.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  // The API keeps tracker order for simultaneous decisions. Never sort these by a generated ID.
+  timeline.sort((a, b) => a.createdAt - b.createdAt);
+  const work = scope.task && pilotTasks.find(task => task.id === scope.task.id);
+  const currentReturn = work?.submissionVerdict?.decision === "return" ? work.submissionNumber : null;
+  const context = { scope, tasks, revisions, messages, replies, currentReturn, superseded };
+  let html = scope.task ? "" : recap(visit, timeline, tasks, scope.epic.progress);
+  if (!scope.task) timeline.reverse();
+  for (const [id, count] of revisions) {
+    if ((!scope.task || scope.task.id === id) && count > (submissions.get(id) || 0)) incomplete = true;
+  }
+  if (incomplete) html += '<p class="thread-note">Some earlier history is unavailable. Only recorded counts and revisions are shown.</p>';
+  if (!timeline.length) html += `<p class="thread-empty">No public activity is available for this ${scope.task ? "task" : "epic"}.</p>`;
   let previousDate = "";
-  const entries = timeline.map(entry => {
+  let pending = [];
+  for (const entry of timeline) {
     const date = day.format(entry.createdAt);
-    const heading = date === previousDate ? "" : `<h3 class="thread-date">${escapeHtml(date)}</h3>`;
+    const routine = !entry.progress && ROUTINE.has(entry.status);
+    if (pending.length && (!routine || date !== previousDate)) {
+      html += routineGroup(pending, context);
+      pending = [];
+    }
+    if (date !== previousDate) html += `<h3 class="thread-date"><span>${escapeHtml(date)}</span></h3>`;
     previousDate = date;
-    return heading + (entry.kind ? messageEntry(entry, replies.get(entry.id) || [], scope, tasks) : activity(entry));
-  }).join("");
-  return entries + (changes.length > 1 ? `<details class="thread-history"><summary>Earlier status changes (${changes.length - 1})</summary>${changes.slice(0, -1).map(activity).join("")}</details>` : "")
-    + (messages.length ? "" : `<p class="thread-empty">No messages on this ${scope.task ? "task" : "epic"} yet.</p>`);
+    if (routine) pending.push(entry);
+    else html += entryHtml(entry, context);
+  }
+  if (pending.length) html += routineGroup(pending, context);
+  if (!messages.size && timeline.length && scope.epic.progress?.phase === "completed") {
+    html += '<p class="thread-note">No board messages are available alongside this history.</p>';
+  }
+  return html;
 }

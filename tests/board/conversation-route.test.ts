@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 
 import { createBoardApiHandler } from "../../src/board/routes";
+import { replyToConversation } from "../../src/domain/conversation";
 import { MutationService } from "../../src/domain/mutation-service";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
@@ -34,6 +35,23 @@ test("a board question survives retries, keeps its author and checks the display
     const read = await (await handle(new Request(url, { headers }))).json();
     expect(read.data.messages).toEqual([first.data.message]);
     expect(read.data.activity).toEqual([]);
+
+    const comment = () => handle(new Request(url, {
+      method: "POST", headers: { ...headers, "x-trekoon-idempotency-key": "epic-comment" },
+      body: JSON.stringify({ taskId: null, kind: "comment", text: "Check both layouts." }),
+    }));
+    expect((await comment()).ok).toBe(true);
+    expect((await comment()).ok).toBe(true);
+    const answer = { epicId: epic.id, replyTo: first.data.message.id, text: "The opening paragraph.", requestId: "reply" };
+    const sameAnswer = () => replyToConversation(storage.db, cwd, answer, { kind: "lead", name: "Lead" });
+    const reply = sameAnswer();
+    expect(sameAnswer()).toEqual(reply);
+    const after = await (await handle(new Request(url, { headers }))).json();
+    expect(after.data.messages).toEqual([
+      first.data.message,
+      expect.objectContaining({ kind: "comment", text: "Check both layouts.", taskId: null }),
+      expect.objectContaining({ kind: "reply", id: reply.id, replyTo: first.data.message.id, taskId: task.id }),
+    ]);
   } finally {
     storage.close();
     rmSync(cwd, { recursive: true, force: true });

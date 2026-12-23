@@ -39,10 +39,26 @@ test("steering only pauses its target, rejects an old revision and delivers once
     expect((await steer(task.revision)).status).toBe(200);
     storage.close();
     storage = openTrekoonDatabase(cwd);
+    const reopened = createBoardApiHandler({ db: storage.db, cwd, token: "test-session" });
+    const read = async () => (await reopened(new Request(`http://board.test/api/epics/${epic.id}/conversation`, {
+      headers: { authorization: "Bearer test-session" },
+    }))).json();
+    const { data } = await read();
+    expect(data.messages).toEqual([expect.objectContaining({ taskId: task.id, kind: "instruction", recipientKind: "lead" })]);
+    expect(data.activity).toContainEqual(expect.objectContaining({ id: data.messages[0].id, taskId: task.id, status: "paused" }));
     const lead = runPilotAction(storage.db, cwd, epic.id, "resume", { role: readRole(leadFile) });
     expect(lead).toMatchObject({ inbox: [expect.objectContaining({ text: "Verify the denial fixture.", to: "lead" })],
       tasks: expect.arrayContaining([expect.objectContaining({ id: task.id, state: "paused" }),
         expect.objectContaining({ title: "Document when renewal runs", state: "active" })]) });
+    runPilotAction(storage.db, cwd, epic.id, "send", { role, target: "docs", requestId: "private", text: "PRIVATE-NOTE" });
+    for (let i = 0; i < 2; i++) {
+      runPilotAction(storage.db, cwd, epic.id, "answer", { role, ref: data.messages[0].id, text: "Denied access as expected." });
+    }
+    const after = await read();
+    expect(after.data.messages).toEqual([
+      data.messages[0], expect.objectContaining({ kind: "reply", replyTo: data.messages[0].id, taskId: task.id, author: "Lead" }),
+    ]);
+    expect(JSON.stringify(after)).not.toContain("PRIVATE-NOTE");
   } finally {
     storage.close();
     rmSync(cwd, { recursive: true, force: true });
