@@ -1,5 +1,5 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
-import { DEFAULT_DONE_REVIEW_LIMIT, DEFAULT_STATUS_FILTER } from "./store.js";
+import { boardOptions, groupTasks } from "./task-groups.js";
 import { isValidTransition } from "./utils.js";
 
 function normalizeArray(value) {
@@ -95,14 +95,6 @@ export function createBoardActions(options) {
     searchFocusKeys,
   } = options;
   const { store, persist, getBoardState, getTaskById, syncState } = model;
-  // Direct mutations of `store.*` (filter toggles, notice changes, drag
-  // feedback) bypass syncState, so `getBoardState()`'s memo would
-  // otherwise return a stale reference until the next syncState/notify.
-  // Route these through invalidateBoardStateMemo() before rerender.
-  const invalidateMemo = typeof model.invalidateBoardStateMemo === "function"
-    ? () => model.invalidateBoardStateMemo()
-    : () => {};
-
   const transition = (patch = {}, options = {}) => {
     const { persistState = true, rerenderBoard = true } = options;
     const boardState = syncState(patch);
@@ -427,24 +419,30 @@ export function createBoardActions(options) {
         },
       );
     },
-    toggleTaskStatusFilter(status) {
-      const current = store.taskStatusFilter || { ...DEFAULT_STATUS_FILTER };
-      store.taskStatusFilter = { ...current, [status]: !current[status] };
-      invalidateMemo();
-      persist();
-      rerender();
+    setBoardOption(key, value) {
+      transition({ boardOptions: boardOptions({ ...store.boardOptions, [key]: value }) });
+    },
+    toggleBoardGroup(key) {
+      const current = store.boardOptions.collapsed;
+      this.setBoardOption("collapsed", current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
     },
     resetTaskFilter() {
-      store.taskStatusFilter = { ...DEFAULT_STATUS_FILTER };
-      invalidateMemo();
-      persist();
-      rerender();
+      cancelPendingSearch({ syncInput: false });
+      transition({ search: "", boardOptions: { ...store.boardOptions, filter: "all", hideAccepted: false, collapsed: [] } });
     },
-    loadMoreDoneTasks() {
-      store.doneTaskLimit = (store.doneTaskLimit || DEFAULT_DONE_REVIEW_LIMIT) + DEFAULT_DONE_REVIEW_LIMIT;
-      invalidateMemo();
-      persist();
-      rerender();
+    revealTask(id) {
+      const { selectedEpic } = getBoardState();
+      const options = { ...store.boardOptions };
+      const findGroup = (searchQuery, filter = options.filter, hideAccepted = options.hideAccepted) =>
+        groupTasks({ ...store, searchQuery, boardOptions: { ...options, filter, hideAccepted } }, selectedEpic)
+          .find(group => group.items.some(item => item.task.id === id));
+      const target = findGroup("", "all", false);
+      if (!target) return;
+      if (!findGroup("", "all")) options.hideAccepted = false;
+      if (!findGroup("")) options.filter = "all";
+      options.collapsed = options.collapsed.filter(key => key !== target.key);
+      cancelPendingSearch({ syncInput: false });
+      transition({ search: findGroup(store.searchQuery) ? store.search : "", boardOptions: options, pane: "tools" });
     },
     handleKeydown(event) {
       const boardState = getBoardState();

@@ -10,8 +10,7 @@ export function rememberControl(element) {
     : formKey ? `form[${formKey.name}="${CSS.escape(formKey.value)}"] [type="submit"]`
     : element.name ? `${element.localName}[name="${CSS.escape(element.name)}"]` : null;
   let fallback = null;
-  if (element.hasAttribute("data-reset-task-filter")) fallback = "[data-toggle-task-status-filter]";
-  if (element.hasAttribute("data-load-more-done-tasks")) fallback = ".board-recent-done [data-task-id]:last-child";
+  if (element.hasAttribute("data-reset-task-filter")) fallback = '[data-board-option="filter"]';
   if (element.dataset.pilotOpener) fallback = `[data-pilot-opener][data-task-id="${CSS.escape(element.dataset.taskId)}"]`;
   return () => {
     if (element.isConnected) return element;

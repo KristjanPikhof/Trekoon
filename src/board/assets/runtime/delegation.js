@@ -17,6 +17,10 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleClick(event) {
     const { target } = event;
+    if (!target.closest("[data-customize]")) {
+      const customize = rootElement.querySelector?.("[data-customize][open]");
+      if (customize) customize.open = false;
+    }
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
@@ -137,22 +141,18 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
-    // -- Status filter pills ---------------------------------------------------
-    const taskFilterEl = target.closest("[data-toggle-task-status-filter]");
-    if (taskFilterEl) {
-      actions.toggleTaskStatusFilter(taskFilterEl.dataset.toggleTaskStatusFilter);
+    const group = target.closest("[data-board-toggle-group]");
+    if (group) {
+      actions.toggleBoardGroup(group.dataset.boardToggleGroup);
       return;
     }
-
-    const resetTaskFilterEl = target.closest("[data-reset-task-filter]");
-    if (resetTaskFilterEl) {
+    const accepted = target.closest("[data-toggle-accepted]");
+    if (accepted) {
+      actions.setBoardOption("hideAccepted", accepted.getAttribute("aria-pressed") === "true");
+      return;
+    }
+    if (target.closest("[data-reset-task-filter]")) {
       actions.resetTaskFilter();
-      return;
-    }
-
-    const loadMoreDoneTasksEl = target.closest("[data-load-more-done-tasks]");
-    if (loadMoreDoneTasksEl) {
-      actions.loadMoreDoneTasks();
       return;
     }
 
@@ -229,6 +229,11 @@ export function createDelegation(rootElement, actions) {
   // Change delegation (#board-epic-select)
   // ---------------------------------------------------------------------------
   function handleChange(event) {
+    const option = event.target.dataset?.boardOption;
+    if (option) {
+      actions.setBoardOption(option, event.target.type === "checkbox" ? event.target.checked : event.target.value);
+      return;
+    }
     if (event.target.id === "board-epic-select") {
       actions.selectEpic(event.target.value || null);
       return;

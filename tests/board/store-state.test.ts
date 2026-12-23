@@ -349,15 +349,14 @@ describe("board state store reconciliation", () => {
       dependencies: [],
     });
 
+    store.syncState({ screen: "tasks", selectedEpicId: "epic-1" });
     const reconciled = store.syncState({
-      screen: "tasks",
-      selectedEpicId: "epic-1",
+      boardOptions: { ...store.store.boardOptions, hideAccepted: true },
       selectedTaskId: "task-done",
       taskModalOpen: true,
     });
 
     expect(reconciled.visibleTasks.map((task: { id: string }) => task.id)).toEqual(["task-active"]);
-    expect(reconciled.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual(["task-done"]);
     expect(reconciled.selectedTaskId).toBe("task-done");
     expect(reconciled.selectedTask).toMatchObject({ id: "task-done", status: "done" });
     expect(reconciled.taskModalOpen).toBe(true);
@@ -603,144 +602,19 @@ describe("board state store reconciliation", () => {
     expect(fifth).toBe(afterChange);
   });
 
-  test("derives active and recently done review state without exposing done as hidden-only", () => {
+  test("includes all completed matches in the selected epic, newest first, with empty drop targets", () => {
     globalThis.localStorage = createMockStorage() as Storage;
-
     const store = createStore({
-      epics: [
-        { id: "epic-todo", title: "Todo epic", status: "todo", createdAt: 100, updatedAt: 100 },
-        { id: "epic-blocked", title: "Blocked epic", status: "blocked", createdAt: 200, updatedAt: 200 },
-        { id: "epic-progress", title: "Progress epic", status: "in_progress", createdAt: 300, updatedAt: 300 },
-        { id: "epic-done-1", title: "Done epic 1", status: "done", createdAt: 400, updatedAt: 1_000 },
-        { id: "epic-done-2", title: "Done epic 2", status: "done", createdAt: 500, updatedAt: 2_000 },
-        { id: "epic-done-3", title: "Done epic 3", status: "done", createdAt: 600, updatedAt: 3_000 },
-        { id: "epic-done-4", title: "Done epic 4", status: "done", createdAt: 700, updatedAt: 4_000 },
-        { id: "epic-done-5", title: "Done epic 5", status: "done", createdAt: 800, updatedAt: 5_000 },
-      ],
-      tasks: [
-        { id: "task-todo", epicId: "epic-todo", title: "Todo task", status: "todo", createdAt: 100, updatedAt: 100 },
-        { id: "task-blocked", epicId: "epic-todo", title: "Blocked task", status: "blocked", createdAt: 200, updatedAt: 200 },
-        { id: "task-progress", epicId: "epic-todo", title: "Progress task", status: "in_progress", createdAt: 300, updatedAt: 300 },
-        { id: "task-done-1", epicId: "epic-todo", title: "Done task 1", status: "done", createdAt: 400, updatedAt: 1_000 },
-        { id: "task-done-2", epicId: "epic-todo", title: "Done task 2", status: "done", createdAt: 500, updatedAt: 2_000 },
-        { id: "task-done-3", epicId: "epic-todo", title: "Done task 3", status: "done", createdAt: 600, updatedAt: 3_000 },
-        { id: "task-done-4", epicId: "epic-todo", title: "Done task 4", status: "done", createdAt: 700, updatedAt: 4_000 },
-        { id: "task-done-5", epicId: "epic-todo", title: "Done task 5", status: "done", createdAt: 800, updatedAt: 5_000 },
-      ],
-      subtasks: [],
-      dependencies: [],
+      epics: [{ id: "one", title: "One" }, { id: "two", title: "Two" }],
+      tasks: Array.from({ length: 6 }, (_, index) => ({
+        id: "t" + index, epicId: index ? "one" : "two", title: "Archived release " + index, status: "done", updatedAt: 100 + index,
+      })),
     });
-
-    const boardState = store.syncState({
-      screen: "tasks",
-      selectedEpicId: "epic-todo",
-    });
-
-    expect(store.store.taskStatusFilter.done).toBe(false);
-    expect(boardState.activeTaskGroups.map((group: { status: string; count: number }) => [group.status, group.count])).toEqual([
-      ["todo", 1],
-      ["in_progress", 1],
-      ["blocked", 1],
-    ]);
-    expect(boardState.recentlyDoneTasks).toMatchObject({
-      totalCount: 5,
-      visibleCount: 4,
-      hiddenCount: 1,
-      limit: 4,
-      hasMore: true,
-    });
-    expect(boardState.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual([
-      "task-done-5",
-      "task-done-4",
-      "task-done-3",
-      "task-done-2",
-    ]);
-  });
-
-  test("recently done task review state respects selected epic scope and load-more limits", () => {
-    globalThis.localStorage = createMockStorage() as Storage;
-
-    const store = createStore({
-      epics: [
-        { id: "epic-1", title: "Epic 1", status: "todo" },
-        { id: "epic-2", title: "Epic 2", status: "todo" },
-      ],
-      tasks: [
-        { id: "task-1", epicId: "epic-1", title: "Done task 1", status: "done", createdAt: 100, updatedAt: 100 },
-        { id: "task-2", epicId: "epic-1", title: "Done task 2", status: "done", createdAt: 200, updatedAt: 200 },
-        { id: "task-3", epicId: "epic-2", title: "Done task 3", status: "done", createdAt: 300, updatedAt: 300 },
-      ],
-      subtasks: [],
-      dependencies: [],
-    });
-
-    const firstEpicState = store.syncState({
-      screen: "tasks",
-      selectedEpicId: "epic-1",
-      doneTaskLimit: 1,
-    });
-
-    expect(firstEpicState.recentlyDoneTasks).toMatchObject({
-      totalCount: 2,
-      visibleCount: 1,
-      hiddenCount: 1,
-      limit: 1,
-      hasMore: true,
-    });
-    expect(firstEpicState.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual(["task-2"]);
-
-    const secondEpicState = store.syncState({
-      selectedEpicId: "epic-2",
-      doneTaskLimit: 4,
-    });
-
-    expect(secondEpicState.recentlyDoneTasks).toMatchObject({
-      totalCount: 1,
-      visibleCount: 1,
-      hiddenCount: 0,
-      limit: 4,
-      hasMore: false,
-    });
-    expect(secondEpicState.recentlyDoneTasks.items.map((task: { id: string }) => task.id)).toEqual(["task-3"]);
-  });
-
-  test("search reveals completed matches beyond recently done review caps", () => {
-    globalThis.localStorage = createMockStorage() as Storage;
-
-    const store = createStore({
-      epics: [
-        { id: "epic-done-1", title: "Archived release match 1", status: "done", createdAt: 100, updatedAt: 100 },
-        { id: "epic-done-2", title: "Archived release match 2", status: "done", createdAt: 200, updatedAt: 200 },
-        { id: "epic-done-3", title: "Archived release match 3", status: "done", createdAt: 300, updatedAt: 300 },
-      ],
-      tasks: [
-        { id: "task-done-1", epicId: "epic-done-1", title: "Archived release task 1", status: "done", createdAt: 100, updatedAt: 100 },
-        { id: "task-done-2", epicId: "epic-done-1", title: "Archived release task 2", status: "done", createdAt: 200, updatedAt: 200 },
-        { id: "task-done-3", epicId: "epic-done-1", title: "Archived release task 3", status: "done", createdAt: 300, updatedAt: 300 },
-      ],
-      subtasks: [],
-      dependencies: [],
-    });
-
-    const detail = store.syncState({
-      screen: "tasks",
-      selectedEpicId: "epic-done-1",
-      search: "archived release task",
-      doneTaskLimit: 1,
-    });
-
-    expect(detail.visibleTasks.map((task: { id: string }) => task.id)).toEqual([
-      "task-done-1",
-      "task-done-2",
-      "task-done-3",
-    ]);
-    expect(detail.recentlyDoneTasks).toMatchObject({
-      totalCount: 3,
-      visibleCount: 3,
-      hiddenCount: 0,
-      limit: 1,
-      hasMore: false,
-    });
+    const first = store.syncState({ screen: "tasks", selectedEpicId: "one" });
+    expect(first.taskGroups.map((group: { status: string }) => group.status)).toEqual(["todo", "in_progress", "blocked", "done"]);
+    expect(first.visibleTasks.map((task: { id: string }) => task.id)).toEqual(["t5", "t4", "t3", "t2", "t1"]);
+    expect(store.syncState({ search: "archived release" }).visibleTasks).toEqual(first.visibleTasks);
+    expect(store.syncState({ selectedEpicId: "two" }).visibleTasks.map((task: { id: string }) => task.id)).toEqual(["t0"]);
   });
 
   test("ignores malformed delta records without creating persistent synthetic ids", () => {

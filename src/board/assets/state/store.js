@@ -1,3 +1,4 @@
+import { boardOptions, groupTasks } from "./task-groups.js";
 import { applySnapshotDelta, normalizeSnapshot, VIEW_MODES } from "./utils.js";
 import { createVisits } from "./visits.js";
 
@@ -9,20 +10,6 @@ function normalizeSearch(value) {
 }
 
 // --- Persistence helpers ---
-
-export const DEFAULT_STATUS_FILTER = { todo: true, blocked: true, in_progress: true, done: false };
-export const DEFAULT_DONE_REVIEW_LIMIT = 4;
-export const ACTIVE_STATUS_ORDER = ["todo", "in_progress", "blocked"];
-
-function readStatusFilter(raw) {
-  if (typeof raw !== "object" || raw === null) return { ...DEFAULT_STATUS_FILTER };
-  return {
-    todo: typeof raw.todo === "boolean" ? raw.todo : DEFAULT_STATUS_FILTER.todo,
-    blocked: typeof raw.blocked === "boolean" ? raw.blocked : DEFAULT_STATUS_FILTER.blocked,
-    in_progress: typeof raw.in_progress === "boolean" ? raw.in_progress : DEFAULT_STATUS_FILTER.in_progress,
-    done: typeof raw.done === "boolean" ? raw.done : DEFAULT_STATUS_FILTER.done,
-  };
-}
 
 export function readStoredState(key = STATE_STORAGE_KEY) {
   try {
@@ -78,77 +65,12 @@ export function applyTheme(theme) {
   }
 }
 
-// --- Memoization helper ---
-
-/**
- * Create a memoized selector that only recomputes when its dependency keys change.
- * @param {(state: object) => any[]} getDeps - Extract dependency values from state
- * @param {(...deps: any[]) => any} compute - Compute derived value from deps
- */
-function createSelector(getDeps, compute) {
-  let cachedDeps = null;
-  let cachedResult = undefined;
-
-  return (state) => {
-    const deps = getDeps(state);
-    if (cachedDeps !== null && deps.every((dep, i) => dep === cachedDeps[i])) {
-      return cachedResult;
-    }
-    cachedDeps = deps;
-    cachedResult = compute(...deps);
-    return cachedResult;
-  };
-}
-
 function compareEpicOverviewOrder(leftEpic, rightEpic) {
   if (leftEpic.createdAt !== rightEpic.createdAt) {
     return rightEpic.createdAt - leftEpic.createdAt;
   }
 
   return leftEpic.id.localeCompare(rightEpic.id);
-}
-
-function compareRecentlyDoneOrder(leftItem, rightItem) {
-  if (leftItem.updatedAt !== rightItem.updatedAt) {
-    return rightItem.updatedAt - leftItem.updatedAt;
-  }
-
-  return leftItem.id.localeCompare(rightItem.id);
-}
-
-function normalizeDoneReviewLimit(value) {
-  return Number.isInteger(value) && value > 0 ? value : DEFAULT_DONE_REVIEW_LIMIT;
-}
-
-function matchesSearch(item, searchQuery) {
-  return searchQuery.length === 0 || item.searchText.includes(searchQuery);
-}
-
-function groupByStatus(items) {
-  return ACTIVE_STATUS_ORDER.map((status) => {
-    const statusItems = items.filter((item) => item.status === status);
-    return {
-      status,
-      items: statusItems,
-      count: statusItems.length,
-    };
-  });
-}
-
-function createDoneReviewState(items, limit, revealAll = false) {
-  const normalizedLimit = normalizeDoneReviewLimit(limit);
-  const orderedItems = [...items].sort(compareRecentlyDoneOrder);
-  const visibleLimit = revealAll ? orderedItems.length : normalizedLimit;
-  const visibleItems = orderedItems.slice(0, visibleLimit);
-
-  return {
-    items: visibleItems,
-    totalCount: orderedItems.length,
-    visibleCount: visibleItems.length,
-    hiddenCount: Math.max(orderedItems.length - visibleItems.length, 0),
-    limit: normalizedLimit,
-    hasMore: orderedItems.length > visibleItems.length,
-  };
 }
 
 export function orderEpicsNewestFirst(epics) {
@@ -158,46 +80,6 @@ export function orderEpicsNewestFirst(epics) {
 
   return [...epics].sort(compareEpicOverviewOrder);
 }
-
-// --- Derived state selectors ---
-
-const selectTasksInScope = createSelector(
-  (s) => [s.snapshot?.tasks, s.screen, s.selectedEpicId],
-  (tasks, screen, selectedEpicId) => {
-    if (!tasks) return [];
-    return screen === "tasks" && selectedEpicId
-      ? tasks.filter((task) => task.epicId === selectedEpicId)
-      : tasks;
-  },
-);
-
-const selectVisibleTasks = createSelector(
-  (s) => [selectTasksInScope(s), s.searchQuery, s.taskStatusFilter],
-  (tasksInScope, searchQuery, taskStatusFilter) => {
-    const filtered = tasksInScope.filter((task) => {
-      const matches = matchesSearch(task, searchQuery);
-      if (searchQuery.length > 0) {
-        return matches;
-      }
-      return taskStatusFilter[task.status] && matches;
-    });
-    return filtered;
-  },
-);
-
-const selectActiveTasks = createSelector(
-  (s) => [selectTasksInScope(s), s.searchQuery],
-  (tasksInScope, searchQuery) => tasksInScope.filter((task) => task.status !== "done" && matchesSearch(task, searchQuery)),
-);
-
-const selectRecentlyDoneTasks = createSelector(
-  (s) => [selectTasksInScope(s), s.searchQuery, s.doneTaskLimit],
-  (tasksInScope, searchQuery, doneTaskLimit) => createDoneReviewState(
-    tasksInScope.filter((task) => task.status === "done" && matchesSearch(task, searchQuery)),
-    doneTaskLimit,
-    searchQuery.length > 0,
-  ),
-);
 
 /**
  * @typedef {object} BoardState
@@ -216,9 +98,7 @@ const selectRecentlyDoneTasks = createSelector(
  * @property {boolean} subtaskModalOpen
  * @property {string} search
  * @property {object[]} visibleTasks
- * @property {object[]} activeTasks
- * @property {{status: string, items: object[], count: number}[]} activeTaskGroups
- * @property {{items: object[], totalCount: number, visibleCount: number, hiddenCount: number, limit: number, hasMore: boolean}} recentlyDoneTasks
+ * @property {object[]} taskGroups
  */
 
 /**
@@ -287,9 +167,10 @@ function resolveSelection(state) {
 }
 
 function deriveBoardState(state) {
-  const activeTasks = selectActiveTasks(state);
+  const selection = resolveSelection(state);
+  const taskGroups = groupTasks(state, selection.selectedEpic);
   return {
-    ...resolveSelection(state),
+    ...selection,
     changedTaskIds: state.changedTaskIds,
     visitSince: state.visitSince,
     firstVisit: state.firstVisit,
@@ -297,10 +178,8 @@ function deriveBoardState(state) {
     visitTotal: state.visitTotal,
     view: state.view,
     search: state.search,
-    visibleTasks: selectVisibleTasks(state),
-    activeTasks,
-    activeTaskGroups: groupByStatus(activeTasks),
-    recentlyDoneTasks: selectRecentlyDoneTasks(state),
+    taskGroups,
+    visibleTasks: taskGroups.flatMap(group => group.collapsed ? [] : group.items.map(item => item.task)),
   };
 }
 
@@ -329,7 +208,7 @@ function reconcileBoardState(state) {
     selectedSubtaskId: derived.selectedSubtaskId,
     taskModalOpen: derived.taskModalOpen,
     subtaskModalOpen: derived.subtaskModalOpen,
-    doneTaskLimit: normalizeDoneReviewLimit(state.doneTaskLimit),
+    boardOptions: state.boardOptions,
   };
 }
 
@@ -363,8 +242,7 @@ export function createStore(initialSnapshot) {
     return contexts.get(id) ?? {
       search: "",
       view: "kanban",
-      taskStatusFilter: readStatusFilter(preferences.get(id)?.taskStatusFilter),
-      doneTaskLimit: normalizeDoneReviewLimit(preferences.get(id)?.doneTaskLimit),
+      boardOptions: boardOptions(preferences.get(id)?.boardOptions),
     };
   }
 
@@ -408,8 +286,7 @@ export function createStore(initialSnapshot) {
   function persist() {
     if (state.screen === "tasks") {
       preferences.set(state.selectedEpicId, {
-        taskStatusFilter: state.taskStatusFilter,
-        doneTaskLimit: state.doneTaskLimit,
+        boardOptions: state.boardOptions,
       });
     }
     return writeStoredState({ byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
@@ -423,8 +300,8 @@ export function createStore(initialSnapshot) {
     visits.update(state, nextEpic);
     if (previousEpic !== nextEpic) {
       if (previousEpic) {
-        const { search, view, taskStatusFilter, doneTaskLimit } = state;
-        contexts.set(previousEpic, { search, view, taskStatusFilter, doneTaskLimit });
+        const { search, view, boardOptions } = state;
+        contexts.set(previousEpic, { search, view, boardOptions });
       }
       state.notesPanelOpen = false;
       if (!nextEpic && !("search" in patch)) reconciled.search = "";
@@ -433,8 +310,7 @@ export function createStore(initialSnapshot) {
         const context = epicContext(nextEpic);
         reconciled.search = patch.search ?? context.search;
         reconciled.view = patch.view === undefined ? context.view : reconciled.view;
-        reconciled.doneTaskLimit = patch.doneTaskLimit === undefined ? context.doneTaskLimit : reconciled.doneTaskLimit;
-        state.taskStatusFilter = context.taskStatusFilter;
+        reconciled.boardOptions = context.boardOptions;
       }
     }
 

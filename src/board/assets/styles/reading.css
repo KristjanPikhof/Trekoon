@@ -157,7 +157,7 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-shell details > summary:dir(rtl)::before {transform: rotate(90deg)}
 .reader-shell details[open] > summary::before {transform: none}
 .reader-shell .reader-row {min-height: 48px}
-.reader-shell :is(.thread-mode, .board-view-switch) {
+.reader-shell :is(.thread-mode) {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -167,7 +167,7 @@ button, input, textarea, select, summary {font-family: inherit}
   border-radius: 8px;
   background: var(--paper);
 }
-.reader-shell :is(.thread-mode button, .board-view-switch__tab, .board-filter-pill) {
+.reader-shell :is(.thread-mode button) {
   min-height: 34px;
   padding: .3rem .6rem;
   border: 1px solid transparent;
@@ -180,7 +180,7 @@ button, input, textarea, select, summary {font-family: inherit}
   text-transform: none;
   opacity: 1;
 }
-.reader-shell :is([aria-current="true"], button[aria-pressed="true"], .board-wh__notes-btn--active) {
+.reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {
   background: var(--picked);
   border-color: var(--accent);
   color: var(--accent);
@@ -213,7 +213,7 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 
 @media (max-width: 760px), (pointer: coarse) {
-  .reader-shell :is(button, summary, .board-field, input[type="search"], .thread-mode button, .board-view-switch__tab, .board-filter-pill) {
+  .reader-shell :is(button, summary, .board-field, input[type="search"], .thread-mode button) {
     min-height: 44px;
     min-width: 44px;
   }
@@ -255,20 +255,6 @@ button, input, textarea, select, summary {font-family: inherit}
   .board-pilot-task-row > small {text-align: start}
 }
 
-/* Ordinary workspaces use the same reading width and type as the plan. */
-.reader-tools .board-workspace:not(.board-pilot) {border: 0; background: transparent; padding: 12px 0; box-shadow: none}
-.reader-tools .board-wh__title {white-space: normal; overflow-wrap: anywhere; max-width: 62ch; font-size: clamp(1.5rem, 2vw, 2rem)}
-.reader-tools .board-workspace-header {gap: 12px; padding-block-end: 14px}
-.reader-tools .board-wh__controls {gap: 12px}
-.reader-tools .board-column__header {align-items: baseline; justify-content: flex-start; gap: 8px}
-.reader-tools .board-column__header h3 {margin: 0; font-size: 1.05rem}
-.reader-tools .board-column__count {font-variant-numeric: tabular-nums; color: var(--mute)}
-.reader-tools :is(.board-task-card, .board-list-row) {color: var(--ink); border: 1px solid var(--line); background: var(--paper); box-shadow: none}
-.reader-tools .board-task-card__eyebrow {font-size: .8125rem; color: var(--mute); text-transform: none; letter-spacing: normal}
-.reader-tools .board-column__tasks {min-height: 4rem; align-content: start}
-@media(min-width: 761px) {
-  .reader-tools .board-kanban {grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: start}
-}
 .board-confirm-panel {width: min(100%, 28rem); max-height: calc(100dvh - 2rem); overflow: auto; overflow-wrap: anywhere; padding: 1.5rem}
 .board-confirm-panel h3 {margin: 0; font-size: 1.375rem; color: var(--ink)}
 .board-confirm-panel p {margin: .625rem 0 1rem; color: var(--mute); line-height: 1.5}

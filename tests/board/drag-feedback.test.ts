@@ -33,7 +33,7 @@ const baseStore = {
   isMutating: false,
   selectedEpicId: "epic-1",
   view: "kanban",
-  taskStatusFilter: { todo: true, blocked: true, in_progress: true, done: true },
+  boardOptions: { group: "status", sort: "updated", filter: "all" },
   dragFeedback: null,
 };
 
@@ -47,13 +47,9 @@ const baseProps = {
     taskIds: ["task-1", "task-2"],
   },
   selectedTask: null,
-  snapshotEpics: [{ id: "epic-1", title: "Test epic", createdAt: 100 }],
-  activeTaskGroups: [
-    { status: "todo", items: [{ id: "task-1", title: "Task A", status: "todo", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 }] },
-    { status: "in_progress", items: [{ id: "task-2", title: "Task B", status: "in_progress", description: "", subtasks: [], blockedBy: [], updatedAt: 1000 }] },
-    { status: "blocked", items: [] },
-  ],
-  recentlyDoneTasks: { totalCount: 0 },
+  taskGroups: ["todo", "in_progress", "blocked"].map(status => ({
+    key: "status:" + status, label: status, status, dropStatus: status, items: [],
+  })),
   store: baseStore,
 };
 

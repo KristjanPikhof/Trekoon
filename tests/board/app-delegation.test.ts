@@ -18,10 +18,11 @@ afterEach(() => {
 });
 
 describe("board app delegated action wiring", () => {
-  test("forwards recently-done load-more actions to delegation", () => {
+  test("forwards shared workspace actions to delegation", () => {
     const appSource = readFileSync(join(process.cwd(), "src/board/assets/app.js"), "utf8");
 
-    expect(appSource).toContain("loadMoreDoneTasks: () => actions.loadMoreDoneTasks()");
+    expect(appSource).toContain("setBoardOption: (key, value) => actions.setBoardOption(key, value)");
+    expect(appSource).toContain("toggleBoardGroup: (key) => actions.toggleBoardGroup(key)");
   });
 
   test("routes confirm dialog buttons before backdrop close handling", () => {

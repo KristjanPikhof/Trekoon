@@ -248,7 +248,7 @@ describe("board URL/store integration", () => {
     const since = model.store.visitSince;
     model.applySnapshotDelta({ tasks: [{ ...data.tasks[1], version: 2 }] });
     expect(model.getBoardState().changedTaskIds).toEqual(new Set(["task-2"]));
-    actions.toggleTaskStatusFilter("todo");
+    actions.setBoardOption("filter", "changed");
     actions.updateSearch("another");
     actions.setView("list");
     actions.selectTask("task-2");
@@ -623,20 +623,20 @@ describe("board URL/store integration", () => {
     model.subscribe(render);
     expect(window.location.hash).toBe("#epic=epic-1");
     actions.setView("list");
-    actions.toggleTaskStatusFilter("todo");
+    actions.setBoardOption("filter", "changed");
     actions.updateSearch("first");
     top = 180;
     lane.scrollTop = 320;
     actions.selectEpic("epic-2");
     expect(lane.scrollTop).toBe(0);
-    expect(model.store).toMatchObject({ view: "kanban", search: "", taskStatusFilter: { todo: true } });
+    expect(model.store).toMatchObject({ view: "kanban", search: "", boardOptions: { filter: "all" } });
     lane.scrollTop = 110;
     actions.updateSearch("second");
     actions.openEpic("epic-1");
     expect(top).toBe(180);
     expect(lane.scrollTop).toBe(320);
     expect(window.location.hash).toBe("#epic=epic-1&search=first&view=list");
-    expect(model.store.taskStatusFilter.todo).toBe(false);
+    expect(model.store.boardOptions.filter).toBe("changed");
 
     actions.selectTask("task-1", null, "tools", 2);
     const linked = window.location.hash;
@@ -667,7 +667,7 @@ describe("board URL/store integration", () => {
     syncUrlHash(reload);
     expect(reload.store).toMatchObject({
       selectedEpicId: "epic-1", selectedTaskId: "task-1", taskModalOpen: true, selectedRevision: 2,
-      view: "list", search: "first", taskStatusFilter: { todo: false },
+      view: "list", search: "first", boardOptions: { filter: "changed" },
     });
   });
 

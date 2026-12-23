@@ -439,11 +439,8 @@ export async function bootBoard(appElement) {
         if (pane === "tools") workspace.update({
           selectedEpic: boardState.selectedEpic,
           selectedTask,
-          snapshotEpics: store.snapshot.epics,
           store,
-          activeTaskGroups: boardState.activeTaskGroups,
-          activeTasks: boardState.activeTasks,
-          recentlyDoneTasks: boardState.recentlyDoneTasks,
+          taskGroups: boardState.taskGroups,
         });
 
         taskModal.update(taskModalOpen ? {
@@ -647,9 +644,9 @@ export async function bootBoard(appElement) {
       getTaskStatus: (id) => actions.getTaskStatus(id),
       setDragFeedback: (feedback) => actions.setDragFeedback(feedback),
       changeEpicStatus: (epicId, status) => actions.changeEpicStatus(epicId, status),
-      toggleTaskStatusFilter: (status) => actions.toggleTaskStatusFilter(status),
+      setBoardOption: (key, value) => actions.setBoardOption(key, value),
+      toggleBoardGroup: (key) => actions.toggleBoardGroup(key),
       resetTaskFilter: () => actions.resetTaskFilter(),
-      loadMoreDoneTasks: () => actions.loadMoreDoneTasks(),
       handleKeydown: (event) => { if (!slots.drawer.open) actions.handleKeydown(event); },
     });
 
