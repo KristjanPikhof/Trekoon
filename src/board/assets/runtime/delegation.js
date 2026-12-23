@@ -164,9 +164,8 @@ export function createDelegation(rootElement, actions) {
       actions.setPane(pane.dataset.pane);
       return;
     }
-    const scope = target.closest("[data-scope-task]");
-    if (scope) {
-      actions.scopeTask(scope.dataset.scopeTask);
+    if (target.closest("[data-epic-activity]")) {
+      actions.showEpicActivity();
       return;
     }
     const navEl = target.closest("[data-nav]");

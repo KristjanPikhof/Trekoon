@@ -2,7 +2,7 @@ import { createBoardActions } from "./state/actions.js";
 import { BOARD_SESSION_HELP, createApi, subscribeSnapshotStream } from "./state/api.js";
 import { applyTheme, createStore, readThemePreference } from "./state/store.js";
 import { normalizeSnapshot, normalizeStatus } from "./state/utils.js";
-import { rememberPlanRow, syncUrlHash } from "./state/url.js";
+import { syncUrlHash } from "./state/url.js";
 import { createBoardScroll } from "./runtime/board-scroll.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { rememberControl } from "./runtime/control-focus.js";
@@ -599,13 +599,9 @@ export async function bootBoard(appElement) {
         if (model.store.selectedSubtaskId === id) actions.closeSubtask();
         else actions.openSubtask(id);
       },
-      scopeTask: (id) => {
-        if (model.store.pane === "plan") {
-          rememberPlanRow(model.store, id);
-          reader.rememberPlanPosition(model.store.selectedEpicId);
-        }
-        actions.scopeTask(id);
-        reader.focus("conversation", id);
+      showEpicActivity: () => {
+        actions.setPane("conversation", { focusTaskId: null });
+        reader.focus("conversation");
       },
       setPane: (pane) => {
         drawer.close();
@@ -689,7 +685,7 @@ export async function bootBoard(appElement) {
           (result || slots.heading.querySelector("h1"))?.focus({ preventScroll: true });
         }
         if (state.screen === "tasks" && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
-          reader.focus(state.pane, state.focusTaskId, state.selectedEpicId);
+          reader.focus(state.pane);
         }
       },
     });

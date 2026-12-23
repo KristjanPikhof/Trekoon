@@ -241,15 +241,6 @@ export function createBoardActions(options) {
       if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
       transition({ pane, ...(pane === "archive" ? { screen: "epics" } : {}), ...selection });
     },
-    scopeTask(id) {
-      const task = id ? getTaskById(id) : null;
-      transition({
-        focusTaskId: task?.id ?? null,
-        selectedEpicId: task?.epicId ?? store.selectedEpicId,
-        selectedTaskId: null, selectedSubtaskId: null, taskModalOpen: false, subtaskModalOpen: false,
-        pane: "conversation", screen: "tasks",
-      });
-    },
     setView(view) {
       if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
       transition({ view, pane: "tools" });

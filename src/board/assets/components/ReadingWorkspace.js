@@ -18,7 +18,7 @@ export function renderTaskReadingSummary(epic, task, nodes) {
   const reason = progress && waitingOn(progress, nodes);
   const pilot = epic.pilot?.tasks.find(item => item.id === task.id);
   const { status, owner } = taskPosition(epic, task, pilot);
-  return `<button class="reader-link" data-scope-task="">‹ Epic activity</button>
+  return `<button class="reader-link" data-epic-activity>‹ Epic activity</button>
     <section class="reader-detail"><h2 tabindex="-1" id="reader-task-heading">${escapeHtml(task.title)}</h2>
     <small>${escapeHtml(STATUS[status])} · ${ownerLabel(owner)}</small>
     ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
@@ -29,9 +29,9 @@ export function renderTaskReadingSummary(epic, task, nodes) {
 
 function replaceMarkup(el, html) {
   if (el._renderedMarkup === html) return;
-  const focusedTask = el.contains(document.activeElement) ? document.activeElement.dataset.scopeTask : undefined;
+  const returnFocused = el.querySelector("[data-epic-activity]") === document.activeElement;
   preserveDetailsState(el, () => { el.innerHTML = html; });
-  if (focusedTask !== undefined) el.querySelector(`[data-scope-task="${CSS.escape(focusedTask)}"]`)?.focus({preventScroll: true});
+  if (returnFocused) el.querySelector("[data-epic-activity]")?.focus({ preventScroll: true });
   el._renderedMarkup = html;
 }
 
@@ -47,11 +47,10 @@ export function createReadingWorkspace(container, api) {
   const overview = createOverview(get(".reader-plan-inner"), api);
   const scope = get(".reader-scope");
 
-  const planPositions = new Map();
   return {
     threadHost: get("[data-conversation-thread]"),
     update(epic, task, snapshot, pane) {
-      const nodes = new Map([...snapshot.tasks, ...snapshot.subtasks].map(node => [node.id, node]));
+      const nodes = task && new Map([...snapshot.tasks, ...snapshot.subtasks].map(node => [node.id, node]));
       overview(pane === "plan" ? epic : null, snapshot);
       replaceMarkup(scope, renderTaskReadingSummary(epic, task, nodes));
 
@@ -60,13 +59,7 @@ export function createReadingWorkspace(container, api) {
       layout.dataset.pane = pane;
       layout.dataset.task = String(Boolean(task));
     },
-    rememberPlanPosition(epicId) {
-      planPositions.set(epicId, window.scrollY);
-    },
-    focus(pane, taskId, epicId) {
-      if (pane === "plan" && planPositions.has(epicId)) {
-        window.scrollTo({ top: planPositions.get(epicId), behavior: "instant" });
-      }
+    focus(pane) {
       const target = pane === "plan"
         ? get(".reader-plan h2")
         : get("#reader-task-heading") || get("#reader-conversation");
