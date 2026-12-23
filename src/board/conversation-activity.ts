@@ -52,7 +52,6 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const latest = new Map<string, number>();
   const instructions = state.messages.filter(message => message.kind === "instruction" && message.sender === "board user" &&
     message.to === "lead" && message.from.startsWith("human/"));
-  let instructionIndex = 0;
   const accepted = new Set<string>();
   // An accepted consumer stops counting until the lead clears its final recheck.
   const suspended = new Map<string, Set<string>>();
@@ -93,8 +92,9 @@ function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       suspended.delete(taskId);
     } else if (action === "paused") {
       // The public steering message and this action should appear once in a merged timeline.
-      const message = instructions[instructionIndex++];
-      if (message?.from === "human/" + taskId && message.text === detail) id = message.id;
+      const matches = instructions.filter(message => message.from === "human/" + taskId && message.text === detail &&
+        (!event.messageId || message.id === event.messageId));
+      if (matches.length === 1) id = matches[0]!.id;
     } else if (action === "prerequisite reopened") {
       status = "paused";
       // Before related IDs were recorded only a unique matching result is safe.

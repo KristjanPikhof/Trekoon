@@ -4,9 +4,11 @@ import { readConversationActivity } from "../../src/board/conversation-activity"
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
-import { postConversation } from "../../src/domain/conversation";
+import { listConversation, postConversation } from "../../src/domain/conversation";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { steerPilot } from "../../src/pilot/messages";
+import type { Workflow } from "../../src/pilot/state";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { openWorksheetFixture, worksheetPlan } from "./worksheet-fixture";
 
@@ -165,5 +167,28 @@ test("the last of two rechecks restores an accepted task to the count", () => {
     f.call(f.lead, "continue", { task: "publish", ref: "preview", text: "Preview matches." });
     expect(count().completed).toBe(before + 3);
     expect(count().tasks[f.ids.publish]?.state).toBe("accepted");
+  } finally { f.close(); }
+});
+
+test("retained pauses keep their public message IDs after earlier history is removed", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("six");
+    for (const key of ["preview", "save"] as const) {
+      const { revision } = f.call(f.lead, "brief", { task: key });
+      steerPilot(f.db, f.id, f.ids[key], Number(revision), "Check " + key, key, f.cwd);
+    }
+    const message = listConversation(f.db, f.id).find(m => m.taskId === f.ids.save)!;
+    const workflow = f.db.query<{ workflow: string }, [string]>("SELECT workflow FROM pilot_epics WHERE epic_id=?").get(f.id)!;
+    const state = JSON.parse(workflow.workflow) as Workflow;
+    state.history = state.history.slice(-1);
+    const read = () => {
+      withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
+      return readConversationActivity(f.db, f.id);
+    };
+    expect(read()).toMatchObject([{ id: message.id, status: "paused", taskId: f.ids.save }]);
+    // Before steering persisted direct links, only a unique task and text match is safe.
+    delete state.history[0]!.messageId;
+    expect(read()).toMatchObject([{ id: message.id, status: "paused", taskId: f.ids.save }]);
   } finally { f.close(); }
 });
