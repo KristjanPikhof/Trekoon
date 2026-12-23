@@ -1,8 +1,9 @@
 import { createBoardActions } from "./state/actions.js";
-import { createApi, subscribeSnapshotStream } from "./state/api.js";
+import { BOARD_SESSION_HELP, createApi, subscribeSnapshotStream } from "./state/api.js";
 import { applyTheme, createStore, readThemePreference } from "./state/store.js";
 import { normalizeSnapshot, normalizeStatus } from "./state/utils.js";
 import { rememberPlanRow, syncUrlHash } from "./state/url.js";
+import { createBoardScroll } from "./runtime/board-scroll.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
@@ -126,6 +127,7 @@ export async function bootBoard(appElement) {
     // carries the workspace name and auth token; the snapshot is fetched via /api/snapshot
     // so index.html stays small and never carries board data in its HTML body.
     const response = await fetch("/api/snapshot");
+    if (response.status === 401) throw new Error(BOARD_SESSION_HELP);
     if (!response.ok) {
       throw new Error(`Board snapshot request failed with status ${response.status}`);
     }
@@ -138,6 +140,7 @@ export async function bootBoard(appElement) {
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName;
     const reader = createReadingWorkspace(slots.reader);
     const boardSearch = createBoardSearch();
+    const preserveScroll = createBoardScroll(slots.tasksRoot);
 
     // Mount components
     const topBar = createTopBar().mount(slots.topbar);
@@ -345,6 +348,7 @@ export async function bootBoard(appElement) {
 
     // Render cycle
     function rerender() {
+      const restoreScroll = preserveScroll(model.store);
       const searchFocused = boardSearch.focused;
       const store = model.store;
       const focused = document.activeElement;
@@ -439,6 +443,7 @@ export async function bootBoard(appElement) {
         isMutating: store.isMutating,
       } : null);
 
+      restoreScroll();
       syncOverlayEnvironment();
       if (noticeFocus) {
         const target = noticeFocus() || mutationOpener?.();
