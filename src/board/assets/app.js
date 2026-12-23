@@ -103,7 +103,7 @@ function createBoardShell(appElement) {
           <div data-slot="epics-overview"></div>
           <div data-slot="tasks-root" hidden>
             <div data-slot="reader" data-board-scroll="reader"></div>
-            <div data-slot="tools" class="reader-tools" hidden><div data-slot="workspace" data-board-scroll="workspace"></div></div>
+            <div data-slot="tools" hidden><div data-slot="workspace" data-board-scroll="workspace"></div></div>
           </div>
         </div>
       </div>
@@ -462,7 +462,6 @@ export async function bootBoard(appElement) {
         taskModal.update(taskModalOpen ? {
           task: selectedTask, epic: boardState.selectedEpic, review, api, notice: store.notice, resetFormIds,
           selectedRevision: boardState.selectedRevision, selectedSubtaskId: selectedSubtask?.id,
-          epics: store.snapshot.epics,
           snapshot: store.snapshot,
           isMutating: store.isMutating,
         } : null);

@@ -228,6 +228,7 @@ describe("task create-form preservation", () => {
 });
 
 describe("task detail review surface", () => {
+  const epic = { id: "epic-1", title: "Board polish" };
   const task = {
     id: "task-1",
     epicId: "epic-1",
@@ -286,12 +287,7 @@ describe("task detail review surface", () => {
   });
 
   test("renders work brief, blockers, and subtasks before the full editor", () => {
-    const html = renderTaskSurface({
-      task,
-      epics: [{ id: "epic-1", title: "Board polish" }],
-      snapshot,
-      isMutating: false,
-    });
+    const html = renderTaskSurface({ task, epic, snapshot });
 
     const workBriefIndex = html.indexOf("Work brief");
     const blockersIndex = html.indexOf('data-dependency-form="task-1"');
@@ -305,43 +301,29 @@ describe("task detail review surface", () => {
   });
 
   test("keeps status correction fast while the full editor is collapsed", () => {
-    const html = renderTaskSurface({
-      task,
-      epics: [{ id: "epic-1", title: "Board polish" }],
-      snapshot,
-      isMutating: false,
-    });
+    const html = renderTaskSurface({ task, epic, snapshot });
 
     expect(html).toContain('data-form-id="task-status:task-1"');
     expect(html).not.toContain('type="hidden" name="description"');
     expect(html).not.toContain('type="hidden" name="title"');
     expect(html).toContain(">Update status</button>");
-    expect(html).toContain('<details class="board-disclosure board-detail-edit');
-    expect(html).not.toContain('<details class="board-disclosure board-detail-edit rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)] board-detail-card p-4" open>');
+    const editor = html.match(/<details class="board-detail-edit[^>]*>/)?.[0];
+    expect(editor).toBeDefined();
+    expect(editor).not.toContain(" open");
   });
 
   test("uses compact task-detail controls for status and subtask actions", () => {
-    const html = renderTaskSurface({
-      task,
-      epics: [{ id: "epic-1", title: "Board polish" }],
-      snapshot,
-      isMutating: false,
-    });
+    const html = renderTaskSurface({ task, epic, snapshot });
 
-    expect(html).toContain("board-status-correction__submit");
-    expect(html).toContain("board-detail-action--primary");
+    expect(html).toMatch(/<button[^>]+class="board-button board-button--primary"[^>]*>Update status<\/button>/);
+    expect(html).toMatch(/<button[^>]+class="board-button board-button--primary"[^>]*>Add subtask<\/button>/);
     expect(html).toContain("board-related-actions");
     expect(html).toContain("board-related-status");
     expect(html).toContain("board-detail-action--danger");
   });
 
   test("keeps related rows softly framed in modal detail", () => {
-    const html = renderTaskSurface({
-      task,
-      epics: [{ id: "epic-1", title: "Board polish" }],
-      snapshot,
-      isMutating: false,
-    });
+    const html = renderTaskSurface({ task, epic, snapshot });
     const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
     const relatedRule =
       cssSource.match(/\.board-detail-surface--modal \.board-related-item,[\s\S]+?padding-inline: 12px;\n\}/)?.[0] ?? "";
@@ -355,7 +337,7 @@ describe("task detail review surface", () => {
   });
 
   test("keeps modal detail actions visually aligned with form controls", () => {
-    const html = renderTaskSurface({ task, epics: [], snapshot, isMutating: false });
+    const html = renderTaskSurface({ task, epic, snapshot });
     expect(html).toMatch(/<button[^>]+class="board-button board-button--primary[^"]*"[^>]*>Save task/);
     expect(html).toMatch(/<select class="board-field" name="status"/);
     const css = readFileSync(join(process.cwd(), "src/board/assets/styles/reading.css"), "utf8");
@@ -367,12 +349,7 @@ describe("task detail review surface", () => {
   });
 
   test("uses quiet rounded metadata chips in task detail", () => {
-    const html = renderTaskSurface({
-      task,
-      epics: [{ id: "epic-1", title: "Board polish" }],
-      snapshot,
-      isMutating: false,
-    });
+    const html = renderTaskSurface({ task, epic, snapshot });
 
     expect(html).toContain("rounded-full");
     expect(html).toContain("border-white/10");
@@ -380,12 +357,7 @@ describe("task detail review surface", () => {
   });
 
   test("keeps full UUIDs available but hidden in task detail by default", () => {
-    const html = renderTaskSurface({
-      task,
-      epics: [{ id: "epic-1", title: "Board polish" }],
-      snapshot,
-      isMutating: false,
-    });
+    const html = renderTaskSurface({ task, epic, snapshot });
 
     expect(html).toContain(">IDs</summary>");
     expect(html).toContain(">Task UUID</dt>");

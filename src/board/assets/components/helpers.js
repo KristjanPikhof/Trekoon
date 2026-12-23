@@ -18,7 +18,7 @@ const STATUS_BADGE_STYLES = {
 // Class-name helpers
 // ---------------------------------------------------------------------------
 
-export function cx(...classNames) {
+function cx(...classNames) {
   return classNames.filter(Boolean).join(" ");
 }
 
@@ -63,18 +63,18 @@ function statusBadgeClasses(status) {
 // Render helpers
 // ---------------------------------------------------------------------------
 
-export function renderCopyIcon(className = "") {
+export function renderCopyIcon() {
   return `
-    <svg class="${cx("board-inline-icon", className)}" aria-hidden="true" viewBox="0 0 16 16" fill="none">
+    <svg class="board-inline-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none">
       <rect x="5" y="2.75" width="7" height="9" rx="1.5" stroke="currentColor" stroke-width="1.35"></rect>
       <path d="M4 5.75H3.5C2.67157 5.75 2 6.42157 2 7.25V12C2 12.8284 2.67157 13.5 3.5 13.5H8.25C9.07843 13.5 9.75 12.8284 9.75 12V11.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></path>
     </svg>
   `;
 }
 
-export function renderCheckIcon(className = "") {
+export function renderCheckIcon() {
   return `
-    <svg class="${cx("board-inline-icon", className)}" aria-hidden="true" viewBox="0 0 16 16" fill="none">
+    <svg class="board-inline-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none">
       <path d="M3.5 8.4L6.4 11.1L12.5 4.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
     </svg>
   `;
@@ -103,25 +103,13 @@ export function renderStatusSelect(name, selectedStatus, disabled = false) {
   `;
 }
 
-export function renderEmptyState(title, description, shortcut) {
-  return `
-    <div class="board-empty-state rounded-xl border border-dashed border-[var(--board-border)] px-4 py-4 text-center">
-      <strong class="board-empty-state__title block text-sm font-semibold text-[var(--board-text)]">${escapeHtml(title)}</strong>
-      <p class="board-empty-state__description text-xs leading-5 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>
-      ${shortcut
-        ? `<p class="mt-3 text-xs text-[var(--board-text-soft)]">Try <span class="inline-flex items-center rounded-lg border border-[var(--board-border)] bg-white/[0.04] px-2 py-1 font-medium text-[var(--board-text-muted)]">${escapeHtml(shortcut)}</span></p>`
-        : ""}
-    </div>
-  `;
-}
-
 // ---------------------------------------------------------------------------
 // Description rendering helpers
 // ---------------------------------------------------------------------------
 
-export function renderDescriptionPreview(description, className = "mt-1 text-sm leading-6 text-[var(--board-text-muted)]") {
+export function renderDescriptionPreview(description) {
   if (!description || description.trim().length === 0) return "";
-  return `<p class="${escapeHtml(className)}">${escapeHtml(description)}</p>`;
+  return `<p class="board-related-item__description mt-2 text-sm leading-6 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>`;
 }
 
 export function renderReadingBrief(text, heading) {
@@ -142,19 +130,6 @@ export function readNodeLabel(kind, title) {
   if (kind === "task") return `Task: ${title}`;
   if (kind === "subtask") return `Subtask: ${title}`;
   return title;
-}
-
-export function renderTaskMeta(task) {
-  return `
-    <span class="${neutralChipClasses()}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</span>
-    ${task.blockedBy.length > 0 ? `<span class="${neutralChipClasses()}">${task.blockedBy.length} prerequisite${task.blockedBy.length === 1 ? "" : "s"}</span>` : ""}
-  `;
-}
-
-export function hasLongTaskTitle(title) {
-  if (!title) return false;
-  const trimmed = title.trim();
-  return trimmed.length > 72 || trimmed.split("\n").length > 2;
 }
 
 export function shouldUseTaskModal(boardState) {

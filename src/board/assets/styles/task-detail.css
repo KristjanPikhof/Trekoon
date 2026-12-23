@@ -4,7 +4,7 @@
 }
 .reader-shell .board-task-modal {
   position: relative; display: flex; flex-direction: column; min-height: 0;
-  width: min(1600px, 100vw - 48px) !important; height: calc(100dvh - 48px);
+  width: min(1600px, 100vw - 48px); height: calc(100dvh - 48px);
   max-width: none; overflow: hidden; margin: auto;
   background: var(--base); color: var(--text); border-radius: 13px;
   border: 1px solid var(--line); box-shadow: 0 18px 80px #0009;
@@ -90,7 +90,7 @@
 .task-review [data-pilot-steer] label, .task-review textarea {display: block; width: 100%}
 .task-review textarea {margin-top: 6px}
 @media (max-width: 690px) {
-  .reader-shell .board-task-modal {width: 100vw !important; height: 100dvh; border: 0; border-radius: 0}
+  .reader-shell .board-task-modal {width: 100vw; height: 100dvh; border: 0; border-radius: 0}
   .task-modal-toolbar {padding-inline: 6px; gap: 3px}
   .task-trail {margin-inline: 2px; padding: 0; border: none}
   .task-trail :is(strong, .frame-icon, span:not(.detail-title)) {display: none}

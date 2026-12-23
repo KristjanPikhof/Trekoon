@@ -43,7 +43,7 @@ function render(props) {
               <span class="${sectionLabelClasses()}">Status</span>
               ${renderStatusSelect("status", subtask.status, isMutating)}
             </label>
-            <div class="board-modal__actions mt-2 flex flex-wrap justify-end gap-3">
+            <div class="mt-2 flex flex-wrap justify-end gap-3">
               <button type="button" class="${buttonClasses()}" data-close-subtask aria-label="Cancel editing">Cancel</button>
               <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Save subtask</button>
             </div>
