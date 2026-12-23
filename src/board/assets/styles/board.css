@@ -1163,6 +1163,20 @@ textarea,
 [data-theme="light"] #board-shell .board-task-card {background: white}
 #board-shell .board-task-card:is(:hover,[aria-pressed="true"]) {border-color: color-mix(in srgb, var(--line), var(--dim) 52%); background: var(--shade)}
 #board-shell .board-workspace :is(.board-task-card,.board-list-row):focus-visible {outline-offset: -3px}
+#board-shell .board-workspace .just-moved {
+  background: var(--picked); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 7px; scroll-margin-block: 45px;
+}
+.frame-main > [data-slot="movement"]:not([hidden]) {
+  display: flex; align-items: center; gap: 7px; flex: none; padding: 6px 12px;
+  background: var(--picked); color: var(--text); font-size: 13px;
+}
+[data-slot="movement"] span {flex: 1; text-overflow: ellipsis; white-space: nowrap; overflow: hidden}
+[data-slot="movement"] button {flex: none}
+#board-shell [data-slot="movement"] button[hidden] {display: none}
+@media (max-width: 715px) {
+  #board-shell [data-slot="movement"] button {min-width: 34px; min-height: 34px}
+}
 .task-title {overflow-wrap: anywhere}
 .task-changed, .task-tag {
   display: inline-block; font: 570 11px/17px var(--font); padding-inline: 5px; border-radius: 4px;

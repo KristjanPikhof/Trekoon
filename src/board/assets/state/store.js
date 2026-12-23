@@ -209,6 +209,7 @@ function reconcileBoardState(state) {
     taskModalOpen: derived.taskModalOpen,
     subtaskModalOpen: derived.subtaskModalOpen,
     boardOptions: state.boardOptions,
+    move: state.move,
   };
 }
 
@@ -266,6 +267,7 @@ export function createStore(initialSnapshot) {
     isMutating: false,
     dragFeedback: null,
     notesPanelOpen: false,
+    move: null,
   };
 
   /** @type {Set<(state: object) => void>} */
@@ -286,7 +288,7 @@ export function createStore(initialSnapshot) {
   function persist() {
     if (state.screen === "tasks") {
       preferences.set(state.selectedEpicId, {
-        boardOptions: state.boardOptions,
+        boardOptions: state.move?.prior?.boardOptions ?? state.boardOptions,
       });
     }
     return writeStoredState({ byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
@@ -300,9 +302,10 @@ export function createStore(initialSnapshot) {
     visits.update(state, nextEpic);
     if (previousEpic !== nextEpic) {
       if (previousEpic) {
-        const { search, view, boardOptions } = state;
+        const { search, view, boardOptions } = state.move?.prior ?? state;
         contexts.set(previousEpic, { search, view, boardOptions });
       }
+      reconciled.move = null;
       state.notesPanelOpen = false;
       if (!nextEpic && !("search" in patch)) reconciled.search = "";
       if (nextEpic) {
@@ -312,6 +315,10 @@ export function createStore(initialSnapshot) {
         reconciled.view = patch.view === undefined ? context.view : reconciled.view;
         reconciled.boardOptions = context.boardOptions;
       }
+    }
+
+    if (reconciled.move && !state.snapshot.tasks.some(task => task.id === reconciled.move.id)) {
+      Object.assign(reconciled, reconciled.move.prior, { move: null });
     }
 
     const problem = selectionProblem(merged, reconciled);

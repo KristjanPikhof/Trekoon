@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createWorkspace } from "../../src/board/assets/components/Workspace.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
+import { createTaskFollow } from "../../src/board/assets/runtime/task-follow.js";
+// @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createStore } from "../../src/board/assets/state/store.js";
@@ -112,6 +114,50 @@ describe("shared Board and List", () => {
     } });
     actions.revealTask("t0");
     expect(model.store.search).toBe("");
+  });
+
+  for (const view of ["kanban", "list"]) {
+    test(`${view} follows only the task being read and restores its exact filters`, () => {
+      const { model, actions } = sample();
+      const follow = createTaskFollow(model);
+      const options = { ...model.store.boardOptions, collapsed: ["status:accepted", "status:waiting"],
+        filter: "needs", hideAccepted: true, sort: "title" };
+      model.syncState({ view, search: "reopened", boardOptions: options });
+      actions.selectTask("t0");
+      follow.track(null, actions);
+      for (const state of ["review", "returned", "accepted"]) {
+        const epic = model.getBoardState().selectedEpic;
+        const tasks = epic.progress.tasks;
+        model.applySnapshotDelta({ epics: [{ ...epic, progress: { ...epic.progress,
+          tasks: { ...tasks, t0: { ...tasks.t0, state } },
+        } }] });
+        expect(follow.track(null, actions)).toBeUndefined();
+        expect(model.store).toMatchObject({ taskModalOpen: true, selectedTaskId: "t0", boardOptions: options });
+      }
+      actions.closeTask();
+      expect(follow.track(null, actions)).toBe("t0");
+      expect(model.store).toMatchObject({ search: "", view, taskModalOpen: false, selectedTaskId: null,
+        boardOptions: { ...options, filter: "all", collapsed: ["status:waiting"], hideAccepted: false } });
+      expect(model.getBoardState().visibleTasks).toContainEqual(model.getTaskById("t0"));
+      actions.finishMove(true);
+      expect(model.store).toMatchObject({ search: "reopened", view, boardOptions: options, move: null });
+    });
+  }
+
+  test("a move cannot redirect focus from an unrelated task or open a dialog", () => {
+    const { model, actions } = sample();
+    const follow = createTaskFollow(model);
+    const focused = { matches: () => true, dataset: { taskId: "t0" } };
+    follow.track(focused, actions);
+    for (const id of ["t1", "t0"]) {
+      const epic = model.getBoardState().selectedEpic;
+      const tasks = epic.progress.tasks;
+      model.applySnapshotDelta({ epics: [{ ...epic, progress: { ...epic.progress,
+        tasks: { ...tasks, [id]: { ...tasks[id], state: "accepted" } },
+      } }] });
+      expect(follow.track(focused, actions)).toBe(id === "t0" ? "t0" : undefined);
+      expect(model.store).toMatchObject({ taskModalOpen: false, selectedTaskId: null });
+    }
   });
 
   test("ordinary work retains its status edit, copy and drag permissions including empty targets", () => {

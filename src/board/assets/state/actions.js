@@ -428,14 +428,24 @@ export function createBoardActions(options) {
     },
     resetTaskFilter() {
       cancelPendingSearch({ syncInput: false });
-      transition({ search: "", boardOptions: { ...store.boardOptions, filter: "all", hideAccepted: false, collapsed: [] } });
+      transition({ search: "", move: null, boardOptions: { ...store.boardOptions, filter: "all", hideAccepted: false, collapsed: [] } });
     },
-    revealTask(id) {
+    revealTask(id, { from, locate = true, rerenderBoard = true } = {}) {
       const { selectedEpic } = getBoardState();
       const task = getTaskById(id);
       if (!task || !selectedEpic || task.epicId !== selectedEpic.id) return;
       cancelPendingSearch({ syncInput: false });
-      transition(revealTaskPatch(store, selectedEpic, task));
+      const { search, boardOptions, view } = store;
+      const patch = locate ? revealTaskPatch(store, selectedEpic, task) : {};
+      const next = patch.boardOptions;
+      const relaxed = next && (search !== patch.search || boardOptions.filter !== next.filter
+        || boardOptions.hideAccepted !== next.hideAccepted || boardOptions.collapsed.length !== next.collapsed.length);
+      const prior = store.move?.prior ?? (relaxed ? { search, boardOptions, view } : null);
+      transition({ ...patch, move: { id, from, prior } }, { rerenderBoard });
+    },
+    finishMove(restore) {
+      cancelPendingSearch({ syncInput: false });
+      transition({ ...(restore && store.move?.prior), move: null });
     },
     handleKeydown(event) {
       const boardState = getBoardState();

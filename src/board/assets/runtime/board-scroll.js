@@ -18,7 +18,8 @@ export function createBoardScroll(root) {
       for (const [key, el] of containers()) offsets.set(key, [el.scrollLeft, el.scrollTop]);
       positions.set(current, { top: window.scrollY, offsets });
     }
-    const next = state.screen === "tasks" ? JSON.stringify([state.selectedEpicId, state.pane, state.view]) : null;
+    const next = state.screen === "tasks"
+      ? JSON.stringify([state.selectedEpicId, state.pane, state.view, Boolean(state.move?.prior)]) : null;
     const switching = current !== next;
     current = next;
     return () => {

@@ -25,21 +25,26 @@ function reviewNext(review) {
   return review?.required ? "Lead assigns reviewer" : "Lead review";
 }
 
+export function taskPosition(epic, task, work = epic.pilot?.tasks.find(item => item.id === task.id)) {
+  const { pilot } = epic;
+  const progress = epic.progress?.tasks?.[task.id];
+  let status = progress?.state ?? work?.state ?? task.status;
+  if (status === "active") status = "in_progress";
+  if (status === "blocked" && (pilot || progress?.unfinishedPrerequisiteIds?.length)) status = "waiting";
+  if (!pilot && status === "ready") status = "todo";
+  return { status, owner: progress ? progress.owner : pilot ? work?.worker : task.owner };
+}
+
 function taskPresentation(store, epic, task, work, titles) {
   const { group, filter } = store.boardOptions;
   const query = store.searchQuery;
-  const pilot = epic.pilot;
   const progress = epic.progress?.tasks?.[task.id];
   const prerequisites = (progress?.unfinishedPrerequisiteIds ?? []).map(id => titles.get(id) ?? id);
-  let status = progress?.state ?? work?.state ?? task.status;
-  if (status === "active") status = "in_progress";
-  if (status === "blocked" && (pilot || prerequisites.length)) status = "waiting";
-  if (!pilot && status === "ready") status = "todo";
+  const { status, owner } = taskPosition(epic, task, work);
   const category = ATTENTION.includes(status) ? "needs" : status;
   const changed = store.changedTaskIds.has(task.id);
   const complete = status === "accepted" || status === "done";
   const matches = filter === "all" || (filter === "changed" ? changed : filter === category || filter === status);
-  const owner = progress ? progress.owner : pilot ? work?.worker : task.owner;
   const reason = status === "review" ? reviewNext(work?.review)
     : status === "waiting" && prerequisites.length ? null : progress?.reason;
   const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,

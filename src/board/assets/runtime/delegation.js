@@ -137,6 +137,11 @@ export function createDelegation(rootElement, actions) {
       return;
     }
 
+    const movement = target.closest("[data-move-action]");
+    if (movement) {
+      actions.moveAction(movement.dataset.moveAction);
+      return;
+    }
     const group = target.closest("[data-board-toggle-group]");
     if (group) {
       actions.toggleBoardGroup(group.dataset.boardToggleGroup);

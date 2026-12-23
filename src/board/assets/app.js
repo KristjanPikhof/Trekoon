@@ -7,6 +7,7 @@ import { createBoardScroll } from "./runtime/board-scroll.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
+import { createTaskFollow } from "./runtime/task-follow.js";
 import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
 import { copyProof } from "./components/ReviewedDetail.js";
@@ -92,6 +93,12 @@ function createBoardShell(appElement) {
         <aside data-slot="sidebar" id="epic-sidebar" aria-label="Epics"></aside>
         <div data-slot="content" class="frame-main">
           <div data-slot="heading"></div>
+          <div data-slot="movement" hidden>
+            <span role="status" aria-atomic="true"></span>
+            <button type="button" class="task-tool" data-move-action="locate">Show on board</button>
+            <button type="button" class="task-tool" data-move-action="restore">Restore filters</button>
+            <button type="button" class="task-tool" data-move-action="dismiss" aria-label="Dismiss movement notice">×</button>
+          </div>
           <div data-slot="epics-overview"></div>
           <div data-slot="tasks-root" hidden>
             <div data-slot="reader" data-board-scroll="reader"></div>
@@ -111,6 +118,7 @@ function createBoardShell(appElement) {
     notice: slot("notice"),
     topbar: slot("topbar"),
     heading: slot("heading"),
+    movement: slot("movement"),
     rail: slot("rail"),
     sidebar: slot("sidebar"),
     drawer: slot("drawer"),
@@ -153,6 +161,7 @@ export async function bootBoard(appElement) {
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName || "Repository";
     const boardSearch = createBoardSearch();
     const preserveScroll = createBoardScroll(slots.tasksRoot);
+    const follow = createTaskFollow(model, slots);
 
     // Mount components
     const topBar = createTopBar().mount(slots.topbar);
@@ -193,6 +202,7 @@ export async function bootBoard(appElement) {
       overlayOpeners.delete(returningFrom);
       returningFrom = null;
       if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
+      else if (!activeOverlay) slots.heading.querySelector("h1")?.focus({ preventScroll: true });
     }
 
     function lockBackgroundScroll() {
@@ -365,10 +375,11 @@ export async function bootBoard(appElement) {
 
     // Render cycle
     function rerender() {
+      const focused = document.activeElement;
+      const destination = follow.track(focused, actions);
       const restoreScroll = preserveScroll(model.store);
       const searchFocused = boardSearch.focused;
       const store = model.store;
-      const focused = document.activeElement;
       const noticeFocus = slots.notice.contains(focused) ? rememberControl(focused) : null;
       if (store.isMutating && !noticeFocus && focused?.matches("button, input, select, textarea")) {
         mutationOpener = rememberControl(focused);
@@ -391,16 +402,21 @@ export async function bootBoard(appElement) {
       slots.reader.hidden = pane === "tools";
       slots.tools.hidden = pane !== "tools";
 
-      if (!showTasks && pendingConfirm) {
+      if ((!showTasks || !taskModalOpen) && pendingConfirm) {
         pendingConfirm = null;
         confirmDialog.update(null);
       }
 
       if (!showTasks || !taskModalOpen) {
+        if (taskModal.threadParent) {
+          returningFrom = destination ? null : "task";
+          if (destination) overlayOpeners.delete("task");
+        }
         taskModal.update(null);
       }
 
       if (!showTasks || !taskModalOpen || !subtaskModalOpen) {
+        if (taskModalOpen && slots.subtaskModal.firstElementChild) returningFrom = "subtask";
         subtaskModal.update(null);
       }
 
@@ -468,6 +484,7 @@ export async function bootBoard(appElement) {
 
       restoreScroll();
       syncOverlayEnvironment();
+      follow.paint(destination);
       if (noticeFocus) {
         const target = noticeFocus() || mutationOpener?.();
         if (target?.isConnected && !target.disabled && !target.closest("[inert]")) target.focus({ preventScroll: true });
@@ -650,6 +667,16 @@ export async function bootBoard(appElement) {
       setBoardOption: (key, value) => actions.setBoardOption(key, value),
       toggleBoardGroup: (key) => actions.toggleBoardGroup(key),
       resetTaskFilter: () => actions.resetTaskFilter(),
+      moveAction: kind => {
+        if (kind === "locate") {
+          const { id, from } = model.store.move;
+          actions.revealTask(id, { from });
+          follow.paint(id);
+        } else {
+          actions.finishMove(kind === "restore");
+          slots.heading.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+        }
+      },
       handleKeydown: (event) => { if (!slots.drawer.open) actions.handleKeydown(event); },
     });
 
@@ -658,7 +685,6 @@ export async function bootBoard(appElement) {
       beforeRestore: () => { drawer.close(); actions.cancelPendingSearch(); },
       onRestore: () => {
         const state = model.getBoardState();
-        if (taskModal.threadParent && !state.taskModalOpen) returningFrom = "task";
         rerender();
         if (state.screen === "epics" && window.history.state?.epicResult) {
           const id = CSS.escape(window.history.state.epicResult);
