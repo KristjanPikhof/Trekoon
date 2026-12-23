@@ -103,7 +103,7 @@ function restoreSelection(el, selectionStart, selectionEnd) {
 
 /**
  * Capture the full state of every form input inside a container, execute a DOM
- * write, then restore all captured values and focus.
+ * write, then restore edits and focus. Untouched fields follow live updates.
  *
  * It uses a hierarchical identity (closest [data-form-id] or [data-task-form] etc.
  * plus the input name/id) to ensure correct restoration even when multiple
@@ -134,10 +134,14 @@ export function preserveFormState(container, writeFn, options = {}) {
     }
 
     const { selectionStart, selectionEnd } = captureSelection(el);
+    const initialValue = el.options
+      ? Array.from(el.options).find(option => option.defaultSelected)?.value ?? el.options[0]?.value
+      : el.defaultValue;
 
     return {
       identity,
       value: el.value,
+      edited: el.value !== initialValue,
       selectionStart,
       selectionEnd,
     };
@@ -160,7 +164,7 @@ export function preserveFormState(container, writeFn, options = {}) {
     }
     const form = formsByIdentity.get(formId) ?? container;
     const restored = getManagedControls(form, controlCache).find((control) => getControlIdentity(control, form, controlCache) === controlId);
-    if (restored && restored.value !== state.value) {
+    if (restored && state.edited && restored.value !== state.value) {
       restored.value = state.value;
     }
 

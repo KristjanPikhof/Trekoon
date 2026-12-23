@@ -179,6 +179,27 @@ afterEach(() => {
 });
 
 describe("preserveFormState with cached getManagedControls", () => {
+  test("live edits update untouched fields without disturbing a draft", () => {
+    globalThis.document = { activeElement: null } as Document;
+    const edit = (description: string, status: string): FormSeed => ({
+      identity: "task-edit:1",
+      controls: [
+        { tagName: "INPUT", name: "title", value: "Original" },
+        { tagName: "TEXTAREA", name: "description", value: description },
+        { tagName: "SELECT", name: "status", value: status },
+      ],
+    });
+    const { container, getControl } = createMockContainer([edit("Old", "todo")]);
+    const field = (name: string) => getControl("task-edit:1", name);
+    Object.assign(field("title"), { defaultValue: "Original", value: "Draft" });
+    Object.assign(field("description"), { defaultValue: "Old" });
+    Object.assign(field("status"), { options: [{ value: "todo", defaultSelected: true }] });
+    preserveFormState(container, () => container.setForms([edit("New", "in_progress")]));
+    expect(field("title").value).toBe("Draft");
+    expect(field("description").value).toBe("New");
+    expect(field("status").value).toBe("in_progress");
+  });
+
   test("50-control form: all values are correctly restored after rerender", () => {
     globalThis.document = { activeElement: null } as Document;
 
