@@ -1,9 +1,10 @@
 import { rememberControl } from "../runtime/control-focus.js";
+import { rememberParagraph } from "../runtime/reading.js";
 import { preserveFormState, preserveDetailsState } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { renderTaskSurface, taskBadge } from "./Inspector.js";
 import { renderPilotTask } from "./PilotReview.js";
-import { createReviewReader, rememberParagraph } from "./ReviewedDetail.js";
+import { createReviewReader } from "./ReviewedDetail.js";
 import { escapeHtml } from "./helpers.js";
 
 function toolbar(task, epic, index) {
@@ -43,10 +44,15 @@ function shell() {
 export function createTaskModal() {
   const drafts = new Map();
   const reviews = createReviewReader(() => render(props));
-  let container, story, body, props, markup, navigation, pendingJump;
+  let container, story, body, props, markup, navigation, pendingJump, hiddenPlace;
 
   function pane(name) {
+    if (name === "activity") hiddenPlace = rememberParagraph(story);
     container.querySelector(".task-split").dataset.pane = name;
+    if (name === "detail") {
+      hiddenPlace?.();
+      hiddenPlace = null;
+    }
     for (const button of container.querySelectorAll("[data-task-pane]")) {
       button.setAttribute("aria-pressed", String(button.dataset.taskPane === name));
     }
@@ -83,6 +89,7 @@ export function createTaskModal() {
       body = container.querySelector(".task-content");
     }
     if (changed) {
+      hiddenPlace = null;
       pane("detail");
       story.scrollTop = 0;
       if (previous) container.querySelector("[data-overlay-initial-focus]").focus({ preventScroll: true });
@@ -143,7 +150,7 @@ export function createTaskModal() {
         saveDraft();
         reviews.reset();
         container.replaceChildren();
-        props = body = story = markup = navigation = pendingJump = null;
+        props = body = story = markup = navigation = pendingJump = hiddenPlace = null;
       }
     },
     get threadParent() { return container.querySelector(".task-conversation"); },

@@ -1,3 +1,4 @@
+import { rememberParagraph } from "../runtime/reading.js";
 import { BOARD_SESSION_HELP } from "../state/api.js";
 import { renderConversationFeed } from "./ConversationFeed.js";
 
@@ -97,11 +98,7 @@ export function createConversationThread({ api, model }) {
     const first = !markup;
     const previous = first && drafts.get(scopeKey).reading;
     const expanded = previous ? previous.expanded : openSections(feed);
-    const rect = feed.getBoundingClientRect();
-    const point = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    const anchor = point?.closest("[data-message-id], [data-event-id], [data-pilot-section]");
-    const selector = markup && feed.scrollTop > 0 && feed.contains(anchor) && entrySelector(anchor);
-    const before = anchor?.getBoundingClientRect().top;
+    const restoreReading = first ? null : rememberParagraph(feed);
     feed.innerHTML = html;
     markup = html;
     for (const group of feed.querySelectorAll("details")) group.open = expanded.has(group.dataset.pilotSection);
@@ -109,8 +106,7 @@ export function createConversationThread({ api, model }) {
       const entry = feed.querySelector(focus);
       restoreEntryFocus(active.tagName === "SUMMARY" ? entry?.querySelector("summary") : entry);
     }
-    const after = selector && feed.querySelector(selector);
-    if (after) feed.scrollTop += after.getBoundingClientRect().top - before;
+    restoreReading?.();
     if (first) {
       // On phones the conversation can start hidden behind the Details tab.
       const restore = () => {
@@ -261,11 +257,19 @@ export function createConversationThread({ api, model }) {
       window.addEventListener("offline", updateConnection);
       return this;
     },
+    // Measure before the shared thread moves into a potentially hidden phone pane.
+    rememberReading(next) {
+      if (!scope || !markup || (next?.epic.id === scope.epic.id && next.task?.id === scope.task?.id)) return;
+      if (!feed.clientHeight) return;
+      drafts.get(scopeKey).reading = {
+        top: feed.scrollTop, expanded: openSections(feed),
+        start: editor.selectionStart, end: editor.selectionEnd, direction: editor.selectionDirection,
+      };
+    },
     update(next) {
       const key = next ? "trekoon-thread:" + next.epic.id + ":" + (next.task?.id || "epic") : "";
       if (scopeKey !== key) {
         positionObserver?.disconnect();
-        if (scopeKey && markup && feed.clientHeight) drafts.get(scopeKey).reading = { top: feed.scrollTop, expanded: openSections(feed) };
         if (scope?.epic.id !== next?.epic.id) data = null;
         ++request;
         scopeKey = key;
@@ -282,7 +286,9 @@ export function createConversationThread({ api, model }) {
         if (!next) return;
         feed.dataset.boardScroll = key;
         if (!drafts.has(key)) drafts.set(key, readDraft(key));
-        editor.value = drafts.get(key).text;
+        const { text, reading } = drafts.get(key);
+        editor.value = text;
+        if (reading) editor.setSelectionRange(reading.start, reading.end, reading.direction);
         if (data) loadStatus.hidden = true;
       }
       scope = next;

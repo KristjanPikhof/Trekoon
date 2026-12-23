@@ -202,7 +202,7 @@ export async function bootBoard(appElement) {
       overlayOpeners.delete(returningFrom);
       returningFrom = null;
       if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
-      else if (!activeOverlay) slots.heading.querySelector("h1")?.focus({ preventScroll: true });
+      else if (!activeOverlay && document.activeElement === document.body) slots.heading.querySelector("h1")?.focus({ preventScroll: true });
     }
 
     function lockBackgroundScroll() {
@@ -393,6 +393,10 @@ export async function bootBoard(appElement) {
       const subtaskModalOpen = shouldUseSubtaskModal(boardState);
       const pane = boardState.pane;
       const focusTask = model.getTaskById(boardState.focusTaskId);
+      const threadScope = screen === "tasks" && (taskModalOpen || pane === "conversation") ? {
+        epic: boardState.selectedEpic, task: taskModalOpen ? selectedTask : focusTask, snapshot: store.snapshot,
+      } : null;
+      thread.rememberReading(threadScope);
 
       // Layout toggles
       const showTasks = screen === "tasks" && boardState.selectedEpic;
@@ -468,9 +472,7 @@ export async function bootBoard(appElement) {
       // Keep one composer and move its host between Activity and the task window.
       const parent = taskModal.threadParent || activity;
       if (reader.threadHost.parentElement !== parent) parent.append(reader.threadHost);
-      thread.update(showTasks && (taskModalOpen || pane === "conversation") ? {
-        epic: boardState.selectedEpic, task: taskModalOpen ? selectedTask : focusTask, snapshot: store.snapshot,
-      } : null);
+      thread.update(threadScope);
 
       restoreNavFocus?.()?.focus({ preventScroll: true });
       const searchScope = showTasks ? boardState.selectedEpicId : pane;
@@ -667,16 +669,7 @@ export async function bootBoard(appElement) {
       setBoardOption: (key, value) => actions.setBoardOption(key, value),
       toggleBoardGroup: (key) => actions.toggleBoardGroup(key),
       resetTaskFilter: () => actions.resetTaskFilter(),
-      moveAction: kind => {
-        if (kind === "locate") {
-          const { id, from } = model.store.move;
-          actions.revealTask(id, { from });
-          follow.paint(id);
-        } else {
-          actions.finishMove(kind === "restore");
-          slots.heading.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
-        }
-      },
+      moveAction: kind => follow.handle(kind, actions),
       handleKeydown: (event) => { if (!slots.drawer.open) actions.handleKeydown(event); },
     });
 

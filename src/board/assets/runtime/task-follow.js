@@ -44,10 +44,12 @@ export function createTaskFollow(model, slots) {
       message.textContent = "";
       return;
     }
-    const { from } = move;
     const to = taskPosition(model.getBoardState().selectedEpic, task);
-    const describe = position => from.status !== to.status ? STATUS[position.status] : position.owner || "Unassigned";
-    const text = task.title + " · " + describe(from) + " → " + describe(to);
+    const { from } = move;
+    const describe = position => from?.status === to.status && from.owner !== to.owner
+      ? position.owner || "Unassigned" : STATUS[position.status];
+    const change = from && describe(from) !== describe(to) ? describe(from) + " → " : "";
+    const text = change + describe(to) + " · " + task.title;
     if (message.textContent !== text) message.textContent = text;
     bar.querySelector("[data-move-action=locate]").hidden = Boolean(target);
     bar.querySelector("[data-move-action=restore]").hidden = !move.prior;
@@ -60,5 +62,16 @@ export function createTaskFollow(model, slots) {
     }
   }
 
-  return { track, paint };
+  function handle(kind, actions) {
+    if (kind === "locate") {
+      const { id, from } = model.store.move;
+      actions.revealTask(id, { from });
+      paint(id);
+    } else {
+      actions.finishMove(kind === "restore");
+      slots.heading.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+    }
+  }
+
+  return { track, paint, handle };
 }

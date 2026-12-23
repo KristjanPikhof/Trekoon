@@ -41,16 +41,3 @@ export function createReviewReader(refresh) {
     },
   };
 }
-
-// Preserve the visible paragraph when fresh evidence appears above it.
-export function rememberParagraph(story) {
-  const top = story.getBoundingClientRect().top;
-  const item = [...story.querySelectorAll("[data-reading-key]")].findLast(el => el.getBoundingClientRect().top <= top + 8);
-  if (!item || item.getBoundingClientRect().bottom < top) return;
-  const before = item.getBoundingClientRect().top;
-  const key = item.dataset.readingKey;
-  return () => {
-    const after = story.querySelector(`[data-reading-key="${CSS.escape(key)}"]`);
-    if (after) story.scrollTop += after.getBoundingClientRect().top - before;
-  };
-}
