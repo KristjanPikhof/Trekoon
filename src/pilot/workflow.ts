@@ -193,6 +193,11 @@ export function readPilotOverview(db: Database, epicId: string, includeHistory =
   })();
 }
 
+export const PUBLIC_TASK_ACTIONS = new Set([
+  "assign", "self", "claim", "reviewer", "submit", "review", "accept", "return", "reopen", "criteria", "plan changed",
+  "paused", "prerequisite reopened", "continue", "verified subtask", "delivered", "removed", "inherited assignment",
+]);
+
 // Keep role messages and access receipts out of the board, including its change timestamps.
 function addPublicHistory(overview: PilotOverview, state: Workflow): void {
   const tasks = new Map(overview.tasks.map(task => [task.id, task]));
@@ -202,8 +207,7 @@ function addPublicHistory(overview: PilotOverview, state: Workflow): void {
   }
   for (const event of state.history) {
     const task = event.task && tasks.get(event.task);
-    if (!task || !["assign", "self", "claim", "reviewer", "submit", "review", "accept", "return", "reopen",
-      "criteria", "plan changed", "paused", "prerequisite reopened", "continue", "verified subtask", "delivered"].includes(event.action)) continue;
+    if (!task || !PUBLIC_TASK_ACTIONS.has(event.action)) continue;
     task.updatedAt = event.at;
     if (["reopen", "criteria", "plan changed"].includes(event.action)) task.reopenReason = event.detail;
     if (event.action === "submit" || event.action === "return") delete task.reopenReason;

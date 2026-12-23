@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import { loadPilot } from "../pilot/workflow";
+import { publicPilotData } from "../io/public-text";
+import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS } from "../pilot/workflow";
 
 export interface BoardStatusChange {
   readonly id: string;
@@ -8,11 +9,23 @@ export interface BoardStatusChange {
   readonly status: string;
   readonly createdAt: number;
   readonly actor?: string;
+  readonly assignee?: string;
+  readonly decision?: string;
+  readonly criterion?: string;
+  readonly reason: string | null;
+  readonly relatedTaskId?: string;
+  readonly submissionNumber?: number;
+  readonly progress?: { before: number; after: number; total: number };
 }
 
 /** Only report a transition when the retained event history contains both states. */
 export function readConversationActivity(db: Database, epicId: string): BoardStatusChange[] {
-  const changes = db.query<BoardStatusChange, [string, string]>(`
+  // In a reviewed epic, claim/accept/close already describe the raw status writes.
+  // Never infer a lead decision from a task's done flag.
+  const pilot = loadPilot(db, epicId);
+  if (pilot) return publicPilotData(pilotActivity(pilot));
+
+  return db.query<BoardStatusChange, [string, string]>(`
     WITH scoped AS (
       SELECT id, entity_id, entity_kind, created_at, json_extract(payload, '$.fields.status') AS status
       FROM events
@@ -25,23 +38,79 @@ export function readConversationActivity(db: Database, epicId: string): BoardSta
       FROM scoped WHERE typeof(status) = 'text'
     )
     SELECT id, CASE WHEN entity_kind = 'task' THEN entity_id END AS taskId,
-           status, created_at AS createdAt
+           status, created_at AS createdAt, NULL AS reason
     FROM history WHERE previous IS NOT NULL AND previous != status
     ORDER BY created_at, id
   `).all(epicId, epicId);
-  const pilot = loadPilot(db, epicId);
-  if (!pilot) return changes;
+}
 
-  // The task's done flag alone carries no information about who reviewed it.
-  // Only project the recorded public review actions, without their private payloads.
-  for (const [index, event] of pilot.state.history.entries()) {
-    if (!event.task || !["submit", "return", "accept"].includes(event.action)) continue;
+function pilotActivity(pilot: Pilot): BoardStatusChange[] {
+  const { state, row, plan } = pilot;
+  const changes: BoardStatusChange[] = [];
+  const submissions = new Map(Object.values(state.tasks).flatMap(work => work.submissions
+    .map((submission, index) => [submission.id, { number: index + 1, summary: submission.summary }] as const)));
+  const latest = new Map<string, number>();
+  const accepted = new Set<string>();
+  const plans = [...(state.planHistory ?? []).map(entry => entry.plan), plan];
+  let revision = 0;
+  let total = Object.keys(plans[0]!.tasks).length;
+  // A truncated history cannot establish an initial accepted count.
+  const complete = state.history[0]?.action === "lead" &&
+    state.history.filter(event => event.action === "accept").length ===
+      Object.values(state.tasks).reduce((n, work) => n + work.verdicts.filter(v => v.decision === "accept").length, 0);
+
+  for (const [index, event] of state.history.entries()) {
+    const { task: taskId, detail, action, actor, at: createdAt } = event;
+    if (taskId ? !PUBLIC_TASK_ACTIONS.has(action) : !["close", "amend", "resolve"].includes(action)) continue;
+    const before = accepted.size;
+    let status = action;
+    let reason: string | null = detail || null;
+    let relatedTaskId = event.relatedTaskId;
+    let assignee, decision, criterion, submissionNumber;
+    if (taskId && ["submit", "review", "accept", "return"].includes(action)) {
+      // Only the recorded submission ID identifies a particular revision.
+      const [id, ...parts] = detail.split(" ");
+      const submission = submissions.get(id!);
+      submissionNumber = submission?.number;
+      if (submission) latest.set(taskId, submission.number);
+      if (action === "review" && ["approve", "request-changes"].includes(parts[0]!)) {
+        decision = parts.shift();
+        if (decision === "request-changes") criterion = parts.shift();
+      }
+      reason = action === "submit" ? submission?.summary ?? null : parts.join(" ") || null;
+      if (action === "accept") accepted.add(taskId);
+    } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {
+      submissionNumber = latest.get(taskId);
+      accepted.delete(taskId);
+    } else if (action === "prerequisite reopened") {
+      status = "paused";
+      // Before related IDs were recorded only a unique matching result is safe.
+      if (!relatedTaskId) {
+        const current = plans[revision]!;
+        const matches = current.deliverables.filter(edge => current.tasks[edge.source]?.id === taskId &&
+          detail === "Recheck " + edge.result + " after " + pilot.titles.get(current.tasks[edge.dependsOn]!.id) + " was reopened.");
+        if (matches.length === 1) relatedTaskId = current.tasks[matches[0]!.dependsOn]!.id;
+      }
+    } else if (action === "continue") {
+      const first = detail.split(" ", 1)[0]!;
+      if (Object.hasOwn(state.tasks, first)) {
+        relatedTaskId = first;
+        reason = detail.slice(first.length + 1) || null;
+      }
+    } else if (action === "amend") {
+      if (revision + 1 < plans.length) total = Object.keys(plans[++revision]!.tasks).length;
+    } else if (action === "verified subtask") {
+      reason = detail.slice(detail.indexOf(" ") + 1) || null;
+    } else if (["assign", "reviewer", "self", "claim", "inherited assignment", "delivered"].includes(action)) {
+      if (["assign", "self", "reviewer"].includes(action)) assignee = detail;
+      reason = null;
+    }
     changes.push({
-      id: `review/${epicId}/${index}`,
-      taskId: event.task,
-      status: event.action,
-      actor: event.actor,
-      createdAt: event.at,
+      id: `review/${row.epic_id}/${String(index).padStart(10, "0")}`,
+      taskId, status, actor, createdAt, reason,
+      ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
+      ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
+      ...(complete && before !== accepted.size && { progress: { before, after: accepted.size, total } }),
     });
   }
   return changes.sort((a, b) => a.createdAt - b.createdAt);
