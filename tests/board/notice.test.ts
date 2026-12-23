@@ -84,7 +84,8 @@ describe("board notice", () => {
     const notice = createNotice().mount(container);
     notice.update({ notice: { type: "warning", message: "Reconnecting to the server." } });
     expect(getHtml()).toContain("board-toast--warning");
-    expect(getHtml()).toContain(">warning</span>");
+    expect(getHtml()).toContain('<svg class="frame-icon" aria-hidden="true"');
+    expect(getHtml()).not.toContain(">warning<");
     expect(getHtml()).toContain(">Warning</p>");
   });
 

@@ -817,10 +817,10 @@ export function subscribeSnapshotStream(model, options) {
         model.store.notice = {
           type: "warning",
           code: nextCode,
-          title: disabled ? "Live updates disabled" : "Live updates disconnected",
+          title: disabled ? "Live updates stopped" : "Reconnecting to the server",
           message: disabled
             ? "Refresh the board to resume live updates. If access expired, run trekoon board open in this project."
-            : "Reconnecting to the server. Changes from other sessions may be delayed.",
+            : "Changes from other sessions may be delayed.",
         };
         if (typeof rerender === "function") rerender();
       }

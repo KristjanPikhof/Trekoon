@@ -43,7 +43,7 @@ button, input, textarea, select, summary {font-family: inherit}
   .reader-shell *, .reader-shell *::before, .reader-shell *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
 }
 @media(prefers-reduced-transparency: reduce) {
-  .reader-shell :is(.board-task-modal-backdrop, .board-modal-backdrop, .board-confirm-backdrop, .board-toast) {background: var(--side); backdrop-filter: none}
+  .reader-shell :is(.board-task-modal-backdrop, .board-modal-backdrop, .board-confirm-backdrop) {background: var(--side); backdrop-filter: none}
 }
 
 /* Task details share the reading pane's typography and spacing. */
@@ -223,8 +223,6 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-shell .board-confirm-actions {display: flex; justify-content: flex-end; gap: .5rem}
 .reader-shell .board-confirm-actions button {width: auto}
 [data-overlay-root] > [data-slot="notice"] {position: absolute; z-index: 2}
-.reader-shell .board-toast__message {overflow-wrap: anywhere}
-.reader-shell .board-toast__content button {margin-top: .5rem}
 
 .reader-detail button + button {margin-inline-start: .8rem}
 

@@ -18,7 +18,8 @@ import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicSidebar, createEpicsOverview, createSidebarDrawer } from "./components/EpicsOverview.js";
-import { panelClasses, renderIcon, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
+import { frameIcon } from "./components/FrameIcon.js";
+import { panelClasses, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
 const SEARCH_FOCUS_KEYS = new Set(["/", "s"]);
 const FOCUSABLE_SELECTOR = [
@@ -689,7 +690,7 @@ export async function bootBoard(appElement) {
       <section class="mx-auto flex min-h-screen max-w-4xl items-center justify-center px-4 py-10 sm:px-6">
         <div class="${panelClasses("w-full p-8 text-center")}">
           <div class="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-300 ring-1 ring-red-500/20">
-            ${renderIcon("warning", "text-[22px]")}
+            ${frameIcon("alert")}
           </div>
           <span class="${sectionLabelClasses()}">Board error</span>
           <h1 class="mt-2 text-3xl font-semibold tracking-tight text-[var(--board-text)]">Could not load the board snapshot</h1>

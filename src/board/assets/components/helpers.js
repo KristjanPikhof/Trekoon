@@ -63,10 +63,6 @@ function statusBadgeClasses(status) {
 // Render helpers
 // ---------------------------------------------------------------------------
 
-export function renderIcon(name, className = "") {
-  return `<span class="${cx("material-symbols-rounded shrink-0", className)}" aria-hidden="true">${name}</span>`;
-}
-
 export function renderCopyIcon(className = "") {
   return `
     <svg class="${cx("board-inline-icon", className)}" aria-hidden="true" viewBox="0 0 16 16" fill="none">
