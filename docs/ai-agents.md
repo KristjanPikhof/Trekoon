@@ -4,7 +4,7 @@ The agent running the epic acts as lead. It owns the plan, assigns ready work, r
 
 ## Install the skill
 
-For 10.0.0, use the skill bundled with that CLI. [Back up the shared tracker and upgrade every writer together](commands.md#upgrading-from-910).
+Use the skill bundled with Trekoon 10.1.0. If you’re [upgrading from 9.1.0](commands.md#upgrading-from-910), back up the shared tracker and upgrade every writer together.
 
 Run `trekoon skills install` in the project. It writes the instructions under `.agents/skills/trekoon/`. If your editor needs a link, choose its name, for example:
 

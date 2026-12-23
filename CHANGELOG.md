@@ -2,6 +2,22 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.1.0
+
+### Added
+
+- **Overview** shows what can start next and which questions still need answers. Open a decision in **Activity** to read the submission it refers to.
+- **Changed** marks tasks updated since your last visit. If a task moves while you read it, you can find its new position and restore your filters.
+
+### Changed
+
+- `trekoon board open` opens the newest active epic. Board and List use the same task order on desktop and mobile, with Ready and Assigned grouped under **To do**.
+
+### Fixed
+
+- Live updates preserve drafts and reading positions. Changing a task’s status leaves its title and description untouched.
+- Reconnect notices use an inline icon so the word “warning” no longer overlaps the message.
+
 ## 10.0.0
 
 Trekoon 10 includes the lead review and worker handoff changes from both release candidates. [Back up the tracker and upgrade all writers together](docs/commands.md#upgrading-from-910).
