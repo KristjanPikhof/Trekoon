@@ -5,7 +5,7 @@ export function createBoardScroll(root) {
 
   function containers() {
     const elements = new Map([["root", root]]);
-    for (const el of root.querySelectorAll("[data-board-scroll], [data-drop-status], .board-list__rows, .board-pilot-workspace, .reader-plan-inner")) {
+    for (const el of root.querySelectorAll("[data-board-scroll], [data-drop-status], .board-list__rows, .reader-plan-inner")) {
       const key = el.dataset.boardScroll || el.dataset.dropStatus || el.classList[0];
       elements.set(key, el);
     }

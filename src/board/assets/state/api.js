@@ -604,6 +604,10 @@ export function createApi(model, options) {
       return request(`/api/epics/${encodeURIComponent(epicId)}/closure`);
     },
 
+    readTaskReviews(epicId, taskId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/tasks/${encodeURIComponent(taskId)}/reviews`);
+    },
+
     readConversation(epicId) {
       return request(`/api/epics/${encodeURIComponent(epicId)}/conversation`);
     },

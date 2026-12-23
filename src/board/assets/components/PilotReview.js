@@ -1,147 +1,164 @@
-import { buttonClasses, escapeHtml, fieldClasses, renderEpicSwitcher, renderReadingBrief } from "./helpers.js";
+import { buttonClasses, escapeHtml, fieldClasses } from "./helpers.js";
 
-const STATE_LABELS = {
-  ready: "Available", assigned: "Assigned", active: "In progress",
-  review: "Awaiting review", accepted: "Accepted", returned: "Changes requested",
-  draft: "Draft", paused: "Paused", blocked: "Blocked",
-};
+const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|\b[a-f\d]{7,64}\b|\b[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b)/gmu;
 
-function textList(values) {
-  return `<ul class="board-pilot-list">${values.map(value => `<li>${escapeHtml(value)}</li>`).join("")}</ul>`;
+export function prose(value) {
+  return String(value).split(token).map((part, i) => i % 2
+    ? `<code>${escapeHtml(part.replace(/^`|`$/gu, ""))}</code>`
+    : escapeHtml(part)).join("");
 }
 
-function taskButton(task, location) {
-  const dependencies = (task.dependencies || []).map(dep =>
-    [`Depends on ${dep.title}`, dep.result, dep.accessIssue].filter(Boolean).join(" · "));
-  const notes = [...dependencies, ...(task.holds ?? task.blockers)];
-  const status = location === "review" ? "Review submission" : STATE_LABELS[task.state] || task.state;
-  return `<button type="button" class="board-pilot-task-row" data-task-id="${escapeHtml(task.id)}" data-pilot-opener="${location}">
-    <span><strong>${escapeHtml(task.title)}</strong>${notes.map(note => `<small>${escapeHtml(note)}</small>`).join("")}</span>
-    <small>${escapeHtml(status)}</small></button>`;
+const clock = new Intl.DateTimeFormat(undefined, {
+  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+export function timestamp(at) {
+  return at ? `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>` : "";
 }
 
-export function renderPilotWorkspace(epic, epics, search) {
-  const { pilot } = epic;
-  const accepted = pilot.tasks.filter(task => task.state === "accepted").length;
-  const pending = pilot.tasks.filter(task => task.state === "review");
-  const query = (search || "").trim().toLowerCase();
-  const tasks = pilot.tasks.filter(task =>
-    [task.id, task.title, task.state, STATE_LABELS[task.state] || "", ...task.blockers,
-      ...(task.dependencies || []).map(dep => dep.title), ...task.criteria.map(criterion => criterion.outcome)]
-      .some(text => text.toLowerCase().includes(query)));
+function copy(text, label) {
+  return `<button type="button" class="task-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small>`;
+}
 
-  return `<section class="board-pilot board-pilot-workspace" aria-label="Workspace">
-    <header class="board-pilot-heading"><h1 tabindex="-1">${escapeHtml(epic.title)}</h1>${renderEpicSwitcher(epic.id, epics)}</header>
-    <div>${renderReadingBrief(pilot.goal, "Full epic brief")}</div>
-    <section><h2>Needs a decision</h2>
-      ${pending.length ? pending.map(task => taskButton(task, "review")).join("") : "<p>No submissions awaiting review.</p>"}
-    </section>
-    <section><h2>Tasks</h2><div data-search-host></div>
-      ${tasks.length ? tasks.map(task => taskButton(task, "tasks")).join("") : `<p>${query ? "No matching tasks." : "No tasks in this plan."}</p>`}
-    </section>
-    <details data-pilot-section="plan"><summary>Plan details</summary>
-      <h3>Acceptance</h3><p>${accepted} of ${pilot.tasks.length} tasks accepted.</p>
-      ${textList(pilot.criteria.map(criterion => criterion.outcome))}
-      ${pilot.presentBehavior ? `<h3>Current behavior</h3><p>${escapeHtml(pilot.presentBehavior)}</p>` : ""}
-      ${pilot.constraints?.length ? `<h3>Constraints</h3>${textList(pilot.constraints)}` : ""}
-      ${pilot.decisions.length ? `<h3>Agreed decisions</h3>${textList(pilot.decisions)}` : ""}
-    </details>
+function proof(value, label) {
+  if (!value) return "No evidence submitted";
+  const { status, href, label: text } = value;
+  if (status === "missing") return "File missing or changed. Ask the author for a new copy.";
+  if (status === "available" && /^\/api\/epics\/[\w-]+\/tasks\/[\w-]+\/reviews\/[\w-]+\/files\/\d+$/u.test(href)) {
+    return `<a href="${escapeHtml(href)}" download>Download <code>${escapeHtml(text)}</code></a>`;
+  }
+  if (status === "local-only" || status === "available") return "Local file · unavailable on the board";
+  const url = status === "reference" && URL.canParse(text) && new URL(text);
+  const display = url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+    ? `<a href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`
+    : prose(text);
+  return `${display} ${copy(text, label)}`;
+}
+
+function line(label, html, tone = "") {
+  return html ? `<div class="proof-line ${tone}"><h5>${label}</h5><p>${html}</p></div>` : "";
+}
+
+function jump(taskId, n, label) {
+  return `<button type="button" class="task-link" data-task-id="${escapeHtml(taskId)}" data-revision="${escapeHtml(n)}">${label} ${escapeHtml(n)}</button>`;
+}
+
+function vote(review, reason = review.reason) {
+  const change = review.decision === "request-changes";
+  return line(`Independent review · ${change ? "Changes requested" : "Approved"}${byline(review)}`,
+    reason ? prose(reason) : "Decision recorded.", change ? "issue" : "pass");
+}
+
+function byline(decision) {
+  return `${decision.actor ? " · " + escapeHtml(decision.actor) : ""} ${timestamp(decision.at)}`;
+}
+
+function requirement(item, index, round, current, unavailable = false) {
+  const { id, outcome, proof: expected } = item;
+  const verdict = round?.verdict;
+  const review = round?.review;
+  const check = verdict?.checks?.[id];
+  const independent = review?.decision && review.criterion === id;
+  const failed = check?.fix || (verdict?.criterion === id && verdict.decision === "return" && verdict.reason);
+  const passed = check?.pass;
+  const awaiting = unavailable ? "Unavailable" : !round ? "Pending" : !current || verdict ? "Not rated" : "In review";
+  const issue = failed || (independent && review.decision === "request-changes");
+  const result = issue ? "Changes requested" : passed ? "Passed" : awaiting;
+  const title = id.replaceAll(/[-_]/gu, " ");
+  return `<article class="task-criterion" data-reading-key="${round?.submissionNumber || 0}-${escapeHtml(id)}">
+    <div class="task-row"><h4>${index + 1}. ${escapeHtml(title.charAt(0).toUpperCase() + title.slice(1))}</h4>
+      <span class="detail-badge ${issue ? "issue" : passed ? "pass" : ""}">${result}</span></div>
+    ${outcome ? `<p class="task-requirement">${prose(outcome)}</p>` : ""}
+    ${expected ? line("How to verify", prose(expected)) : ""}
+    ${line("Worker evidence", unavailable ? "Evidence unavailable" : proof(round?.evidence[id], `evidence for ${id}, submission ${round?.submissionNumber}`), "worker")}
+    ${independent ? vote(review, review.reason === failed ? null : review.reason) : ""}
+    ${failed ? line("Reason for return" + byline(verdict), prose(failed), "issue") : ""}
+    ${passed ? line("Lead check" + byline(verdict), prose(passed), "pass") : ""}
+  </article>`;
+}
+
+function earlierWarning(task) {
+  return `<p class="task-warning">Earlier evidence does not verify the current task. ${prose(task.reopenReason || "")}</p>`;
+}
+
+function revision(task, round, history) {
+  const { submissionNumber: n, review, verdict, resolvedBy } = round;
+  const current = n === history.currentSubmissionNumber;
+  const accepted = verdict?.decision === "accept";
+  const state = verdict ? (accepted ? "Accepted" : "Returned") : !current ? "Superseded"
+    : review.required && !review.decision ? "Awaiting independent review" : "Awaiting lead review";
+  const criteria = round.criteria ?? Object.keys(round.evidence).map(id => ({ id }));
+  const links = history.rounds.filter(item => item.resolvedBy === n);
+  return `<section class="task-revision" tabindex="-1" data-submission="${n}" data-reading-key="round-${n}">
+    <div class="task-row"><strong>${current ? "Submission" : "Earlier submission"} <code>${n}</code></strong>
+      <span class="detail-badge ${accepted ? "pass" : verdict ? "issue" : ""}">${state}</span>
+      ${resolvedBy ? jump(task.id, resolvedBy, "Fixed in submission") : ""}
+      ${links.map(item => jump(task.id, item.submissionNumber, "See finding in submission")).join("")}</div>
+    <div class="task-byline">${escapeHtml(round.author)} ${timestamp(round.createdAt)} · Criteria revision <code>${round.criteriaRevision}</code></div>
+    ${!task.submission && task.previousSubmission && n === task.submissionNumber ? earlierWarning(task) : ""}
+    ${!round.criteria ? "<p>The original requirements are unavailable.</p>" : ""}
+    ${criteria.map((criterion, index) => requirement(criterion, index, round, current)).join("")}
+    <div class="task-support" data-reading-key="support-${n}">
+      ${line("Submission summary", prose(round.summary))}
+      ${review.decision && !review.criterion ? vote(review) : ""}
+      ${verdict ? line(`Lead decision · ${state}${byline(verdict)}`,
+        verdict.reason && !verdict.criterion ? prose(verdict.reason) : `Submission <code>${n}</code>`, accepted ? "pass" : "issue") : ""}
+      ${line("Artifact", proof(round.artifact, `submission ${n} artifact`))}
+      ${line("Commits", round.commits.map(hash => `<span class="task-commit"><code>${escapeHtml(hash)}</code> ${copy(hash, "commit " + hash)}</span>`).join(""))}
+      ${line("Outstanding gaps", round.gaps.map(prose).join("<br>"), "issue")}
+    </div>
   </section>`;
 }
 
-function proofReference(value) {
-  const text = escapeHtml(value);
-  if (!URL.canParse(value)) return text;
-  const url = new URL(value);
-  return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
-    ? `<a href="${text}" target="_blank" rel="noopener noreferrer">${text}</a>`
-    : text;
-}
-
-function reference(value, label) {
-  if (!value) return "";
-  const isPath = value.length > 42 && !URL.canParse(value) && value.includes("/") && !/\s/.test(value);
-  const display = isPath ? `<span class="reader-path"><strong>${escapeHtml(value.split("/").pop())}</strong><small>${escapeHtml(value)}</small></span>` : proofReference(value);
-  return `<span class="reader-proof">${display} <button type="button" class="reader-link" data-copy-proof="${escapeHtml(value)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small></span>`;
-}
-
-function needsIndependentReview(task) {
-  return task.state === "review" && task.review?.required && !task.review.decision;
-}
-
-function submissionSection(task, submission, historical) {
-  const verdict = historical ? null : task.submissionVerdict;
-  let review = "";
-  if (verdict) review = `${verdict.decision === "accept" ? "Accepted" : "Returned"} by ${verdict.actor} · ${verdict.reason}`;
-  else if (!historical && task.state === "review") {
-    review = needsIndependentReview(task) ? "Awaiting independent review" : "Awaiting lead review";
-  }
-  return `<section><h3>${historical ? "Previous submission" : "Latest submission"}</h3>
-    <p class="reader-byline">${[task.submissionNumber && "Submission " + task.submissionNumber, submission.author,
-      submission.criteriaRevision && "Criteria revision " + submission.criteriaRevision].filter(Boolean).map(escapeHtml).join(" · ")}</p>
-    ${historical ? "<p>Earlier evidence. This submission does not verify the current task.</p>" : ""}
-    <p>${escapeHtml(submission.summary)}</p>${review ? `<p>${escapeHtml(review)}</p>` : ""}
-    <p>Artifact · ${reference(submission.artifact, "artifact")}</p>
-    ${historical ? `<dl>${Object.entries(submission.evidence).map(([key,value]) => `<dt>${escapeHtml(key)}</dt><dd>${reference(value, "previous proof")}</dd>`).join("")}</dl>` : ""}
-    ${submission.commits.length ? `<details data-pilot-section="commits"><summary data-pilot-focus="commits">Submitted commits (${submission.commits.length})</summary><ul>${submission.commits.map(commit => `<li>${reference(commit, "commit")}</li>`).join("")}</ul></details>` : ""}
-    ${submission.gaps.length ? `<h4>Outstanding gaps</h4>${textList(submission.gaps)}` : ""}</section>`;
-}
-
-function feedbackSection(task) {
-  const rows = task.feedbackHistory?.map(item => {
-    const origin = item.submissionNumber ? "Submission " + item.submissionNumber : "Unlinked feedback";
-    return `<li><strong>${escapeHtml(origin)}</strong> · ${escapeHtml(item.actor)}<p>${escapeHtml([item.criterion, item.reason].filter(Boolean).join(" · "))}</p></li>`;
-  }) ?? task.feedback.map(text => `<li>Unlinked feedback · ${escapeHtml(text)}</li>`);
-  if (!rows.length) return "<p>No previous feedback.</p>";
-  return `<details data-pilot-section="feedback"><summary data-pilot-focus="feedback">Previous feedback (${rows.length})</summary>
-    <ul>${rows.join("")}</ul></details>`;
+function related(task, tasks) {
+  if (!task.dependencies?.length) return "";
+  return `<section data-reading-key="dependencies"><h3>Depends on</h3>${task.dependencies.map(dep => {
+    const source = tasks.find(item => item.id === dep.id);
+    const accepted = dep.accepted && source?.submission && source.submission.id === dep.submissionId;
+    return `<div class="task-relative">
+      <button type="button" class="task-link" data-task-id="${escapeHtml(dep.id)}" ${accepted ? `data-revision="${source.submissionNumber}"` : ""}>${escapeHtml(dep.title)}</button>
+      ${accepted ? `Accepted ${timestamp(source.submissionVerdict?.at)}` : "Waiting"}
+      ${dep.result ? `<p>Result · ${prose(dep.result)}</p>` : ""}
+      ${dep.accessIssue ? `<p>${prose(dep.accessIssue)}</p>` : ""}
+    </div>`;
+  }).join("")}</section>`;
 }
 
 function subtaskSection(task, subtasks, selectedId) {
-  return `<section><h3 tabindex="-1" id="reader-subtasks">Subtasks (${subtasks.length})</h3>
-    ${subtasks.length ? subtasks.map(sub => {
-      const proof = task.subtaskVerifications?.[sub.id];
+  if (!subtasks.length) return "";
+  return `<section data-reading-key="children"><h3 id="reader-subtasks" tabindex="-1">Subtasks (${subtasks.length})</h3>
+    ${subtasks.map(sub => {
+      const verification = task.subtaskVerifications?.[sub.id];
       const open = selectedId === sub.id;
-      return `<div class="reader-subtask"><button type="button" class="reader-link" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}">
+      return `<div class="task-relative"><button type="button" class="task-link" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}">
         ${escapeHtml(sub.title)}</button> · ${escapeHtml(sub.status.replaceAll("_", " "))}
-        ${open ? `<div>${sub.description ? `<p>${escapeHtml(sub.description)}</p>` : ""}
-        <p>${proof ? `Verified by ${escapeHtml(proof.actor)} · ${reference(proof.text, "verification")}` : "No verification recorded."}</p></div>` : ""}</div>`;
-    }).join("") : "<p>No subtasks in this task.</p>"}</section>`;
+        ${open ? `<div>${sub.description ? `<p>${prose(sub.description)}</p>` : ""}
+        <p>${verification ? `Verified by ${escapeHtml(verification.actor)} · ${prose(verification.text)}` : "No verification recorded."}</p></div>` : ""}</div>`;
+    }).join("")}</section>`;
 }
 
 export function renderPilotTask(task, epicId, notice, draftRevision = task.revision, options = {}) {
+  const { history, unavailable, tasks = [], subtasks = [], selectedSubtaskId } = options;
   const stale = draftRevision !== task.revision;
-  const submission = task.submission;
-  const latest = submission || task.previousSubmission;
-  const review = task.review;
-  const next = needsIndependentReview(task)
-    ? review.reviewer || "Lead assigns a reviewer"
-    : ["active", "returned", "assigned"].includes(task.state) ? task.worker : task.state === "accepted" ? null : "Lead";
-  return `<div class="board-pilot reader-review-body">
-    <p class="reader-byline">${escapeHtml(STATE_LABELS[task.state] ?? task.state)} · ${task.worker ? "Owned by " + escapeHtml(task.worker) : "Unassigned"} · Revision ${escapeHtml(task.revision)}</p>
-    ${next ? `<p>Next · ${escapeHtml(next)}</p>` : ""}
-    ${review?.required || review?.reviewer || review?.decision ? `<p>Independent review · ${escapeHtml(review.decision === "request-changes" ? "changes requested" : review.decision === "approve" ? "approved" : (review.required ? "required" : "optional"))}
-      ${review.actor ? " by " + escapeHtml(review.actor) : ""}
-      ${review.reason && !review.criterion ? " · " + escapeHtml(review.reason) : ""}</p>` : ""}
-    ${task.outcome ? `<section><h3>Expected result</h3><p>${escapeHtml(task.outcome)}</p></section>` : ""}
-    ${latest ? submissionSection(task, latest, !submission) : ""}
-    <section><h3>Acceptance criteria</h3>
-      <dl class="board-pilot-criteria">${task.criteria.map(criterion => {
-        const evidence = submission?.evidence[criterion.id];
-        return `<div><dt>${escapeHtml(criterion.id)} · ${escapeHtml(criterion.outcome)}</dt>
-          ${review?.criterion === criterion.id ? `<dd>Reviewer · ${escapeHtml(review.reason)}</dd>` : ""}
-          <dd>Expected proof · ${escapeHtml(criterion.proof)}</dd>
-          <dd>${evidence ? `Submitted proof · ${reference(evidence, "submitted proof")}` : "No evidence submitted"}</dd>
-        </div>`;
-      }).join("")}</dl>
-    </section>
-    ${subtaskSection(task, options.subtasks || [], options.selectedSubtaskId)}
-    ${task.blockers.length ? `<section><h3>Blocking this task</h3>${textList(task.blockers)}</section>` : ""}
-    ${feedbackSection(task)}
+  const unsent = !task.submission;
+  const missing = !history && !unsent;
+
+  return `<div class="task-review">
+    <h3>Requirements &amp; evidence <span>${task.criteria.length}</span></h3>
+    ${unsent && task.previousSubmission && !history ? earlierWarning(task) : ""}
+    ${unavailable ? '<p role="alert">Could not load submissions. <button type="button" class="task-link" data-retry-review>Retry</button></p>'
+      : missing ? '<p role="status">Loading submissions…</p>' : ""}
+    ${unsent || unavailable ? task.criteria.map((item, index) => requirement(item, index, null, false, unavailable)).join("") : ""}
+    ${unavailable && task.submissionVerdict?.decision === "return"
+      ? line("Reason for return · Submission " + task.submissionNumber, prose(task.submissionVerdict.reason), "issue") : ""}
+    ${history ? [...history.rounds].reverse().map(round => revision(task, round, history)).join("") : ""}
+    ${related(task, tasks)}
+    ${subtaskSection(task, subtasks, selectedSubtaskId)}
+    ${task.blockers.length ? `<section><h3>Blocking this task</h3>${task.blockers.map(prose).join("<br>")}</section>` : ""}
     ${notice?.pilotTaskId === task.id ? `<p role="alert">${escapeHtml(notice.message)}</p>` : ""}
     ${task.state === "paused" ? '<p role="status">This task is paused. The lead can read the instruction.</p>' : ""}
     ${["active", "assigned", "review", "returned"].includes(task.state) ? `
-      <form class="board-pilot" data-form-id="pilot-steer:${escapeHtml(task.id)}"
+      <form data-form-id="pilot-steer:${escapeHtml(task.id)}"
         data-pilot-steer="${escapeHtml(task.id)}" data-epic-id="${escapeHtml(epicId)}" data-revision="${escapeHtml(task.revision)}" data-draft-revision="${escapeHtml(draftRevision)}">
         <label>Instruction for the lead
           <textarea name="instruction" class="${fieldClasses()}" rows="3" required></textarea>

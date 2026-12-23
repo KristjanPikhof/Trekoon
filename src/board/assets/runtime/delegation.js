@@ -44,7 +44,9 @@ export function createDelegation(rootElement, actions) {
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }
     if (target.closest("[data-thread-reload]")) { actions.thread.refresh(); return; }
 
-    if (target.closest("[data-return-review]")) { actions.returnReview(); return; }
+    const taskPane = target.closest("[data-task-pane]");
+    if (taskPane) { actions.taskPane(taskPane.dataset.taskPane); return; }
+    if (target.closest("[data-retry-review]")) { actions.retryReview(); return; }
     const child = target.closest("[data-review-subtask]");
     if (child) { actions.reviewSubtask(child.dataset.reviewSubtask); return; }
     const count = target.closest("[data-review-subtasks]");
@@ -110,13 +112,7 @@ export function createDelegation(rootElement, actions) {
     }
 
     const closeTaskEl = target.closest("[data-close-task]");
-    if (closeTaskEl) {
-      if (
-        closeTaskEl.classList.contains("board-task-modal-backdrop") &&
-        target !== closeTaskEl
-      ) {
-        return;
-      }
+    if (closeTaskEl && (target === closeTaskEl || !closeTaskEl.classList.contains("board-task-modal-backdrop"))) {
       actions.closeTask();
       return;
     }

@@ -9,7 +9,7 @@ import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
 import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
-import { createReviewNavigation, copyProof } from "./components/ReviewedDetail.js";
+import { copyProof } from "./components/ReviewedDetail.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
 import { createWorkspace } from "./components/Workspace.js";
 import { createTaskModal } from "./components/TaskModal.js";
@@ -378,18 +378,18 @@ export async function bootBoard(appElement) {
       const selectedTask = boardState.selectedTask;
       const selectedSubtask = boardState.selectedSubtask;
       const review = boardState.taskModalOpen && boardState.selectedEpic?.pilot?.tasks.find(task => task.id === selectedTask?.id);
-      const taskModalOpen = shouldUseTaskModal(boardState) && !review;
+      const taskModalOpen = shouldUseTaskModal(boardState);
       const subtaskModalOpen = shouldUseSubtaskModal(boardState);
       const pane = boardState.pane;
-      const focusTask = model.getTaskById(boardState.focusTaskId || (!review && boardState.selectedTaskId));
+      const focusTask = model.getTaskById(boardState.focusTaskId);
 
       // Layout toggles
       const showTasks = screen === "tasks" && boardState.selectedEpic;
       slots.epicsOverview.hidden = Boolean(showTasks);
       slots.tasksRoot.hidden = !showTasks;
 
-      slots.reader.hidden = pane === "tools" && !review;
-      slots.tools.hidden = pane !== "tools" || Boolean(review);
+      slots.reader.hidden = pane === "tools";
+      slots.tools.hidden = pane !== "tools";
 
       if (!showTasks && pendingConfirm) {
         pendingConfirm = null;
@@ -430,11 +430,7 @@ export async function bootBoard(appElement) {
       });
 
       if (showTasks) {
-        reader.update(boardState.selectedEpic, focusTask, store.snapshot, pane, review, {
-          subtasks: selectedTask?.subtasks, selectedSubtaskId: selectedSubtask?.id,
-          notice: store.notice, isMutating: store.isMutating,
-        });
-        thread.update(pane === "conversation" && !review ? { epic: boardState.selectedEpic, task: focusTask, snapshot: store.snapshot } : null);
+        reader.update(boardState.selectedEpic, focusTask, store.snapshot, pane);
         if (pane === "tools") workspace.update({
           selectedEpic: boardState.selectedEpic,
           selectedTask,
@@ -443,22 +439,29 @@ export async function bootBoard(appElement) {
         });
 
         taskModal.update(taskModalOpen ? {
-          task: selectedTask,
+          task: selectedTask, epic: boardState.selectedEpic, review, api, notice: store.notice,
+          selectedRevision: boardState.selectedRevision, selectedSubtaskId: selectedSubtask?.id,
           epics: store.snapshot.epics,
           snapshot: store.snapshot,
           isMutating: store.isMutating,
         } : null);
       } else {
-        thread.update(null);
         epicsOverview.update({ store });
       }
+
+      // Keep one composer and move its host between Activity and the task window.
+      const parent = taskModal.threadParent || activity;
+      if (reader.threadHost.parentElement !== parent) parent.append(reader.threadHost);
+      thread.update(showTasks && (taskModalOpen || pane === "conversation") ? {
+        epic: boardState.selectedEpic, task: taskModalOpen ? selectedTask : focusTask, snapshot: store.snapshot,
+      } : null);
 
       restoreNavFocus?.()?.focus({ preventScroll: true });
       const searchScope = showTasks ? boardState.selectedEpicId : pane;
       const searchLabel = showTasks ? "Search tasks in this epic" : pane === "archive" ? "Search completed epics" : "Search epics";
       boardSearch.update(slots.topbar.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
 
-      subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen ? {
+      subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen && !review ? {
         subtask: selectedSubtask,
         isMutating: store.isMutating,
       } : null);
@@ -475,6 +478,7 @@ export async function bootBoard(appElement) {
     const api = createApi(model, { rerender });
 
     const reader = createReadingWorkspace(slots.reader, api);
+    const activity = reader.threadHost.parentElement;
     const thread = createConversationThread({ api, model }).mount(reader.threadHost);
 
     // Subscribe to /api/snapshot/stream so external CLI writes (picked up by
@@ -516,7 +520,7 @@ export async function bootBoard(appElement) {
         }
 
         if (model.getBoardState().selectedSubtaskId) {
-          returningFrom = "subtask";
+          if (slots.subtaskModal.firstElementChild) returningFrom = "subtask";
           actions.closeSubtask();
           return;
         }
@@ -530,8 +534,6 @@ export async function bootBoard(appElement) {
       focusTaskDetail: () => document.querySelector(".board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       searchFocusKeys: SEARCH_FOCUS_KEYS,
     });
-
-    const reviewNav = createReviewNavigation({ model, slots, actions, reader });
 
     // Event delegation
     createDelegation(appElement, {
@@ -564,10 +566,13 @@ export async function bootBoard(appElement) {
       toggleSidebar: drawer.toggle,
       showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1").focus(); },
       copyProof,
-      returnReview: reviewNav.close,
-      reviewSubtask: reviewNav.selectChild,
+      taskPane: taskModal.pane,
+      retryReview: taskModal.retry,
+      reviewSubtask: (id) => {
+        if (model.store.selectedSubtaskId === id) actions.closeSubtask();
+        else actions.openSubtask(id);
+      },
       scopeTask: (id) => {
-        if (reviewNav.active() && id) { reviewNav.open(id); return; }
         if (model.store.pane === "plan") {
           rememberPlanRow(model.store, id);
           reader.rememberPlanPosition(model.store.selectedEpicId);
@@ -577,11 +582,10 @@ export async function bootBoard(appElement) {
       },
       setPane: (pane) => {
         drawer.close();
-        if (reviewNav.setPane(pane)) return;
+        actions.setPane(pane);
         if (pane === "archive") document.querySelector("#board-search-input")?.focus();
       },
       setView: (view) => {
-        if (reviewNav.active()) actions.closeTask();
         actions.setView(view);
       },
       copyEpicId: (id) => actions.copyEpicId(id),
@@ -621,16 +625,15 @@ export async function bootBoard(appElement) {
         if (heading) { heading.tabIndex = -1; heading.focus(); }
       },
       selectTask: (id, opener, section = false) => {
-        if (model.getBoardState().selectedEpic?.pilot?.tasks.some(task => task.id === id)) {
-          reviewNav.open(id, opener, section, section ? model.getTaskById(id)?.subtasks[0]?.id : null);
-          return;
-        }
-        setOverlayOpener("task", opener);
-        actions.selectTask(id);
+        const revision = Number(opener?.dataset.revision) || null;
+        const repeated = model.store.selectedTaskId === id && model.store.selectedRevision === revision;
+        if (!model.store.taskModalOpen) setOverlayOpener("task", opener);
+        const child = section ? model.getTaskById(id)?.subtasks[0]?.id : null;
+        actions.selectTask(id, child, model.store.pane, revision);
+        if (repeated && revision) taskModal.focusRevision(revision);
       },
       updateSearch: (value) => {
-        if (model.store.screen === "tasks" && (model.store.pane !== "tools" || reviewNav.active())) {
-          if (reviewNav.active()) actions.closeTask();
+        if (model.store.screen === "tasks" && model.store.pane !== "tools") {
           actions.setPane("tools");
         }
         actions.updateSearch(value);
@@ -654,14 +657,15 @@ export async function bootBoard(appElement) {
     syncUrlHash(model, {
       beforeRestore: () => { drawer.close(); actions.cancelPendingSearch(); },
       onRestore: () => {
-        rerender();
         const state = model.getBoardState();
+        if (taskModal.threadParent && !state.taskModalOpen) returningFrom = "task";
+        rerender();
         if (state.screen === "epics" && window.history.state?.epicResult) {
           const id = CSS.escape(window.history.state.epicResult);
           const result = slots.epicsOverview.querySelector(`[data-open-epic="${id}"]`);
           (result || slots.heading.querySelector("h1"))?.focus({ preventScroll: true });
         }
-        if (state.screen === "tasks" && !reviewNav.restore(state) && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
+        if (state.screen === "tasks" && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
           reader.focus(state.pane, state.focusTaskId, state.selectedEpicId);
         }
       },

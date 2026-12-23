@@ -2,70 +2,121 @@ import { expect, test } from "bun:test";
 
 // @ts-expect-error The browser asset modules are plain JavaScript.
 import { renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
+// @ts-expect-error The browser asset modules are plain JavaScript.
+import { createReviewReader } from "../../src/board/assets/components/ReviewedDetail.js";
 
-test("task review pairs each criterion with expected and actual proof and shows remaining gaps", () => {
-  const task = { id: "ui", epicId: "epic", title: "Renew the session", subtasks: [], blockedBy: [] };
-  const review = {
-    ...task, state: "review", revision: 4, feedback: ["Still missing the failure case"], blockers: [],
-    criteria: [{ id: "success", outcome: "Resume once", proof: "Recording" },
-      { id: "failure", outcome: "Show sign-in", proof: "Failed renewal fixture" }],
-    submission: { id: "s1", summary: "Added success path", artifact: "revision-a", commits: ["abc123"],
-      evidence: { success: "https://example.test/recording" }, gaps: ["Failure fixture missing <script>"] },
-  };
-  const html = renderPilotTask(review, task.epicId);
+const criteria = [
+  { id: "success", outcome: "Resume once", proof: "Recording" },
+  { id: "failure", outcome: "Show sign-in", proof: "Failed renewal fixture" },
+];
+const review = { id: "ui", state: "review", revision: 5, submission: { id: "s1" }, submissionNumber: 1, blockers: [], criteria };
+const first = {
+  criteria, submissionNumber: 1, criteriaRevision: 1, author: "Lee", summary: "Added success path",
+  artifact: { status: "reference", label: "https://example.test/recording" },
+  evidence: { success: { status: "note", label: "Session restored." } },
+  commits: ["abcd1234"], gaps: ["Failure fixture missing <script>"], review: { required: true },
+};
+function render(rounds: object[], task: object = review, currentSubmissionNumber: number | null = rounds.length): string {
+  return renderPilotTask(task, "epic", undefined, undefined, { history: { rounds, currentSubmissionNumber } });
+}
+
+test("all criteria, expected proof, submitted proof and gaps stay expanded and in order", () => {
+  const html = render([first]);
   for (const text of ["Resume once", "Recording", 'href="https://example.test/recording"', "Show sign-in",
-    "No evidence submitted", "Failed renewal fixture", "abc123", "Still missing the failure case",
-    "Failure fixture missing &lt;script&gt;", "revision-a", "Revision 4"]) {
-    expect(html).toContain(text);
-  }
-  expect(html).not.toContain("Edit task");
-  expect(html).toContain("Awaiting lead review");
-  const pending = renderPilotTask({ ...review, review: { required: true, reviewer: "Sam" } }, task.epicId);
-  expect(pending).toContain("Next · Sam");
-  expect(pending).toContain("Awaiting independent review");
-  expect(pending).not.toContain("Awaiting lead review");
+    "No evidence submitted", "Failed renewal fixture", "abcd1234", "Session restored.",
+    "Failure fixture missing &lt;script&gt;", "Awaiting independent review"]) expect(html).toContain(text);
+  expect(html.indexOf("Recording")).toBeLessThan(html.indexOf("Session restored."));
+  expect(html.indexOf("Session restored.")).toBeLessThan(html.indexOf("Show sign-in"));
+  expect(html).not.toMatch(/<details|Edit task|Subtasks|Awaiting lead review/u);
+  expect(render([{ ...first, review: { ...first.review, decision: "approve", actor: "Sam", reason: "OK" } }]))
+    .toContain("Awaiting lead review");
 });
 
 test("the user must acknowledge a changed submission before sending a preserved draft", () => {
-  const task = { id: "ui", epicId: "epic", title: "Renewal", subtasks: [], blockedBy: [] };
-  const review = { ...task, state: "review", revision: 5, submission: null, criteria: [], blockers: [], feedback: [] };
-  const changed = renderPilotTask(review, task.epicId, undefined, 4);
+  const changed = renderPilotTask(review, "epic", undefined, 4);
   expect(changed).toContain("Your draft refers to revision 4");
   expect(changed).toContain("Use revision 5");
   expect(changed).toContain('data-pilot-focus="send" disabled');
-  const current = renderPilotTask(review, task.epicId, undefined, 5);
+  const current = renderPilotTask(review, "epic", undefined, 5);
   expect(current).not.toContain("Use revision");
   expect(current).not.toContain('data-pilot-focus="send" disabled');
 });
 
-test("superseded evidence remains separate from the current criteria and links only trusted web protocols", () => {
-  const task = { id: "docs", epicId: "epic", title: "Publish the guide", subtasks: [], blockedBy: [] };
-  const historical = {
-    summary: "Old guide", author: "Leo", criteriaRevision: 1, artifact: "javascript:alert(1)",
-    commits: [], gaps: [], evidence: { guide: "https://user:pass@example.test/guide" },
-  };
-  const review = {
-    ...task, state: "returned", revision: 5, worker: "Leo", criteriaRevision: 2,
-    criteria: [{ id: "guide", outcome: "Revised guide", proof: "Recording" }],
-    submission: null, previousSubmission: historical, submissionNumber: 1, blockers: [], feedback: [],
-    feedbackHistory: [{ submissionNumber: null, actor: "Alex", criterion: "guide", reason: "Missing screenshot." }],
-  };
-  const html = renderPilotTask(review, task.epicId);
-  for (const text of ["Previous submission", "Submission 1", "Leo", "Criteria revision 1",
-    "Missing screenshot.", "Unlinked feedback", "No evidence submitted", "No subtasks"]) expect(html).toContain(text);
-  expect(html).not.toContain('href="javascript:');
-  expect(html).not.toContain('href="https://user:pass');
-  expect(html).not.toContain("Submitted proof ·");
+test("old evidence is marked after reopening and never substituted for new requirements", () => {
+  const task = { ...review, state: "returned", submission: null, previousSubmission: first,
+    reopenReason: "Changed after integration.", criteria: [{ id: "guide", outcome: "Revised guide", proof: "Print" }] };
+  const html = render([first], task, null);
+  expect(html).toContain("Earlier evidence does not verify the current task. Changed after integration.");
+  expect(html.indexOf("Revised guide")).toBeLessThan(html.indexOf("No evidence submitted"));
+  expect(html.indexOf("No evidence submitted")).toBeLessThan(html.indexOf("Session restored."));
+  expect(html).toContain("Criteria revision <code>1</code>");
 });
 
-test("the current independent finding belongs to its criterion, separate from lead acceptance", () => {
-  const task = { id: "ui", title: "Resume", state: "review", revision: 3, feedback: [], blockers: [],
-    criteria: [{ id: "resume", outcome: "One request", proof: "Trace" }],
-    review: { required: true, reviewer: "Sam", decision: "request-changes", actor: "Sam",
-      criterion: "resume", reason: "Two requests <observed>" } };
-  const html = renderPilotTask(task, "epic");
-  expect(html).toContain("Next · Lead");
-  expect(html).toContain("Independent review · changes requested");
-  expect(html).toContain("Reviewer · Two requests &lt;observed&gt;");
-  expect(html).not.toContain("Accepted by");
+test("proof links only expose verified downloads and web URLs without user credentials", () => {
+  const href = "/api/epics/epic/tasks/ui/reviews/submission/files/0";
+  const evidence = { success: { status: "missing" }, failure: { status: "local-only" } };
+  const html = render([{ ...first, artifact: { label: "sheet.txt", status: "available", href }, evidence }]);
+  expect(html).toContain(`href="${href}" download`);
+  expect(html).toContain("File missing or changed");
+  expect(html).toContain("Local file · unavailable");
+  for (const label of ["javascript:alert(1)", "https://user:pass@example.test/guide", "file:///tmp/guide"]) {
+    expect(render([{ ...first, artifact: { label, status: "reference" } }])).not.toContain("href=");
+    expect(render([{ ...first, artifact: { label: "guide", href: label, status: "available" } }])).not.toContain("href=");
+  }
+});
+
+test("warnings can pass while a separate criterion fails, and each code sample copies independently", () => {
+  const hash = "b9ac".repeat(10);
+  const label = "Warnings checked in export.ts\nbun test tests/board\ngit status\n<input />";
+  const html = render([{ ...first, commits: [hash], evidence: { ...first.evidence, failure: { status: "note", label } },
+    verdict: { decision: "return", actor: "Ari", checks: { success: { pass: "Warning expected." }, failure: { fix: "Retry failed." } } },
+  }]);
+  for (const text of ["Passed", "Warning expected.", "Changes requested", "Retry failed.", "<code>export.ts</code>",
+    "<code>bun test tests/board</code>\n<code>git status</code>", "&lt;input /&gt;", `<code>${hash}</code>`,
+    `data-copy-proof="${hash}"`, 'data-copy-proof="Warnings checked']) expect(html).toContain(text);
+  expect(html).not.toContain("<input");
+  expect(html.match(/Retry failed\./gu)).toHaveLength(1);
+});
+
+test("independent findings belong to the failed criterion, with two-way links to the accepted correction", () => {
+  const returned = { ...first, resolvedBy: 2,
+    review: { decision: "request-changes", actor: "Sam", criterion: "failure", reason: "Two requests <observed>" },
+    verdict: { actor: "Ari", decision: "return", criterion: "failure", reason: "Send just one request." } };
+  const fixed = { ...first, submissionNumber: 2, review: { decision: "approve", actor: "Sam", reason: "One request." },
+    verdict: { actor: "Ari", decision: "accept", checks: { failure: { pass: "Confirmed." } } } };
+  const html = render([returned, fixed]);
+  expect(html).toContain("Independent review · Approved · Sam");
+  expect(html).toContain("Lead decision · Accepted · Ari");
+  expect(html).toContain("Independent review · Changes requested · Sam");
+  expect(html.indexOf("Two requests &lt;observed&gt;")).toBeGreaterThan(html.lastIndexOf("Show sign-in"));
+  expect(html.match(/Send just one request\./gu)).toHaveLength(1);
+  expect(html).toContain('data-revision="2">Fixed in submission 2');
+  expect(html).toContain('data-revision="1">See finding in submission 1');
+});
+
+test("each satisfied dependency carries its own result, timestamp and task link", () => {
+  const tasks = ["first", "second"].map((id, i) => ({ id, submission: { id }, submissionNumber: i + 1,
+    submissionVerdict: { at: 1000 + i * 1000 } }));
+  const dependencies = tasks.map(({ id }) => ({ id, title: id, accepted: true, submissionId: id, result: "Result for " + id }));
+  const html = renderPilotTask({ ...review, dependencies }, "epic", undefined, undefined, { tasks });
+  expect(html).toContain('data-task-id="first" data-revision="1"');
+  expect(html).toContain('data-task-id="second" data-revision="2"');
+  expect(html).toContain('datetime="1970-01-01T00:00:01.000Z"');
+  expect(html).toContain('datetime="1970-01-01T00:00:02.000Z"');
+  expect(html).toContain("Result for first");
+  expect(html).toContain("Result for second");
+});
+
+test("an older review response never replaces the selected task's evidence", async () => {
+  const pending: ((value: string) => void)[] = [];
+  const api = { readTaskReviews: () => new Promise<string>(resolve => pending.push(resolve)) };
+  let paints = 0;
+  const reader = createReviewReader(() => paints++);
+  reader.read(api, "epic", review);
+  const next = reader.read(api, "epic", { ...review, id: "other" });
+  pending[1]!("current");
+  pending[0]!("old");
+  await Promise.resolve();
+  expect(next.history).toBe("current");
+  expect(paints).toBe(1);
 });

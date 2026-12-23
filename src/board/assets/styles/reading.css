@@ -52,29 +52,18 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 
 /* Task details share the reading pane's typography and spacing. */
-.board-task-modal .board-detail-surface__title-row {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 10px}
-.task-detail-epic, .task-detail-owner, .task-detail-footnote {color: var(--mute); font-size: .875rem}
-.task-detail-epic {margin: 0 0 5px}
-.board-task-modal .board-detail-surface__meta {align-items: center; gap: 12px}
+.task-detail-footnote {color: var(--mute); font-size: .875rem}
 .board-task-modal .board-detail-surface__stack {display: grid; align-content: start; gap: 0}
 .board-task-modal .board-detail-surface__stack > * {min-width: 0; margin: 0}
 .board-task-modal .board-detail-surface__stack > .board-detail-card {border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0; background: transparent}
 .board-task-modal .board-detail-card > summary, .board-detail-add > summary {display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; cursor: pointer; font-size: .94rem; font-weight: 600; list-style: none}
 .board-task-modal .board-detail-card[open] {padding-bottom: 12px}
-.task-detail-brief, .task-detail-wait {padding-bottom: 18px}
-.task-detail-brief h4, .task-detail-wait h4 {font-size: .9rem; font-weight: 650; margin: 0 0 5px}
-.task-detail-brief .reader-summary, .task-detail-wait li {max-width: 70ch; font-size: 1rem; line-height: 1.55; color: var(--ink)}
-.task-detail-brief summary {min-height: 44px; display: flex; align-items: center; color: var(--accent); cursor: pointer}
+.task-detail-wait {padding-bottom: 18px}
+.task-detail-wait h4 {font-size: .9rem; font-weight: 650; margin: 0 0 5px}
+.task-detail-wait li {max-width: 70ch; font-size: 1rem; line-height: 1.55; color: var(--ink)}
 .task-detail-wait ul {margin: 0; padding-inline-start: 20px}
 .board-detail-add > summary {width: fit-content; color: var(--accent)}
 .task-detail-footnote {padding-top: 16px; border-top: 1px solid var(--line)}
-@media(min-width:761px) {
-  .board-task-modal {width: min(84vw, 820px) !important}
-}
-@media(max-width:760px) {
-  .board-task-modal .board-detail-surface {min-height: 0}
-}
-
 /* Shared controls for the reader, board tools and their dialogs. */
 .board-section-label {
   font-size: .875rem;
@@ -235,26 +224,6 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-skip:not(:focus) {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
 .reader-skip:focus {position: fixed; top: .5rem; left: .5rem; z-index: 50; padding: .7rem; background: var(--paper); color: var(--accent)}
 .reader-switcher {width: auto; max-width: 15rem; field-sizing: content}
-.board-pilot-workspace {margin-top: .6rem; gap: 1.45rem; overflow: visible}
-.board-pilot-workspace .board-pilot-heading {align-items: start}
-.board-pilot-heading h1 {flex: 1 1 20rem; min-width: 0; font-size: clamp(1.5rem,2.3vw,2rem); line-height: 1.18}
-.board-pilot-workspace .reader-summary {max-width: 74ch; margin-top: -.75rem}
-.board-pilot-workspace h2 {font-size: 1.35rem; margin-bottom: .4rem}
-.board-pilot-workspace details > h3 {margin-block: .85rem .2rem}
-.board-pilot-workspace details > :is(p, ul) {max-width: 80ch}
-.reader-shell .board-pilot-task-row {
-  display: grid; grid-template-columns: minmax(0,1fr) minmax(8rem,auto); gap: .6rem 1rem;
-  align-items: baseline; width: 100%; min-height: 48px; text-align: start;
-  padding: .65rem .5rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-}
-.board-pilot-task-row small {color: var(--mute); font-size: .875rem; font-weight: 450}
-.board-pilot-task-row span small {display: block; margin-top: .2rem}
-.board-pilot-task-row > small {text-align: end}
-@media (max-width: 760px) {
-  .reader-shell .board-pilot-task-row {grid-template-columns: minmax(0,1fr); gap: .2rem}
-  .board-pilot-task-row > small {text-align: start}
-}
-
 .board-confirm-panel {width: min(100%, 28rem); max-height: calc(100dvh - 2rem); overflow: auto; overflow-wrap: anywhere; padding: 1.5rem}
 .board-confirm-panel h3 {margin: 0; font-size: 1.375rem; color: var(--ink)}
 .board-confirm-panel p {margin: .625rem 0 1rem; color: var(--mute); line-height: 1.5}
@@ -264,30 +233,7 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-shell .board-toast__message {overflow-wrap: anywhere}
 .reader-shell .board-toast__content button {margin-top: .5rem}
 
-.reader-review-nav {display: flex; align-items: center; justify-content: space-between; gap: 1rem}
-[data-reviewed-detail] h2 {font-size: clamp(1.45rem, 2.1vw, 1.9rem); line-height: 1.2}
-.reader-review-body {max-width: 76ch; overflow: visible; overflow-wrap: anywhere; gap: 1.3rem; padding-block: .5rem 1.5rem}
-.reader-review-body h3 {font-size: 1.15rem; margin-bottom: .35rem}
-.reader-review-body p + p {margin-top: .35rem}
-.reader-review-body :is(section,details,form) {min-width: 0}
-.reader-review-body .reader-byline, .reader-proof small {color: var(--mute); font-size: .875rem}
-.reader-proof, .reader-proof a, .reader-subtask {overflow-wrap: anywhere; white-space: normal}
-.reader-proof a {color: var(--accent); text-decoration: underline}
-.reader-shell .reader-proof button {padding: .2rem .4rem}
-.reader-subtask {border-bottom: 1px solid var(--line); padding-block: .2rem .4rem}
 .reader-detail button + button {margin-inline-start: .8rem}
-.reader-path {display: inline-grid; max-width: 100%; vertical-align: middle}
-.reader-path small {overflow-wrap: anywhere}
-
-@media (max-width: 760px), (pointer: coarse) {
-  .reader-proof > a {
-    display: inline-grid;
-    align-items: center;
-    max-width: 100%;
-    min-height: 44px;
-    vertical-align: middle;
-  }
-}
 
 .reader-plan-inner {font-size: 14px; line-height: 1.55; overflow-wrap: anywhere}
 .reader-plan-inner .reader-summary {font-size: 15px; color: var(--text)}

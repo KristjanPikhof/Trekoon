@@ -1,6 +1,5 @@
 import { createOverview } from "./Overview.js";
 import { escapeHtml, renderReadingBrief } from "./helpers.js";
-import { createReviewedDetail } from "./ReviewedDetail.js";
 import { preserveDetailsState } from "./Component.js";
 
 const STATES = [
@@ -32,7 +31,7 @@ export function renderTaskReadingSummary(epic, task, nodes) {
     ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
     ${reason ? `<p class="reader-reason">${escapeHtml(reason)}</p>` : ""}
     <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${!pilot && task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button>
-    ${pilot ? `<button class="reader-link" data-review-subtasks="${escapeHtml(task.id)}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</button>` : ""}</section>`;
+    ${pilot && task.subtasks.length ? `<button class="reader-link" data-review-subtasks="${escapeHtml(task.id)}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</button>` : ""}</section>`;
 }
 
 function replaceMarkup(el, html) {
@@ -47,7 +46,7 @@ export function createReadingWorkspace(container, api) {
   container.innerHTML = `<div class="reader-layout">
     <section class="reader-reading" aria-label="Reading pane"><div class="reader-inner"><div data-reader-conversation>
       <div class="reader-sectionhead"><h2 id="reader-conversation" tabindex="-1">Activity</h2></div>
-      <div class="reader-scope"></div><div data-conversation-thread></div></div><article data-reviewed-detail hidden aria-labelledby="reader-review-title"></article></div></section>
+      <div class="reader-scope"></div><div data-conversation-thread></div></div></div></section>
     <section data-reader-overview class="reader-plan" aria-label="Epic details"><div class="reader-plan-inner">
 </div></section></div>`;
   const get = selector => container.querySelector(selector);
@@ -55,22 +54,17 @@ export function createReadingWorkspace(container, api) {
   const overview = createOverview(get(".reader-plan-inner"), api);
   const scope = get(".reader-scope");
 
-  const detail = createReviewedDetail(get("[data-reviewed-detail]"));
   const planPositions = new Map();
   return {
     threadHost: get("[data-conversation-thread]"),
-    detail,
-    update(epic, task, snapshot, pane, review, options) {
+    update(epic, task, snapshot, pane) {
       const nodes = new Map([...snapshot.tasks, ...snapshot.subtasks].map(node => [node.id, node]));
       overview(pane === "plan" ? epic : null, snapshot);
       replaceMarkup(scope, renderTaskReadingSummary(epic, task, nodes));
 
-      get("[data-reader-conversation]").hidden = Boolean(review);
       get(".reader-reading").hidden = pane === "plan";
       get("[data-reader-overview]").hidden = pane !== "plan";
-      detail.update(review, epic.id, pane === "tools" ? "board tools" : pane === "plan" ? "plan" :
-        task ? "task conversation" : "epic conversation", options);
-      layout.dataset.pane = review && pane !== "plan" ? "review" : pane;
+      layout.dataset.pane = pane;
       layout.dataset.task = String(Boolean(task));
     },
     rememberPlanPosition(epicId) {

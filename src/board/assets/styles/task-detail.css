@@ -1,0 +1,105 @@
+.reader-shell .board-task-modal-backdrop {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+  background: #000a; padding: 0;
+}
+.reader-shell .board-task-modal {
+  position: relative; display: flex; flex-direction: column; min-height: 0;
+  width: min(1600px, 100vw - 48px) !important; height: calc(100dvh - 48px);
+  max-width: none; overflow: hidden; margin: auto;
+  background: var(--base); color: var(--text); border-radius: 13px;
+  border: 1px solid var(--line); box-shadow: 0 18px 80px #0009;
+  font: 14px/1.5 var(--font); overflow-wrap: anywhere;
+}
+.task-modal-toolbar, .task-navigation, .task-trail, .task-index, .task-row, .task-meta dt,
+.task-conversation > h3 {display: flex; align-items: center; gap: 8px}
+.task-modal-toolbar {
+  min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line);
+  font-size: 13.5px; color: var(--muted);
+}
+.task-navigation, .task-trail {flex: 1; min-width: 0}
+.task-navigation {gap: 3px}
+.task-trail {margin-inline: 8px; padding-left: 12px; border-left: 1px solid var(--line)}
+.task-trail :is(strong, .detail-title) {overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.task-trail strong {font-weight: 580; color: var(--text)}
+.task-trail .detail-title {font-weight: 500}
+.task-modal-toolbar button {
+  display: grid; place-items: center; width: 30px; min-height: 30px;
+  padding: 0; border: 0; background: none;
+}
+.task-modal-toolbar button:disabled {opacity: .35; cursor: default}
+.task-modal-toolbar button:hover:enabled {background: var(--hover); color: var(--text)}
+.board-task-modal .frame-icon {width: 16px; height: 16px; flex: none}
+.task-tabs {display: none}
+.task-split {display: grid; grid-template-columns: 54% 46%; flex: 1; min-height: 0}
+.task-conversation {display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line)}
+.task-conversation > h3 {
+  flex: none; margin: 0; padding: 0 17px; min-height: 48px;
+  font-size: 13px; font-weight: 570; border-bottom: 1px solid var(--line);
+}
+.task-story {min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none}
+.task-content {max-width: 880px; padding: 28px clamp(22px, 3.8vw, 60px) 48px; margin: auto}
+.task-index, .task-meta dt, .task-byline, .task-relative {color: var(--muted)}
+.task-index {font-size: 13px}
+.task-content h2 {margin: 17px 0 20px; font-size: clamp(22px, 2vw, 28px); font-weight: 620; line-height: 1.26; letter-spacing: -.7px}
+.task-meta {margin: 0 0 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); font-size: 13.5px}
+.task-meta > div {display: grid; grid-template-columns: 34% 1fr; min-height: 34px; align-items: center; gap: 6px}
+.task-meta dd {margin: 0}
+.task-meta .frame-icon {width: 15px; height: 15px}
+.detail-badge {
+  --tone: var(--muted);
+  display: inline-flex; align-items: center; gap: 5px;
+  color: var(--tone); background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 11.5px; font-weight: 560; line-height: 21px; padding-inline: 7px; border-radius: 5px;
+}
+.detail-badge[data-state]::before {content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%}
+.detail-badge[data-state="in_progress"] {--tone: var(--blue)}
+.detail-badge:is([data-state="paused"],[data-state="blocked"]) {--tone: var(--amber)}
+.detail-badge[data-state="review"] {--tone: var(--accent)}
+.detail-badge:is([data-state="done"],[data-state="accepted"],.pass), .proof-line.pass {--tone: var(--green)}
+.detail-badge:is([data-state="returned"],[data-state="reopened"],.issue), .proof-line.issue {--tone: var(--red)}
+.detail-brief p {font-size: 15px; line-height: 1.6; margin-bottom: 16px; white-space: pre-wrap}
+.task-content code {
+  padding: 2px 4px; background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-radius: 4px;
+  font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap;
+}
+.task-review {font-size: 13.5px; line-height: 1.62; color: color-mix(in srgb, var(--text) 45%, var(--muted))}
+.task-review h3 {margin: 26px 0 14px; font-size: 17px; font-weight: 620; color: var(--text)}
+.task-review h3 span {margin-left: 5px; color: var(--muted); font-size: 13px}
+.task-row {flex-wrap: wrap; color: var(--text)}
+.task-row h4 {font-size: 15px; font-weight: 620; margin: 0}
+.task-byline {font-size: 12px; margin-block: 4px}
+.task-revision, .task-relative, .task-support, .task-criterion {border-top: 1px solid var(--line); padding-top: 15px; margin-top: 16px}
+.task-revision {scroll-margin-top: 18px}
+.task-revision:focus {outline: none}
+.task-revision:focus-visible > .task-row strong {outline: 2px solid var(--board-focus); outline-offset: 3px}
+.task-revision + .task-revision {border-color: color-mix(in srgb, var(--muted) 32%, transparent); padding-top: 23px; margin-top: 26px}
+.task-requirement {font-size: 14px; color: var(--text); margin-top: 8px}
+.task-review p {white-space: pre-wrap}
+.proof-line {--tone: var(--muted); margin: 13px 0}
+.proof-line h5 {color: var(--tone); margin: 0 0 4px; font-weight: 570; font-size: 12px}
+.proof-line.worker {--tone: var(--accent)}
+.proof-line:is(.worker, .pass, .issue) {padding-left: 13px; border-left: 2px solid color-mix(in srgb, var(--tone) 50%, transparent)}
+.task-commit {display: block}
+.task-warning {color: var(--amber); margin-block: 12px}
+.task-review :is(.task-link, a) {min-height: 24px; padding: 0; color: var(--accent); font-size: 13px; font-weight: 510; text-align: left}
+.task-review .task-link:hover {text-decoration: underline}
+.task-review .task-relative .task-link {margin-right: 6px}
+.task-review [data-pilot-steer] {display: grid; justify-items: start; gap: 12px; margin-top: 24px; padding: 0}
+.task-review [data-pilot-steer] label, .task-review textarea {display: block; width: 100%}
+.task-review textarea {margin-top: 6px}
+@media (max-width: 690px) {
+  .reader-shell .board-task-modal {width: 100vw !important; height: 100dvh; border: 0; border-radius: 0}
+  .task-modal-toolbar {padding-inline: 6px; gap: 3px}
+  .task-trail {margin-inline: 2px; padding: 0; border: none}
+  .task-trail :is(strong, .frame-icon, span:not(.detail-title)) {display: none}
+  .task-tabs {display: flex; gap: 22px; border-bottom: 1px solid var(--line); padding-inline: 20px}
+  .task-tabs button {font-size: 13px; min-height: 42px; padding: 0 2px; border-radius: 0; color: var(--muted)}
+  .task-tabs [aria-pressed=true] {border-bottom: 2px solid var(--accent); color: var(--text)}
+  .task-split {grid-template-columns: 100%}
+  .task-split[data-pane="activity"] .task-story, .task-split[data-pane="detail"] .task-conversation {display: none}
+  .task-content {padding: 20px 20px 38px}
+  .task-review {font-size: 14px}
+  .task-review :is(.task-link, a) {min-height: 32px}
+  .task-conversation {border: none}
+}
