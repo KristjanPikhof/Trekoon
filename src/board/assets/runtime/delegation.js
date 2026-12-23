@@ -227,7 +227,7 @@ export function createDelegation(rootElement, actions) {
   }
 
   // ---------------------------------------------------------------------------
-  // Change delegation (#board-epic-select)
+  // Change delegation
   // ---------------------------------------------------------------------------
   function handleChange(event) {
     const option = event.target.dataset?.boardOption;
@@ -235,11 +235,6 @@ export function createDelegation(rootElement, actions) {
       actions.setBoardOption(option, event.target.type === "checkbox" ? event.target.checked : event.target.value);
       return;
     }
-    if (event.target.id === "board-epic-select") {
-      actions.selectEpic(event.target.value || null);
-      return;
-    }
-
     const epicStatusForm = event.target.closest("[data-epic-status-form]");
     if (epicStatusForm) {
       if (actions.isMutating()) return;

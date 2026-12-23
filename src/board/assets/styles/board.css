@@ -1214,10 +1214,7 @@ textarea,
 #board-shell .task-labels {font-size: 12px; color: var(--dim); min-height: 31px}
 .task-labels span:last-child {text-align: right}
 
-/* Urgent work precedes long waiting queues when the lanes cannot fit side by side. */
 @container (max-width: 935px) {
-  .task-group[data-status="waiting"] {order: 1}
-  .task-group:is([data-status="draft"], [data-status="ready"]) {order: 2}
   .task-board {gap: 7px; padding-inline: 10px}
   .task-board .task-group:not(.is-collapsed) {flex-basis: max(206px, (100cqw - 38px)/3)}
 }

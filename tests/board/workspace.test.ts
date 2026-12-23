@@ -51,6 +51,14 @@ function sample(review = { required: true, decision: "approve", reviewer: "Quinn
 }
 
 describe("shared Board and List", () => {
+  test("keeps urgent groups first on phones in both visual and keyboard order", () => {
+    const { model, compare } = sample();
+    model.syncState({ compact: true });
+    expect(compare().slice(0, 5)).toEqual(["t2", "t1", "t0", "t3", "t4"]);
+    model.syncState({ compact: false });
+    expect(compare().slice(0, 5)).toEqual(["t2", "t1", "t0", "t4", "t3"]);
+  });
+
   test("shows distinct stopped states, reasons and each prerequisite as a separate unit", () => {
     const { html, compare } = sample();
     expect(compare()).toHaveLength(12);

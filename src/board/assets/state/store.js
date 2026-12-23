@@ -204,6 +204,7 @@ function reconcileBoardState(state) {
     selectedEpicId: derived.selectedEpicId,
     search: state.search,
     view: VIEW_MODES.includes(state.view) ? state.view : "kanban",
+    compact: state.compact,
     selectedTaskId: derived.selectedTaskId,
     selectedSubtaskId: derived.selectedSubtaskId,
     taskModalOpen: derived.taskModalOpen,

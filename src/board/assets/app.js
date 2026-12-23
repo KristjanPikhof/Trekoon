@@ -157,6 +157,13 @@ export async function bootBoard(appElement) {
     const snapshotPayload = payload?.data?.snapshot ?? {};
 
     const model = createStore(snapshotPayload);
+    const compact = window.matchMedia("(max-width: 930px)");
+    model.syncState({ compact: compact.matches });
+    const resizeBoard = () => {
+      model.syncState({ compact: compact.matches });
+      rerender();
+    };
+    compact.addEventListener("change", resizeBoard);
     const slots = createBoardShell(appElement);
     const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName || "Repository";
     const boardSearch = createBoardSearch();
@@ -511,6 +518,7 @@ export async function bootBoard(appElement) {
     });
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       const disposeSnapshotSubscription = () => {
+        compact.removeEventListener("change", resizeBoard);
         drawer.unmount();
         snapshotSubscription.dispose();
       };
@@ -633,10 +641,6 @@ export async function bootBoard(appElement) {
         drawer.close();
         window.history.replaceState({ ...window.history.state, epicResult: id }, "");
         actions.openEpic(id);
-        slots.heading.querySelector("h1")?.focus({ preventScroll: true });
-      },
-      selectEpic: (id) => {
-        actions.selectEpic(id);
         slots.heading.querySelector("h1")?.focus({ preventScroll: true });
       },
       skipContent: () => {

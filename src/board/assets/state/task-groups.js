@@ -6,6 +6,7 @@ export const STATUS = {
 const ATTENTION = ["reopened", "returned", "paused"];
 const ORDINARY = ["todo", "in_progress", "blocked", "done"];
 const REVIEWED = ["waiting", "needs", "assigned", "in_progress", "review", "draft", "ready", "accepted"];
+const COMPACT_REVIEWED = ["needs", "review", "in_progress", "assigned", "waiting", "draft", "ready", "accepted"];
 
 export function boardOptions(raw) {
   return {
@@ -88,7 +89,9 @@ export function groupTasks(store, epic) {
   const plan = new Map(pilot?.tasks?.map((task, index) => [task.id, { task, index }]));
   const titles = taskTitles(store.snapshot);
   const groups = new Map();
-  const order = pilot ? REVIEWED : ["waiting", ...ORDINARY];
+  // Use one order for layout, Tab and arrow navigation, including on phones.
+  const reviewed = store.compact ? COMPACT_REVIEWED : REVIEWED;
+  const order = pilot ? reviewed : store.compact ? [...ORDINARY, "waiting"] : ["waiting", ...ORDINARY];
   const statuses = group === "detailed" ? order.flatMap(key => key === "needs" ? ATTENTION : key) : order;
   const query = store.searchQuery;
   if (group !== "assignee") {
