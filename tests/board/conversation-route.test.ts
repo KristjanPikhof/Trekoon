@@ -39,3 +39,37 @@ test("a board question survives retries, keeps its author and checks the display
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("response redaction keeps ordinary prose and safe links while hiding credentials and local files", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "trekoon-board-prose-"));
+  const storage = openTrekoonDatabase(cwd);
+  try {
+    const tracker = new MutationService(storage.db, cwd);
+    const description = [
+      "Study basic fractions. See https://example.test/home/student for examples.",
+      "Authorization: Basic PRIVATE-MARKER",
+      "Authorization: Bearer PRIVATE-MARKER",
+      "trekoon_board_session=SYNTHETIC-CREDENTIAL",
+      'Proof at "/Users/fake/Paper Studio/PRIVATE-MARKER/test.txt" is local.',
+      "Basic dXNlcjpwYXNz",
+    ].join("\n");
+    const epic = tracker.createEpic({ title: "Basic exercises", description });
+    const handle = createBoardApiHandler({ cwd, db: storage.db, token: "fixture" });
+    const headers = { authorization: "Bearer fixture", "content-type": "application/json" };
+    const snapshot = await handle(new Request("http://board.test/api/snapshot", { headers }));
+    const response = await handle(new Request(`http://board.test/api/epics/${epic.id}/conversation`, {
+      method: "POST", headers: { ...headers, "x-trekoon-idempotency-key": "prose" },
+      body: JSON.stringify({ kind: "comment", text: description }),
+    }));
+    for (const payload of [await snapshot.text(), await response.text()]) {
+      expect(payload).toContain("Basic exercises");
+      expect(payload).toContain("Study basic fractions.");
+      expect(payload).toContain("https://example.test/home/student");
+      expect(payload).toContain("is local.");
+      expect(payload).not.toMatch(/PRIVATE-MARKER|SYNTHETIC-CREDENTIAL|dXNlcjpwYXNz|Paper Studio/iu);
+    }
+  } finally {
+    storage.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
