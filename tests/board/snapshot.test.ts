@@ -4,10 +4,13 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { createBoardApiHandler } from "../../src/board/routes";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { buildBoardSnapshot } from "../../src/board/snapshot";
 import { openTrekoonDatabase } from "../../src/storage/database";
+import { withPilotWrite } from "../../src/storage/pilot-guards";
+import { openWorksheetFixture } from "./worksheet-fixture";
 
 const tempDirs: string[] = [];
 
@@ -110,4 +113,45 @@ describe("buildBoardSnapshot", (): void => {
       storage.close();
     }
   });
+});
+
+test("ending task review and verifying the integrated epic are independent records after restart", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("accepted");
+    const reload = async () => {
+      const saved = openTrekoonDatabase(f.cwd);
+      try {
+        const handle = createBoardApiHandler({ db: saved.db, cwd: f.cwd, token: "board" });
+        const get = (path: string) => handle(new Request("http://board.test" + path, { headers: { cookie: "trekoon_board_session=board" } }));
+        const response = await get(`/api/epics/${f.id}/closure`);
+        expect(response.status).toBe(200);
+        const { closure } = (await response.json()).data;
+        const proof = closure?.proof?.print;
+        if (proof?.href) expect(await (await get(proof.href)).text()).toBe("Portrait and landscape matched.");
+        return { closure, epic: buildBoardSnapshot(new TrackerDomain(saved.db)).epics.find(e => e.id === f.id)! };
+      } finally { saved.close(); }
+    };
+    const accepted = await reload();
+    expect(accepted.epic.progress).toMatchObject({ completed: 13, total: 13, phase: "current" });
+    expect(accepted.closure).toBeNull();
+    f.advanceTo("closed");
+    const closed = await reload();
+    expect(closed.epic.progress.phase).toBe("completed");
+    expect(closed.epic.pilot!.tasks.find(t => t.id === f.ids.publish)!.submissionVerdict?.at)
+      .toBe(Date.parse("2026-12-23T18:41:49+02:00"));
+    expect(closed.closure).toMatchObject({ at: Date.parse("2026-12-23T18:48:18+02:00"), verifiedBy: "lead",
+      revision: "Worksheet build 3", observed: expect.stringContaining("Physical printers were not tested."),
+      proof: { print: { label: "print-check.txt", status: "available" } } });
+    expect(JSON.stringify(closed.closure)).not.toMatch(/sha256|snapshots|\.trekoon\//u);
+    withPilotWrite(f.db, () => f.db.query(`UPDATE pilot_epics
+      SET workflow=json_remove(workflow, '$.history[#-1]', '$.closure.snapshots') WHERE epic_id=?`).run(f.id));
+    const partial = await reload();
+    expect(partial.closure.at).toBeNull();
+    expect(partial.closure.proof.print).toMatchObject({ status: "local-only", href: null });
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=json_remove(workflow, '$.closure') WHERE epic_id=?").run(f.id));
+    const old = await reload();
+    expect(old.closure).toBeNull();
+    expect(old.epic.pilot?.closure).toBeUndefined();
+  } finally { f.close(); }
 });

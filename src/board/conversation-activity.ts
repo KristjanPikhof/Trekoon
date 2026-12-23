@@ -44,7 +44,7 @@ export function readConversationActivity(db: Database, epicId: string): BoardSta
   `).all(epicId, epicId);
 }
 
-function pilotActivity(pilot: Pilot): BoardStatusChange[] {
+export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const { state, row, plan } = pilot;
   const changes: BoardStatusChange[] = [];
   const submissions = new Map(Object.values(state.tasks).flatMap(work => work.submissions

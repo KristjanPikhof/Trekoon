@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { postConversation, replyToConversation } from "../../src/domain/conversation";
@@ -64,6 +64,7 @@ function at<T>(time: string, run: () => T): T {
 
 export function openWorksheetFixture({ discussion = true } = {}) {
   const f = at("09:00:00", () => openFixture(worksheetPlan, "Paper Studio"));
+  mkdirSync(join(f.cwd, ".trekoon/evidence"));
   const mutations = new MutationService(f.db, f.cwd);
   const ordinary = at("08:00:00", () => {
     mutations.createEpic({ title: "Autumn handbook", description: "The autumn edition was printed.", status: "done" });
@@ -77,7 +78,7 @@ export function openWorksheetFixture({ discussion = true } = {}) {
   const workers: Partial<Record<Key, PilotRole>> = {};
   const submissions: Partial<Record<Key, string>> = {};
   const revisions = new Map<Key, number>();
-  const artifact = (key: Key) => key + "-" + revisions.get(key) + ".txt";
+  const artifact = (key: Key) => ".trekoon/evidence/" + key + "-" + revisions.get(key) + ".txt";
   function start(key: Key): PilotRole {
     const role = f.worker(key, tasks[key][2]);
     workers[key] = role;
@@ -151,10 +152,10 @@ export function openWorksheetFixture({ discussion = true } = {}) {
     },
     closed() {
       at("18:48:18", () => {
-        writeFileSync(join(f.cwd, "print-check.txt"), "Portrait and landscape matched.");
+        writeFileSync(join(f.cwd, ".trekoon/evidence/print-check.txt"), "Portrait and landscape matched.");
         f.call(f.lead, "close", { input: { version: f.call(f.lead, "resume").version,
           revision: "Worksheet build 3", observed: "Both copies match the preview. Physical printers were not tested.",
-          proof: { print: "print-check.txt" } } });
+          proof: { print: ".trekoon/evidence/print-check.txt" } } });
       });
     },
   };

@@ -154,7 +154,7 @@ test("the last of two rechecks restores an accepted task to the count", () => {
     }
     const before = count().completed;
     for (const task of ["save", "preview"] as const) {
-      const artifact = task + "-1.txt";
+      const artifact = ".trekoon/evidence/" + task + "-1.txt";
       const ref = String(f.call(f.workers[task]!, "submit", { input: {
         criteriaRevision: 1, artifact, summary: "Checked the long sheet.", evidence: { result: artifact },
       } }).submission);

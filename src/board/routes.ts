@@ -9,6 +9,7 @@ import { PilotConflict, steerPilot } from "../pilot/messages";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
 import { publicBoardText } from "./public-text";
+import { readReviewEvidence } from "./review-evidence";
 import { buildBoardSnapshot, buildBoardSnapshotDelta, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
 
 interface BoardRouteContext {
@@ -682,6 +683,12 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         return openSnapshotStream(request, domain, eventBus);
       }
 
+      if (request.method === "GET") {
+        const result = readReviewEvidence(context.db, context.cwd, url);
+        if (result instanceof Response) return result;
+        if (result) return jsonResponse(200, { ok: true, data: result });
+      }
+
       const conversationMatch = url.pathname.match(/^\/api\/epics\/([^/]+)\/conversation$/u);
       if (conversationMatch) {
         const epicId = conversationMatch[1]!;
@@ -1051,7 +1058,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         ok: false,
         error: {
           code: "not_found",
-          message: `Unknown board route: ${request.method} ${url.pathname}`,
+          message: "Unknown board route.",
         },
       });
     } catch (error: unknown) {
