@@ -313,6 +313,8 @@ describe("task detail review surface", () => {
     });
 
     expect(html).toContain('data-form-id="task-status:task-1"');
+    expect(html).not.toContain('type="hidden" name="description"');
+    expect(html).not.toContain('type="hidden" name="title"');
     expect(html).toContain(">Update status</button>");
     expect(html).toContain('<details class="board-disclosure board-detail-edit');
     expect(html).not.toContain('<details class="board-disclosure board-detail-edit rounded-[24px] border border-[var(--board-border)] bg-[var(--board-surface-2)] board-detail-card p-4" open>');

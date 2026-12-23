@@ -169,8 +169,6 @@ function renderSubtaskSection(task, isMutating) {
 function renderTaskStatusCorrection(task, isMutating) {
   return `
     <form class="board-status-correction grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]" data-form-id="task-status:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
-      <input type="hidden" name="title" value="${escapeHtml(task.title)}" />
-      <input type="hidden" name="description" value="${escapeHtml(task.description)}" />
       <label class="grid gap-2">
         <span class="${sectionLabelClasses()}">Status correction</span>
         ${renderStatusSelect("status", task.status, isMutating)}
