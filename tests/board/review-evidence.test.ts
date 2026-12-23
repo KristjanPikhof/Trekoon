@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "bun:test";
@@ -72,6 +72,9 @@ test("paths in prose, symlinks, traversal and private files never grant access",
     for (const ref of [...roles, ".trekoon/evidence/report.html"]) {
       f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: ref, summary: "Review output",
         evidence: { contract: "note: Read .trekoon/evidence/report.html later." } } });
+      const snapshot = await (await get("/api/snapshot")).text();
+      expect(snapshot).not.toContain("PRIVATE-MARKER");
+      expect(snapshot).not.toContain("role.json");
     }
     const response = await get(base);
     const payload = await response.text();
@@ -107,5 +110,63 @@ test("the artifact reader rejects a symlink substitution even with identical byt
     symlinkSync(join(f.cwd, "outside.txt"), path);
     expect(readEvidenceFile(f.cwd, file).status).toBe("local-only");
     expect(readEvidenceFile(f.cwd, { ...file, ref: "../outside.txt" }).status).toBe("local-only");
+  } finally { f.close(); }
+});
+
+test("the workspace may use an alias but all evidence components must remain physical", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("six");
+    const alias = join(f.cwd, "workspace-alias");
+    symlinkSync(f.cwd, alias);
+    const ref = ".trekoon/evidence/export-1.txt";
+    const path = join(alias, ref);
+    const file = { ref, ...snapshotFile(path) };
+    expect(readEvidenceFile(realpathSync(f.cwd), file).status).toBe("available");
+    expect(readEvidenceFile(f.cwd, { ...file, path: join(alias, ".trekoon/evidence/export-2.txt") }).status).toBe("local-only");
+    const get = client({ ...f, cwd: realpathSync(f.cwd) });
+    const data = (await (await get(`/api/epics/${f.id}/tasks/${f.ids.export}/reviews`)).json()).data;
+    expect(data.rounds[0].artifact.status).toBe("available");
+    expect(await (await get(data.rounds[0].artifact.href)).text()).toBe(data.rounds[0].summary);
+  } finally { f.close(); }
+});
+
+test("a local closure revision never appears in snapshot, conversation or closure evidence", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("accepted");
+    const revision = "PRIVATE-MARKER/build.txt";
+    mkdirSync(join(f.cwd, "PRIVATE-MARKER"));
+    writeFileSync(join(f.cwd, revision), "private build");
+    f.call(f.lead, "close", { input: { version: f.call(f.lead, "resume").version,
+      revision, observed: "Printed two pages.", proof: { print: "note: Both pages fit." } } });
+    const get = client(f);
+    for (const url of ["/api/snapshot", `/api/epics/${f.id}/conversation`, `/api/epics/${f.id}/closure`]) {
+      const result = await get(url);
+      expect(result.status).toBe(200);
+      expect(await result.text()).not.toContain("PRIVATE-MARKER");
+    }
+  } finally { f.close(); }
+});
+
+test("a verification return publishes one finding and no duplicate feedback arrays", async () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("api");
+    f.call(worker, "claim");
+    const ref = String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "Proof files", evidence: { contract: "Latencies" }, summary: "Measured latency",
+    } }).submission);
+    const fix = "Measure an expired session too.";
+    f.call(f.lead, "verify", { task: "api", ref, input: { submissionId: ref, checks: { contract: { fix } } } });
+    const get = client(f);
+    const result = await (await get(`/api/epics/${f.id}/tasks/${worker.taskId}/reviews`)).json();
+    expect(JSON.stringify(result).split(fix)).toHaveLength(2);
+    expect(result.data.rounds[0].verdict.checks.contract.fix).toBe(fix);
+    const snapshot = (await (await get("/api/snapshot")).json()).data.snapshot;
+    const task = snapshot.epics[0].pilot.tasks[0];
+    expect(task.feedbackHistory).toEqual([]);
+    expect(task.feedback).toEqual([]);
+    expect(task.submissionVerdict.decision).toBe("return");
   } finally { f.close(); }
 });

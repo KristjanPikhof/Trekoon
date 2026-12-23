@@ -1,9 +1,9 @@
-import { extname } from "node:path";
+import { basename, extname } from "node:path";
 
 import type { Database } from "bun:sqlite";
 
 import { DomainError } from "../domain/types";
-import { evidenceLabel, type EvidenceFile, readEvidenceFile } from "../pilot/artifact-file";
+import { type EvidenceFile, readEvidenceFile } from "../pilot/artifact-file";
 import { currentSubmission } from "../pilot/state";
 import { currentState, loadPilot, type Pilot, reviewStatus, taskReadiness } from "../pilot/workflow";
 import { resolveStoragePaths } from "../storage/path";
@@ -55,7 +55,7 @@ function references(root: string, base: string, files: readonly EvidenceFile[]) 
     const index = files.findIndex(file => file.ref === ref);
     if (index >= 0) {
       const { status } = attachment(root, files[index]!);
-      const item = { status, label: status === "local-only" ? "[local file]" : evidenceLabel(ref),
+      const item = { status, label: status === "available" ? basename(ref) : "[local file]",
         href: status === "available" ? base + "/files/" + index : null };
       cache.set(ref, item);
       return item;
@@ -113,7 +113,10 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
         criterion: decision ? vote?.criterion ?? (submission === current ? review.criterion : null) ?? null : null,
         at: decision ? vote?.createdAt ?? null : null,
       },
-      verdict, resolvedBy: fix === -1 ? null : fix + 1,
+      // Lead verification already records each finding in checks. The stored
+      // reason is a concatenation of those same checks.
+      verdict: verdict?.checks ? { ...verdict, reason: null } : verdict,
+      resolvedBy: fix === -1 ? null : fix + 1,
     };
   });
   return { rounds, criteria, currentSubmissionNumber: current ? work.submissions.length : null,

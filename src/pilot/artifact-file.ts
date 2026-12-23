@@ -11,7 +11,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { basename, isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface FileSnapshot {
@@ -68,18 +68,19 @@ function evidenceRef(ref: string): string | null {
   return parts.every(part => part && !part.startsWith(".")) ? relative : null;
 }
 
-export function evidenceLabel(ref: string): string {
-  return evidenceRef(ref) ? basename(ref) : "[local file]";
-}
-
 // Only persisted submission/closure records reach this reader. Validate the very
 // bytes sent to the browser, even when the file stamp has not changed.
 export function readEvidenceFile(root: string, file: EvidenceFile):
   { status: "available"; bytes: Buffer<ArrayBuffer> } | { status: "local-only" | "missing" } {
   const ref = evidenceRef(file.ref);
-  if (!ref || (file.path && resolve(root, ref) !== file.path)) return { status: "local-only" };
+  if (!ref) return { status: "local-only" };
   try {
-    const path = resolve(realpathSync(root), ref);
+    const workspace = realpathSync(root);
+    // macOS may open the same workspace through /var and /private/var.
+    // Resolve only the recorded root. The full relative evidence path must match exactly.
+    if (file.path !== undefined && (!isAbsolute(file.path) || !file.path.endsWith(sep + ref) ||
+      realpathSync(file.path.slice(0, -ref.length)) !== workspace)) return { status: "local-only" };
+    const path = resolve(workspace, ref);
     // Disallow symlinks in every component, including the evidence directory.
     if (realpathSync(path) !== path) return { status: "local-only" };
     const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);

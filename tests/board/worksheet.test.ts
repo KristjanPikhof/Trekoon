@@ -48,7 +48,7 @@ test("the worksheet reverses one acceptance, pauses its consumer and closes only
     expect(epic().pilot?.closure).toBeUndefined();
     f.advanceTo("closed");
     expect(epic().progress.phase).toBe("completed");
-    expect(epic().pilot?.closure).toMatchObject({ verifiedBy: "lead", proof: { print: "print-check.txt" },
+    expect(epic().pilot?.closure).toMatchObject({ verifiedBy: "lead", proof: { print: "[local file]" },
       observed: expect.stringContaining("Physical printers were not tested"), at: Date.parse("2026-12-23T18:48:18+02:00") });
   } finally { f.close(); }
 });

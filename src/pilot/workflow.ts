@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { publicPilotData } from "../io/public-text";
 import { type PilotPlan, pilotReadiness, type PilotTaskPlan } from "../planning/pilot-plan";
-import { evidenceLabel } from "./artifact-file";
 import { fileDeliveryHold } from "./delivery";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
 import { publicSubmission, type Criterion, type Verdict } from "./submission";
@@ -204,18 +203,21 @@ export const PUBLIC_TASK_ACTIONS = new Set([
 function addPublicHistory(overview: PilotOverview, state: Workflow): void {
   const tasks = new Map(overview.tasks.map(task => [task.id, task]));
   for (const task of overview.tasks) {
+    // Historical findings belong to the selected task's review rounds only.
+    task.feedbackHistory = [];
+    task.feedback = [];
     if (!task.submission) task.submissionVerdict = null;
     const visible = task.submission ?? task.previousSubmission;
     if (visible) {
       delete visible.external;
       const files = state.tasks[task.id]?.submissions.at(-1)?.files ?? [];
-      const label = (ref: string) => files.some(file => file.ref === ref) ? evidenceLabel(ref) : ref;
+      const label = (ref: string) => files.some(file => file.ref === ref) ? "[local file]" : ref;
       visible.artifact = label(visible.artifact);
       visible.evidence = Object.fromEntries(Object.entries(visible.evidence).map(([id, ref]) => [id, label(ref)]));
     }
     for (const edge of task.dependencies) {
       const delivery = state.tasks[edge.id]?.delivery;
-      if (edge.availableAt && delivery?.kind === "file") edge.availableAt = evidenceLabel(edge.availableAt);
+      if (edge.availableAt && delivery?.kind === "file") edge.availableAt = "[local file]";
     }
   }
   for (const event of state.history) {
@@ -236,7 +238,7 @@ function addPublicHistory(overview: PilotOverview, state: Workflow): void {
   }
   if (state.closure) {
     const { verifiedBy, observed, revision, snapshots } = state.closure;
-    const label = (ref: string) => Object.hasOwn(snapshots ?? {}, ref) ? evidenceLabel(ref) : ref;
+    const label = (ref: string) => Object.hasOwn(snapshots ?? {}, ref) ? "[local file]" : ref;
     overview.closure = { verifiedBy, observed, revision: label(revision),
       proof: state.featureProof && Object.fromEntries(Object.entries(state.featureProof).map(([id, ref]) => [id, label(ref)])),
       at: state.history.findLast(event => event.action === "close")?.at ?? null };

@@ -120,7 +120,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       if (revision + 1 < plans.length) total = Object.keys(plans[++revision]!.tasks).length;
     } else if (action === "verified subtask") {
       reason = detail.slice(detail.indexOf(" ") + 1) || null;
-    } else if (["assign", "reviewer", "self", "claim", "inherited assignment", "delivered"].includes(action)) {
+    } else if (["assign", "reviewer", "self", "claim", "inherited assignment", "delivered", "close"].includes(action)) {
       if (["assign", "self", "reviewer"].includes(action)) assignee = detail;
       reason = null;
     }
