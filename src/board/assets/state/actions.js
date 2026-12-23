@@ -315,6 +315,7 @@ export function createBoardActions(options) {
         taskId,
         updates,
         (snapshot) => updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot),
+        "form:" + formData.get("__form_id"),
       );
     },
     submitSubtaskForm(subtaskId, formData) {

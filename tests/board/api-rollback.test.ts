@@ -117,6 +117,15 @@ describe("computeInverseDelta", () => {
 });
 
 describe("mutation queue rollback", () => {
+  test("only a successful save clears its own form", async () => {
+    const renders: unknown[] = [];
+    const queue = createMutationQueue(createTestModel(emptySnapshot()), (options: unknown) => renders.push(options));
+    queue.enqueue({ formId: "edit", request: async () => { throw Error("Rejected"); } });
+    queue.enqueue({ formId: "create", request: async () => ({}) });
+    await queue.flush();
+    expect(renders.at(-1)).toEqual({ resetFormIds: ["create"] });
+  });
+
   test("rollback preserves a concurrent server delta on an unrelated entity", async () => {
     const initial: TestSnapshot = {
       ...emptySnapshot(),

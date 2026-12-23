@@ -128,9 +128,7 @@ export function createTaskModal() {
           field.setSelectionRange(draft.start, draft.end);
         }
       } else {
-        const resetFormIds = [`form:task-status:${task.id}`];
-        if (task.subtasks.length > previous.subtasks.length) resetFormIds.push(`form:task-create-subtask:${task.id}`);
-        if (task.blockedBy.length > previous.blockedBy.length) resetFormIds.push(`form:task-dependency:${task.id}`);
+        const { resetFormIds } = next;
         preserveDetailsState(body, () => preserveFormState(body, () => { body.innerHTML = html; }, { resetFormIds }));
       }
       markup = html;

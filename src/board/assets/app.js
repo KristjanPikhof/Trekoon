@@ -381,7 +381,7 @@ export async function bootBoard(appElement) {
     // any overlay reaches normal browser flow.
 
     // Render cycle
-    function rerender() {
+    function rerender({ resetFormIds } = {}) {
       const focused = document.activeElement;
       const destination = follow.track(focused, actions);
       const restoreScroll = preserveScroll(model.store);
@@ -466,7 +466,7 @@ export async function bootBoard(appElement) {
         });
 
         taskModal.update(taskModalOpen ? {
-          task: selectedTask, epic: boardState.selectedEpic, review, api, notice: store.notice,
+          task: selectedTask, epic: boardState.selectedEpic, review, api, notice: store.notice, resetFormIds,
           selectedRevision: boardState.selectedRevision, selectedSubtaskId: selectedSubtask?.id,
           epics: store.snapshot.epics,
           snapshot: store.snapshot,
@@ -487,7 +487,7 @@ export async function bootBoard(appElement) {
       boardSearch.update(slots.topbar.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
 
       subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen && !review ? {
-        subtask: selectedSubtask,
+        subtask: selectedSubtask, resetFormIds,
         isMutating: store.isMutating,
       } : null);
 

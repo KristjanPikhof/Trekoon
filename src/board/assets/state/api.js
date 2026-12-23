@@ -308,6 +308,7 @@ export function createMutationQueue(model, rerender) {
     if (processing || queue.length === 0) return;
     processing = true;
     model.store.isMutating = true;
+    const resetFormIds = [];
 
     while (queue.length > 0) {
       const mutation = queue.shift();
@@ -359,6 +360,7 @@ export function createMutationQueue(model, rerender) {
         if (typeof mutation.onSuccess === "function") {
           mutation.onSuccess(data);
         }
+        if (mutation.formId) resetFormIds.push(mutation.formId);
 
         model.store.notice = mutation.successMessage
           ? { type: "success", message: mutation.successMessage }
@@ -415,7 +417,7 @@ export function createMutationQueue(model, rerender) {
     if (typeof model.invalidateBoardStateMemo === "function") {
       model.invalidateBoardStateMemo();
     }
-    rerender();
+    rerender({ resetFormIds });
     resolveFlushes();
   }
 
@@ -531,8 +533,9 @@ export function createApi(model, options) {
     return payload.data;
   }
 
-  function patchEntity(kind, id, updates, optimistic, successMessage) {
+  function patchEntity(kind, id, updates, optimistic, successMessage, formId) {
     enqueueMutation({
+      formId,
       optimistic,
       successMessage,
       resolveIfMatch: () => getCurrentVersion(model.store, kind, id),
@@ -613,12 +616,12 @@ export function createApi(model, options) {
       patchEntity("epic", epicId, updates, optimistic, "Epic saved.");
     },
 
-    patchTask(taskId, updates, optimistic) {
-      patchEntity("task", taskId, updates, optimistic, "Task saved.");
+    patchTask(taskId, updates, optimistic, formId) {
+      patchEntity("task", taskId, updates, optimistic, "Task saved.", formId);
     },
 
     patchSubtask(subtaskId, updates, optimistic) {
-      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.");
+      patchEntity("subtask", subtaskId, updates, optimistic, "Subtask saved.", "subtask:" + subtaskId);
     },
 
     createSubtask(input, optimistic) {
@@ -629,6 +632,7 @@ export function createApi(model, options) {
           ? (snapshot) => optimistic(snapshot, optimisticId)
           : optimistic,
         successMessage: "Subtask added.",
+        formId: "form:task-create-subtask:" + input.taskId,
         request: async () => {
           const data = await request("/api/subtasks", {
             method: "POST",
@@ -669,6 +673,7 @@ export function createApi(model, options) {
           ? (snapshot) => optimistic(snapshot, optimisticId)
           : optimistic,
         successMessage: "Dependency added.",
+        formId: "form:task-dependency:" + sourceId,
         request: async () => {
           const data = await request("/api/dependencies", {
             method: "POST",
