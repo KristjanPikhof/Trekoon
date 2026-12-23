@@ -199,6 +199,7 @@ export function normalizeSnapshot(rawSnapshot) {
     const normalizedEpic = {
       ...(epic.pilot ? { pilot: epic.pilot } : {}),
       conversationVersion: epic.conversationVersion ?? 0,
+      conversationUpdatedAt: epic.conversationUpdatedAt ?? 0,
       ...(epic.progress ? { progress: epic.progress } : {}),
       id: epicId,
       title: String(epic.title ?? "Untitled epic"),
@@ -259,6 +260,7 @@ export function normalizeSnapshot(rawSnapshot) {
   }
 
   return {
+    repositoryId: rawSnapshot?.repositoryId ?? null,
     generatedAt: rawSnapshot?.generatedAt ?? null,
     epics: epics.map((epic) => ({
       ...epic,
@@ -310,6 +312,7 @@ export function applySnapshotDelta(snapshot, delta) {
   }
 
   return {
+    repositoryId: baseSnapshot.repositoryId,
     generatedAt: delta.generatedAt ?? baseSnapshot.generatedAt ?? null,
     epics: mergeRecordsById(baseSnapshot.epics ?? [], normalizeArray(delta.epics), normalizeArray(delta.deletedEpicIds)),
     tasks: mergeRecordsById(baseSnapshot.tasks ?? [], normalizeArray(delta.tasks), normalizeArray(delta.deletedTaskIds)),

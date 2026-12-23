@@ -227,6 +227,61 @@ function createMockSearchInput() {
 }
 
 describe("board URL/store integration", () => {
+  test("Changed survives filters, windows, views and a deep-link reload until navigation out of the epic", () => {
+    globalThis.document = createMockDocument();
+    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    window.location.hash = "#epic=epic-2";
+    const base = createSnapshot();
+    const data = {
+      ...base, repositoryId: "test",
+      epics: base.epics.map(epic => ({ ...epic, progress: { phase: "current" } })),
+      tasks: [...base.tasks, { ...base.tasks[1]!, id: "another" }].map(task => ({ ...task, version: 1, updatedAt: 200 })),
+    };
+    const model = createStore(data);
+    const cleanup = syncUrlHash(model);
+    const actions = createActions(model);
+    expect(model.store.firstVisit).toBe(true);
+    expect(model.store.changedTaskIds.size).toBe(0);
+    const since = model.store.visitSince;
+    model.applySnapshotDelta({ tasks: [{ ...data.tasks[1], version: 2 }] });
+    expect(model.getBoardState().changedTaskIds).toEqual(new Set(["task-2"]));
+    actions.toggleTaskStatusFilter("todo");
+    actions.updateSearch("another");
+    actions.setView("list");
+    actions.selectTask("task-2");
+    model.applySnapshotDelta({ tasks: [{ ...data.tasks[2], version: 2 }] });
+    const expected = new Set(["task-2", "another"]);
+    expect(model.store.changedTaskIds).toEqual(expected);
+    actions.closeTask();
+    for (const pane of ["conversation", "plan", "tools"]) {
+      actions.setPane(pane);
+      expect(model.getBoardState()).toMatchObject({ visitSince: since, changedTaskIds: expected });
+    }
+    actions.setView("kanban");
+    cleanup();
+    const reload = createStore(model.store.snapshot);
+    const stop = syncUrlHash(reload);
+    const nav = createActions(reload);
+    expect(reload.store.changedTaskIds).toEqual(expected);
+    nav.showEpics();
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    nav.openEpic("epic-2");
+    expect(reload.store.firstVisit).toBe(false);
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    reload.applySnapshotDelta({ tasks: [{ ...data.tasks[0], version: 2 }, { ...data.tasks[1], version: 3 }] });
+    expect(reload.store.changedTaskIds).toEqual(new Set(["task-2"]));
+    nav.openEpic("epic-1");
+    expect(reload.store.firstVisit).toBe(true);
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    window.location.hash = "#epic=epic-2";
+    browser.emit("popstate");
+    expect(reload.store.changedTaskIds.size).toBe(0);
+    stop();
+  });
+
   test("round-trips selected epic overview separately from board view", () => {
     globalThis.document = createMockDocument();
     globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;

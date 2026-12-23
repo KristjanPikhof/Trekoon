@@ -1,4 +1,5 @@
 import { applySnapshotDelta, normalizeSnapshot, VIEW_MODES } from "./utils.js";
+import { createVisits } from "./visits.js";
 
 export const THEME_STORAGE_KEY = "trekoon-board-theme";
 export const STATE_STORAGE_KEY = "trekoon-board-state";
@@ -23,25 +24,25 @@ function readStatusFilter(raw) {
   };
 }
 
-export function readStoredState() {
+export function readStoredState(key = STATE_STORAGE_KEY) {
   try {
     if (typeof localStorage?.getItem !== "function") {
       return {};
     }
 
-    return JSON.parse(localStorage.getItem(STATE_STORAGE_KEY) || "{}");
+    return JSON.parse(localStorage.getItem(key) || "{}");
   } catch {
     return {};
   }
 }
 
-export function writeStoredState(nextState) {
+export function writeStoredState(nextState, key = STATE_STORAGE_KEY) {
   try {
     if (typeof localStorage?.setItem !== "function") {
       return false;
     }
 
-    localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(nextState));
+    localStorage.setItem(key, JSON.stringify(nextState));
     return true;
   } catch {
     return false;
@@ -203,6 +204,9 @@ const selectRecentlyDoneTasks = createSelector(
  * @property {"epics"|"tasks"} screen
  * @property {string|null} selectedEpicId
  * @property {object|null} selectedEpic
+ * @property {Set<string>} changedTaskIds
+ * @property {number|null} visitSince
+ * @property {boolean} firstVisit
  * @property {string|null} selectedTaskId
  * @property {object|null} selectedTask
  * @property {number|null} selectedRevision
@@ -286,6 +290,11 @@ function deriveBoardState(state) {
   const activeTasks = selectActiveTasks(state);
   return {
     ...resolveSelection(state),
+    changedTaskIds: state.changedTaskIds,
+    visitSince: state.visitSince,
+    firstVisit: state.firstVisit,
+    visitCompleted: state.visitCompleted,
+    visitTotal: state.visitTotal,
     view: state.view,
     search: state.search,
     visibleTasks: selectVisibleTasks(state),
@@ -340,9 +349,13 @@ function reconcileBoardState(state) {
  * }}
  */
 export function createStore(initialSnapshot) {
-  const storedState = readStoredState();
   const snapshot = normalizeSnapshot(initialSnapshot);
-  const openingEpic = orderEpicsNewestFirst(snapshot.epics).find(epic => epic.progress?.phase === "current");
+  const storageKey = snapshot.repositoryId ? STATE_STORAGE_KEY + ":" + snapshot.repositoryId : STATE_STORAGE_KEY;
+  const storedState = readStoredState(storageKey);
+  const visits = createVisits(storedState?.visits);
+  // syncUrlHash restores explicit links. Do not visit the default epic on the way there.
+  const openingEpic = globalThis.window?.location?.hash?.length > 1 ? null
+    : orderEpicsNewestFirst(snapshot.epics).find(epic => epic.progress?.phase === "current");
   const contexts = new Map();
   const preferences = new Map(Object.entries(storedState?.byEpic ?? {}));
 
@@ -399,7 +412,7 @@ export function createStore(initialSnapshot) {
         doneTaskLimit: state.doneTaskLimit,
       });
     }
-    return writeStoredState({ byEpic: Object.fromEntries(preferences) });
+    return writeStoredState({ byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
   }
 
   function syncState(patch = {}) {
@@ -407,6 +420,7 @@ export function createStore(initialSnapshot) {
     const reconciled = reconcileBoardState(merged);
     const previousEpic = state.screen === "tasks" ? state.selectedEpicId : null;
     const nextEpic = reconciled.screen === "tasks" ? reconciled.selectedEpicId : null;
+    visits.update(state, nextEpic);
     if (previousEpic !== nextEpic) {
       if (previousEpic) {
         const { search, view, taskStatusFilter, doneTaskLimit } = state;
@@ -491,6 +505,7 @@ export function createStore(initialSnapshot) {
      * @param {object} nextRawSnapshot
      */
     replaceSnapshot(nextRawSnapshot) {
+      if (nextRawSnapshot.repositoryId && nextRawSnapshot.repositoryId !== snapshot.repositoryId) return;
       state.snapshot = normalizeSnapshot(nextRawSnapshot);
       syncState();
       persist();
@@ -498,6 +513,7 @@ export function createStore(initialSnapshot) {
     },
 
     applySnapshotDelta(delta) {
+      if (delta?.repositoryId && delta.repositoryId !== snapshot.repositoryId) return;
       state.snapshot = normalizeSnapshot(applySnapshotDelta(state.snapshot, delta));
       syncState();
       persist();

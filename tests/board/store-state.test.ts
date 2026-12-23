@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
+import { buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
+import { listConversation, postConversation, replyToConversation } from "../../src/domain/conversation";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { steerPilot } from "../../src/pilot/messages";
+import { openTrekoonDatabase } from "../../src/storage/database";
+import { openWorksheetFixture } from "./worksheet-fixture";
+
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createStore, orderEpicsNewestFirst } from "../../src/board/assets/state/store.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
@@ -43,6 +50,89 @@ afterEach(() => {
 });
 
 describe("board state store reconciliation", () => {
+  test("a return finds a reversal, recovery and a reply even with no net progress change", () => {
+    const f = openWorksheetFixture({ discussion: false });
+    const storage = createMockStorage();
+    globalThis.localStorage = storage as Storage;
+    try {
+      f.advanceTo("six");
+      const domain = new TrackerDomain(f.db);
+      const question = postConversation(f.db, f.cwd, { epicId: f.id, taskId: f.ids.save,
+        kind: "question", text: "PUBLIC QUESTION", requestId: "q" });
+      const initial = buildBoardSnapshot(domain);
+      const model = createStore(initial);
+      expect(model.store.firstVisit).toBe(true);
+      expect(model.store.changedTaskIds.size).toBe(0);
+      const away = () => model.syncState({ selectedEpicId: f.ordinary.id });
+      const back = () => model.syncState({ selectedEpicId: f.id });
+      const refresh = () => model.applySnapshotDelta(buildBoardSnapshotDelta(domain, { epicIds: [f.id] }));
+      away();
+      f.advanceTo("recovered");
+      replyToConversation(f.db, f.cwd, { epicId: f.id, replyTo: question.id, text: "PUBLIC ANSWER", requestId: "r" },
+        { kind: "owner", name: "Aya" });
+      refresh();
+      expect(model.store.changedTaskIds.size).toBe(0);
+      const changes = f.db.query("SELECT total_changes()").get();
+      const visit = back();
+      expect(visit.visitCompleted).toBe(6);
+      expect(visit.selectedEpic.progress.completed).toBe(6);
+      expect(visit.changedTaskIds).toEqual(new Set([f.ids.preview, f.ids.export, f.ids.save]));
+      away();
+      expect(back().changedTaskIds.size).toBe(0);
+      expect(f.db.query("SELECT total_changes()").get()).toEqual(changes);
+      const { message } = f.call(f.workers.save!, "send", { target: "lead", text: "PRIVATE", requestId: "p" });
+      f.call(f.lead, "answer", { ref: (message as { id: string }).id, text: "PRIVATE ANSWER" });
+      refresh();
+      expect(model.store.changedTaskIds.size).toBe(0);
+      const revision = f.call(f.lead, "brief", { task: "save" }).revision as number;
+      steerPilot(f.db, f.id, f.ids.save, revision, "Check the draft", "pause", f.cwd);
+      refresh();
+      away();
+      const pause = listConversation(f.db, f.id).find(m => m.kind === "instruction")!;
+      f.call(f.lead, "answer", { ref: pause.id, text: "Public steering answer" });
+      refresh();
+      expect(back().changedTaskIds).toEqual(new Set([f.ids.save]));
+      const stored = storage.getItem("trekoon-board-state:" + initial.repositoryId)!;
+      expect(stored).toContain(f.ids.save);
+      expect(stored).not.toMatch(/PRIVATE|PUBLIC|answer|teacher|evidence|proof|credential|secret|worksheet/i);
+      expect(initial.repositoryId).not.toContain(f.cwd);
+      const reopened = openTrekoonDatabase(f.cwd);
+      try { expect(new TrackerDomain(reopened.db).repositoryId()).toBe(initial.repositoryId); }
+      finally { reopened.close(); }
+    } finally { f.close(); }
+  });
+
+  test("duplicate, stale and cross-repository updates do not erase or spread markers", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const snapshot = (repositoryId: string, version: number) => ({
+      repositoryId, generatedAt: 200,
+      epics: [{ id: "e", createdAt: 100, progress: { phase: "current" } }],
+      tasks: [{ id: "t", epicId: "e", updatedAt: 200, version }],
+    });
+    const model = createStore(snapshot("one", 1));
+    model.applySnapshotDelta(snapshot("one", 2));
+    model.applySnapshotDelta(snapshot("one", 2));
+    model.replaceSnapshot(snapshot("one", 1));
+    expect(model.getBoardState().changedTaskIds).toEqual(new Set(["t"]));
+    const other = createStore(snapshot("two", 2));
+    other.applySnapshotDelta(snapshot("one", 3));
+    other.replaceSnapshot(snapshot("one", 3));
+    expect(other.getBoardState().changedTaskIds.size).toBe(0);
+    expect(other.store.snapshot.repositoryId).toBe("two");
+    const reload = createStore(snapshot("one", 2));
+    expect(reload.store.changedTaskIds).toEqual(new Set(["t"]));
+    reload.syncState({ screen: "epics" });
+    reload.applySnapshotDelta(snapshot("one", 1));
+    reload.replaceSnapshot(snapshot("one", 2));
+    expect(reload.syncState({ screen: "tasks" }).changedTaskIds.size).toBe(0);
+    Reflect.deleteProperty(globalThis, "localStorage");
+    const unavailable = createStore(snapshot("one", 2));
+    unavailable.applySnapshotDelta(snapshot("one", 3));
+    expect(unavailable.store.changedTaskIds).toEqual(new Set(["t"]));
+    unavailable.syncState({ screen: "epics" });
+    expect(unavailable.syncState({ screen: "tasks" }).changedTaskIds.size).toBe(0);
+  });
+
   test("orders epic switcher options newest-first with deterministic ties", () => {
     globalThis.localStorage = createMockStorage() as Storage;
 
