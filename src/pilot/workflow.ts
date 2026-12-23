@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { publicPilotData } from "../io/public-text";
 import { type PilotPlan, pilotReadiness, type PilotTaskPlan } from "../planning/pilot-plan";
+import { evidenceLabel } from "./artifact-file";
 import { fileDeliveryHold } from "./delivery";
 import { currentSubmission, emptyWork, newWorkflow, type Work, type Workflow } from "./state";
 import { publicSubmission, type Criterion, type Verdict } from "./submission";
@@ -127,7 +128,7 @@ function subtaskVerifications(history: Workflow["history"]) {
   return byTask;
 }
 
-function reviewStatus(spec: PilotTaskPlan, work: Work) {
+export function reviewStatus(spec: PilotTaskPlan, work: Work) {
   const review = work.review;
   const current = review && review.submissionId === currentSubmission(work)?.id && review.decision;
   return {
@@ -203,8 +204,19 @@ export const PUBLIC_TASK_ACTIONS = new Set([
 function addPublicHistory(overview: PilotOverview, state: Workflow): void {
   const tasks = new Map(overview.tasks.map(task => [task.id, task]));
   for (const task of overview.tasks) {
-    if (task.submission) delete task.submission.external;
-    if (task.previousSubmission) delete task.previousSubmission.external;
+    if (!task.submission) task.submissionVerdict = null;
+    const visible = task.submission ?? task.previousSubmission;
+    if (visible) {
+      delete visible.external;
+      const files = state.tasks[task.id]?.submissions.at(-1)?.files ?? [];
+      const label = (ref: string) => files.some(file => file.ref === ref) ? evidenceLabel(ref) : ref;
+      visible.artifact = label(visible.artifact);
+      visible.evidence = Object.fromEntries(Object.entries(visible.evidence).map(([id, ref]) => [id, label(ref)]));
+    }
+    for (const edge of task.dependencies) {
+      const delivery = state.tasks[edge.id]?.delivery;
+      if (edge.availableAt && delivery?.kind === "file") edge.availableAt = evidenceLabel(edge.availableAt);
+    }
   }
   for (const event of state.history) {
     const task = event.task && tasks.get(event.task);
@@ -223,8 +235,10 @@ function addPublicHistory(overview: PilotOverview, state: Workflow): void {
     task.updatedAt = Math.max(task.updatedAt ?? 0, message.answeredAt ?? 0);
   }
   if (state.closure) {
-    const { verifiedBy, observed, revision } = state.closure;
-    overview.closure = { verifiedBy, observed, revision, proof: state.featureProof,
+    const { verifiedBy, observed, revision, snapshots } = state.closure;
+    const label = (ref: string) => Object.hasOwn(snapshots ?? {}, ref) ? evidenceLabel(ref) : ref;
+    overview.closure = { verifiedBy, observed, revision: label(revision),
+      proof: state.featureProof && Object.fromEntries(Object.entries(state.featureProof).map(([id, ref]) => [id, label(ref)])),
       at: state.history.findLast(event => event.action === "close")?.at ?? null };
   }
 }
