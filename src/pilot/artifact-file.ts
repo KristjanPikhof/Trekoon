@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import {
   type BigIntStats,
@@ -7,9 +8,10 @@ import {
   fstatSync,
   openSync,
   readSync,
+  realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { basename, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface FileSnapshot {
@@ -54,5 +56,49 @@ export function matchesSnapshot(file: FileSnapshot): boolean {
       snapshotFile(file.path).sha256 === file.sha256;
   } catch {
     return false;
+  }
+}
+
+export type EvidenceFile = Pick<SubmittedFile, "ref" | "sha256"> & { path?: string };
+
+function evidenceRef(ref: string): string | null {
+  const relative = ref.replace(/^\.\//u, "");
+  if (!relative.startsWith(".trekoon/evidence/") || /[\\\x00-\x1f]/u.test(relative)) return null;
+  const parts = relative.split("/").slice(2);
+  return parts.every(part => part && !part.startsWith(".")) ? relative : null;
+}
+
+export function evidenceLabel(ref: string): string {
+  return evidenceRef(ref) ? basename(ref) : "[local file]";
+}
+
+// Only persisted submission/closure records reach this reader. Validate the very
+// bytes sent to the browser, even when the file stamp has not changed.
+export function readEvidenceFile(root: string, file: EvidenceFile):
+  { status: "available"; bytes: Buffer<ArrayBuffer> } | { status: "local-only" | "missing" } {
+  const ref = evidenceRef(file.ref);
+  if (!ref || (file.path && resolve(root, ref) !== file.path)) return { status: "local-only" };
+  try {
+    const path = resolve(realpathSync(root), ref);
+    // Disallow symlinks in every component, including the evidence directory.
+    if (realpathSync(path) !== path) return { status: "local-only" };
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16 * 1024 * 1024) return { status: "local-only" };
+      const bytes = Buffer.alloc(stat.size);
+      for (let offset = 0; offset < bytes.length;) {
+        const n = readSync(fd, bytes, offset, bytes.length - offset, null);
+        if (!n) return { status: "missing" };
+        offset += n;
+      }
+      if (fstatSync(fd).size !== bytes.length || createHash("sha256").update(bytes).digest("hex") !== file.sha256) {
+        return { status: "missing" };
+      }
+      return { status: "available", bytes };
+    } finally { closeSync(fd); }
+  } catch {
+    // All filesystem errors map to one public result, without leaking a local path.
+    return { status: "missing" };
   }
 }
