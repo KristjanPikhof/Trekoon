@@ -84,20 +84,22 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
   }
   const current = currentSubmission(work);
   const review = reviewStatus(spec, work);
-  const events = pilotActivity(p).filter(event => event.taskId === taskId);
+  const events = Map.groupBy(pilotActivity(p).filter(event => event.taskId === taskId), event => event.submissionNumber);
   const criteria = work.criteria ?? spec.criteria;
   const verdicts = new Map(work.verdicts.map(v => [v.submissionId, v]));
-  const rounds = work.submissions.map((submission, i) => {
+  // Walk backwards so each return links to the first later acceptance of the same requirements.
+  const accepted = new Map<number, number>();
+  const rounds = work.submissions.toReversed().map((submission, i) => {
     const { id, criteriaRevision, author, summary, gaps, commits } = submission;
-    const submissionNumber = i + 1;
-    const submitted = events.find(e => e.status === "submit" && e.submissionNumber === submissionNumber);
-    const vote = events.findLast(e => e.status === "review" && e.submissionNumber === submissionNumber);
+    const submissionNumber = work.submissions.length - i;
+    const history = events.get(submissionNumber);
+    const submitted = history?.find(e => e.status === "submit");
+    const vote = history?.findLast(e => e.status === "review");
     const verdict = verdicts.get(id) ?? null;
     const requirements = submission.requirements ?? (criteriaRevision === work.criteriaRevision
       ? { criteria, independentReview: spec.independentReview } : null);
     const proof = references(root, base + "/" + id, submission.files ?? []);
-    const fix = verdict?.decision === "return" ? work.submissions.findIndex((later, j) => j > i &&
-      later.criteriaRevision === criteriaRevision && verdicts.get(later.id)?.decision === "accept") : -1;
+    if (verdict?.decision === "accept") accepted.set(criteriaRevision, submissionNumber);
     // A replacement assignment can invalidate an earlier vote on the same submission.
     const decision = submission === current ? review.decision : vote?.decision ?? null;
     return {
@@ -116,10 +118,10 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
       // Lead verification already records each finding in checks. The stored
       // reason is a concatenation of those same checks.
       verdict: verdict?.checks ? { ...verdict, reason: null } : verdict,
-      resolvedBy: fix === -1 ? null : fix + 1,
+      resolvedBy: verdict?.decision === "return" ? accepted.get(criteriaRevision) ?? null : null,
     };
   });
-  return { rounds, criteria, currentSubmissionNumber: current ? work.submissions.length : null,
+  return { rounds: rounds.reverse(), criteria, currentSubmissionNumber: current ? work.submissions.length : null,
     review: { required: review.required, reviewer: review.reviewer, decision: review.decision },
     state: currentState(work, taskReadiness(p, key, work).blockers) };
 }

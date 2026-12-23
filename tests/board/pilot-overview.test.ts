@@ -67,7 +67,10 @@ test("requirements and reviewer and lead decisions stay with the submitted revis
     expect((await read()).currentSubmissionNumber).toBeNull();
     expect(task().submissionVerdict).toBeNull();
     f.advanceTo("recovered");
-    expect((await read()).currentSubmissionNumber).toBe(3);
+    const recovered = await read();
+    expect(recovered.currentSubmissionNumber).toBe(3);
+    expect(recovered.rounds[0].resolvedBy).toBe(2);
+    expect(recovered.rounds[1].resolvedBy).toBeNull();
     f.call(f.lead, "criteria", { task: "export", text: "Check larger paper too.",
       input: [{ id: "size", outcome: "Fits A3.", proof: "Print an A3 sheet." }] });
     const changed = await read();
