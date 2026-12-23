@@ -47,7 +47,7 @@ function renderDependencyItems(task, snapshot, isMutating, dependencyIds) {
         </div>
         <div class="board-related-actions">
           <span class="board-related-status">${renderStatusBadge(dep?.status ?? "todo", readStatusLabel(dep?.status ?? "Unknown"))}</span>
-          <button type="button" class="${buttonClasses()} board-detail-action board-detail-action--danger" data-remove-dependency-source="${escapeHtml(task.id)}" data-remove-dependency-target="${escapeHtml(depId)}" ${isMutating ? "disabled" : ""} aria-label="Remove dependency ${escapeHtml(dep?.title ?? depId)}">Remove</button>
+          <button type="button" class="${buttonClasses()} board-detail-action--danger" data-remove-dependency-source="${escapeHtml(task.id)}" data-remove-dependency-target="${escapeHtml(depId)}" ${isMutating ? "disabled" : ""} aria-label="Remove dependency ${escapeHtml(dep?.title ?? depId)}">Remove</button>
         </div>
       </article>
     `;
@@ -58,18 +58,18 @@ function renderDependencySection(task, snapshot, isMutating) {
   const visible = task.blockedBy.slice(0, 3);
   const hidden = task.blockedBy.slice(3);
   return `
-    <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${task.blockedBy.length > 0 ? "open" : ""}>
-      <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
+    <details class="${secondaryPanelClasses("board-detail-card p-4")}" ${task.blockedBy.length > 0 ? "open" : ""}>
+      <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
         <span>Prerequisites</span>
         <span class="${neutralChipClasses()}">${task.blockedBy.length}</span>
       </summary>
-      <div class="board-inline-list mt-4 space-y-3">
+      <div class="mt-4 space-y-3">
         ${renderDependencyItems(task, snapshot, isMutating, visible)}
       </div>
       ${hidden.length > 0 ? `
-        <details class="board-disclosure board-detail-nested mt-4 ${secondaryPanelClasses("p-3")}">
+        <details class="board-detail-nested mt-4 ${secondaryPanelClasses("p-3")}">
           <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">Show ${hidden.length} more ${hidden.length === 1 ? "dependency" : "dependencies"}</summary>
-          <div class="board-inline-list mt-3 space-y-3">
+          <div class="mt-3 space-y-3">
             ${renderDependencyItems(task, snapshot, isMutating, hidden)}
           </div>
         </details>
@@ -84,7 +84,7 @@ function renderDependencySection(task, snapshot, isMutating) {
             </select>
           </label>
           <div class="flex justify-end">
-            <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary" ${isMutating ? "disabled" : ""}>Add prerequisite</button>
+            <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Add prerequisite</button>
           </div>
         </form>
       </details>
@@ -107,8 +107,8 @@ function renderSubtaskItems(subtasks) {
           </div>
           <div class="board-related-actions">
             <span class="board-related-status">${renderStatusBadge(subtask.status)}</span>
-            <button type="button" class="${buttonClasses()} board-detail-action" data-open-subtask="${escapeHtml(subtask.id)}" aria-label="Open subtask ${escapeHtml(subtask.title)}">Open</button>
-            <button type="button" class="${buttonClasses()} board-detail-action board-detail-action--danger" data-delete-subtask="${escapeHtml(subtask.id)}" aria-label="Remove subtask ${escapeHtml(subtask.title)}">Remove</button>
+            <button type="button" class="${buttonClasses()}" data-open-subtask="${escapeHtml(subtask.id)}" aria-label="Open subtask ${escapeHtml(subtask.title)}">Open</button>
+            <button type="button" class="${buttonClasses()} board-detail-action--danger" data-delete-subtask="${escapeHtml(subtask.id)}" aria-label="Remove subtask ${escapeHtml(subtask.title)}">Remove</button>
           </div>
         </article>
       `).join("")}
@@ -132,7 +132,7 @@ function renderCreateSubtaskForm(task, isMutating) {
         ${renderStatusSelect("status", "todo", isMutating)}
       </label>
       <div class="flex justify-end">
-        <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary" ${isMutating ? "disabled" : ""}>Add subtask</button>
+        <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Add subtask</button>
       </div>
     </form>
   `;
@@ -143,15 +143,15 @@ function renderSubtaskSection(task, isMutating) {
   const hidden = task.subtasks.slice(4);
   const shouldOpen = task.subtasks.length > 0;
   return `
-    <details class="board-disclosure ${secondaryPanelClasses("board-detail-card p-4")}" ${shouldOpen ? "open" : ""}>
-      <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
+    <details class="${secondaryPanelClasses("board-detail-card p-4")}" ${shouldOpen ? "open" : ""}>
+      <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
         <span>Subtasks</span>
         ${task.subtasks.length ? `<span class="${neutralChipClasses()}">${task.subtasks.length}</span>` : ""}
       </summary>
       <div class="mt-4 space-y-4">
         ${renderSubtaskItems(visible)}
         ${hidden.length > 0 ? `
-          <details class="board-disclosure board-detail-nested ${secondaryPanelClasses("p-3")}">
+          <details class="board-detail-nested ${secondaryPanelClasses("p-3")}">
             <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">Show ${hidden.length} more subtask${hidden.length === 1 ? "" : "s"}</summary>
             <div class="mt-3">
               ${renderSubtaskItems(hidden)}
@@ -173,14 +173,14 @@ function renderTaskStatusCorrection(task, isMutating) {
         <span class="${sectionLabelClasses()}">Status correction</span>
         ${renderStatusSelect("status", task.status, isMutating)}
       </label>
-      <button type="submit" class="${buttonClasses({ kind: "primary" })} board-detail-action board-detail-action--primary board-status-correction__submit" ${isMutating ? "disabled" : ""}>Update status</button>
+      <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Update status</button>
     </form>
   `;
 }
 
 function renderIdReference(task) {
   return `
-    <details class="board-disclosure board-detail-nested mt-4 border-[var(--board-border)]">
+    <details class="board-detail-nested mt-4 border-[var(--board-border)]">
       <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">IDs</summary>
       <dl class="mt-3 grid gap-3 text-sm">
         <div class="grid">
@@ -222,8 +222,7 @@ function introduction(task, epic, state, index, review) {
 }
 
 export function renderTaskSurface(props) {
-  const { task, epics, review, snapshot, isMutating = false } = props;
-  const epic = props.epic || epics.find(c => c.id === task.epicId) || {};
+  const { task, epic, review, snapshot, isMutating = false } = props;
   const progress = epic.progress?.tasks[task.id];
   const intro = introduction(task, epic, taskPosition(epic, task, review).status, epic.taskIds?.indexOf(task.id) ?? 0, review);
   if (review) return intro;
@@ -235,9 +234,9 @@ export function renderTaskSurface(props) {
           ${waiting.length || holds.length ? `<section class="task-detail-wait"><h4>Waiting on</h4><ul>${[...waiting.map(id => lookupNode(snapshot, id)?.title ?? id), ...holds].map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></section>` : ""}
           ${renderDependencySection(task, snapshot, isMutating)}
           ${renderSubtaskSection(task, isMutating)}
-          <details class="board-disclosure board-detail-card p-4"><summary>Change status</summary>${renderTaskStatusCorrection(task, isMutating)}</details>
-          <details class="board-disclosure board-detail-edit ${secondaryPanelClasses("board-detail-card p-4")}">
-            <summary class="board-detail-summary-row cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
+          <details class="board-detail-card p-4"><summary>Change status</summary>${renderTaskStatusCorrection(task, isMutating)}</details>
+          <details class="board-detail-edit ${secondaryPanelClasses("board-detail-card p-4")}">
+            <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
               <span>Edit task</span>
             </summary>
             <form class="mt-4 grid gap-4" data-form-id="task-edit:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
@@ -253,7 +252,7 @@ export function renderTaskSurface(props) {
                 <span class="${sectionLabelClasses()}">Status</span>
                 ${renderStatusSelect("status", task.status, isMutating)}
               </label>
-              <div class="board-detail-surface__actions flex flex-wrap justify-end gap-3">
+              <div class="flex flex-wrap justify-end gap-3">
                 <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Save task</button>
               </div>
             </form>
