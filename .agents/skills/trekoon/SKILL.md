@@ -19,8 +19,8 @@ For “execute this”, use the agreed epic. Ask if the ID is unclear. Without a
 
 Use `trekoon --toon` for replies or `--json` when needed. Input files are JSON.
 
-**Worker.** Claim once with `pilot claim <epic-id> --task <task> --summary`. Implement the change, test every criterion and submit the revision with evidence using `data.template`. On return, use `pilot resume <epic-id> --summary`, fix all findings, retest and resubmit. Follow `data.guidance`. For extra steps, use `--view guided` on resume.
+**Worker.** Claim once with `pilot claim <epic-id> --task <task> --summary`. In a Git checkout, follow the repository’s commit rules. Commit each verified subtask before starting the next. Test every criterion and submit the evidence and any full commit IDs using `data.template`. On return, use `pilot resume <epic-id> --summary`, fix the findings, retest and submit the new revision. Follow `data.guidance`. For extra steps, use `--view guided` on resume.
 
-**Lead.** Assign ready work and launch workers through the host. Inspect each submitted revision and its evidence. Use `pilot brief <epic-id> --task <task> --summary` and fill one `pass` or `fix` per criterion for `pilot verify`. Wake the same worker on return. Recheck every criterion on each revision until all pass. Then test the whole feature, close with fresh proof and confirm the recorded revision.
+**Lead.** Assign ready work and launch workers through the host. Check each submitted diff or artifact against the criteria and evidence. Use `pilot brief <epic-id> --task <task> --summary` and fill one `pass` or `fix` per criterion for `pilot verify`. Wake the same worker on return. Recheck every criterion on each revision until all pass. Then coordinate integration, test the whole feature, close with fresh proof and confirm the recorded revision.
 
 Keep tracker state in Trekoon. Follow the host’s Git rules. For `recoveryRequired` or a sync conflict, see [sync and recovery](reference/sync.md).

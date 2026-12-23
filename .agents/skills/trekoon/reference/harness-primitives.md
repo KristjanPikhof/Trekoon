@@ -2,7 +2,7 @@
 
 Trekoon records assignments and decisions. Use the host to launch and wake agents. Give the worker a clear stopping point.
 
-> Claim your task. Implement it, test each criterion and submit evidence. Report the submission ID and wait for the lead. On return, resume with the same role, fix the findings and resubmit.
+> Claim your task. In Git, commit each verified subtask under the repository’s rules before starting the next. Submit evidence for every criterion and include all relevant full commit IDs. Report the submission ID and wait for the lead. On return, resume with the same role, fix the findings, retest and submit the new revision.
 
 Give workers only their assigned task. Launch each worker with only its assigned `TREKOON_ROLE_FILE`. Use a private
 directory outside every Git checkout and an unused path for each new grant.
@@ -14,8 +14,8 @@ If a write reply is lost, resume first. Check the existing assignment or `submis
 
 Record questions, answers and handoffs through the pilot before using the
 runtime's message or wake-up facility. A returning participant can use
-`pilot resume` or `pilot history`. The host repo determines whether to commit,
-push or merge. Include the actual revision in the handoff. A local human
+`pilot resume` or `pilot history`. Include the actual revision in the handoff.
+The lead coordinates integration. Follow the repository’s rules for pushing and merging. A local human
 can recover a lost lead role from an interactive terminal.
 
 At check-in, read `data.boardInbox` from `pilot resume` or the scoped
