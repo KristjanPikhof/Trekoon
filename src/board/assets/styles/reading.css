@@ -1,6 +1,5 @@
 /* Reader and board tools share the palette defined in board.css. */
 :root {
-  --canvas: var(--board-bg);
   --side: var(--board-bg-alt);
   --paper: var(--board-surface);
   --ink: var(--board-text);
@@ -11,7 +10,6 @@
   --fill: var(--board-accent);
   --control-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23747d8d' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-.reader-shell {--reader-page-gutter: clamp(16px,3.6vw,56px)}
 .reader-shell [hidden] {display: none !important}
 .reader-shell :where(h1,h2,h3,p) {margin: 0}
 button, input, textarea, select, summary {font-family: inherit}
