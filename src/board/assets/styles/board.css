@@ -97,14 +97,6 @@ body.board-scroll-locked {
   -webkit-overflow-scrolling: touch;
 }
 
-.board-root {
-  align-content: start;
-}
-
-.board-detail-surface {
-  min-height: 0;
-}
-
 .board-detail-surface__header {
   position: sticky;
   top: 0;
@@ -164,23 +156,6 @@ body.board-scroll-locked {
   --board-status-text: color-mix(in srgb, var(--board-success) 78%, black);
 }
 
-.board-detail-surface__stack {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-}
-
-.board-detail-card {
-  min-width: 0;
-}
-
-.board-detail-summary-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .board-detail-nested {
   gap: 0;
 }
@@ -202,18 +177,12 @@ body.board-scroll-locked {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.board-task-modal {
-  width: min(76vw, 1100px) !important;
-  max-width: calc(100vw - 2rem);
-  height: min(920px, calc(100dvh - 2rem));
-}
-
-.board-task-modal > div,
-.board-task-modal .board-detail-surface {
+.board-task-modal > div {
   min-height: 0;
   height: 100%;
 }
@@ -222,30 +191,6 @@ body.board-scroll-locked {
 .board-modal[role="dialog"]:focus,
 [data-overlay-root][role="alertdialog"]:focus {
   outline: none;
-}
-
-.board-detail-surface--modal .board-detail-surface__header {
-  border-bottom-color: color-mix(in srgb, var(--board-border) 58%, transparent);
-}
-
-.board-detail-surface--modal .board-detail-surface__body {
-  padding-right: 0;
-}
-
-.board-detail-surface--modal .board-detail-surface__stack {
-  gap: 12px;
-}
-
-.board-detail-surface--modal .board-detail-card {
-  border-color: color-mix(in srgb, var(--board-border) 60%, transparent);
-  border-radius: 10px;
-  background: transparent;
-}
-
-.board-detail-surface--modal .board-detail-card + .board-detail-card,
-.board-detail-surface--modal .board-detail-card + .board-disclosure,
-.board-detail-surface--modal .board-disclosure + .board-disclosure {
-  margin-top: 0;
 }
 
 .board-detail-surface--modal .board-related-item,
@@ -284,10 +229,6 @@ body.board-scroll-locked {
   border-color: color-mix(in srgb, var(--board-border) 58%, transparent);
   border-radius: 10px;
   background: transparent;
-}
-
-.board-detail-surface--modal .board-detail-nested.mt-4 {
-  border-top-color: color-mix(in srgb, var(--board-border) 58%, transparent);
 }
 
 .board-modal.board-modal--sheet {
@@ -347,9 +288,6 @@ body.board-scroll-locked {
 .board-clamped-text__preview {
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.board-clamped-text__preview {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -359,29 +297,10 @@ body.board-scroll-locked {
   -webkit-line-clamp: 2;
 }
 
-.board-related-item__description {
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 1280px) {
-
-  .board-task-modal {
-    width: min(88vw, 980px);
-  }
-
-  .board-modal--sheet {
-    width: min(88vw, 820px);
-  }
-
-}
-
 @media (max-width: 900px) {
 
   .board-task-modal {
-    width: min(100vw - 16px, 920px) !important;
     max-height: calc(100dvh - 16px);
-    padding: 0;
-    border-radius: 28px;
   }
 
   .board-modal.board-modal--sheet {
@@ -398,24 +317,6 @@ body.board-scroll-locked {
   .board-modal--sheet .board-modal__body {
     padding: .875rem 1.25rem 1.25rem;
   }
-
-  .board-task-modal .board-detail-surface,
-  .board-modal--sheet .board-detail-surface {
-    background: var(--board-surface);
-  }
-
-  .board-detail-surface__header {
-    padding-bottom: 14px;
-  }
-
-  .board-detail-surface__body {
-    padding-top: 14px;
-  }
-
-  .board-detail-card {
-    border-radius: 20px;
-  }
-
 }
 
 @media (max-width: 640px) {
@@ -428,19 +329,17 @@ body.board-scroll-locked {
     width: 100%;
   }
 
-  .board-detail-surface__title-row,
-  .board-detail-summary-row {
-    flex-direction: column;
-    align-items: flex-start;
+  .board-task-modal {
+    max-height: 100dvh;
   }
 
-  .board-task-modal,
   .board-modal.board-modal--sheet {
     width: 100% !important;
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
-    border-radius: 24px;
+    min-height: 100dvh;
+    border-radius: 0;
   }
 
   .board-task-modal-backdrop,
@@ -448,14 +347,6 @@ body.board-scroll-locked {
     padding: 0 !important;
     place-items: stretch !important;
     align-items: stretch !important;
-  }
-
-  .board-task-modal,
-  .board-modal.board-modal--sheet,
-  .board-task-modal .board-detail-surface,
-  .board-modal--sheet .board-detail-surface {
-    min-height: 100dvh;
-    border-radius: 0;
   }
 
   .board-modal--sheet .board-modal__header,

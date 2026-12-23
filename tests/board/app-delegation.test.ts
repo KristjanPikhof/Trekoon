@@ -99,15 +99,16 @@ describe("board app delegated action wiring", () => {
   });
 
   test("keeps task modal body as the constrained scroll surface", () => {
-    const cssSource = readFileSync(join(process.cwd(), "src/board/assets/styles/board.css"), "utf8");
+    const css = readFileSync(join(process.cwd(), "src/board/assets/styles/task-detail.css"), "utf8");
+    const modal = css.match(/\.reader-shell \.board-task-modal\s*\{[^}]+\}/)?.[0];
+    const story = css.match(/\.task-story\s*\{[^}]+\}/)?.[0];
 
-    expect(cssSource).toContain("width: min(76vw, 1100px) !important;");
-    expect(cssSource).toContain("height: min(920px, calc(100dvh - 2rem));");
-    expect(cssSource).toContain(".board-task-modal > div,\n.board-task-modal .board-detail-surface");
-    expect(cssSource).toContain("height: 100%;");
-    expect(cssSource).toContain("max-width: none;");
-    expect(cssSource).toContain("padding: 0 !important;");
-    expect(cssSource).toContain("place-items: stretch !important;");
+    expect(modal).toContain("height: calc(100dvh - 48px)");
+    expect(modal).toContain("overflow: hidden");
+    expect(story).toContain("min-height: 0");
+    expect(story).toContain("overflow: auto");
+    expect(story).toContain("overscroll-behavior: contain");
+    expect(css).toContain(".reader-shell .board-task-modal {width: 100vw; height: 100dvh;");
   });
 
   test("lets confirm dialog actions wrap on narrow screens", () => {
