@@ -1,20 +1,69 @@
 import { createSimpleComponent } from "./Component.js";
+import { frameIcon } from "./FrameIcon.js";
+import { epicStatus, progressText } from "./EpicsOverview.js";
 import { escapeHtml } from "./helpers.js";
 
-function render({ theme, workspaceName, screen }) {
-  return `<a href="#board-runtime-root" class="reader-skip" data-skip-content>Skip to content</a><header class="reader-top"><div class="reader-top-inner">
-    <div class="reader-brand"><svg aria-hidden="true" viewBox="0 0 30 30"><rect x="1" y="1" width="28" height="28" rx="8" fill="currentColor"/><path d="M7 9h16M15 9v13m-5-6 5 6 5-6" stroke="var(--canvas)" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    Trekoon ${workspaceName ? `<span class="reader-repo">${escapeHtml(workspaceName)}</span>` : ""}</div>
-    <div class="reader-top-actions"><nav aria-label="Board navigation"><button class="reader-link" data-nav="epics" ${screen === "epics" ? 'aria-current="page"' : ""}>Epics</button></nav>
-    <button data-action="toggle-theme" title="Switch to ${theme === "dark" ? "light" : "dark"} appearance">Appearance</button></div>
-    </div></header>`;
+const TABS = [
+  ["Overview", "grid", "plan"],
+  ["List", "list", "list"],
+  ["Board", "board", "kanban"],
+  ["Activity", "activity", "conversation"],
+];
+
+function render({ theme }) {
+  const appearance = theme === "dark" ? "light" : "dark";
+  return `<a href="#board-runtime-root" class="reader-skip" data-skip-content>Skip to content</a>
+    <header class="frame-top">
+      <div>
+        <button class="frame-brand" data-nav="epics" title="All epics"><span class="frame-logo">T</span><span>Trekoon</span></button>
+        <button class="frame-action" data-toggle-sidebar aria-controls="epic-sidebar" aria-label="Toggle epic sidebar" title="Toggle epic sidebar">${frameIcon("sidebar")}</button>
+      </div>
+      <div class="frame-search">${frameIcon("search")}<div data-search-host></div><kbd>/</kbd></div>
+      <button class="frame-action" data-action="toggle-theme" aria-label="Switch to ${appearance} mode" title="Switch to ${appearance} mode">${frameIcon(appearance === "light" ? "sun" : "moon")}</button>
+    </header>`;
+}
+
+function renderTabs(state, rail = false) {
+  const current = state.pane === "tools" ? state.view : state.pane;
+  return TABS.map(([label, icon, key]) => {
+    const action = ["list", "kanban"].includes(key) ? "data-view" : "data-pane";
+    const glyph = rail ? frameIcon(icon) : `<span class="frame-symbol symbol-${icon}">${frameIcon(icon)}</span>${label}`;
+    return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}
+      ${rail ? `aria-label="Open ${label}" title="${label}"` : ""}>${glyph}</button>`;
+  }).join("");
+}
+
+export function createRail() {
+  return createSimpleComponent(state => `
+    <button data-nav="epics" aria-label="All epics" title="All epics" ${state.screen === "epics" && state.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
+    ${state.screen === "tasks" ? renderTabs(state, true) : ""}
+    <hr><button data-pane="archive" aria-label="Archived epics" title="Archived epics" ${state.pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
+}
+
+export function createEpicHeader() {
+  return createSimpleComponent(({ state, workspaceName }) => {
+    const epic = state.screen === "tasks" && state.selectedEpic;
+    const title = escapeHtml(epic ? epic.title : state.pane === "archive" ? "Archived epics" : "All epics");
+    const status = epic && epicStatus(epic);
+    return `<div class="frame-crumb">
+      <button data-nav="epics" class="frame-project" title="All epics">${frameIcon("folder")}<span>${escapeHtml(workspaceName)}</span></button>
+      <span class="frame-slash">/</span>
+      <span class="frame-symbol">${frameIcon(epic ? "layers" : "grid")}</span>
+      <h1 tabindex="-1" title="${title}">${title}</h1>
+      ${epic ? `<div class="frame-progress" role="status" aria-atomic="true">
+        <span class="frame-state" data-phase="${status.phase}">${status.label}</span>
+        <span>${progressText(epic)}</span>
+      </div>` : ""}
+    </div>
+    ${epic ? `<nav class="frame-tabs" aria-label="Epic views">${renderTabs(state)}</nav>` : ""}`;
+  });
 }
 
 export function createTopBar() {
   return createSimpleComponent(render);
 }
 
-/** Move one search field beside the list it filters, preserving pending input and its caret. */
+/** Keep one search field across updates, preserving pending input and its caret. */
 export function createBoardSearch() {
   const field = document.createElement("label");
   const caption = document.createElement("span");
@@ -34,6 +83,7 @@ export function createBoardSearch() {
         field.remove();
       } else {
         caption.textContent = label;
+        input.placeholder = label === "Search tasks in this epic" ? "Search tasks" : label;
         if ((!sameScope || value !== lastValue) && input.value !== value) input.value = value;
         if (field.parentElement !== host) host.append(field);
         if (wasFocused && sameScope && document.activeElement !== input) input.focus({ preventScroll: true });

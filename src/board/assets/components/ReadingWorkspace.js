@@ -3,25 +3,11 @@ import { createReviewedDetail } from "./ReviewedDetail.js";
 import { preserveDetailsState } from "./Component.js";
 
 const STATES = [
-  ["in_progress", "In progress", "◐"], ["review", "In review", "◐"], ["returned", "Changes requested", "↩"],
+  ["in_progress", "In progress", "◐"], ["review", "In review", "◐"], ["returned", "Returned", "↩"],
+  ["reopened", "Reopened", "↩"], ["paused", "Paused", "Ⅱ"],
   ["blocked", "Waiting", "◷"], ["assigned", "Assigned", "○"], ["ready", "Ready", "○"],
   ["done", "Completed", "✓"], ["accepted", "Accepted", "✓"],
 ];
-
-export function progressLabel(progress) {
-  if (!progress) return "";
-  if (progress.total === 0) return "No tasks in this plan";
-  return `${progress.completed} of ${progress.total} ${progress.unit === "accepted" ? "accepted" : "completed"}`;
-}
-
-function hero(epic) {
-  const progress = epic.progress;
-  const count = Math.min(progress?.total ?? 0, 12);
-  const filled = count ? Math.round(count * progress.completed / progress.total) : 0;
-  const bars = Array.from({length: count}, (_, i) => `<i${i < filled ? ' class="filled"' : ""}></i>`).join("");
-  return `<h1 tabindex="-1">${escapeHtml(epic.title)}</h1>${renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief")}
-    <p class="reader-progress"><span aria-hidden="true" class="reader-bars">${bars}</span>${progressLabel(progress)}</p>`;
-}
 
 function waitingOn(progress, nodes) {
   const edges = progress.unfinishedPrerequisiteIds.map(id => nodes.get(id)?.title ?? id);
@@ -53,7 +39,7 @@ export function renderPlan(epic, focus, nodes) {
     const tasks = groups.get(state);
     return tasks?.length ? `<h3>${label} (${tasks.length})</h3>` + tasks.map(task =>
       row(task, epic.progress.tasks[task.id], symbol, task.id === focus?.id, nodes)).join("") : "";
-  }).join("") + '<button class="reader-tools-link" data-pane="tools">Board tools</button>';
+  }).join("");
 }
 
 export function renderTaskReadingSummary(epic, task, nodes) {
@@ -81,15 +67,15 @@ function replaceMarkup(el, html) {
 }
 
 export function createReadingWorkspace(container) {
-  container.innerHTML = `<section class="reader-hero"></section><div class="reader-layout">
+  container.innerHTML = `<div class="reader-layout">
     <section class="reader-reading" aria-label="Reading pane"><div class="reader-inner"><div data-reader-conversation>
-      <div class="reader-sectionhead"><h2 id="reader-conversation" tabindex="-1">Conversation</h2><button class="reader-phone reader-link" data-pane="plan">Plan ›</button></div>
+      <div class="reader-sectionhead"><h2 id="reader-conversation" tabindex="-1">Activity</h2></div>
       <div class="reader-scope"></div><div data-conversation-thread></div></div><article data-reviewed-detail hidden aria-labelledby="reader-review-title"></article></div></section>
-    <aside class="reader-plan" aria-label="Epic plan"><div class="reader-plan-inner"><button class="reader-phone reader-link" data-pane="conversation">‹ Conversation</button>
-    <h2 tabindex="-1">Plan</h2><div class="reader-rows"></div></div></aside></div>`;
+    <section data-reader-overview class="reader-plan" aria-label="Epic details"><div class="reader-plan-inner">
+    <h2 tabindex="-1">Epic details</h2><div class="reader-description"></div><div class="reader-rows"></div></div></section></div>`;
   const get = selector => container.querySelector(selector);
   const layout = get(".reader-layout");
-  const header = get(".reader-hero");
+  const description = get(".reader-description");
   const scope = get(".reader-scope");
   const rows = get(".reader-rows");
   const detail = createReviewedDetail(get("[data-reviewed-detail]"));
@@ -99,10 +85,12 @@ export function createReadingWorkspace(container) {
     detail,
     update(epic, task, snapshot, pane, review, options) {
       const nodes = new Map([...snapshot.tasks, ...snapshot.subtasks].map(node => [node.id, node]));
-      replaceMarkup(header, hero(epic));
+      replaceMarkup(description, renderReadingBrief(epic.pilot?.goal || epic.description, "Full epic brief"));
       replaceMarkup(scope, renderTaskReadingSummary(epic, task, nodes));
       replaceMarkup(rows, renderPlan(epic, review || task, nodes));
       get("[data-reader-conversation]").hidden = Boolean(review);
+      get(".reader-reading").hidden = pane === "plan";
+      get("[data-reader-overview]").hidden = pane !== "plan";
       detail.update(review, epic.id, pane === "tools" ? "board tools" : pane === "plan" ? "plan" :
         task ? "task conversation" : "epic conversation", options);
       layout.dataset.pane = review && pane !== "plan" ? "review" : pane;

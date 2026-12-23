@@ -6,23 +6,37 @@
 
 :root {
   color-scheme: dark;
+  --base: var(--board-bg);
+  --panel: var(--board-bg-alt);
+  --shade: var(--board-surface);
+  --text: var(--board-text);
+  --muted: var(--board-text-muted);
+  --line: var(--board-border);
+  --hover: var(--board-surface-3);
+  --accent: var(--board-accent);
+  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --dim: #a0a0a0;
+  --blue: #61b1ff;
+  --green: #4bc595;
+  --red: #ff818a;
+  --amber: #f5bf60;
   --board-on-accent: #242348;
   --board-pressed: #414450;
   --board-focus: #d0ccff;
-  --board-bg: #17191d;
-  --board-bg-alt: #202227;
+  --board-bg: #111;
+  --board-bg-alt: #1a1a1a;
   --board-shell: var(--board-surface);
-  --board-surface: #23252b;
+  --board-surface: #222;
   --board-surface-2: var(--board-bg-alt);
-  --board-surface-3: #303239;
-  --board-border: #40434c;
+  --board-surface-3: #292929;
+  --board-border: #2c2c2c;
   --board-border-strong: #959aab;
-  --board-text: #f0f1f5;
-  --board-text-muted: #b0b5c2;
+  --board-text: #eee;
+  --board-text-muted: #b3b3b3;
   --board-text-soft: var(--board-text-muted);
-  --board-accent: #bbb9ff;
+  --board-accent: #ae9fff;
   --board-accent-strong: color-mix(in srgb, var(--board-accent), var(--board-text) 14%);
-  --board-accent-soft: #303049;
+  --board-accent-soft: #261e50;
   --board-success: #22c55e;
   --board-warning: #f59e0b;
   --board-danger: #ffafbc;
@@ -32,6 +46,11 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
+  --dim: #606570;
+  --blue: #195faa;
+  --green: #176942;
+  --red: #aa2636;
+  --amber: #885305;
   --board-on-accent: #fff;
   --board-pressed: #dce0e8;
   --board-focus: var(--board-accent);
@@ -1474,3 +1493,286 @@ textarea,
 .board-pilot-criteria dt { font-weight: 600; }
 .board-pilot-criteria dd { color: var(--board-text-muted); }
 .board-pilot a { color: var(--board-accent); text-decoration: underline; }
+
+/* Board frame. Only the content and the epic list scroll. */
+#board-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--base);
+  color: var(--text);
+  font: 450 14px/1.45 var(--font);
+  letter-spacing: -.13px;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-width: thin;
+}
+#board-shell * {scrollbar-width: thin; scrollbar-color: var(--board-border-strong) transparent}
+.frame-body {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-height: 0;
+  padding: 0 6px 6px;
+}
+.frame-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.frame-main > [data-slot="heading"] {flex: none; max-height: 50%; overflow: auto}
+.frame-main > [data-slot="tasks-root"], .frame-main > [data-slot="epics-overview"] {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.frame-main :is([data-slot="reader"], [data-slot="tools"], [data-slot="workspace"]) {height: 100%; overflow: auto}
+.frame-main [data-slot="workspace"] {min-width: 0; min-height: 0}
+.frame-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.reader-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  letter-spacing: inherit;
+}
+#board-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#board-shell :is(.frame-top, .frame-body, #epic-sidebar) :is(button, summary, h1):focus-visible {
+  outline: 2px solid var(--board-focus);
+  outline-offset: -2px;
+}
+#board-shell .frame-top {
+  display: grid;
+  grid-template-columns: 1fr minmax(180px,335px) 1fr;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px;
+  gap: 12px;
+}
+.frame-top > div, .frame-repo, .frame-crumb, .frame-progress, .frame-state, .frame-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#board-shell .frame-top .frame-brand {
+  background: var(--shade);
+  color: var(--text);
+  padding: 4px 8px;
+  font-weight: 620;
+  height: 29px;
+}
+.frame-logo, .frame-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #6551e4;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+#board-shell .frame-action {width: 30px; height: 30px; flex: none}
+.frame-top > .frame-action {justify-self: end}
+.frame-top .frame-search {
+  height: 29px;
+  padding-inline: 10px;
+  background: var(--hover);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, var(--base));
+  border-radius: 20px;
+  color: var(--muted);
+}
+.frame-search:focus-within {box-shadow: 0 0 0 2px var(--accent)}
+.frame-search kbd {font: 12px var(--font)}
+.frame-search [data-search-host] {flex: 1; min-width: 0}
+.frame-search .reader-search span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#board-shell .frame-search input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: 13.5px;
+  background: transparent;
+  outline: 0;
+  border: none;
+}
+
+/* Sidebar and its narrow-screen drawer. */
+.frame-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: center;
+  width: 47px;
+  padding-block: 8px;
+  background: var(--panel);
+  border-radius: 8px;
+  overflow-y: auto;
+}
+#board-shell .frame-rail button {width: 34px; height: 34px; flex: none; border-radius: 9px}
+.frame-rail .frame-icon {width: 18px; height: 18px}
+#board-shell .frame-rail [aria-current="page"] {background: #51409a; color: white}
+.frame-rail hr {border: none; border-top: 1px solid var(--line); width: 55%; margin: 1px 0}
+#epic-sidebar {
+  width: clamp(222px,17vw,256px);
+  flex: none;
+  padding: 10px 8px;
+  background: var(--panel);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px 0 0 8px;
+  margin-right: -7px;
+}
+#epic-sidebar:not([hidden]) + .frame-main {border-radius: 0 8px 8px 0}
+.frame-repo {padding: 0 3px 12px 5px}
+.frame-repo .frame-logo {background: #96469e}
+.frame-repo strong, .frame-project span {overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
+.frame-repo strong {font-weight: 610; font-size: 16px}
+.frame-repo button, .frame-count {margin-left: auto}
+.frame-count {white-space: nowrap; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums}
+#epic-sidebar .frame-all, .frame-directory > button {
+  width: 100%;
+  min-height: 32px;
+  justify-content: flex-start;
+  padding-inline: 9px;
+  gap: 10px;
+}
+#epic-sidebar details {margin-top: 9px; border-top: 1px solid var(--line)}
+#epic-sidebar details > summary {
+  font-size: 12px;
+  font-weight: 550;
+  padding: 9px 5px 5px;
+  min-height: 32px;
+}
+#epic-sidebar button[aria-current] {background: var(--hover); color: var(--text)}
+#epic-sidebar .frame-epic, .frame-directory .frame-epic {
+  width: 100%;
+  padding: 8px 8px 8px 9px;
+  align-items: start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.frame-epic .frame-count {font-size: 11px}
+.frame-epic .frame-symbol {margin-top: 2px; background: #4f789c}
+.frame-epic:nth-of-type(3n+2) .frame-symbol {background: #26866f}
+.frame-epic:nth-of-type(3n+3) .frame-symbol {background: #ac507b}
+.frame-epic-info {flex: 1; min-width: 0}
+.frame-epic-info strong {font-weight: 520}
+.frame-epic-info small {display: block; color: var(--dim); font: 11.5px/17px var(--font); margin-top: 3px}
+.frame-epic[aria-current] small {color: var(--accent)}
+.frame-alert {color: var(--red)}
+.frame-meter {display: block; height: 4px; background: color-mix(in srgb, var(--text) 16%, var(--base)); margin-top: 6px; border-radius: 6px; overflow: hidden}
+.frame-meter i {display: block; height: 100%; border-radius: inherit; background: var(--accent)}
+.frame-directory {max-width: 860px; margin-inline: auto; padding: 18px clamp(10px,4vw,36px)}
+.frame-directory h2 {font-size: 15px; padding: 20px 8px 8px}
+.frame-directory .frame-epic {border-top: 1px solid var(--line); padding-block: 13px}
+.frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
+.frame-directory .frame-epic .frame-count {font-size: 13px}
+.frame-directory .frame-epic small {font-size: 13px}
+.frame-directory .frame-meter {max-width: 150px}
+.frame-directory > button {width: fit-content; margin-left: auto}
+#board-shell [data-slot="drawer"] {
+  position: fixed;
+  inset: 44px auto 5px 5px;
+  margin: 0;
+  width: min(295px,89%);
+  height: calc(100dvh - 49px);
+  max-height: none;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 5px 16px 42px #0008;
+}
+#board-shell [data-slot="drawer"]::backdrop {background: #0007}
+[data-slot="drawer"] #epic-sidebar {height: 100%; width: 100%; margin: 0; border-radius: inherit}
+
+/* Shared heading and view navigation. */
+.frame-crumb {min-height: 44px; padding: 6px 14px; line-height: 1.35}
+#board-shell [data-slot="heading"] .frame-project {max-width: 23%; font-size: 13px}
+.frame-slash {color: var(--dim)}
+.frame-symbol {width: 14px; height: 14px; border-radius: 3px}
+.frame-symbol .frame-icon {width: 10px; height: 10px; stroke-width: 2.4}
+.symbol-grid {background: #7870da}
+.symbol-list {background: #20a68b}
+.symbol-board {background: #508dec}
+.symbol-activity {background: #dd679d}
+.frame-crumb h1 {flex: 1; max-height: 5.4em; overflow-y: auto; font-size: 14px; font-weight: 620; letter-spacing: -.16px}
+.frame-progress {flex: none; gap: 14px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums}
+.frame-state {font-weight: 540; gap: 6px}
+.frame-state::before {content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%}
+.frame-state[data-phase="active"] {color: var(--blue)}
+.frame-state[data-phase="closed"] {color: var(--green)}
+.frame-state[data-phase="pending"] {color: var(--amber)}
+.frame-tabs {padding-inline: 13px; gap: 12px; border-bottom: 1px solid var(--line)}
+#board-shell .frame-tabs button {height: 35px; position: relative; font-size: 12.5px; font-weight: 560; gap: 5px; padding: 0 3px}
+#board-shell .frame-tabs button[aria-current] {color: var(--text)}
+.frame-tabs [aria-current]::after {content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: currentColor}
+#board-shell .frame-main .board-wh__title, #board-shell .frame-main .board-view-switch,
+#board-shell .frame-main .reader-switcher, #board-shell .frame-main .board-wh__sep,
+#board-shell .frame-main .board-pilot-heading, #board-shell .frame-main .board-pilot-workspace > section:first-of-type,
+#board-shell .frame-main .board-pilot-workspace > div, #board-shell .frame-main .board-pilot-workspace > details > p:first-of-type {display: none}
+#board-shell .frame-main .board-pilot-workspace {margin: 0; padding: 12px 15px}
+@media (max-width: 1190px) {
+  #epic-sidebar {width: 213px}
+  #board-shell [data-slot="heading"] .frame-project, .frame-slash {display: none}
+}
+@media (max-width: 1080px) {
+  .frame-rail {display: none}
+  #board-shell .frame-top {height: 44px; padding-inline: 8px; gap: 8px}
+  .frame-body {padding: 0 5px 5px}
+}
+@media (max-width: 875px) {
+  .frame-crumb {display: grid; grid-template-columns: 14px minmax(0,1fr); gap: 4px 7px; padding: 8px 11px}
+  .frame-crumb .frame-symbol {align-self: start; margin-top: 2px}
+  .frame-progress {grid-column: 2; gap: 11px; font-size: 11.5px; flex-wrap: wrap}
+  .frame-tabs {gap: 10px; padding: 0 10px}
+  #board-shell .frame-tabs button {font-size: 12px; height: 40px}
+}
+@media (max-width: 600px) {
+  #board-shell .frame-top {grid-template-columns: auto minmax(0,1fr) auto}
+  .frame-brand span:last-child, .frame-search kbd {display: none}
+  .frame-tabs {justify-content: space-between; gap: 2px; padding-inline: 6px}
+  #board-shell .frame-action {height: 36px; width: 36px}
+  #board-shell .frame-search input[type="search"] {font-size: 16px}
+  .frame-top .frame-search {height: 34px}
+}
+@media (max-width: 340px) {
+  .frame-tabs .frame-symbol, .frame-search .frame-icon {display: none}
+}

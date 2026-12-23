@@ -20,6 +20,10 @@ export function createDelegation(rootElement, actions) {
 
     // -- Destructive / mutation buttons (most specific first) -----------------
 
+    if (target.closest("[data-toggle-sidebar]") || target.matches?.('[data-slot="drawer"]')) {
+      actions.toggleSidebar();
+      return;
+    }
     if (target.closest("[data-skip-content]")) {
       event.preventDefault();
       actions.skipContent();

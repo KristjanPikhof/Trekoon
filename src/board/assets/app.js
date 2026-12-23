@@ -7,7 +7,7 @@ import { createBoardScroll } from "./runtime/board-scroll.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
-import { createBoardSearch, createTopBar } from "./components/TopBar.js";
+import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
 import { createReviewNavigation, copyProof } from "./components/ReviewedDetail.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
@@ -16,7 +16,7 @@ import { createTaskModal } from "./components/TaskModal.js";
 import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
-import { createEpicsOverview } from "./components/EpicsOverview.js";
+import { createEpicSidebar, createEpicsOverview, createSidebarDrawer } from "./components/EpicsOverview.js";
 import { panelClasses, renderIcon, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
 const SEARCH_FOCUS_KEYS = new Set(["/", "s"]);
@@ -87,11 +87,19 @@ function createBoardShell(appElement) {
     <div class="reader-shell" id="board-shell">
       <div data-slot="notice"></div>
       <div data-slot="topbar"></div>
-      <div data-slot="epics-overview"></div>
-      <div data-slot="tasks-root" class="board-root board-root--tasks min-h-0 w-full" style="display:none">
-        <div data-slot="reader"></div>
-        <div data-slot="tools" class="reader-tools" hidden><button class="reader-link" data-pane="conversation">‹ Conversation</button><div data-slot="workspace"></div></div>
+      <div class="frame-body">
+        <nav data-slot="rail" class="frame-rail" aria-label="Workspace"></nav>
+        <aside data-slot="sidebar" id="epic-sidebar" aria-label="Epics"></aside>
+        <div data-slot="content" class="frame-main">
+          <div data-slot="heading"></div>
+          <div data-slot="epics-overview"></div>
+          <div data-slot="tasks-root" hidden>
+            <div data-slot="reader" data-board-scroll="reader"></div>
+            <div data-slot="tools" class="reader-tools" hidden><div data-slot="workspace" data-board-scroll="workspace"></div></div>
+          </div>
+        </div>
       </div>
+      <dialog data-slot="drawer" aria-label="Choose an epic"></dialog>
       <div data-slot="task-modal"></div>
       <div data-slot="subtask-modal"></div>
       <div data-slot="confirm-dialog"></div>
@@ -102,6 +110,11 @@ function createBoardShell(appElement) {
   return {
     notice: slot("notice"),
     topbar: slot("topbar"),
+    heading: slot("heading"),
+    rail: slot("rail"),
+    sidebar: slot("sidebar"),
+    drawer: slot("drawer"),
+    content: slot("content"),
     epicsOverview: slot("epics-overview"),
     tasksRoot: slot("tasks-root"),
     workspace: slot("workspace"),
@@ -137,13 +150,17 @@ export async function bootBoard(appElement) {
 
     const model = createStore(snapshotPayload);
     const slots = createBoardShell(appElement);
-    const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName;
+    const workspaceName = readJsonScript("trekoon-board-bootstrap")?.workspaceName || "Repository";
     const reader = createReadingWorkspace(slots.reader);
     const boardSearch = createBoardSearch();
     const preserveScroll = createBoardScroll(slots.tasksRoot);
 
     // Mount components
     const topBar = createTopBar().mount(slots.topbar);
+    const heading = createEpicHeader().mount(slots.heading);
+    const rail = createRail().mount(slots.rail);
+    const sidebar = createEpicSidebar().mount(slots.sidebar);
+    const drawer = createSidebarDrawer(slots);
     const workspace = createWorkspace().mount(slots.workspace);
     const taskModal = createTaskModal().mount(slots.taskModal);
     const subtaskModal = createSubtaskModal().mount(slots.subtaskModal);
@@ -162,8 +179,9 @@ export async function bootBoard(appElement) {
 
     const backgroundSlots = [
       slots.topbar,
-      slots.epicsOverview,
-      slots.tasksRoot,
+      slots.rail,
+      slots.sidebar,
+      slots.content,
     ];
 
     function setOverlayOpener(kind, element) {
@@ -307,7 +325,7 @@ export async function bootBoard(appElement) {
     function closeTopmostDisclosure() {
       const topmost = activeOverlay
         ? activeOverlay.querySelector("details[open]:focus-within")
-        : [...slots.shell.querySelectorAll("details[open]")].filter(el => el.getClientRects().length).at(-1);
+        : [...slots.content.querySelectorAll("details[open]")].filter(el => el.getClientRects().length).at(-1);
       if (!(topmost instanceof HTMLDetailsElement)) {
         return false;
       }
@@ -368,8 +386,8 @@ export async function bootBoard(appElement) {
 
       // Layout toggles
       const showTasks = screen === "tasks" && boardState.selectedEpic;
-      slots.epicsOverview.style.display = showTasks ? "none" : "";
-      slots.tasksRoot.style.display = showTasks ? "" : "none";
+      slots.epicsOverview.hidden = Boolean(showTasks);
+      slots.tasksRoot.hidden = !showTasks;
 
       slots.reader.hidden = pane === "tools" && !review;
       slots.tools.hidden = pane !== "tools" || Boolean(review);
@@ -388,7 +406,13 @@ export async function bootBoard(appElement) {
       }
 
       document.title = showTasks ? `${boardState.selectedEpic.title} · Trekoon` : "Epics · Trekoon";
-      topBar.update({ workspaceName, screen, theme: store.theme });
+      const restoreNavFocus = [slots.rail, slots.heading, slots.epicsOverview].some(slot => slot.contains(focused))
+        ? rememberControl(focused) : null;
+      topBar.update({ theme: store.theme });
+      drawer.update();
+      sidebar.update({ store, workspaceName });
+      heading.update({ state: boardState, workspaceName });
+      rail.update(boardState);
 
       notice.update({
         notice: store.notice,
@@ -411,7 +435,7 @@ export async function bootBoard(appElement) {
           subtasks: selectedTask?.subtasks, selectedSubtaskId: selectedSubtask?.id,
           notice: store.notice, isMutating: store.isMutating,
         });
-        thread.update(pane === "tools" ? null : { epic: boardState.selectedEpic, task: focusTask, snapshot: store.snapshot });
+        thread.update(pane === "conversation" && !review ? { epic: boardState.selectedEpic, task: focusTask, snapshot: store.snapshot } : null);
         if (pane === "tools") workspace.update({
           selectedEpic: boardState.selectedEpic,
           selectedTask,
@@ -433,10 +457,10 @@ export async function bootBoard(appElement) {
         epicsOverview.update({ store });
       }
 
-      const searchArea = !showTasks ? slots.epicsOverview : pane === "tools" ? slots.workspace : null;
+      restoreNavFocus?.()?.focus({ preventScroll: true });
       const searchScope = showTasks ? boardState.selectedEpicId : pane;
       const searchLabel = showTasks ? "Search tasks in this epic" : pane === "archive" ? "Search completed epics" : "Search epics";
-      boardSearch.update(searchArea?.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
+      boardSearch.update(slots.topbar.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
 
       subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen ? {
         subtask: selectedSubtask,
@@ -448,7 +472,7 @@ export async function bootBoard(appElement) {
       if (noticeFocus) {
         const target = noticeFocus() || mutationOpener?.();
         if (target?.isConnected && !target.disabled && !target.closest("[inert]")) target.focus({ preventScroll: true });
-        else (activeOverlay || slots.tools.querySelector("[data-pane=conversation]"))?.focus({ preventScroll: true });
+        else (activeOverlay || slots.heading.querySelector("[data-pane=conversation]"))?.focus({ preventScroll: true });
       }
     }
 
@@ -467,6 +491,7 @@ export async function bootBoard(appElement) {
     });
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       const disposeSnapshotSubscription = () => {
+        drawer.unmount();
         snapshotSubscription.dispose();
       };
       window.addEventListener("beforeunload", disposeSnapshotSubscription, { once: true });
@@ -539,7 +564,8 @@ export async function bootBoard(appElement) {
         returningFrom = "task";
         actions.closeTask();
       },
-      showEpics: () => { actions.showEpics(); slots.epicsOverview.querySelector("h1")?.focus(); },
+      toggleSidebar: drawer.toggle,
+      showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1").focus(); },
       copyProof,
       returnReview: reviewNav.close,
       reviewSubtask: reviewNav.selectChild,
@@ -553,12 +579,14 @@ export async function bootBoard(appElement) {
         reader.focus("conversation", id);
       },
       setPane: (pane) => {
+        drawer.close();
         if (reviewNav.setPane(pane)) return;
         if (pane === "archive") document.querySelector("#board-search-input")?.focus();
-        else if (pane === "tools") slots.tools.querySelector("button")?.focus();
-        else reader.focus(pane, model.store.focusTaskId, model.store.selectedEpicId);
       },
-      setView: (view) => actions.setView(view),
+      setView: (view) => {
+        if (reviewNav.active()) actions.closeTask();
+        actions.setView(view);
+      },
       copyEpicId: (id) => actions.copyEpicId(id),
       toggleTheme: () => {
         actions.toggleTheme();
@@ -582,13 +610,14 @@ export async function bootBoard(appElement) {
         syncOverlayEnvironment();
       },
       openEpic: (id) => {
+        drawer.close();
         window.history.replaceState({ ...window.history.state, epicResult: id }, "");
         actions.openEpic(id);
-        slots.reader.querySelector("h1")?.focus();
+        slots.heading.querySelector("h1")?.focus({ preventScroll: true });
       },
       selectEpic: (id) => {
         actions.selectEpic(id);
-        slots.reader.querySelector("h1")?.focus();
+        slots.heading.querySelector("h1")?.focus({ preventScroll: true });
       },
       skipContent: () => {
         const heading = [...slots.shell.querySelectorAll("h1, h2")].find(el => el.getClientRects().length);
@@ -602,7 +631,13 @@ export async function bootBoard(appElement) {
         setOverlayOpener("task", opener);
         actions.selectTask(id);
       },
-      updateSearch: (value) => actions.updateSearch(value),
+      updateSearch: (value) => {
+        if (model.store.screen === "tasks" && (model.store.pane !== "tools" || reviewNav.active())) {
+          if (reviewNav.active()) actions.closeTask();
+          actions.setPane("tools");
+        }
+        actions.updateSearch(value);
+      },
       steerPilot: (epicId, taskId, revision, instruction) => api.steerPilot(epicId, taskId, revision, instruction),
       submitTaskForm: (id, data) => actions.submitTaskForm(id, data),
       submitSubtaskForm: (id, data) => actions.submitSubtaskForm(id, data),
@@ -615,19 +650,19 @@ export async function bootBoard(appElement) {
       toggleTaskStatusFilter: (status) => actions.toggleTaskStatusFilter(status),
       resetTaskFilter: () => actions.resetTaskFilter(),
       loadMoreDoneTasks: () => actions.loadMoreDoneTasks(),
-      handleKeydown: (event) => actions.handleKeydown(event),
+      handleKeydown: (event) => { if (!slots.drawer.open) actions.handleKeydown(event); },
     });
 
     // URL hash sync
     syncUrlHash(model, {
-      beforeRestore: actions.cancelPendingSearch,
+      beforeRestore: () => { drawer.close(); actions.cancelPendingSearch(); },
       onRestore: () => {
         rerender();
         const state = model.getBoardState();
         if (state.screen === "epics" && window.history.state?.epicResult) {
           const id = CSS.escape(window.history.state.epicResult);
           const result = slots.epicsOverview.querySelector(`[data-open-epic="${id}"]`);
-          (result || slots.epicsOverview.querySelector("h1"))?.focus({ preventScroll: true });
+          (result || slots.heading.querySelector("h1"))?.focus({ preventScroll: true });
         }
         if (state.screen === "tasks" && !reviewNav.restore(state) && !state.taskModalOpen && (state.pane === "plan" || state.focusTaskId)) {
           reader.focus(state.pane, state.focusTaskId, state.selectedEpicId);

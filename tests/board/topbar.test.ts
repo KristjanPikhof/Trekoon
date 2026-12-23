@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 // @ts-expect-error Browser assets are plain JavaScript.
-import { createBoardSearch, createTopBar } from "../../src/board/assets/components/TopBar.js";
+import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "../../src/board/assets/components/TopBar.js";
 
 const originalDocument = globalThis.document;
 
@@ -55,4 +55,34 @@ describe("board navigation and scoped search", () => {
     expect(input.value).toBe("");
     expect(caption.textContent).toBe("Search completed epics");
   });
+});
+
+test("keeps one live count and one selected tab as progress, total and closure change", () => {
+  const target = { innerHTML: "" };
+  const heading = createEpicHeader().mount(target);
+  const title = "A long epic title with <shared> changes & details".repeat(4);
+  for (const [pane, view, tab, completed, total, status] of [
+    ["tools", "kanban", "Board", 6, 13, "In progress"],
+    ["tools", "list", "List", 5, 13, "In progress"],
+    ["conversation", "kanban", "Activity", 5, 14, "In progress"],
+    ["plan", "kanban", "Overview", 13, 13, "Awaiting lead closure"],
+    ["plan", "kanban", "Overview", 13, 13, "Closed"],
+  ] as const) {
+    const progress = { phase: status === "Closed" ? "completed" : "current", completed, total, unit: "accepted" };
+    const state = { screen: "tasks", selectedEpic: { title, progress }, pane, view };
+    heading.update({ state, workspaceName: "Paper Studio" });
+    const markup = target.innerHTML;
+    expect(markup).toContain("Paper Studio");
+    expect(markup).toContain("&lt;shared&gt; changes &amp; details");
+    expect(markup.match(/<h1 /g)).toHaveLength(1);
+    expect(markup.match(/role="status"/g)).toHaveLength(1);
+    expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(markup).toContain(status);
+    expect(markup).toContain(`${completed}/${total} accepted`);
+    expect(markup).not.toContain("frame-meter");
+    expect(markup).toMatch(new RegExp(`aria-current="page"[^]*?</svg></span>${tab}</button>`));
+    const rail = { innerHTML: "" };
+    createRail().mount(rail).update(state);
+    expect(rail.innerHTML).toMatch(new RegExp(`aria-current="page"[^>]+aria-label="Open ${tab}"`));
+  }
 });
