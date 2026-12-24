@@ -1,5 +1,6 @@
-import { STATUS } from "../state/task-groups.js";
+import { reopenedPrerequisite, STATUS } from "../state/task-groups.js";
 import { escapeHtml } from "./helpers.js";
+import { prose } from "./PilotReview.js";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
@@ -19,14 +20,24 @@ function time(at) {
   return `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>`;
 }
 
-function taskLink(task, key, revision, inTask = false) {
-  const hasRevision = Number.isSafeInteger(revision) && revision > 0;
+function taskLink(task, key, label = task?.title) {
   if (!task) return '<span class="thread-note">Task unavailable</span>';
-  const target = `type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}"`;
-  const title = inTask ? "" : `<button ${target} data-thread-link="${escapeHtml(key)}">${escapeHtml(task.title)} <span aria-hidden="true">↗</span></button>`;
-  if (!hasRevision) return title;
-  return title + `<button ${target} data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
+  return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-thread-link="${escapeHtml(key)}">${escapeHtml(label)} <span aria-hidden="true">↗</span></button>`;
+}
+
+function revisionLink(task, key, revision) {
+  if (!task || !Number.isSafeInteger(revision) || revision < 1) return "";
+  return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
     aria-label="Revision ${revision} of ${escapeHtml(task.title)}"><code>Revision ${revision}</code> <span aria-hidden="true">↗</span></button>`;
+}
+
+function entryText(entry, body, result) {
+  if (result) {
+    return `<dl class="thread-checks">${Object.entries(entry.checks).map(([id, text]) =>
+      `<dt>${escapeHtml(id)} <span class="thread-note">${result}</span></dt><dd class="thread-text">${prose(text)}</dd>`).join("")}</dl>`;
+  }
+  if (body) return `<p class="thread-text">${entry.kind ? escapeHtml(body) : prose(body)}</p>`;
+  return entry.status === "return" ? '<p class="thread-note">No return instruction was recorded.</p>' : "";
 }
 
 function address(message, reply, scope) {
@@ -49,7 +60,7 @@ function messageContext(message, messages, replies, scope) {
 }
 
 function entryHtml(entry, context) {
-  const { scope, tasks, revisions, messages, replies, currentReturn, superseded } = context;
+  const { scope, tasks, revisions, messages, replies, superseded } = context;
   const { taskId, status, kind, createdAt, submissionNumber, progress } = entry;
   const action = kind || entry.decision || status;
   const actor = entry.author || entry.actor;
@@ -60,33 +71,36 @@ function entryHtml(entry, context) {
   const note = kind ? messageContext(entry, messages, replies, scope) : entry.criterion && `Requirement · ${entry.criterion}`;
   const closure = scope.epic.pilot?.closure;
   const closed = status === "close" && closure?.at === createdAt;
-  // The open task already shows the current finding next to its evidence.
-  const reason = status === "return" && submissionNumber && submissionNumber === currentReturn ? "" : entry.reason;
-  const body = entry.text || reason || (closed && closure.observed);
+  const task = tasks.get(taskId);
+  const related = tasks.get(entry.relatedTaskId);
+  const pause = status === "paused" && related ? reopenedPrerequisite(related.title) : undefined;
+  const body = entry.text || pause || entry.reason || (closed && closure.observed);
   const label = ACTIONS[action] || action;
+  const result = entry.checks && (status === "accept" ? "Passed" : "Needs correction");
   // Match only the public words on this entry, never task descriptions or internal identifiers.
-  if (context.query && ![name, role, label, entry.assignee, note, body, tasks.get(taskId)?.title,
-    tasks.get(entry.relatedTaskId)?.title, submissionNumber && `Revision ${submissionNumber}`]
+  if (context.query && ![name, role, label, result, entry.assignee, note, body, task?.title,
+    related?.title, submissionNumber && `Revision ${submissionNumber}`]
     .some(field => field && field.toLowerCase().includes(context.query))) return "";
   const earlier = submissionNumber && (submissionNumber < revisions.get(taskId) ||
     (superseded.has(taskId) && ["submit", "review", "accept", "return"].includes(status)));
-  const links = taskId ? taskLink(tasks.get(taskId), entry.id, submissionNumber, scope.task)
-    : closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : "";
-  const related = entry.relatedTaskId ? `<span class="thread-note">Prerequisite</span> ${taskLink(tasks.get(entry.relatedTaskId), entry.id + "-related")}` : "";
   return `<article class="thread-entry" data-${kind ? "message" : "event"}-id="${escapeHtml(entry.id)}" data-kind="${escapeHtml(action)}" tabindex="-1">
     <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(name || "")[0]?.toUpperCase() || "•")}</span>
-    <div class="thread-words"><div class="thread-by">
+    <div class="thread-words">
+      ${taskId && !scope.task ? taskLink(task, entry.id) : ""}
+      <div class="thread-by">
       ${name ? `<strong>${escapeHtml(name)}</strong>` : ""}
       ${role && name !== role ? `<span class="thread-note">${role}</span>` : ""}
       <span class="thread-tag">${escapeHtml(label)}</span>
+      ${revisionLink(task, entry.id, submissionNumber)}
       ${!taskId && kind ? '<span class="thread-note">Epic</span>' : ""}
       ${entry.assignee ? escapeHtml(entry.assignee) : ""}
       ${progress ? `<span class="thread-count">${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted</span>` : ""}
       ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}
       ${time(createdAt)}</div>
       ${note ? `<p class="thread-note">${escapeHtml(note)}</p>` : ""}
-      ${body ? `<p class="thread-text">${escapeHtml(body)}</p>` : ""}
-      ${links || related ? `<div class="thread-links">${links}${related}</div>` : ""}
+      ${pause ? "" : entryText(entry, body, result)}
+      ${entry.relatedTaskId ? `<div class="thread-links"><span class="thread-note">Prerequisite</span> ${taskLink(related, entry.id + "-related", pause)}</div>` : ""}
+      ${closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : ""}
     </div></article>`;
 }
 
@@ -166,10 +180,8 @@ export function renderConversationFeed(scope, data, visit = {}) {
   }
   // The API keeps tracker order for simultaneous decisions. Never sort these by a generated ID.
   timeline.sort((a, b) => a.createdAt - b.createdAt);
-  const work = scope.task && pilotTasks.find(task => task.id === scope.task.id);
-  const currentReturn = work?.submissionVerdict?.decision === "return" ? work.submissionNumber : null;
   const query = activityQuery(scope, visit);
-  const context = { scope, tasks, revisions, messages, replies, currentReturn, superseded, query };
+  const context = { scope, tasks, revisions, messages, replies, superseded, query };
   let html = scope.task || query ? "" : recap(visit, timeline, tasks, scope.epic.progress);
   if (!scope.task) timeline.reverse();
   for (const [id, count] of revisions) {

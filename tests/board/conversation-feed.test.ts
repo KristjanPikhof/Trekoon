@@ -130,29 +130,64 @@ test("activity retains the setback, its dependency and the recovery even with no
     const pause = html.match(/data-kind="paused"[^]*?<\/article>/u)?.[0];
     expect(pause).toContain(`data-task-id="${f.ids.preview}"`);
     expect(pause).toContain(`data-task-id="${f.ids.export}"`);
-    expect(pause).toContain("Prerequisite");
+    expect(pause).toContain("“Export a printable worksheet” was reopened.");
+    expect(pause?.match(/export a printable worksheet/giu)).toHaveLength(1);
     const thread = renderConversationFeed({ epic, snapshot, task: { id: f.ids.export } }, data);
     expect(thread).toMatch(/<details[^]*?Started work[^]*?<\/details>[^]*Question to Luna[^]*Reply to board user[^]*<details[^]*?Assigned reviewer[^]*?<\/details>/u);
     const visible = thread.replace(/<details[^]*?<\/details>/gu, "");
     expect(visible).toMatch(/Changes requested[^]*Returned[^]*Earlier revision[^]*Approved[^]*Accepted[^]*Reopened[^]*Submitted[^]*Approved[^]*Accepted/u);
     expect(visible).toMatch(/Rae[^]*Reviewer[^]*Changes requested[^]*data-revision="1"[^]*Lead[^]*Returned[^]*data-revision="1"/u);
-    expect(visible).toMatch(/Reopened[^]*data-revision="2"[^]*Resized the diagram[^]*data-revision="3"/u);
+    expect(visible).toMatch(/Reopened[^]*data-revision="2"[^]*Submitted[^]*data-revision="3"[^]*Resized the diagram/u);
     expect(visible).not.toContain("Match preview to print");
   } finally { f.close(); }
 });
 
-test("the current return explains the issue in Activity and links to the finding in the open task", () => {
+test("a resolved prerequisite links once, while an unlinked pause keeps the original instruction", () => {
+  const task = { id: "p", title: "Test <door>", epicId: "e" };
+  const context = { ...scope, snapshot: { tasks: [task] } };
+  const event = { id: "pause", status: "paused", createdAt: 1, reason: "Wait for <paint>." };
+  const render = (relatedTaskId?: string) =>
+    renderConversationFeed(context, { messages: [], activity: [{ ...event, relatedTaskId }] });
+  expect(render(task.id)).toMatch(/data-thread-link="pause-related">“Test &lt;door&gt;” was reopened\./u);
+  expect(render(task.id)).not.toContain("paint");
+  expect(render("missing")).toContain("Wait for &lt;paint&gt;.");
+  expect(render()).toContain("Wait for &lt;paint&gt;.");
+});
+
+test("a return keeps its own instruction and proof link before and after resubmission", () => {
   const pilot = { tasks: [{ id: "t", submissionNumber: 1, submissionVerdict: { decision: "return" } }] };
   const task = { id: "t", title: "Test door", epicId: scope.epic.id };
   const context = { epic: { ...scope.epic, pilot }, snapshot: { tasks: [task] } };
-  const activity = [{ id: "return", taskId: task.id, status: "return", submissionNumber: 1,
-    actor: "Sam", createdAt: 100, reason: "Replace the handle." }];
-  expect(renderConversationFeed(context, { messages: [], activity })).toContain("Replace the handle.");
-  const thread = renderConversationFeed({ ...context, task }, { messages: [], activity });
-  expect(thread).toMatch(/Returned[^]*data-task-id="t" data-revision="1"/u);
-  expect(thread).not.toContain("Replace the handle.");
+  const lead = { id: "return", taskId: task.id, status: "return", submissionNumber: 1,
+    actor: "Sam", createdAt: 100, reason: "Replace the handle." };
+  const reviewer = { ...lead, id: "review", actor: "Rae", status: "review", decision: "request-changes" };
+  const data = { messages: [], activity: [reviewer, lead] };
+  const render = () => renderConversationFeed({ ...context, task }, data);
+  expect(renderConversationFeed(context, data)).toMatch(/Test door[^]*Sam[^]*Lead[^]*Returned[^]*Replace the handle/u);
+  const verdict = /Sam[^]*Lead[^]*Returned[^]*data-task-id="t" data-revision="1"[^]*Replace the handle/u;
+  expect(render()).toMatch(verdict);
   pilot.tasks[0]!.submissionNumber++;
-  expect(renderConversationFeed({ ...context, task }, { messages: [], activity })).toContain("Replace the handle.");
+  expect(render()).toMatch(verdict);
+  expect(render()).toMatch(/Rae[^]*Reviewer[^]*Changes requested[^]*Replace the handle[^]*Earlier revision/u);
+  expect(render().match(/Replace the handle/g)).toHaveLength(2);
+  lead.reason = "";
+  expect(render()).toContain("No return instruction was recorded.");
+  expect(render().match(/Replace the handle/g)).toHaveLength(1);
+});
+
+test("only recorded checks get labels, and pasted markup stays text in prose and code", () => {
+  const checks = { print: "See proofs/page.pdf at 123abcde.", warning: "No <script> tags.\nbun test print.ts" };
+  const reason = "print: " + checks.print + "\nwarning: " + checks.warning;
+  const event = { id: "a", status: "accept", createdAt: 100, reason };
+  const activity = [{ ...event, checks }];
+  const html = renderConversationFeed(scope, { messages: [], activity }, { activitySearch: "warning" });
+  expect(renderConversationFeed(scope, { messages: [], activity }, { activitySearch: "passed" })).toContain("1 matching update");
+  expect(html).toMatch(/<dt>print [^]*Passed[^]*<code>proofs\/page.pdf<\/code> at <code>123abcde<\/code>/u);
+  expect(html).toMatch(/<dt>warning [^]*Passed[^]*No &lt;script&gt; tags.\n<code>bun test print.ts<\/code>/u);
+  expect(html.match(/tags\./gu)).toHaveLength(1);
+  const plain = renderConversationFeed(scope, { messages: [], activity: [event] });
+  expect(plain).not.toContain("<dt>");
+  expect(plain).toContain("\nwarning: No &lt;script&gt; tags.");
 });
 
 test("a comment-free archive keeps the two newest acceptances, closure and every available decision", () => {
@@ -163,7 +198,7 @@ test("a comment-free archive keeps the two newest acceptances, closure and every
     const epic = snapshot.epics.find(epic => epic.id === f.id)!;
     const data = { activity: readConversationActivity(f.db, f.id), messages: listConversation(f.db, f.id) };
     const html = renderConversationFeed({ epic, snapshot }, data);
-    expect(html).toMatch(/Closed the epic[^]*12\/13 → 13\/13 accepted[^]*Publish the teacher guide[^]*11\/13 → 12\/13 accepted[^]*Share a read-only copy/u);
+    expect(html).toMatch(/Closed the epic[^]*Publish the teacher guide[^]*12\/13 → 13\/13 accepted[^]*Share a read-only copy[^]*11\/13 → 12\/13 accepted/u);
     expect(html).toContain("No board messages are available");
     expect(html).toContain("Physical printers were not tested.");
     expect(html).toContain('data-pane="plan"');
@@ -175,7 +210,7 @@ test("a comment-free archive keeps the two newest acceptances, closure and every
     const find = (activitySearch: string): string => renderConversationFeed({ epic, snapshot: { tasks } }, data, { activitySearch });
     const results = find(" ReOpEnEd ");
     expect(results).toContain("2 matching updates");
-    expect(results).toMatch(/data-kind="reopen"[^]*Landscape printing[^]*data-revision="2"/u);
+    expect(results).toMatch(/data-kind="reopen"[^]*data-revision="2"[^]*Landscape printing/u);
     expect(results).toMatch(/data-kind="paused"[^]*Prerequisite/u);
     expect(results).toContain(`data-task-id="${f.ids.preview}"`);
     expect(results).not.toContain(f.ids.source);

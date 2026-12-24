@@ -12,6 +12,7 @@ export interface BoardStatusChange {
   readonly assignee?: string;
   readonly decision?: string;
   readonly criterion?: string;
+  readonly checks?: Readonly<Record<string, string>>;
   readonly reason: string | null;
   readonly relatedTaskId?: string;
   readonly submissionNumber?: number;
@@ -49,6 +50,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const changes: BoardStatusChange[] = [];
   const submissions = new Map(Object.entries(state.tasks).flatMap(([taskId, work]) => work.submissions
     .map((submission, index) => [submission.id, { taskId, number: index + 1, summary: submission.summary }] as const)));
+  const verdicts = new Map(Object.values(state.tasks).flatMap(work => work.verdicts.map(v => [v.submissionId, v] as const)));
   const latest = new Map<string, { number: number; action: string }>();
   const instructions = state.messages.filter(message => message.kind === "instruction" && message.sender === "board user" &&
     message.to === "lead" && message.from.startsWith("human/"));
@@ -74,6 +76,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     let reason: string | null = detail || null;
     let relatedTaskId = event.relatedTaskId;
     let assignee, decision, criterion, submissionNumber;
+    let checks: BoardStatusChange["checks"];
     if (taskId && ["submit", "review", "accept", "return"].includes(action)) {
       // Only the recorded submission ID identifies a particular revision.
       const [id, ...parts] = detail.split(" ");
@@ -87,6 +90,13 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
         if (decision === "request-changes") criterion = parts.shift();
       }
       reason = action === "submit" ? submission?.summary ?? null : parts.join(" ") || null;
+      // Only split a recorded verdict. Free text can also contain lines that look like checks.
+      const verdict = submission && verdicts.get(id!);
+      if (verdict?.checks && verdict.decision === action && verdict.reason === reason) {
+        checks = Object.fromEntries(Object.entries(verdict.checks)
+          .filter(([, check]) => action === "accept" || "fix" in check)
+          .map(([key, check]) => [key, "fix" in check ? check.fix : check.pass]));
+      }
       if (action === "accept") accepted.add(taskId);
     } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {
       // Reopening an unaccepted task or truncated history cannot identify an overturned approval.
@@ -131,6 +141,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     }
     changes.push({
       id, taskId, status, actor, createdAt, reason,
+      ...(checks && { checks }),
       ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
       ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
       ...(complete && (before !== completed() || previousTotal !== total) && {

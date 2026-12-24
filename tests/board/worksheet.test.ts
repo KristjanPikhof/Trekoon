@@ -87,6 +87,37 @@ test("review events have stable identities, original times, revision numbers and
   } finally { f.close(); }
 });
 
+test("activity separates fixes from passes by submission and redacts the contents of each check", async () => {
+  const plan = structuredClone(worksheetPlan);
+  plan.pilot.tasks.source!.criteria.push({ id: "warning", outcome: "A warning appears.", proof: "Check the empty set." });
+  const f = openWorksheetFixture({ plan });
+  try {
+    const task = "source";
+    const worker = f.worker(task);
+    f.call(worker, "claim");
+    const submit = () => String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary: "Chose a set.",
+      evidence: { result: "note: Compared sets.", warning: "note: Checked the empty set." },
+    } }).submission);
+    const result = { pass: "Both sets match." };
+    const first = submit();
+    f.call(f.lead, "verify", { task, ref: first, input: { submissionId: first,
+      checks: { result, warning: { fix: "Warn on an empty set." } } } });
+    const next = submit();
+    f.call(f.lead, "verify", { task, ref: next, input: { submissionId: next,
+      checks: { result, warning: { pass: "Warning shown. See /tmp/PRIVATE-MARKER/log.txt and token=PRIVATE-MARKER" } } } });
+    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture" });
+    const response = await handle(new Request(`http://board.test/api/epics/${f.id}/conversation`,
+      { headers: { authorization: "Bearer fixture" } }));
+    const { activity } = (await response.json()).data;
+    expect(JSON.stringify(activity)).not.toContain("PRIVATE-MARKER");
+    expect(activity.filter((e: { checks?: unknown }) => e.checks)).toMatchObject([
+      { status: "return", submissionNumber: 1, checks: { warning: "Warn on an empty set." } },
+      { status: "accept", submissionNumber: 2, checks: { result: result.pass, warning: "Warning shown. See [local file] and token=REDACTED" } },
+    ]);
+  } finally { f.close(); }
+});
+
 test("authenticated snapshots, stream and activity show public decisions but no private coordination", async () => {
   const f = openWorksheetFixture();
   const eventBus = createBoardEventBus();
