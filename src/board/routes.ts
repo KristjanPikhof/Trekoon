@@ -8,7 +8,7 @@ import { DomainError } from "../domain/types";
 import { PilotConflict, steerPilot } from "../pilot/messages";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
-import { publicBoardText } from "./public-text";
+import { publicBoardField } from "./public-text";
 import { readReviewEvidence } from "./review-evidence";
 import { buildBoardSnapshot, buildBoardSnapshotDelta, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
 
@@ -49,8 +49,7 @@ function compactIds(ids: readonly string[]): string[] {
 
 // Cover mutation echoes and conversation text as well as snapshot and stream frames.
 function boardJson(data: unknown): string {
-  return JSON.stringify(data, (_key, value: unknown) =>
-    typeof value === "string" ? publicBoardText(value) : value);
+  return JSON.stringify(data, publicBoardField);
 }
 
 function jsonResponse(status: number, data: unknown): Response {

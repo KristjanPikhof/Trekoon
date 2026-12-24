@@ -173,6 +173,37 @@ test("a verification return publishes one finding and no duplicate feedback arra
   } finally { f.close(); }
 });
 
+test("board responses redact criterion keys and sensitive check values without changing saved proof", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("closed");
+    const state = loadPilot(f.db, f.id)!.state;
+    const task = state.tasks[f.ids.source]!;
+    const secretId = "eyJheader.eyJbody.PRIVATE";
+    const verdict = task.verdicts[0]!;
+    verdict.checks = { result: { pass: "Visible" }, token: { pass: "PRIVATE" }, [secretId]: { pass: "OK" } };
+    verdict.reason = `result: Visible\ntoken: PRIVATE\n${secretId}: OK`;
+    state.history.find(e => e.task === f.ids.source && e.action === "accept")!.detail = verdict.submissionId + " " + verdict.reason;
+    task.submissions[0]!.evidence[secretId] = "note: Evidence";
+    state.featureProof![secretId] = "note: Closure";
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
+
+    const get = client(f);
+    const epic = "/api/epics/" + f.id;
+    for (const url of ["/api/snapshot", epic + "/conversation", epic + "/tasks/" + f.ids.source + "/reviews", epic + "/closure"]) {
+      const response = await get(url);
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).not.toContain("PRIVATE");
+      if (!url.endsWith("/closure")) {
+        expect(text).toContain("Visible");
+        expect(text).toContain("REDACTED");
+      }
+    }
+    expect(loadPilot(f.db, f.id)!.state.tasks[f.ids.source]!.verdicts[0]).toEqual(verdict);
+  } finally { f.close(); }
+});
+
 test("each reopened acceptance retains its own verdict and public reason, even across a second reversal", async () => {
   const f = openWorksheetFixture();
   try {
