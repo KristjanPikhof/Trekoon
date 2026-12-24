@@ -165,6 +165,20 @@ test("each satisfied dependency carries its own result, timestamp and task link"
   expect(html).toContain("Result for second");
 });
 
+test("subtask rows show the status and expand only the selected check", () => {
+  const subtasks = [
+    { id: "copy", title: "Check & print", status: "done", description: "Print two copies." },
+    { id: "send", title: "Send", status: "todo", description: "Share with the class." },
+  ];
+  const html = renderPilotTask(review, "epic", undefined, undefined, { subtasks, selectedSubtaskId: "copy" });
+  expect(html).toContain('data-review-subtask="copy" aria-expanded="true"');
+  expect(html).toContain("<span>Check &amp; print</span><small>Done</small>");
+  expect(html).toContain("Print two copies.");
+  expect(html).toContain('data-review-subtask="send" aria-expanded="false"');
+  expect(html).toContain("<small>To do</small>");
+  expect(html).not.toContain("Share with the class.");
+});
+
 test("an older review response never replaces the selected task's evidence", async () => {
   const pending: ((value: string) => void)[] = [];
   const api = { readTaskReviews: () => new Promise<string>(resolve => pending.push(resolve)) };

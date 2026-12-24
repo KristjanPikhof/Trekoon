@@ -1,3 +1,4 @@
+import { STATUS } from "../state/task-groups.js";
 import { frameIcon } from "./FrameIcon.js";
 import { buttonClasses, escapeHtml, prose, timestamp } from "./helpers.js";
 import { copyProofButton, readableProof, unavailableProof } from "./ReviewedDetail.js";
@@ -106,8 +107,11 @@ function related(task, tasks) {
     const source = tasks.find(item => item.id === dep.id);
     const accepted = dep.accepted && source?.submission && source.submission.id === dep.submissionId;
     return `<div class="task-relative">
-      <button type="button" class="task-link" data-task-id="${escapeHtml(dep.id)}" ${accepted ? `data-revision="${source.submissionNumber}"` : ""}>${escapeHtml(dep.title)}</button>
-      ${accepted ? `Accepted ${timestamp(source.submissionVerdict?.at)}` : "Waiting"}
+      <button type="button" data-task-id="${escapeHtml(dep.id)}" ${accepted ? `data-revision="${source.submissionNumber}"` : ""}>
+        ${frameIcon(accepted ? "checked" : "clock")}
+        <span>${escapeHtml(dep.title)}<small>${accepted ? `Accepted ${timestamp(source.submissionVerdict?.at)}` : "Waiting"}</small></span>
+        ${frameIcon("next")}
+      </button>
       ${dep.result ? `<p>Result · ${prose(dep.result)}</p>` : ""}
       ${dep.accessIssue ? `<p>${prose(dep.accessIssue)}</p>` : ""}
     </div>`;
@@ -120,8 +124,12 @@ function subtaskSection(task, subtasks, selectedId) {
     ${subtasks.map(sub => {
       const verification = task.subtaskVerifications?.[sub.id];
       const open = selectedId === sub.id;
-      return `<div class="task-relative"><button type="button" class="task-link" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}">
-        ${escapeHtml(sub.title)}</button> · ${escapeHtml(sub.status.replaceAll("_", " "))}
+      return `<div class="task-relative">
+        <button type="button" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}" data-state="${escapeHtml(sub.status)}">
+          ${frameIcon(sub.status === "done" ? "checked" : "circle")}
+          <span>${escapeHtml(sub.title)}</span><small>${escapeHtml(STATUS[sub.status] ?? sub.status)}</small>
+          ${frameIcon("chevron")}
+        </button>
         ${open ? `<div>${sub.description ? `<p>${prose(sub.description)}</p>` : ""}
         <p>${verification ? `Verified by ${escapeHtml(verification.actor)} · ${prose(verification.text)}` : "No verification recorded."}</p></div>` : ""}</div>`;
     }).join("")}</section>`;

@@ -72,7 +72,7 @@
 .task-row {flex-wrap: wrap; color: var(--text)}
 .task-row h4 {font-size: 15px; font-weight: 620; margin: 0}
 .task-byline {font-size: 12px; margin-block: 4px}
-.task-revision, .task-relative, .task-support, .task-criterion {border-top: 1px solid var(--line); padding-top: 15px; margin-top: 16px}
+.task-revision, .task-support, .task-criterion {border-top: 1px solid var(--line); padding-top: 15px; margin-top: 16px}
 .task-revision {scroll-margin-top: 18px}
 .task-revision:focus {outline: none}
 .task-revision:focus-visible > .task-row strong {outline: 2px solid var(--board-focus); outline-offset: 3px}
@@ -87,7 +87,16 @@
 .task-warning {color: var(--amber); margin-block: 12px}
 .task-review :is(.task-link, a) {min-height: 24px; padding: 0; color: var(--accent); font-size: 13px; font-weight: 510; text-align: left}
 .task-review .task-link:hover {text-decoration: underline}
-.task-review .task-relative .task-link {margin-right: 6px}
+.task-relative + .task-relative {border-top: 1px solid var(--line)}
+.task-relative button {
+  display: flex; align-items: center; gap: 10px; text-align: start; width: 100%; min-height: 46px;
+  padding: 10px 6px; border: 0; font-size: 13.5px; line-height: 1.45;
+}
+.task-relative button > span {flex: 1; min-width: 0; color: var(--text)}
+.task-relative small {display: block; font-size: 12px; font-weight: 450; color: var(--muted)}
+.task-relative :is([data-revision], [data-state="done"]) > svg:first-child {color: var(--green)}
+.task-relative [aria-expanded=true] > svg:last-child {transform: rotate(180deg)}
+.task-relative p {padding: 0 6px 10px 32px}
 .task-review [data-pilot-steer] {margin-top: 24px}
 [data-pilot-steer] label {display: block; padding-top: 6px; font-size: 13px; font-weight: 580; color: var(--text)}
 [data-pilot-steer] [data-pilot-focus="send"] {display: flex}
