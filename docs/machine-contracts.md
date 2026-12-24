@@ -115,12 +115,19 @@ trekoon --toon task list --status todo --limit 2
 trekoon --toon task list --status todo --limit 2 --cursor 2
 ```
 
-Rules:
+By default, `epic list`, `task list` and `subtask list` return up to 10
+items. They list `in_progress` first, then `todo`. Other statuses, when
+requested, share the last group. Within each group, older items come
+first, with ID as the tiebreaker.
 
-- `--cursor <n>` is offset-like pagination for `epic list`, `task list`, and
-  `subtask list`
-- Don't combine `--all` with `--cursor`
-- Page using `meta.pagination.hasMore` and `meta.pagination.nextCursor`
+Use `--cursor` as a zero-based offset. While `meta.pagination.hasMore` is
+true, pass `meta.pagination.nextCursor` to the same query. On the last
+page, `nextCursor` is `null`. To get all statuses in one response, use `--all` and omit
+`--cursor`, `--limit` and `--status`.
+
+Machine output also reports which defaults applied in `meta.defaults`,
+the effective filters in `meta.filters` and the page size and number
+returned in `meta.truncation`.
 
 ```text
 ok: true
@@ -189,12 +196,32 @@ data:
 
 With `--epic <id>`, a reviewed epic returns `epicId`, `goal`, `tasks` and `next`. For an earlier epic, `archivedEpic` identifies its saved status and blocked tasks. Use `--item <id>` to resolve a task or subtask to its parent epic.
 
-In an unscoped session, `suggestions` holds up to 3 priority-ranked next actions based on recovery
-state, sync status, and task readiness (replaces the removed `suggest`
-command; honors `--epic` scoping). `sync.git` carries `branchName` and
-`headSha` only. `next` descriptions are truncated to a one-line preview with
-`descriptionTruncated: true` when clipped; `session --item <id>` epic trees cap
-task/subtask descriptions at 200 characters the same way.
+In an unscoped session, `suggestions` lists up to three next actions based
+on recovery, sync and task readiness. `sync.git` contains only `branchName`
+and `headSha`.
+
+The `next` task and its subtasks show the first line of each description,
+up to 200 Unicode code points. A longer line ends in an ellipsis.
+`descriptionTruncated` is true if the preview omits text or a line break.
+The same limits apply to tasks and subtasks in an earlier epic's
+`session --item <epic-id>` tree.
+
+## Board history and proof
+
+The authenticated [board API](commands.md#board-api) exposes public history.
+Treat these fields as optional when reading older records.
+
+- In `conversation`, an activity entry can include `submissionNumber`,
+  `relatedTaskId`, `progress` and a `checks` map of criterion IDs to text.
+  Use the recorded submission number to open a revision. Gaps in the
+  history can leave the revision or progress unknown.
+- In task `reviews`, each round keeps the recorded review and lead verdict.
+  A structured verdict carries `checks` with `pass` or `fix` text and
+  `reason: null`. A linked reopening has `reopenedBy` with `actor`, `at`
+  and `reason`. `resolvedBy` gives the accepted submission number or `null`.
+- For task evidence and closure proof, download only when `status` is
+  `available` and use the returned `href`. Board responses mask sensitive
+  text and omit private criterion keys. The tracker keeps the original proof.
 
 ## Board question inbox and replies
 

@@ -229,6 +229,8 @@ Copying the reference sends no message.
 
 All endpoints require authentication. Use the returned `href` for available
 attachments. The server checks the recorded file again on each download.
+See [board history and proof](machine-contracts.md#board-history-and-proof)
+for the fields available to clients.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
