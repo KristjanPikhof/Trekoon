@@ -104,50 +104,25 @@ export function planStatusCascade(
   };
 }
 
+function taskCascadeScope(task: TaskTreeDetailed): StatusCascadeScopeNode[] {
+  return [
+    { kind: "task", id: task.id, parentId: task.epicId, status: task.status },
+    ...task.subtasks.map(({ id, taskId, status }): StatusCascadeScopeNode => ({
+      kind: "subtask", id, parentId: taskId, status,
+    })),
+  ];
+}
+
 export function collectStatusCascadeScope(
   reader: CascadePlannerReader,
   rootKind: StatusCascadeRootKind,
   rootId: string,
 ): StatusCascadeScopeNode[] {
-  if (rootKind === "task") {
-    const tree = reader.buildTaskTreeDetailed(rootId);
-    return [
-      {
-        kind: "task",
-        id: tree.id,
-        parentId: tree.epicId,
-        status: tree.status,
-      },
-      ...tree.subtasks.map((subtask) => ({
-        kind: "subtask" as const,
-        id: subtask.id,
-        parentId: subtask.taskId,
-        status: subtask.status,
-      })),
-    ];
-  }
-
-  const tree = reader.buildEpicTreeDetailed(rootId);
+  if (rootKind === "task") return taskCascadeScope(reader.buildTaskTreeDetailed(rootId));
+  const epic = reader.buildEpicTreeDetailed(rootId);
   return [
-    {
-      kind: "epic",
-      id: tree.id,
-      status: tree.status,
-    },
-    ...tree.tasks.flatMap((task) => [
-      {
-        kind: "task" as const,
-        id: task.id,
-        parentId: task.epicId,
-        status: task.status,
-      },
-      ...task.subtasks.map((subtask) => ({
-        kind: "subtask" as const,
-        id: subtask.id,
-        parentId: subtask.taskId,
-        status: subtask.status,
-      })),
-    ]),
+    { kind: "epic", id: epic.id, status: epic.status },
+    ...epic.tasks.flatMap(taskCascadeScope),
   ];
 }
 
