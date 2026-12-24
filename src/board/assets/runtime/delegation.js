@@ -41,6 +41,7 @@ export function createDelegation(rootElement, actions) {
 
     const mode = target.closest("[data-conversation-mode]");
     if (mode) { actions.thread.mode(mode.dataset.conversationMode); return; }
+    if (target.closest("[data-clear-activity-search]")) { actions.clearActivitySearch(); return; }
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }
     if (target.closest("[data-thread-reload]")) { actions.thread.refresh(); return; }
 

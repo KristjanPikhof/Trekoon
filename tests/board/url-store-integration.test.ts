@@ -251,6 +251,41 @@ describe("board URL/store integration", () => {
     cleanup();
   });
 
+  test("Back restores Activity and Board queries separately and cancels input for a different epic", async () => {
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    globalThis.document = createMockDocument();
+    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const model = createStore(createSnapshot());
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model, { beforeRestore: actions.cancelPendingSearch });
+    actions.openEpic("epic-1");
+    actions.updateSearch("Task 1");
+    actions.setPane("conversation");
+    actions.updateSearch("stale");
+    actions.updateSearch("Reopened & paused?");
+    actions.selectTask("task-1");
+    const results = browser.calls.at(-2)!;
+    expect(results.mode).toBe("replace");
+    expect(results.url).toContain("pane=activity&search=Task+1&activitySearch=Reopened+%26+paused%3F");
+    actions.openEpic("epic-2");
+    actions.setPane("conversation");
+    expect(model.store.activitySearch).toBe("");
+    actions.updateSearch("other");
+    window.location.hash = results.url.slice(results.url.indexOf("#"));
+    browser.emit("popstate");
+    await new Promise(resolve => setTimeout(resolve, 220));
+    expect(model.store).toMatchObject({ pane: "conversation", selectedTaskId: null, selectedEpicId: "epic-1",
+      search: "Task 1", activitySearch: "Reopened & paused?" });
+    actions.updateSearch("another");
+    actions.clearSearch();
+    expect(window.location.hash).toBe("#epic=epic-1&pane=activity&search=Task+1");
+    actions.setView("list");
+    expect(model.store.search).toBe("Task 1");
+    cleanup();
+  });
+
   test("Changed survives filters, windows, views and a deep-link reload until navigation out of the epic", () => {
     globalThis.document = createMockDocument();
     globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;

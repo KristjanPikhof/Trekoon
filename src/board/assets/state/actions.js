@@ -1,6 +1,6 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { boardOptions, revealTaskPatch } from "./task-groups.js";
-import { isValidTransition } from "./utils.js";
+import { isValidTransition, searchContext } from "./utils.js";
 
 function normalizeArray(value) {
   return Array.isArray(value) ? value : [];
@@ -123,19 +123,19 @@ export function createBoardActions(options) {
   };
 
   let searchTimer = null;
-  let pendingSearchValue = null;
+  let pendingSearch = null;
   let copyFeedbackTimer = null;
 
   const syncSearchInputToState = () => {
     const input = document.querySelector("#board-search-input");
     if (input instanceof HTMLInputElement) {
-      input.value = store.search;
+      input.value = searchContext(store).value;
     }
   };
 
   const cancelPendingSearch = (options = {}) => {
     const { syncInput = true } = options;
-    pendingSearchValue = null;
+    pendingSearch = null;
     if (searchTimer !== null) {
       clearTimeout(searchTimer);
       searchTimer = null;
@@ -179,13 +179,17 @@ export function createBoardActions(options) {
 
   const commitSearch = (nextSearch) => {
     cancelPendingSearch({ syncInput: false });
-    syncState({ search: nextSearch });
-    persist();
-    rerender();
+    transition(searchContext(store).activity ? { activitySearch: nextSearch, focusTaskId: null } : { search: nextSearch });
+  };
+
+  const flushSearch = () => {
+    if (!pendingSearch) return;
+    if (pendingSearch.scope !== searchContext(store).scope) cancelPendingSearch({ syncInput: false });
+    else commitSearch(pendingSearch.value);
   };
 
   const openEpic = (epicId) => {
-    if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+    flushSearch();
     transition({
       screen: "tasks",
       selectedEpicId: epicId || null,
@@ -210,15 +214,11 @@ export function createBoardActions(options) {
       rerender();
     },
     updateSearch(value) {
+      if (store.screen === "tasks" && store.pane === "plan") this.setPane("tools");
       const nextSearch = typeof value === "string" ? value : "";
       cancelPendingSearch({ syncInput: false });
-      pendingSearchValue = nextSearch;
-      searchTimer = setTimeout(() => {
-        if (pendingSearchValue !== nextSearch) {
-          return;
-        }
-        commitSearch(nextSearch);
-      }, 180);
+      pendingSearch = { scope: searchContext(store).scope, value: nextSearch };
+      searchTimer = setTimeout(flushSearch, 180);
     },
     clearSearch() {
       commitSearch("");
@@ -227,7 +227,7 @@ export function createBoardActions(options) {
     openEpic,
     selectEpic: openEpic,
     showEpics() {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      flushSearch();
       transition({
         screen: "epics",
         pane: "conversation",
@@ -238,11 +238,11 @@ export function createBoardActions(options) {
       });
     },
     setPane(pane, selection = {}) {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      flushSearch();
       transition({ pane, ...(pane === "archive" ? { screen: "epics" } : {}), ...selection });
     },
     setView(view) {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      flushSearch();
       transition({ view, pane: "tools" });
     },
     async copyEpicId(epicId) {
@@ -277,6 +277,7 @@ export function createBoardActions(options) {
       rerender();
     },
     selectTask(taskId, subtaskId = null, pane = store.pane, selectedRevision = null) {
+      flushSearch();
       const task = getTaskById(taskId);
       if (!task) {
         return;
@@ -463,7 +464,7 @@ export function createBoardActions(options) {
       }
 
       if (event.key === "Escape") {
-        if (activeElement?.id === "board-search-input" && pendingSearchValue !== null) {
+        if (activeElement?.id === "board-search-input" && pendingSearch !== null) {
           event.preventDefault();
           activeElement.value = "";
           this.clearSearch();

@@ -348,20 +348,19 @@ export async function bootBoard(appElement) {
       return true;
     }
 
-    function dismissSearch(boardState, activeElement) {
+    function dismissSearch(_boardState, activeElement) {
       const searchInput = document.querySelector("#board-search-input");
       if (!(searchInput instanceof HTMLInputElement)) {
         return false;
       }
 
-      const searchHasValue = boardState.search.trim().length > 0;
-      const pendingSearchHasValue = searchInput.value.trim().length > 0;
+      const searchHasValue = searchInput.value.trim().length > 0;
       const searchIsFocused = activeElement === searchInput;
-      if (!searchHasValue && !pendingSearchHasValue && !searchIsFocused) {
+      if (!searchHasValue && !searchIsFocused) {
         return false;
       }
 
-      if (searchHasValue || pendingSearchHasValue) {
+      if (searchHasValue) {
         searchInput.value = "";
         actions.clearSearch();
       }
@@ -477,9 +476,7 @@ export async function bootBoard(appElement) {
       thread.update(threadScope);
 
       restoreNavFocus?.()?.focus({ preventScroll: true });
-      const searchScope = showTasks ? boardState.selectedEpicId : pane;
-      const searchLabel = showTasks ? "Search tasks in this epic" : pane === "archive" ? "Search completed epics" : "Search epics";
-      boardSearch.update(slots.topbar.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
+      boardSearch.update(slots.topbar.querySelector("[data-search-host]"), store, searchFocused);
 
       subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen && !review ? {
         subtask: selectedSubtask, resetFormIds,
@@ -645,12 +642,8 @@ export async function bootBoard(appElement) {
         actions.selectTask(id, child, model.store.pane, revision);
         if (repeated && revision) taskModal.focusRevision(revision);
       },
-      updateSearch: (value) => {
-        if (model.store.screen === "tasks" && model.store.pane !== "tools") {
-          actions.setPane("tools");
-        }
-        actions.updateSearch(value);
-      },
+      updateSearch: (value) => actions.updateSearch(value),
+      clearActivitySearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input").focus(); },
       steerPilot: (epicId, taskId, revision, instruction) => api.steerPilot(epicId, taskId, revision, instruction),
       submitTaskForm: (id, data) => actions.submitTaskForm(id, data),
       submitSubtaskForm: (id, data) => actions.submitSubtaskForm(id, data),

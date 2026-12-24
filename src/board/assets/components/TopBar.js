@@ -1,3 +1,4 @@
+import { searchContext } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { epicStatus, progressText } from "./EpicsOverview.js";
@@ -93,7 +94,10 @@ export function createBoardSearch() {
   let lastValue;
   return {
     get focused() { return document.activeElement === input; },
-    update(host, scope, label, value, wasFocused) {
+    update(host, state, wasFocused) {
+      const { activity, scope, value } = searchContext(state);
+      const label = activity ? "Search activity" : state.screen === "tasks" ? "Search tasks in this epic"
+        : state.pane === "archive" ? "Search completed epics" : "Search epics";
       const sameScope = scope === lastScope;
       if (!host) {
         field.remove();
