@@ -1,6 +1,7 @@
 import { buttonClasses, escapeHtml, fieldClasses } from "./helpers.js";
 
-const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|\b[a-f\d]{7,64}\b|\b[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b)/gmu;
+// Match from the start of a path so slashes and hyphens cannot trigger repeated scans.
+const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|(?<![\w./-])[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b|\b[a-f\d]{7,64}\b)/gmu;
 
 export function prose(value) {
   return String(value).split(token).map((part, i) => i % 2

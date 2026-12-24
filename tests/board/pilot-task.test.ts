@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 // @ts-expect-error The browser asset modules are plain JavaScript.
-import { renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
+import { prose, renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
 // @ts-expect-error The browser asset modules are plain JavaScript.
 import { createReviewReader } from "../../src/board/assets/components/ReviewedDetail.js";
 
@@ -19,6 +19,13 @@ const first = {
 function render(rounds: object[], task: object = review, currentSubmissionNumber: number | null = rounds.length): string {
   return renderPilotTask(task, "epic", undefined, undefined, { history: { rounds, currentSubmissionNumber } });
 }
+
+test("long non-file tokens stay plain while paths, hashes and commands still render as code", () => {
+  const long = "test-ok/".repeat(16_384);
+  expect(prose(long + " ./proofs/page-one.pdf <check>")).toBe(long + " <code>./proofs/page-one.pdf</code> &lt;check&gt;");
+  expect(prose("abc12345/src/view.ts and deadbeef")).toBe("<code>abc12345/src/view.ts</code> and <code>deadbeef</code>");
+  expect(prose("bun test tests/board")).toBe("<code>bun test tests/board</code>");
+});
 
 test("all criteria, expected proof, submitted proof and gaps stay expanded and in order", () => {
   const html = render([first]);
