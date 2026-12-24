@@ -20,7 +20,7 @@ export function taskNavigation(task, visibleTasks) {
 
 function toolbar(task, epic, { previous, next }) {
   function arrow(id, label, icon) {
-    return `<button type="button" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
+    return `<button type="button" id="task-${icon}" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
   }
   return `${arrow(previous, "Previous", "previous")}${arrow(next, "Next", "next")}
     <span class="task-trail">${frameIcon("layers")}<strong>${escapeHtml(epic.title)}</strong><span>/</span>
@@ -56,13 +56,23 @@ export function createTaskModal() {
   const reviews = createReviewReader(() => render(props));
   let container, story, body, props, markup, navigation, pendingJump, hiddenPlace;
 
+  // Rotating a phone can reveal both panes without a tab click.
+  const hiddenPane = new ResizeObserver(([entry]) => {
+    if (entry.contentRect.height) {
+      hiddenPlace = null;
+      hiddenPane.disconnect();
+    }
+  });
+
   function pane(name, reset = false) {
     const split = container.querySelector(".task-split");
     if (!reset && split.dataset.pane === name) return;
     const outgoing = name === "activity" ? story : split.querySelector(".thread-feed");
     const restore = hiddenPlace;
     hiddenPlace = !reset && outgoing ? rememberParagraph(outgoing) : null;
+    hiddenPane.disconnect();
     split.dataset.pane = name;
+    if (hiddenPlace) hiddenPane.observe(outgoing);
     if (!reset) restore?.();
     for (const button of container.querySelectorAll("[data-task-pane]")) {
       button.setAttribute("aria-pressed", String(button.dataset.taskPane === name));
@@ -159,6 +169,7 @@ export function createTaskModal() {
       else if (props) {
         saveDraft();
         reviews.reset();
+        hiddenPane.disconnect();
         container.replaceChildren();
         props = body = story = markup = navigation = pendingJump = hiddenPlace = null;
       }
