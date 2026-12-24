@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createWorkspace } from "../../src/board/assets/components/Workspace.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
+import { taskNavigation } from "../../src/board/assets/components/TaskModal.js";
+// @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createTaskFollow } from "../../src/board/assets/runtime/task-follow.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
@@ -43,7 +45,13 @@ function sample(review = { required: true, decision: "approve", reviewer: "Quinn
     const ids = (view: string) => Array.from(html(view).matchAll(/data-task-id="([^"]+)"/g), match => match[1]);
     const board = ids("kanban");
     expect(ids("list")).toEqual(board);
-    expect(model.getBoardState().visibleTasks.map((task: { id: string }) => task.id)).toEqual(board);
+    const { visibleTasks } = model.getBoardState();
+    expect(visibleTasks.map((task: { id: string }) => task.id)).toEqual(board);
+    for (const [index, id] of board.entries()) {
+      expect(taskNavigation({ id }, visibleTasks)).toEqual({
+        previous: board[index - 1], next: board[index + 1], position: `Task ${index + 1} of ${board.length}`,
+      });
+    }
     expect(model.getBoardState().selectedEpic.progress).toMatchObject({ completed: 2, total: 12 });
     return board;
   }
@@ -169,6 +177,14 @@ describe("shared Board and List", () => {
       expect(model.store).toMatchObject({ search: "reopened", view, boardOptions: options, move: null });
     });
   }
+
+  test("removing the open task closes it without selecting a neighbor", () => {
+    const { model, actions } = sample();
+    actions.selectTask("t0");
+    const { snapshot } = model.store;
+    model.replaceSnapshot({ ...snapshot, tasks: snapshot.tasks.slice(1) });
+    expect(model.getBoardState()).toMatchObject({ taskModalOpen: false, selectedTaskId: null });
+  });
 
   test("a move cannot redirect focus from an unrelated task or open a dialog", () => {
     const { model, actions } = sample();

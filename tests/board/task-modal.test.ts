@@ -7,6 +7,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { preserveFormState } from "../../src/board/assets/components/Component.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { renderTaskSurface } from "../../src/board/assets/components/Inspector.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { taskNavigation } from "../../src/board/assets/components/TaskModal.js";
 
 type MockControl = {
   tagName: string;
@@ -270,6 +272,15 @@ describe("task detail review surface", () => {
     subtasks: task.subtasks,
     dependencies: [],
   };
+
+  test("a single result and a linked task outside the results have no neighbors", () => {
+    const only = taskNavigation(task, [task]);
+    expect(only).toEqual({ position: "Task 1 of 1", previous: undefined, next: undefined });
+    expect(renderTaskSurface({ task, epic, snapshot }, only.position)).toContain("Task 1 of 1");
+    for (const visible of [[], snapshot.tasks.slice(1)]) {
+      expect(taskNavigation(task, visible)).toEqual({ position: "Outside current results" });
+    }
+  });
 
   test("shows the board label while keeping the original status in the editor", () => {
     for (const [state, raw, prerequisite, label] of [

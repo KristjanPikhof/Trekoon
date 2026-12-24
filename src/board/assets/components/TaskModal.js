@@ -8,12 +8,21 @@ import { renderPilotTask } from "./PilotReview.js";
 import { createReviewReader } from "./ReviewedDetail.js";
 import { escapeHtml } from "./helpers.js";
 
-function toolbar(task, epic, index) {
-  function arrow(offset, label, icon) {
-    const id = epic.taskIds[index + offset];
+export function taskNavigation(task, visibleTasks) {
+  const index = visibleTasks.findIndex(item => item.id === task.id);
+  if (index < 0) return { position: "Outside current results" };
+  return {
+    position: `Task ${index + 1} of ${visibleTasks.length}`,
+    previous: visibleTasks[index - 1]?.id,
+    next: visibleTasks[index + 1]?.id,
+  };
+}
+
+function toolbar(task, epic, { previous, next }) {
+  function arrow(id, label, icon) {
     return `<button type="button" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
   }
-  return `${arrow(-1, "Previous", "previous")}${arrow(1, "Next", "next")}
+  return `${arrow(previous, "Previous", "previous")}${arrow(next, "Next", "next")}
     <span class="task-trail">${frameIcon("layers")}<strong>${escapeHtml(epic.title)}</strong><span>/</span>
       <span class="detail-title">${escapeHtml(task.title)}</span></span>`;
 }
@@ -101,8 +110,8 @@ export function createTaskModal() {
     }
     props = next;
     const { status: state } = taskPosition(epic, task, review);
-    const index = epic.taskIds.indexOf(task.id);
-    const bar = toolbar(task, epic, index);
+    const neighbors = taskNavigation(task, next.visibleTasks);
+    const bar = toolbar(task, epic, neighbors);
     const active = document.activeElement;
     const restore = !changed && container.contains(active) && rememberControl(active);
     if (navigation !== bar) {
@@ -114,7 +123,7 @@ export function createTaskModal() {
 
     const draft = drafts.get(task.id);
     const result = reviews.read(next.api, epic.id, review);
-    const html = renderTaskSurface(next) + (review
+    const html = renderTaskSurface(next, neighbors.position) + (review
       ? renderPilotTask(review, epic.id, next.notice, draft?.revision, {
         ...result, tasks: epic.pilot.tasks, subtasks: task.subtasks, selectedSubtaskId, isMutating: next.isMutating,
       }) : "");

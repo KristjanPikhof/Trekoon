@@ -461,6 +461,7 @@ export async function bootBoard(appElement) {
 
         taskModal.update(taskModalOpen ? {
           task: selectedTask, epic: boardState.selectedEpic, review, api, notice: store.notice, resetFormIds,
+          visibleTasks: boardState.visibleTasks,
           selectedRevision: boardState.selectedRevision, selectedSubtaskId: selectedSubtask?.id,
           snapshot: store.snapshot,
           isMutating: store.isMutating,

@@ -204,12 +204,12 @@ export function taskBadge(state) {
   return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(STATUS[state] || state)}</span>`;
 }
 
-function introduction(task, epic, state, index, review) {
+function introduction(task, epic, state, position, review) {
   const progress = epic.progress?.tasks[task.id];
   const owner = progress ? progress.owner : task.owner;
   const row = (icon, label, html) => `<div><dt>${frameIcon(icon)}${label}</dt><dd>${html}</dd></div>`;
   const description = task.description || review?.outcome;
-  return `<div class="task-index">${frameIcon("task")} Task ${index + 1} of ${epic.taskIds?.length || 1}</div>
+  return `<div class="task-index">${frameIcon("task")} ${escapeHtml(position)}</div>
     <h2 id="board-task-modal-title" tabindex="-1">${escapeHtml(task.title)}</h2>
     <dl class="task-meta">
       ${row("status", "Status", taskBadge(state))}
@@ -221,10 +221,10 @@ function introduction(task, epic, state, index, review) {
       .map((paragraph, i) => `<p data-reading-key="brief-${i}">${prose(paragraph)}</p>`).join("")}</section>` : ""}`;
 }
 
-export function renderTaskSurface(props) {
+export function renderTaskSurface(props, position) {
   const { task, epic, review, snapshot, isMutating = false } = props;
   const progress = epic.progress?.tasks[task.id];
-  const intro = introduction(task, epic, taskPosition(epic, task, review).status, epic.taskIds?.indexOf(task.id) ?? 0, review);
+  const intro = introduction(task, epic, taskPosition(epic, task, review).status, position, review);
   if (review) return intro;
   const waiting = progress?.unfinishedPrerequisiteIds ?? task.blockedBy.filter(id => lookupNode(snapshot, id)?.status !== "done");
   const holds = progress?.holds ?? [];
