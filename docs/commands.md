@@ -180,27 +180,44 @@ the epic in **All epics** and search for the task.
 
 ### Follow and review work
 
-Use **Board** or **List** to open a task. On a phone, switch between
-**Details** and **Activity** inside the task. The [board walkthrough](quickstart.md#follow-along-on-the-board)
-explains **Changed**, moved tasks and **Restore filters**.
+**Board** and **List** share a task search. The **Previous task** and
+**Next task** arrows follow the visible order. The counter skips hidden
+tasks and collapsed groups too. A direct task or revision link can still
+open a hidden task. It shows **Outside current results** with both arrows disabled.
+
+On a phone, **Needs attention** counts reopened, returned and paused tasks
+that match your board filters. Tap it to expand their groups and focus the
+first match. If hiding finished tasks leaves **Board** or **List** empty,
+choose **Show Accepted tasks** (**Show Done tasks** for ordinary work).
+The [board walkthrough](quickstart.md#follow-along-on-the-board) explains
+**Changed**, moved tasks and **Restore filters**.
+
+**Search activity** filters the epic's visible history, including decisions
+and messages. Try `reopened` to find a reversal and any tasks it paused.
+Open a task or revision, then use Back to return to the same search and
+position. The search leaves the conversation inside the task unfiltered.
 
 **Post comment** adds a note. **Ask a question** shows who can reply at
 their next check-in. To stop work and tell the lead why, use **Pause task
 and send instruction** when available. Agents use the [CLI](#pilot) for assignments,
 submissions, reviews and closure.
 
-For a reviewed task, open **Requirements & evidence** to compare submissions,
-reviewer decisions and lead checks. **Fixed in submission** links a returned
-finding to its accepted correction. **Overview** shows the lead's conclusion
-and integrated checks after closure. **Activity** retains the recorded history.
+Under **Requirements & evidence**, compare the independent review with the
+lead's decision. For returned work, read **Reason for return** beside the
+affected check. **Accepted → Reopened** preserves the original checks and
+shows why the lead reopened the task. **Fixed in submission** links a return
+or reopening to its accepted correction when recorded. After closure,
+**Overview** shows the lead's conclusion and integrated checks.
 
 Use **Download** for available evidence. The board only serves files recorded
 with a submission or closure under `.trekoon/evidence/` in this worktree.
 Use a relative path, for example `.trekoon/evidence/print/check.txt`.
 Choose a regular file of at most 16 MiB. Avoid hidden names, symbolic links
 and extra hard links. The board verifies the recorded checksum and withholds
-files that trigger its privacy checks. For a local file, ask the author for a shareable copy.
-**File missing or changed** means the board couldn't verify the recorded copy.
+files that trigger its privacy checks. **File missing or changed** means the
+board couldn't verify the recorded copy. For unavailable files, use
+**Copy reference** and ask the named author or lead for a shareable copy.
+Copying the reference sends no message.
 
 ### Board API
 
