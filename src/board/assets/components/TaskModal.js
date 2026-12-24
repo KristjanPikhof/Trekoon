@@ -40,7 +40,7 @@ function shell() {
         <button type="button" data-task-pane="activity" aria-pressed="false">Activity</button>
       </nav>
       <div class="task-split">
-        <section class="task-story" aria-label="Task details" data-scroll-surface="task-modal" data-board-scroll="task-story">
+        <section class="task-story" aria-label="Task details">
           <div class="task-content"></div>
         </section>
         <section class="task-conversation" aria-label="Task activity">
