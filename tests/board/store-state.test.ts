@@ -66,7 +66,9 @@ describe("board state store reconciliation", () => {
       const away = () => model.syncState({ selectedEpicId: f.ordinary.id });
       const back = () => model.syncState({ selectedEpicId: f.id });
       const refresh = () => model.applySnapshotDelta(buildBoardSnapshotDelta(domain, { epicIds: [f.id] }));
+      model.syncState({ pane: "conversation", search: "teacher", activitySearch: "Reopened" });
       away();
+      expect(model.store.activitySearch).toBe("");
       f.advanceTo("recovered");
       replyToConversation(f.db, f.cwd, { epicId: f.id, replyTo: question.id, text: "PUBLIC ANSWER", requestId: "r" },
         { kind: "owner", name: "Aya" });
@@ -74,9 +76,11 @@ describe("board state store reconciliation", () => {
       expect(model.store.changedTaskIds.size).toBe(0);
       const changes = f.db.query("SELECT total_changes()").get();
       const visit = back();
+      expect(visit).toMatchObject({ search: "teacher", activitySearch: "Reopened" });
       expect(visit.visitCompleted).toBe(6);
       expect(visit.selectedEpic.progress.completed).toBe(6);
       expect(visit.changedTaskIds).toEqual(new Set([f.ids.preview, f.ids.export, f.ids.save]));
+      expect(model.syncState({ activitySearch: "" }).changedTaskIds).toEqual(visit.changedTaskIds);
       away();
       expect(back().changedTaskIds.size).toBe(0);
       expect(f.db.query("SELECT total_changes()").get()).toEqual(changes);

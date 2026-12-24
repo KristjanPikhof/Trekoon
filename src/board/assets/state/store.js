@@ -97,6 +97,7 @@ export function orderEpicsNewestFirst(epics) {
  * @property {boolean} taskModalOpen
  * @property {boolean} subtaskModalOpen
  * @property {string} search
+ * @property {string} activitySearch
  * @property {object[]} visibleTasks
  * @property {object[]} taskGroups
  * @property {number} hiddenFinished
@@ -179,6 +180,7 @@ function deriveBoardState(state) {
     visitTotal: state.visitTotal,
     view: state.view,
     search: state.search,
+    activitySearch: state.activitySearch,
     taskGroups,
     hiddenFinished,
     visibleTasks: taskGroups.flatMap(group => group.collapsed ? [] : group.items.map(item => item.task)),
@@ -205,6 +207,7 @@ function reconcileBoardState(state) {
     selectedRevision: derived.selectedRevision,
     selectedEpicId: derived.selectedEpicId,
     search: state.search,
+    activitySearch: derived.screen === "tasks" ? state.activitySearch : "",
     view: VIEW_MODES.includes(state.view) ? state.view : "kanban",
     selectedTaskId: derived.selectedTaskId,
     selectedSubtaskId: derived.selectedSubtaskId,
@@ -244,6 +247,7 @@ export function createStore(initialSnapshot) {
   function epicContext(id) {
     return contexts.get(id) ?? {
       search: "",
+      activitySearch: "",
       view: "kanban",
       boardOptions: boardOptions(preferences.get(id)?.boardOptions),
     };
@@ -305,7 +309,7 @@ export function createStore(initialSnapshot) {
     if (previousEpic !== nextEpic) {
       if (previousEpic) {
         const { search, view, boardOptions } = state.move?.prior ?? state;
-        contexts.set(previousEpic, { search, view, boardOptions });
+        contexts.set(previousEpic, { search, activitySearch: state.activitySearch, view, boardOptions });
       }
       reconciled.move = null;
       state.notesPanelOpen = false;
@@ -314,6 +318,7 @@ export function createStore(initialSnapshot) {
         // Explicit URL fields win over the context from a previous visit.
         const context = epicContext(nextEpic);
         reconciled.search = patch.search ?? context.search;
+        reconciled.activitySearch = patch.activitySearch ?? context.activitySearch;
         reconciled.view = patch.view === undefined ? context.view : reconciled.view;
         reconciled.boardOptions = context.boardOptions;
       }
