@@ -58,7 +58,9 @@
 .detail-badge[data-state="review"] {--tone: var(--accent)}
 .detail-badge:is([data-state="done"],[data-state="accepted"],.pass), .proof-line.pass {--tone: var(--green)}
 .detail-badge:is([data-state="returned"],[data-state="reopened"],.issue), .proof-line.issue {--tone: var(--red)}
-.detail-brief p {font-size: 15px; line-height: 1.6; margin-bottom: 16px; white-space: pre-wrap}
+.detail-brief {display: grid; gap: 18px; font-size: 14.5px; line-height: 1.6}
+.detail-brief h3 {margin-bottom: 4px; font-size: 14px; font-weight: 630}
+.detail-brief p {white-space: pre-wrap; color: color-mix(in srgb, var(--text) 80%, var(--muted))}
 .task-content code {
   padding: 2px 4px; background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-radius: 4px;

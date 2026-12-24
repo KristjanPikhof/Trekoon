@@ -205,6 +205,28 @@ export function taskBadge(state) {
   return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(STATUS[state] || state)}</span>`;
 }
 
+function workBrief(description) {
+  const sections = [];
+  let current;
+  for (const line of description.trim().split(/\r?\n/u)) {
+    if (!line.trim()) {
+      current = null;
+      continue;
+    }
+    // A short label starts a section, even when the author used a single newline.
+    const label = line.match(/^([\p{L}][\p{L}\p{N} &()/-]{0,32}):(?:[ \t]+|$)/u);
+    if (label || !current) {
+      current = { title: label?.[1], text: label ? line.slice(label[0].length) : line };
+      sections.push(current);
+    } else {
+      current.text += (current.text ? "\n" : "") + line;
+    }
+  }
+  return sections.map(({ title, text }, i) => `<div data-reading-key="brief-${i}">
+    ${title ? `<h3>${escapeHtml(title)}</h3>` : ""}
+    <p>${prose(text)}</p></div>`).join("");
+}
+
 function introduction(task, epic, state, position, review) {
   const progress = epic.progress?.tasks[task.id];
   const owner = progress ? progress.owner : task.owner;
@@ -218,8 +240,7 @@ function introduction(task, epic, state, position, review) {
       ${row("clock", "Updated", timestamp(progress?.updatedAt || task.updatedAt))}
       ${review?.review?.reviewer ? row("person", "Reviewer", escapeHtml(review.review.reviewer)) : ""}
     </dl>
-    ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${description.trim().split(/\n\s*\n/u)
-      .map((paragraph, i) => `<p data-reading-key="brief-${i}">${prose(paragraph)}</p>`).join("")}</section>` : ""}`;
+    ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${workBrief(description)}</section>` : ""}`;
 }
 
 export function renderTaskSurface(props, position) {

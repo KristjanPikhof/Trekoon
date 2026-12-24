@@ -311,6 +311,19 @@ describe("task detail review surface", () => {
     expect(editIndex).toBeGreaterThan(subtasksIndex);
   });
 
+  test("separates labeled brief sections without splitting paths or ordinary continuation lines", () => {
+    const description = "Check the printout.\r\nRead first: GUIDE.md\r\nhttps://example.test/a\nAt 12:30 bring <copies>.\n\n"
+      + "Scope & limits:\nOnly the preview.\nVerify: bun test print.ts";
+    const html = renderTaskSurface({ task: { ...task, description }, epic, snapshot, review: {} });
+    expect(html.match(/data-reading-key="brief-\d+"/gu)).toHaveLength(4);
+    expect(html).toContain("<h3>Read first</h3>");
+    expect(html).toContain("<code>GUIDE.md</code>\nhttps://example.test/a\nAt 12:30 bring &lt;copies&gt;.");
+    expect(html).toContain("<h3>Scope &amp; limits</h3>");
+    expect(html).toContain("<p>Only the preview.</p>");
+    expect(html).toContain("<h3>Verify</h3>");
+    expect(html).toContain("<code>bun test print.ts</code>");
+  });
+
   test("keeps status correction fast while the full editor is collapsed", () => {
     const html = renderTaskSurface({ task, epic, snapshot });
 
