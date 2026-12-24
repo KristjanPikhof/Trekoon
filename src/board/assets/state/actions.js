@@ -2,42 +2,24 @@ import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { boardOptions, revealTaskPatch } from "./task-groups.js";
 import { isValidTransition, searchContext } from "./utils.js";
 
-function normalizeArray(value) {
-  return Array.isArray(value) ? value : [];
-}
+// The mutation queue supplies a clone of the normalized board snapshot.
+function updateInSnapshot(snapshot, collection, id, updates, normalizeSnapshot) {
+  const item = snapshot[collection].find(candidate => candidate.id === id);
+  if (!item) return snapshot;
 
-export function updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot) {
-  const task = snapshot.tasks.find((candidate) => candidate.id === taskId);
-  if (!task) {
-    return snapshot;
-  }
-
-  if (updates.title !== undefined) task.title = updates.title;
-  if (updates.description !== undefined) task.description = updates.description;
-  if (updates.status !== undefined) task.status = updates.status;
-  task.updatedAt = Date.now();
-  return normalizeSnapshot(snapshot);
-}
-
-export function updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeSnapshot) {
-  const subtask = snapshot.subtasks.find((candidate) => candidate.id === subtaskId);
-  if (!subtask) {
-    return snapshot;
-  }
-
-  if (updates.title !== undefined) subtask.title = updates.title;
-  if (updates.description !== undefined) subtask.description = updates.description;
-  if (updates.status !== undefined) subtask.status = updates.status;
-  subtask.updatedAt = Date.now();
+  if (updates.title !== undefined) item.title = updates.title;
+  if (updates.description !== undefined) item.description = updates.description;
+  if (updates.status !== undefined) item.status = updates.status;
+  item.updatedAt = Date.now();
   return normalizeSnapshot(snapshot);
 }
 
 export function addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot, optimisticId = null) {
-  const duplicate = normalizeArray(snapshot.dependencies).some(
+  const duplicate = snapshot.dependencies.some(
     (dependency) => dependency.sourceId === sourceId && dependency.dependsOnId === dependsOnId,
   );
   if (!duplicate) {
-    normalizeArray(snapshot.dependencies).push({
+    snapshot.dependencies.push({
       id: optimisticId ?? crypto.randomUUID(),
       sourceId,
       sourceKind: snapshot.subtasks.some((subtask) => subtask.id === sourceId) ? "subtask" : "task",
@@ -51,14 +33,14 @@ export function addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normali
 }
 
 export function removeDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot) {
-  snapshot.dependencies = normalizeArray(snapshot.dependencies).filter(
+  snapshot.dependencies = snapshot.dependencies.filter(
     (dependency) => !(dependency.sourceId === sourceId && dependency.dependsOnId === dependsOnId),
   );
   return normalizeSnapshot(snapshot);
 }
 
 export function createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, optimisticId = null) {
-  normalizeArray(snapshot.subtasks).push({
+  snapshot.subtasks.push({
     id: optimisticId ?? crypto.randomUUID(),
     taskId: input.taskId,
     title: input.title,
@@ -71,8 +53,8 @@ export function createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, opti
 }
 
 export function deleteSubtaskInSnapshot(snapshot, subtaskId, normalizeSnapshot) {
-  snapshot.subtasks = normalizeArray(snapshot.subtasks).filter((candidate) => candidate.id !== subtaskId);
-  snapshot.dependencies = normalizeArray(snapshot.dependencies).filter(
+  snapshot.subtasks = snapshot.subtasks.filter((candidate) => candidate.id !== subtaskId);
+  snapshot.dependencies = snapshot.dependencies.filter(
     (dependency) => dependency.sourceId !== subtaskId && dependency.dependsOnId !== subtaskId,
   );
   return normalizeSnapshot(snapshot);
@@ -316,7 +298,7 @@ export function createBoardActions(options) {
       api.patchTask(
         taskId,
         updates,
-        (snapshot) => updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot),
+        (snapshot) => updateInSnapshot(snapshot, "tasks", taskId, updates, normalizeSnapshot),
         "form:" + (formData.get("__form_id") || "task-edit:" + taskId),
       );
     },
@@ -327,7 +309,7 @@ export function createBoardActions(options) {
       api.patchSubtask(
         subtaskId,
         updates,
-        (snapshot) => updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeSnapshot),
+        (snapshot) => updateInSnapshot(snapshot, "subtasks", subtaskId, updates, normalizeSnapshot),
         "subtask:" + subtaskId,
       );
     },
@@ -407,7 +389,7 @@ export function createBoardActions(options) {
       api.patchTask(
         taskId,
         { status: nextStatus },
-        (snapshot) => updateTaskInSnapshot(snapshot, taskId, { status: nextStatus }, normalizeSnapshot),
+        (snapshot) => updateInSnapshot(snapshot, "tasks", taskId, { status: nextStatus }, normalizeSnapshot),
       );
     },
     changeEpicStatus(epicId, newStatus) {
