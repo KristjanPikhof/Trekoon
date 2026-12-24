@@ -4,6 +4,8 @@ import { prose } from "./PilotReview.js";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const TASK_UNAVAILABLE = "Task unavailable";
+const NO_INSTRUCTION = "No return instruction was recorded.";
 const ROUTINE = new Set(["assign", "self", "claim", "reviewer", "inherited assignment", "verified subtask", "delivered"]);
 const ACTIONS = {
   assign: "Assigned", self: "Self-assigned", claim: "Started work", reviewer: "Assigned reviewer",
@@ -21,12 +23,11 @@ function time(at) {
 }
 
 function taskLink(task, key, label = task?.title) {
-  if (!task) return '<span class="thread-note">Task unavailable</span>';
+  if (!task) return `<span class="thread-note">${TASK_UNAVAILABLE}</span>`;
   return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-thread-link="${escapeHtml(key)}">${escapeHtml(label)} <span aria-hidden="true">↗</span></button>`;
 }
 
 function revisionLink(task, key, revision) {
-  if (!task || !Number.isSafeInteger(revision) || revision < 1) return "";
   return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
     aria-label="Revision ${revision} of ${escapeHtml(task.title)}"><code>Revision ${revision}</code> <span aria-hidden="true">↗</span></button>`;
 }
@@ -37,7 +38,7 @@ function entryText(entry, body, result) {
       `<dt>${escapeHtml(id)} <span class="thread-note">${result}</span></dt><dd class="thread-text">${prose(text)}</dd>`).join("")}</dl>`;
   }
   if (body) return `<p class="thread-text">${entry.kind ? escapeHtml(body) : prose(body)}</p>`;
-  return entry.status === "return" ? '<p class="thread-note">No return instruction was recorded.</p>' : "";
+  return entry.status === "return" ? `<p class="thread-note">${NO_INSTRUCTION}</p>` : "";
 }
 
 function address(message, reply, scope) {
@@ -77,12 +78,23 @@ function entryHtml(entry, context) {
   const body = entry.text || pause || entry.reason || (closed && closure.observed);
   const label = ACTIONS[action] || action;
   const result = entry.checks && (status === "accept" ? "Passed" : "Needs correction");
-  // Match only the public words on this entry, never task descriptions or internal identifiers.
-  if (context.query && ![name, role, label, result, entry.assignee, note, body, task?.title,
-    related?.title, submissionNumber && `Revision ${submissionNumber}`]
-    .some(field => field && field.toLowerCase().includes(context.query))) return "";
+  const hasRevision = task && Number.isSafeInteger(submissionNumber) && submissionNumber > 0;
+  const count = progress && `${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted`;
   const earlier = submissionNumber && (submissionNumber < revisions.get(taskId) ||
     (superseded.has(taskId) && ["submit", "review", "accept", "return"].includes(status)));
+  if (context.query) {
+    // Match the visible check rows or pause link instead of the underlying event reason.
+    const fields = [name, role, label, entry.assignee, note, count, earlier && "Earlier revision",
+      hasRevision && `Revision ${submissionNumber}`, closed && "View closure evidence",
+      taskId ? task?.title ?? TASK_UNAVAILABLE : kind && "Epic"];
+    if (entry.relatedTaskId) fields.push("Prerequisite", pause ?? related?.title ?? TASK_UNAVAILABLE);
+    if (!pause && result) {
+      for (const [id, text] of Object.entries(entry.checks)) fields.push(`${id} ${result}`, text);
+    } else if (!pause) {
+      fields.push(body || (status === "return" && NO_INSTRUCTION));
+    }
+    if (!fields.some(field => field && field.toLowerCase().includes(context.query))) return "";
+  }
   return `<article class="thread-entry" data-${kind ? "message" : "event"}-id="${escapeHtml(entry.id)}" data-kind="${escapeHtml(action)}" tabindex="-1">
     <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(name || "")[0]?.toUpperCase() || "•")}</span>
     <div class="thread-words">
@@ -91,10 +103,10 @@ function entryHtml(entry, context) {
       ${name ? `<strong>${escapeHtml(name)}</strong>` : ""}
       ${role && name !== role ? `<span class="thread-note">${role}</span>` : ""}
       <span class="thread-tag">${escapeHtml(label)}</span>
-      ${revisionLink(task, entry.id, submissionNumber)}
+      ${hasRevision ? revisionLink(task, entry.id, submissionNumber) : ""}
       ${!taskId && kind ? '<span class="thread-note">Epic</span>' : ""}
       ${entry.assignee ? escapeHtml(entry.assignee) : ""}
-      ${progress ? `<span class="thread-count">${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted</span>` : ""}
+      ${count ? `<span class="thread-count">${count}</span>` : ""}
       ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}
       ${time(createdAt)}</div>
       ${note ? `<p class="thread-note">${escapeHtml(note)}</p>` : ""}

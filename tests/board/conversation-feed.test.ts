@@ -87,6 +87,28 @@ test("a foreign message and another epic’s task events cannot enter search res
   expect(renderConversationFeed({ ...scope, snapshot }, data, { activitySearch: "pause" })).toContain("No matching activity");
 });
 
+test("Activity matches displayed links, revision labels and progress without indexing hidden fields", () => {
+  const task = { id: "t", epicId: "e", title: "Test door", description: "Private brief" };
+  const epic = { ...scope.epic, pilot: { tasks: [{ id: "t", submissionNumber: 2 }] } };
+  const activity = [
+    { id: "pause", status: "paused", taskId: "t", relatedTaskId: "dep", createdAt: 3, reason: "Hidden instruction" },
+    { id: "first", status: "accept", taskId: "t", submissionNumber: 1, createdAt: 2,
+      progress: { before: 3, previousTotal: 6, after: 4, total: 7 }, checks: { print: "Fits A4." }, reason: "Flattened text" },
+    { id: "gone", status: "return", taskId: "removed-id", submissionNumber: 9, createdAt: 1 },
+  ];
+  const snapshot = { tasks: [task, { ...task, id: "dep", title: "Fit lock" }] };
+  const find = (activitySearch: string): string =>
+    renderConversationFeed({ epic, snapshot }, { messages: [], activity }, { activitySearch });
+  expect(find("Prerequisite")).toContain('data-event-id="pause"');
+  for (const query of ["Earlier revision", "Revision 1", "3/6 → 4/7 accepted", "print Passed", "fits a4"]) {
+    expect(find(query)).toContain('data-event-id="first"');
+  }
+  for (const query of ["Task unavailable", "No return instruction"]) expect(find(query)).toContain('data-event-id="gone"');
+  for (const query of ["removed-id", "Revision 9", "Hidden instruction", "Private brief", "Flattened text"]) {
+    expect(find(query)).toContain("No matching activity");
+  }
+});
+
 test("a question on a removed task preserves its original address and explains lead fallback", () => {
   const question = { ...original, kind: "question", recipientKind: "owner", recipient: "Tom" };
   const html = renderConversationFeed(scope, { messages: [question], activity: [] });
