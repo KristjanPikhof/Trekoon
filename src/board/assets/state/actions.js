@@ -224,6 +224,7 @@ export function createBoardActions(options) {
       commitSearch("");
     },
     cancelPendingSearch,
+    flushSearch,
     openEpic,
     selectEpic: openEpic,
     showEpics() {
@@ -450,20 +451,19 @@ export function createBoardActions(options) {
       transition({ ...(restore && store.move?.prior), move: null });
     },
     handleKeydown(event) {
-      const boardState = getBoardState();
       const activeElement = document.activeElement;
       const tagName = activeElement?.tagName?.toLowerCase();
       const isTypingTarget = tagName === "input" || tagName === "textarea" || tagName === "select";
-      const visibleTasks = boardState.visibleTasks;
-      const currentIndex = visibleTasks.findIndex((task) => task.id === boardState.selectedTaskId);
+      const key = event.key.toLowerCase();
 
-      if (searchFocusKeys.has(event.key.toLowerCase()) && activeElement?.id !== "board-search-input" && !isTypingTarget) {
+      if (searchFocusKeys.has(key) && activeElement?.id !== "board-search-input" && !isTypingTarget) {
         event.preventDefault();
         focusSearch?.(activeElement);
         return;
       }
 
       if (event.key === "Escape") {
+        const boardState = getBoardState();
         if (activeElement?.id === "board-search-input" && pendingSearch !== null) {
           event.preventDefault();
           activeElement.value = "";
@@ -508,42 +508,23 @@ export function createBoardActions(options) {
         return;
       }
 
-      if (hasOpenOverlay?.()) {
-        return;
-      }
+      if (hasOpenOverlay?.() || store.screen !== "tasks" || store.pane !== "tools" || isTypingTarget) return;
+      if (!["j", "k", "arrowdown", "arrowup", "enter"].includes(key)) return;
+      // Let native controls handle Enter before a pending search can replace them.
+      if (key === "enter" && activeElement?.closest?.("button, a[href], summary")) return;
 
-      if (boardState.pane && boardState.pane !== "tools") return;
-      if (boardState.screen !== "tasks" || isTypingTarget || visibleTasks.length === 0) {
-        return;
-      }
-
-      if (event.key.toLowerCase() === "j" || event.key === "ArrowDown") {
-        event.preventDefault();
-        const nextTask = visibleTasks[Math.min(currentIndex + 1, visibleTasks.length - 1)] ?? visibleTasks[0];
-        this.selectTask(nextTask.id);
-        return;
-      }
-
-      if (event.key.toLowerCase() === "k" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const previousTask = visibleTasks[Math.max(currentIndex - 1, 0)] ?? visibleTasks[0];
-        this.selectTask(previousTask.id);
-        return;
-      }
-
-      // Native controls handle Enter themselves, including the task button that restores focus on close.
-      if (event.key === "Enter" && activeElement?.closest?.("button, a[href], summary")) return;
-
-      if (event.key === "Enter" && currentIndex >= 0) {
-        event.preventDefault();
+      flushSearch();
+      const { visibleTasks, selectedTaskId } = getBoardState();
+      if (!visibleTasks.length) return;
+      const current = visibleTasks.findIndex(task => task.id === selectedTaskId);
+      event.preventDefault();
+      if (key === "enter" && current >= 0) {
         focusTaskDetail?.();
         return;
       }
-
-      if (event.key === "Enter" && currentIndex === -1 && visibleTasks[0]) {
-        event.preventDefault();
-        this.selectTask(visibleTasks[0].id);
-      }
+      const previous = key === "k" || key === "arrowup";
+      const index = previous ? Math.max(current - 1, 0) : Math.min(current + 1, visibleTasks.length - 1);
+      this.selectTask(visibleTasks[index].id);
     },
   };
 }

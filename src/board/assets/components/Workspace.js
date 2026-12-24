@@ -121,6 +121,7 @@ export function createWorkspace() {
       return this;
     },
     jumpToAttention(model, actions) {
+      actions.flushSearch();
       const needs = item => item.needsAttention;
       const affected = model.getBoardState().taskGroups.filter(group => group.items.some(needs));
       const first = affected[0]?.items.find(needs);

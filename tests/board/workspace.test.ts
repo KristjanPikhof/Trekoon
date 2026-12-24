@@ -145,6 +145,30 @@ describe("shared Board and List", () => {
     expect(html("kanban")).not.toContain("data-jump-attention");
   });
 
+  test("Needs attention expands and focuses only groups matching the pending search", () => {
+    const { actions, model } = sample();
+    actions.setBoardOption("group", "detailed");
+    actions.toggleBoardGroup("detailed:reopened");
+    actions.toggleBoardGroup("detailed:paused");
+    const focused: string[] = [];
+    const workspace = createWorkspace().mount({
+      querySelector: (selector: string) => ({ focus() { focused.push(selector); }, scrollIntoView() {} }),
+    });
+    const css = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+    try {
+      Object.assign(globalThis, { CSS: { escape: String } });
+      actions.updateSearch("Grade the work");
+      workspace.jumpToAttention(model, actions);
+      expect(model.store.boardOptions.collapsed).toEqual(["detailed:reopened"]);
+      actions.updateSearch("missing");
+      workspace.jumpToAttention(model, actions);
+      expect(focused).toEqual(['[data-task-id="t1"]']);
+    } finally {
+      if (css) Object.defineProperty(globalThis, "CSS", css);
+      else Reflect.deleteProperty(globalThis, "CSS");
+    }
+  });
+
   test("explains only finished tasks that would otherwise match", () => {
     const { actions, html, model } = sample();
     actions.setBoardOption("hideAccepted", true);

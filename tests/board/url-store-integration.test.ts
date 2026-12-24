@@ -436,6 +436,27 @@ describe("board URL/store integration", () => {
     cleanup();
   });
 
+  test("keyboard navigation uses the pending results, including transitions to and from no matches", () => {
+    globalThis.document = createMockDocument();
+    globalThis.localStorage = createMockStorage() as Storage;
+    const snapshot = createSnapshot();
+    snapshot.tasks[1]!.epicId = "epic-1";
+    const model = createStore(snapshot);
+    const actions = createActions(model);
+    actions.openEpic("epic-1");
+    const press = (key: string) => actions.handleKeydown({ key, preventDefault() {} });
+    for (const key of ["ArrowDown", "ArrowUp", "j", "k", "Enter"]) {
+      actions.updateSearch("Task 2");
+      press(key);
+      expect(model.store.selectedTaskId).toBe("task-2");
+      actions.closeTask();
+      actions.updateSearch("missing");
+      press(key);
+      expect(model.store.taskModalOpen).toBe(false);
+      expect(model.getBoardState().visibleTasks).toEqual([]);
+    }
+  });
+
   test("debounced search does not steal focus back after blur", async () => {
     const searchInput = createMockSearchInput();
     let focusCalls = 0;
