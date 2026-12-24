@@ -457,6 +457,7 @@ export async function bootBoard(appElement) {
           selectedTask,
           store,
           taskGroups: boardState.taskGroups,
+          hiddenFinished: boardState.hiddenFinished,
         });
 
         taskModal.update(taskModalOpen ? {
@@ -661,6 +662,7 @@ export async function bootBoard(appElement) {
       changeEpicStatus: (epicId, status) => actions.changeEpicStatus(epicId, status),
       setBoardOption: (key, value) => actions.setBoardOption(key, value),
       toggleBoardGroup: (key) => actions.toggleBoardGroup(key),
+      jumpToAttention: () => workspace.jumpToAttention(model, actions),
       resetTaskFilter: () => actions.resetTaskFilter(),
       moveAction: kind => follow.handle(kind, actions),
       handleKeydown: (event) => { if (!slots.drawer.open) actions.handleKeydown(event); },

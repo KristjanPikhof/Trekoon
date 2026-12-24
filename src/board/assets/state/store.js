@@ -99,6 +99,7 @@ export function orderEpicsNewestFirst(epics) {
  * @property {string} search
  * @property {object[]} visibleTasks
  * @property {object[]} taskGroups
+ * @property {number} hiddenFinished
  */
 
 /**
@@ -168,7 +169,7 @@ function resolveSelection(state) {
 
 function deriveBoardState(state) {
   const selection = resolveSelection(state);
-  const taskGroups = groupTasks(state, selection.selectedEpic);
+  const { taskGroups, hiddenFinished } = groupTasks(state, selection.selectedEpic);
   return {
     ...selection,
     changedTaskIds: state.changedTaskIds,
@@ -179,6 +180,7 @@ function deriveBoardState(state) {
     view: state.view,
     search: state.search,
     taskGroups,
+    hiddenFinished,
     visibleTasks: taskGroups.flatMap(group => group.collapsed ? [] : group.items.map(item => item.task)),
   };
 }

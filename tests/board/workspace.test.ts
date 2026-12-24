@@ -131,6 +131,51 @@ describe("shared Board and List", () => {
     expect(compare()).toEqual(["t0"]);
   });
 
+  test("counts only matching interruptions, including collapsed cards, across groupings", () => {
+    const { actions, html, model } = sample();
+    actions.toggleBoardGroup("status:needs");
+    for (const group of ["status", "detailed", "assignee"]) {
+      actions.setBoardOption("group", group);
+      expect(html("kanban")).toContain("Needs attention (3)");
+      expect(html("list")).not.toContain("data-jump-attention");
+    }
+    actions.setBoardOption("filter", "paused");
+    expect(html("kanban")).toContain("Needs attention (1)");
+    model.syncState({ search: "no match" });
+    expect(html("kanban")).not.toContain("data-jump-attention");
+  });
+
+  test("explains only finished tasks that would otherwise match", () => {
+    const { actions, html, model } = sample();
+    actions.setBoardOption("hideAccepted", true);
+    for (const view of ["kanban", "list"]) {
+      model.syncState({ search: "forms" });
+      expect(html(view)).toContain("2 accepted tasks are hidden.");
+      expect(html(view)).toContain("Show Accepted tasks</button>");
+      model.syncState({ search: "deliver forms" });
+      expect(html(view)).toContain("1 accepted task is hidden.");
+      model.syncState({ search: "absent" });
+      expect(html(view)).toContain("No tasks match your search.");
+    }
+    model.syncState({ search: "" });
+    actions.setBoardOption("filter", "ready");
+    expect(html("list")).toContain("No tasks match this filter.");
+  });
+
+  test("distinguishes hidden Done tasks from an empty ordinary epic", () => {
+    const model = createStore({ epics: [{ id: "e", title: "Notes" }],
+      tasks: [{ id: "a", epicId: "e", title: "Write notes", status: "done" }] });
+    model.syncState({ screen: "tasks", selectedEpicId: "e" });
+    createBoardActions({ model, rerender() {} }).setBoardOption("hideAccepted", true);
+    const container = { innerHTML: "", querySelectorAll: () => [] };
+    const workspace = createWorkspace().mount(container);
+    workspace.update({ ...model.getBoardState(), store: model.store });
+    expect(container.innerHTML).toContain("Show Done tasks</button>");
+    model.applySnapshotDelta({ deletedTaskIds: ["a"] });
+    workspace.update({ ...model.getBoardState(), store: model.store });
+    expect(container.innerHTML).toContain("No tasks in this epic.");
+  });
+
   test("can reveal moved work without losing compatible search, sorting and group settings", () => {
     const { actions, model, compare } = sample();
     actions.setBoardOption("group", "assignee");

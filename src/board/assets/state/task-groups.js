@@ -70,7 +70,8 @@ function taskPresentation(store, epic, task, work, titles) {
   const key = group === "assignee" ? owner || "" : group === "detailed" ? status : category;
   return {
     key, matches, found, complete,
-    item: { task, status, owner, reason, prerequisites, rechecks, changed, updatedAt: progress?.updatedAt ?? task.updatedAt },
+    item: { task, status, owner, reason, prerequisites, rechecks, changed, needsAttention: category === "needs",
+      updatedAt: progress?.updatedAt ?? task.updatedAt },
   };
 }
 
@@ -97,7 +98,8 @@ export function revealTaskPatch(store, epic, task) {
 
 // Filtering, grouping and keyboard order use the same snapshot, including live workflow updates.
 export function groupTasks(store, epic) {
-  if (!epic) return [];
+  let hiddenFinished = 0;
+  if (!epic) return { taskGroups: [], hiddenFinished };
   const { group, sort, filter, hideAccepted, collapsed } = store.boardOptions;
   const { tasks } = store.snapshot;
   const pilot = epic.pilot;
@@ -114,7 +116,11 @@ export function groupTasks(store, epic) {
     if (task.epicId !== epic.id) continue;
     const work = plan.get(task.id)?.task;
     const { key, matches, found, complete, item } = taskPresentation(store, epic, task, work, titles);
-    if (!matches || !found || (hideAccepted && complete)) continue;
+    if (!matches || !found) continue;
+    if (hideAccepted && complete) {
+      hiddenFinished++;
+      continue;
+    }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }
@@ -135,5 +141,5 @@ export function groupTasks(store, epic) {
     });
   }
   if (group === "assignee") result.sort((a, b) => a.label.localeCompare(b.label));
-  return result;
+  return { taskGroups: result, hiddenFinished };
 }
