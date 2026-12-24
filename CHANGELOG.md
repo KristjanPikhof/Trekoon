@@ -10,6 +10,11 @@ All notable changes to Trekoon are documented in this file.
 - Follow a returned or reopened submission to its accepted correction. **Copy reference** gives you the details to request missing or private evidence.
 - On a phone, use **Needs attention** to find reopened, returned or paused tasks that match your filters.
 
+### Changed
+
+- Task briefs show short labels as headings. Long review notes have paragraph breaks, and a divider separates each decision.
+- Select a prerequisite or subtask anywhere on its title row. **Pause task and send** now sits below the instruction field.
+
 ### Fixed
 
 - Task navigation uses the latest search. Live updates preserve reading position, text selection, keyboard focus and drafts, including after a phone rotates.
