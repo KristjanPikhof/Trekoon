@@ -20,10 +20,8 @@ import {
   type EpicRecord,
   type EpicTree,
   type ReverseDependencyNode,
-  type SearchEntityMatch,
   type SearchField,
   type SearchNode,
-  type SearchSummary,
   type StatusCascadePlan,
   type StatusCascadeRootKind,
   type SubtaskRecord,
@@ -35,7 +33,7 @@ import {
 } from "./types";
 import { conversationActivity } from "./conversation";
 import { assertNonEmpty, normalizeOwner } from "./validation";
-import { collectSearchMatches, summarizeMatches } from "./search";
+import { searchNodes, type SearchResult } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
 import {
@@ -243,6 +241,14 @@ function detailedTask(task: TaskRecord, subtasks: readonly SubtaskRecord[] = [])
       id, taskId, title, description, status,
     })),
   };
+}
+
+function searchNode(kind: SearchNode["kind"], { id, title, description }: Omit<SearchNode, "kind">): SearchNode {
+  return { kind, id, title, description };
+}
+
+function taskSearchNodes(task: TaskTreeDetailed): SearchNode[] {
+  return [searchNode("task", task), ...task.subtasks.map(subtask => searchNode("subtask", subtask))];
 }
 
 export class TrackerDomain {
@@ -971,85 +977,27 @@ export class TrackerDomain {
 
   collectEpicSearchScope(epicId: string): readonly SearchNode[] {
     const tree = this.buildEpicTreeDetailed(epicId);
-
-    return [
-      {
-        kind: "epic",
-        id: tree.id,
-        title: tree.title,
-        description: tree.description,
-      },
-      ...tree.tasks.flatMap((task) => [
-        {
-          kind: "task" as const,
-          id: task.id,
-          title: task.title,
-          description: task.description,
-        },
-        ...task.subtasks.map((subtask) => ({
-          kind: "subtask" as const,
-          id: subtask.id,
-          title: subtask.title,
-          description: subtask.description,
-        })),
-      ]),
-    ];
+    return [searchNode("epic", tree), ...tree.tasks.flatMap(taskSearchNodes)];
   }
 
   collectTaskSearchScope(taskId: string): readonly SearchNode[] {
-    const tree = this.buildTaskTreeDetailed(taskId);
-
-    return [
-      {
-        kind: "task",
-        id: tree.id,
-        title: tree.title,
-        description: tree.description,
-      },
-      ...tree.subtasks.map((subtask) => ({
-        kind: "subtask" as const,
-        id: subtask.id,
-        title: subtask.title,
-        description: subtask.description,
-      })),
-    ];
+    return taskSearchNodes(this.buildTaskTreeDetailed(taskId));
   }
 
   collectSubtaskSearchScope(subtaskId: string): readonly SearchNode[] {
-    const subtask = this.getSubtaskOrThrow(subtaskId);
-
-    return [
-      {
-        kind: "subtask",
-        id: subtask.id,
-        title: subtask.title,
-        description: subtask.description,
-      },
-    ];
+    return [searchNode("subtask", this.getSubtaskOrThrow(subtaskId))];
   }
 
-  searchEpicScope(epicId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = collectSearchMatches(this.collectEpicSearchScope(epicId), searchText, fields);
-    return {
-      matches,
-      summary: summarizeMatches(matches),
-    };
+  searchEpicScope(epicId: string, searchText: string, fields: readonly SearchField[]): SearchResult {
+    return searchNodes(this.collectEpicSearchScope(epicId), searchText, fields);
   }
 
-  searchTaskScope(taskId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = collectSearchMatches(this.collectTaskSearchScope(taskId), searchText, fields);
-    return {
-      matches,
-      summary: summarizeMatches(matches),
-    };
+  searchTaskScope(taskId: string, searchText: string, fields: readonly SearchField[]): SearchResult {
+    return searchNodes(this.collectTaskSearchScope(taskId), searchText, fields);
   }
 
-  searchSubtaskScope(subtaskId: string, searchText: string, fields: readonly SearchField[]): { readonly matches: readonly SearchEntityMatch[]; readonly summary: SearchSummary } {
-    const matches = collectSearchMatches(this.collectSubtaskSearchScope(subtaskId), searchText, fields);
-    return {
-      matches,
-      summary: summarizeMatches(matches),
-    };
+  searchSubtaskScope(subtaskId: string, searchText: string, fields: readonly SearchField[]): SearchResult {
+    return searchNodes(this.collectSubtaskSearchScope(subtaskId), searchText, fields);
   }
 
   resolveNodeKind(id: string): "task" | "subtask" {

@@ -92,3 +92,13 @@ export function collectSearchMatches(
 
   return matches;
 }
+
+export interface SearchResult {
+  readonly matches: readonly SearchEntityMatch[];
+  readonly summary: SearchSummary;
+}
+
+export function searchNodes(nodes: readonly SearchNode[], text: string, fields: readonly SearchField[]): SearchResult {
+  const matches = collectSearchMatches(nodes, text, fields);
+  return { matches, summary: summarizeMatches(matches) };
+}
