@@ -127,10 +127,9 @@ export function createBoardActions(options) {
   let copyFeedbackTimer = null;
 
   const syncSearchInputToState = () => {
-    const input = document.querySelector("#board-search-input");
-    if (input instanceof HTMLInputElement) {
-      input.value = searchContext(store).value;
-    }
+    const input = globalThis.document?.querySelector("#board-search-input");
+    const { value } = searchContext(store);
+    if (input && input.value !== value) input.value = value;
   };
 
   const cancelPendingSearch = (options = {}) => {
@@ -177,15 +176,16 @@ export function createBoardActions(options) {
     }, 1800);
   };
 
-  const commitSearch = (nextSearch) => {
+  const commitSearch = (nextSearch, options) => {
     cancelPendingSearch({ syncInput: false });
-    transition(searchContext(store).activity ? { activitySearch: nextSearch, focusTaskId: null } : { search: nextSearch });
+    const patch = searchContext(store).activity ? { activitySearch: nextSearch, focusTaskId: null } : { search: nextSearch };
+    transition(patch, options);
   };
 
-  const flushSearch = () => {
+  const flushSearch = (options) => {
     if (!pendingSearch) return;
     if (pendingSearch.scope !== searchContext(store).scope) cancelPendingSearch({ syncInput: false });
-    else commitSearch(pendingSearch.value);
+    else commitSearch(pendingSearch.value, options);
   };
 
   const openEpic = (epicId) => {
@@ -432,12 +432,14 @@ export function createBoardActions(options) {
     resetTaskFilter() {
       cancelPendingSearch({ syncInput: false });
       transition({ search: "", move: null, boardOptions: { ...store.boardOptions, filter: "all", hideAccepted: false, collapsed: [] } });
+      syncSearchInputToState();
     },
     revealTask(id, { from, locate = true, rerenderBoard = true } = {}) {
       const { selectedEpic } = getBoardState();
       const task = getTaskById(id);
       if (!task || !selectedEpic || task.epicId !== selectedEpic.id) return;
-      cancelPendingSearch({ syncInput: false });
+      // Live moves can be detected inside a render. Apply the query without re-entering it.
+      flushSearch({ rerenderBoard: false });
       const { search, boardOptions, view } = store;
       const patch = locate ? revealTaskPatch(store, selectedEpic, task) : {};
       const next = patch.boardOptions;
@@ -445,10 +447,14 @@ export function createBoardActions(options) {
         || boardOptions.hideAccepted !== next.hideAccepted || boardOptions.collapsed.length !== next.collapsed.length);
       const prior = store.move?.prior ?? (relaxed ? { search, boardOptions, view } : null);
       transition({ ...patch, move: { id, from, prior } }, { rerenderBoard });
+      if (locate) syncSearchInputToState();
     },
     finishMove(restore) {
-      cancelPendingSearch({ syncInput: false });
-      transition({ ...(restore && store.move?.prior), move: null });
+      const prior = restore && store.move?.prior;
+      if (prior && !searchContext(store).activity) cancelPendingSearch({ syncInput: false });
+      else flushSearch({ rerenderBoard: false });
+      transition({ ...prior, move: null });
+      syncSearchInputToState();
     },
     handleKeydown(event) {
       const activeElement = document.activeElement;

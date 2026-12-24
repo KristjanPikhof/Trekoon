@@ -488,6 +488,45 @@ describe("board URL/store integration", () => {
     cleanup();
   });
 
+  test("movement actions and Show all tasks reconcile pending input with the URL", async () => {
+    const input = createMockSearchInput();
+    globalThis.document = createMockDocument(input);
+    globalThis.window = createMockWindow().window as unknown as Window & typeof globalThis;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const model = createStore(createSnapshot());
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model);
+    const type = (value: string) => {
+      input.value = value;
+      actions.updateSearch(value);
+    };
+    actions.openEpic("epic-1");
+    actions.setBoardOption("filter", "done");
+    type("Fonts");
+    actions.resetTaskFilter();
+    expect([input.value, model.store.search, window.location.hash]).toEqual(["", "", "#epic=epic-1"]);
+
+    actions.setBoardOption("filter", "done");
+    actions.revealTask("task-1");
+    type("Fonts");
+    actions.finishMove(true);
+    expect([input.value, model.store.search, model.store.boardOptions.filter]).toEqual(["", "", "done"]);
+    actions.revealTask("task-1");
+    actions.setPane("conversation");
+    type("reopened");
+    actions.finishMove(true);
+    expect(model.store).toMatchObject({ search: "", activitySearch: "reopened", boardOptions: { filter: "done" } });
+    expect(input.value).toBe("reopened");
+
+    actions.revealTask("task-1", { locate: false });
+    type("paused");
+    actions.finishMove(false);
+    await new Promise(resolve => setTimeout(resolve, 220));
+    expect([input.value, model.store.activitySearch]).toEqual(["paused", "paused"]);
+    expect(window.location.hash).toBe("#epic=epic-1&pane=activity&activitySearch=paused");
+    cleanup();
+  });
+
   test("escape cancels a pending debounced search before it reaches state or URL", async () => {
     const searchInput = createMockSearchInput();
     const mockDocument = createMockDocument(searchInput);
