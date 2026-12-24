@@ -35,7 +35,7 @@ function revisionLink(task, key, revision) {
 function entryText(entry, body, result) {
   if (result) {
     return `<dl class="thread-checks">${Object.entries(entry.checks).map(([id, text]) =>
-      `<dt>${escapeHtml(id)} <span class="thread-note">${result}</span></dt><dd class="thread-text">${prose(text)}</dd>`).join("")}</dl>`;
+      `<dt>${escapeHtml(id)} <span class="thread-note">${result}</span></dt><dd class="thread-text" data-reading-key="${escapeHtml(entry.id)}:${escapeHtml(id)}">${prose(text)}</dd>`).join("")}</dl>`;
   }
   if (body) return `<p class="thread-text">${entry.kind ? escapeHtml(body) : prose(body)}</p>`;
   return entry.status === "return" ? `<p class="thread-note">${NO_INSTRUCTION}</p>` : "";
@@ -224,7 +224,7 @@ export function renderConversationFeed(scope, data, visit = {}) {
   if (query) {
     const count = matches ? `${matches} matching update${matches === 1 ? "" : "s"}` : "No matching activity";
     return `<div class="thread-by"><span class="thread-note" role="status">${count}</span>
-      <button type="button" class="thread-link" data-clear-activity-search>Clear search</button></div>` + html;
+      <button type="button" class="thread-link" data-thread-link="clear-search" data-clear-activity-search>Clear search</button></div>` + html;
   }
   if (!messages.size && timeline.length && scope.epic.progress?.phase === "completed") {
     html += '<p class="thread-note">No board messages are available alongside this history.</p>';

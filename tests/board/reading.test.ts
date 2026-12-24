@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { rememberParagraph } from "../../src/board/assets/runtime/reading.js";
 
 test("losing the instruction form preserves a paragraph beyond the new scroll limit", () => {
@@ -48,4 +50,16 @@ test("losing the instruction form preserves a paragraph beyond the new scroll li
       else Reflect.deleteProperty(globalThis, key);
     }
   }
+});
+
+test("matching checks keep distinct reading anchors and Clear search keeps its focus key", () => {
+  const scope = { epic: { id: "epic" }, snapshot: { tasks: [] } };
+  const checks = { print: "Same evidence", layout: "Same evidence" };
+  const activity = ["first", "second"].map((id, createdAt) => ({
+    id, createdAt, checks, status: "accept", reason: "Same evidence",
+  }));
+  const html = renderConversationFeed(scope, { activity, messages: [] }, { activitySearch: "passed" });
+  expect(html).toContain('data-thread-link="clear-search" data-clear-activity-search');
+  const keys = [...html.matchAll(/<dd [^>]*data-reading-key="([^"]+)"/gu)].map(match => match[1]);
+  expect(new Set(keys)).toEqual(new Set(["first:print", "first:layout", "second:print", "second:layout"]));
 });
