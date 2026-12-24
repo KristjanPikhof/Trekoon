@@ -48,9 +48,16 @@ function rememberSelection(view) {
 function visibleAnchors(view) {
   const bounds = view.getBoundingClientRect();
   const line = bounds.top + bounds.height / 2;
-  const hit = document.elementFromPoint(bounds.left + bounds.width / 2, line)?.closest(CONTEXT);
+  const hitAt = y => document.elementFromPoint(bounds.left + bounds.width / 2, y)?.closest(CONTEXT);
+  let hit = hitAt(line);
+  // A date or a gap can cover the midpoint. Probe within the viewport only.
+  for (let gap = 16; !hit && gap < bounds.height / 2; gap += 16) {
+    hit = hitAt(line - gap) || hitAt(line + gap);
+  }
+  if (!hit) return [];
   const items = [...view.querySelectorAll(CONTEXT)];
-  const center = Math.max(0, items.indexOf(hit));
+  const center = items.indexOf(hit);
+  if (center < 0) return [];
   // Measure outward from the center, stopping at the edges of a long history.
   const anchors = [];
   for (const step of [1, -1]) {

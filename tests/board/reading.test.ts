@@ -76,3 +76,44 @@ test("New updates follows the newest unseen result in either feed order", () => 
   expect(newestUnseenEntry([comment, old], seen, null)).toBe(comment);
   expect(newestUnseenEntry([old], seen, null)).toBeUndefined();
 });
+
+test("a gap near the end of a long feed still finds a surviving visible paragraph", () => {
+  let measurements = 0;
+  let shift = 0;
+  const items = Array.from({ length: 5000 }, (_, i) => ({
+    closest() { return this; },
+    matches: () => true,
+    hasAttribute: () => true,
+    getAttribute: () => String(i),
+    getBoundingClientRect() {
+      measurements++;
+      const top = 40 * (i - 4900) + 65 + shift;
+      return { top, bottom: top + 32, height: 32 };
+    },
+  }));
+  const view = {
+    style: {}, clientHeight: 200, scrollTop: 196000, scrollHeight: 200000,
+    getBoundingClientRect: () => ({ top: 0, bottom: 200, height: 200, left: 0, width: 400 }),
+    querySelectorAll: () => items,
+    // The closest paragraph disappeared. Its neighbor is still visible.
+    querySelector: (key: string) => key.includes('"4901"') ? items[4901] : null,
+  };
+  const globals = {
+    window: { getSelection: () => null }, CSS: { escape: String },
+    document: { elementFromPoint: (_x: number, y: number) => y < 97 ? items[4900] : y > 105 ? items[4901] : null },
+  };
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  try {
+    Object.assign(globalThis, globals);
+    const restore = rememberParagraph(view);
+    shift = 27;
+    restore();
+    expect(view.scrollTop).toBe(196027);
+    expect(measurements).toBeLessThan(12);
+  } finally {
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
