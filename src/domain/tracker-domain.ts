@@ -235,6 +235,16 @@ function mapDependency(row: DependencyRow): DependencyRecord {
   };
 }
 
+function detailedTask(task: TaskRecord, subtasks: readonly SubtaskRecord[] = []): TaskTreeDetailed {
+  const { id, epicId, title, description, status, owner } = task;
+  return {
+    id, epicId, title, description, status, owner,
+    subtasks: subtasks.map(({ id, taskId, title, description, status }) => ({
+      id, taskId, title, description, status,
+    })),
+  };
+}
+
 export class TrackerDomain {
   readonly #db: Database;
 
@@ -928,23 +938,7 @@ export class TrackerDomain {
 
   buildTaskTreeDetailed(taskId: string): TaskTreeDetailed {
     const task: TaskRecord = this.getTaskOrThrow(taskId);
-    const subtasks: readonly SubtaskRecord[] = this.listSubtasksByTaskIds([task.id]).get(task.id) ?? [];
-
-    return {
-      id: task.id,
-      epicId: task.epicId,
-      title: task.title,
-      description: task.description,
-      status: task.status,
-      owner: task.owner,
-      subtasks: subtasks.map((subtask) => ({
-        id: subtask.id,
-        taskId: subtask.taskId,
-        title: subtask.title,
-        description: subtask.description,
-        status: subtask.status,
-      })),
-    };
+    return detailedTask(task, this.listSubtasksByTaskIds([task.id]).get(task.id));
   }
 
   buildEpicTreeDetailed(epicId: string): EpicTreeDetailed {
@@ -957,21 +951,7 @@ export class TrackerDomain {
       title: epic.title,
       description: epic.description,
       status: epic.status,
-      tasks: tasks.map((task) => ({
-        id: task.id,
-        epicId: task.epicId,
-        title: task.title,
-        description: task.description,
-        status: task.status,
-        owner: task.owner,
-        subtasks: (subtasksByTaskId.get(task.id) ?? []).map((subtask) => ({
-          id: subtask.id,
-          taskId: subtask.taskId,
-          title: subtask.title,
-          description: subtask.description,
-          status: subtask.status,
-        })),
-      })),
+      tasks: tasks.map(task => detailedTask(task, subtasksByTaskId.get(task.id))),
     };
   }
 
