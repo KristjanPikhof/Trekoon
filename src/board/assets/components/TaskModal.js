@@ -56,13 +56,14 @@ export function createTaskModal() {
   const reviews = createReviewReader(() => render(props));
   let container, story, body, props, markup, navigation, pendingJump, hiddenPlace;
 
-  function pane(name) {
-    if (name === "activity") hiddenPlace = rememberParagraph(story);
-    container.querySelector(".task-split").dataset.pane = name;
-    if (name === "detail") {
-      hiddenPlace?.();
-      hiddenPlace = null;
-    }
+  function pane(name, reset = false) {
+    const split = container.querySelector(".task-split");
+    if (!reset && split.dataset.pane === name) return;
+    const outgoing = name === "activity" ? story : split.querySelector(".thread-feed");
+    const restore = hiddenPlace;
+    hiddenPlace = !reset && outgoing ? rememberParagraph(outgoing) : null;
+    split.dataset.pane = name;
+    if (!reset) restore?.();
     for (const button of container.querySelectorAll("[data-task-pane]")) {
       button.setAttribute("aria-pressed", String(button.dataset.taskPane === name));
     }
@@ -74,6 +75,7 @@ export function createTaskModal() {
     if (!target) return;
     pendingJump = null;
     pane("detail");
+    story.style.paddingBottom = "";
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start", behavior: "instant" });
   }
@@ -84,7 +86,7 @@ export function createTaskModal() {
     if (!field.value.trim()) drafts.delete(props.task.id);
     else drafts.set(props.task.id, {
       text: field.value, revision: Number(field.form.dataset.draftRevision),
-      start: field.selectionStart, end: field.selectionEnd,
+      start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection,
     });
   }
 
@@ -99,8 +101,8 @@ export function createTaskModal() {
       body = container.querySelector(".task-content");
     }
     if (changed) {
-      hiddenPlace = null;
-      pane("detail");
+      pane("detail", true);
+      story.style.paddingBottom = "";
       story.scrollTop = 0;
       if (previous) container.querySelector("[data-overlay-initial-focus]").focus({ preventScroll: true });
     }
@@ -134,7 +136,7 @@ export function createTaskModal() {
         const field = body.querySelector("[data-pilot-steer] textarea");
         if (field && draft) {
           field.value = draft.text;
-          field.setSelectionRange(draft.start, draft.end);
+          field.setSelectionRange(draft.start, draft.end, draft.direction);
         }
       } else {
         const { resetFormIds } = next;

@@ -2,18 +2,20 @@
 // when a newer revision quotes the exact same text.
 const KEYS = ["data-reading-key", "data-message-id", "data-event-id", "data-pilot-section"];
 const BLOCKS = KEYS.map(key => `[${key}]`).join(", ");
+const PARAGRAPHS = "p, dd";
+const CONTEXT = PARAGRAPHS + ", " + BLOCKS;
 
 function locate(view, item) {
   const block = item.closest(BLOCKS);
   if (!block) return;
   const key = KEYS.find(name => block.hasAttribute(name));
   const selector = `[${key}="${CSS.escape(block.getAttribute(key))}"]`;
-  const paragraph = item.closest("p");
+  const paragraph = item.closest(PARAGRAPHS);
   const text = paragraph?.textContent;
   return () => {
     const next = view.querySelector(selector);
-    if (!next || !paragraph || next.matches("p")) return next;
-    return [...next.querySelectorAll("p")].find(el => el.textContent === text) || next;
+    if (!next || !paragraph || next.matches(PARAGRAPHS)) return next;
+    return [...next.querySelectorAll(PARAGRAPHS)].find(el => el.textContent === text);
   };
 }
 
@@ -43,24 +45,48 @@ function rememberSelection(view) {
   };
 }
 
+function visibleAnchors(view) {
+  const bounds = view.getBoundingClientRect();
+  const line = bounds.top + bounds.height / 2;
+  const hit = document.elementFromPoint(bounds.left + bounds.width / 2, line)?.closest(CONTEXT);
+  const items = [...view.querySelectorAll(CONTEXT)];
+  const center = Math.max(0, items.indexOf(hit));
+  // Measure outward from the center, stopping at the edges of a long history.
+  const anchors = [];
+  for (const step of [1, -1]) {
+    for (let i = step > 0 ? center : center - 1; items[i]; i += step) {
+      const item = items[i];
+      const rect = item.getBoundingClientRect();
+      if (!rect.height) continue;
+      if (step > 0 ? rect.top >= bounds.bottom : rect.bottom <= bounds.top) break;
+      if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) continue;
+      const find = locate(view, item);
+      if (!find) continue;
+      const distance = item.matches(PARAGRAPHS)
+        ? Math.max(0, rect.top - line, line - rect.bottom) : Math.abs(rect.top - line);
+      anchors.push({ find, top: rect.top, distance });
+    }
+  }
+  return anchors.sort((a, b) => a.distance - b.distance);
+}
+
 export function rememberParagraph(view) {
   if (!view.clientHeight) return;
   const selection = rememberSelection(view);
-  if (!view.scrollTop) return selection;
-  const bounds = view.getBoundingClientRect();
-  const line = bounds.top + bounds.height / 2;
-  const point = document.elementFromPoint(bounds.left + bounds.width / 2, line);
-  const hit = point?.closest("p, " + BLOCKS);
-  const item = hit && view.contains(hit) && hit.closest(BLOCKS) ? hit :
-    [...view.querySelectorAll(BLOCKS)].findLast(el => {
-      const rect = el.getBoundingClientRect();
-      return rect.height && rect.top <= line && rect.bottom > bounds.top;
-    });
-  const locateItem = item && locate(view, item);
-  const top = item?.getBoundingClientRect().top;
+  const anchors = view.scrollTop ? visibleAnchors(view) : [];
   return () => {
-    const after = locateItem?.();
-    if (after) view.scrollTop += after.getBoundingClientRect().top - top;
+    view.style.paddingBottom = "";
+    for (const { find, top } of anchors) {
+      const after = find()?.getBoundingClientRect();
+      if (!after?.height) continue;
+      const target = view.scrollTop + after.top - top;
+      // Acceptance removes the instruction form. Allow just enough room to
+      // keep reading even when the new end would clamp the scroll position.
+      const missing = Math.round(target) - (view.scrollHeight - view.clientHeight);
+      if (missing > 0) view.style.paddingBottom = `${parseFloat(getComputedStyle(view).paddingBottom) + missing}px`;
+      view.scrollTop = target;
+      break;
+    }
     selection?.();
   };
 }

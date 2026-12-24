@@ -179,6 +179,21 @@ afterEach(() => {
 });
 
 describe("preserveFormState with cached getManagedControls", () => {
+  test("a hidden draft retains its range while a control in another pane has focus", () => {
+    const activeElement = {} as Element;
+    globalThis.document = { activeElement } as Document;
+    const form: FormSeed = {
+      identity: "pilot-steer:1", controls: [{ tagName: "TEXTAREA", name: "instruction", value: "" }],
+    };
+    const { container, getControl } = createMockContainer([form]);
+    const draft = () => getControl(form.identity, "instruction");
+    Object.assign(draft(), { value: "Keep both copies", defaultValue: "", selectionStart: 5, selectionEnd: 9 });
+    preserveFormState(container, () => container.setForms([form]));
+    expect(draft().value).toBe("Keep both copies");
+    expect([draft().selectionStart, draft().selectionEnd]).toEqual([5, 9]);
+    expect(document.activeElement).toBe(activeElement);
+  });
+
   test("a pending edit survives rejection even when the optimistic value matched the draft", () => {
     globalThis.document = { activeElement: null } as Document;
     const form = (value: string): FormSeed => ({

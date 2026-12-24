@@ -115,6 +115,7 @@ export function createConversationThread({ api, model }) {
     }
     restoreReading?.();
     if (first) {
+      feed.style.paddingBottom = "";
       // On phones the conversation can start hidden behind the Details tab.
       const restore = () => {
         if (!feed.clientHeight) return;
@@ -267,13 +268,10 @@ export function createConversationThread({ api, model }) {
     // Measure before the shared thread moves into a potentially hidden phone pane.
     rememberReading(next) {
       if (!scope || !markup || (next?.epic.id === scope.epic.id && next.task?.id === scope.task?.id)) return;
-      if (!feed.clientHeight) return;
       const draft = drafts.get(scopeKey);
       if (!query) draft.expanded = openSections(feed);
-      draft.reading = {
-        top: feed.scrollTop, query,
-        start: editor.selectionStart, end: editor.selectionEnd, direction: editor.selectionDirection,
-      };
+      draft.caret = [editor.selectionStart, editor.selectionEnd, editor.selectionDirection];
+      if (feed.clientHeight) draft.reading = { top: feed.scrollTop, query };
     },
     update(next) {
       const key = next ? threadKey(next) : "";
@@ -295,9 +293,9 @@ export function createConversationThread({ api, model }) {
         if (!next) return;
         feed.dataset.boardScroll = key;
         if (!drafts.has(key)) drafts.set(key, readDraft(key));
-        const { text, reading } = drafts.get(key);
+        const { text, caret } = drafts.get(key);
         editor.value = text;
-        if (reading) editor.setSelectionRange(reading.start, reading.end, reading.direction);
+        if (caret) editor.setSelectionRange(...caret);
         if (data) loadStatus.hidden = true;
       }
       scope = next;
@@ -328,6 +326,7 @@ export function createConversationThread({ api, model }) {
     showLatest() {
       const entry = newestSelector && feed.querySelector(newestSelector);
       if (!entry) return;
+      feed.style.paddingBottom = "";
       latest.hidden = true;
       restoreEntryFocus(entry);
       entry.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
