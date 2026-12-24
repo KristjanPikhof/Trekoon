@@ -28,6 +28,17 @@ export function unavailableProof(status, contact, reference) {
     + copy(reference, `reference for ${reference}`, "Copy reference");
 }
 
+export function readableProof(value) {
+  const { status, label } = value ?? {};
+  if (!label || label === "[private URL]" || label === "[local file]" || label === "REDACTED") return null;
+  if (status === "note") return "text";
+  if (status !== "reference") return null;
+  if (/^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(label)) return "text";
+  const url = URL.canParse(label) && new URL(label);
+  return url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+    && !url.search && !url.hash && !label.includes("REDACTED") ? "url" : null;
+}
+
 function proof(value, task, round, check) {
   if (!round) return "No evidence submitted";
   const { status, href, label: text } = value ?? {};
@@ -35,12 +46,12 @@ function proof(value, task, round, check) {
   if (status === "available" && /^\/api\/epics\/[\w-]+\/tasks\/[\w-]+\/reviews\/[\w-]+\/files\/\d+$/u.test(href)) {
     return `<a href="${escapeHtml(href)}" download>Download <code>${escapeHtml(text)}</code></a>`;
   }
-  if (status !== "note" && status !== "reference") {
+  const kind = readableProof(value);
+  if (!kind) {
     const revision = round.criteriaRevision ? ` · Criteria revision ${round.criteriaRevision}` : "";
     return unavailableProof(status, round.author || "the task author", `${task.title || task.id} · ${label}${revision}`);
   }
-  const url = status === "reference" && URL.canParse(text) && new URL(text);
-  const display = url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+  const display = kind === "url"
     ? `<a href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`
     : prose(text);
   return `${display} ${copy(text, label)}`;

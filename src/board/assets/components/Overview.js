@@ -2,7 +2,7 @@ import { rememberControl } from "../runtime/control-focus.js";
 import { dependencyCauses, STATUS, taskPosition } from "../state/task-groups.js";
 import { preserveDetailsState } from "./Component.js";
 import { epicStatus } from "./EpicsOverview.js";
-import { unavailableProof } from "./PilotReview.js";
+import { readableProof, unavailableProof } from "./PilotReview.js";
 import { escapeHtml as esc, renderReadingBrief } from "./helpers.js";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
@@ -29,7 +29,7 @@ function file(ref, lead, reference) {
   if (downloadable(ref)) {
     return `<a href="${esc(ref.href)}" download>Download ${esc(ref.label)}</a>`;
   }
-  if (ref?.status === "note" || ref?.status === "reference") return esc(ref.label);
+  if (readableProof(ref)) return esc(ref.label);
   return unavailableProof(ref?.status, lead, reference);
 }
 
@@ -45,12 +45,13 @@ function conclusion(epic, tasks, detail) {
   let result = "";
   if (phase === "closed") {
     const lead = record?.verifiedBy && record.verifiedBy !== "lead" ? record.verifiedBy : "the lead";
-    const revision = record?.revisionEvidence;
-    const fileRevision = revision && !["note", "reference"].includes(revision.status);
-    const revisionLabel = fileRevision && !downloadable(revision) ? null : record?.revision;
-    const quote = revisionLabel && revisionLabel !== "[local file]" ? ` · Revision ${revisionLabel}` : "";
-    const tested = fileRevision ? file(revision, lead, `${epic.title} · Tested revision`)
-      : `<code>${esc(record?.revision || "Unavailable")}</code>`;
+    const revision = record?.revisionEvidence ?? {
+      status: /^https?:/iu.test(record?.revision) ? "reference" : "note", label: record?.revision,
+    };
+    const readable = readableProof(revision);
+    const quote = readable || downloadable(revision) ? ` · Revision ${revision.label}` : "";
+    const tested = readable ? `<code>${esc(revision.label)}</code>`
+      : file(revision, lead, `${epic.title} · Tested revision`);
     result = record ? `<p>${esc(record.observed)}</p><p>Tested revision · ${tested}</p>`
       : "<p>Lead closure evidence unavailable for this archive.</p>";
     if (detail.closure !== undefined || !record) {

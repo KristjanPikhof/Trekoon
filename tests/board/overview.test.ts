@@ -111,6 +111,16 @@ test("unavailable integrated checks give a safe reference even in an older archi
     { messages: [], closure: { ...closure, revisionEvidence: hidden, revision: hidden.label, proof: { print: hidden } } });
   expect(localRevision).toContain("Printable worksheets · Tested revision");
   expect(localRevision).not.toContain("PRIVATE-MARKER");
+  const redacted = { status: "reference", label: "[private URL]" };
+  const privateRevision = renderOverview(epic, snapshot,
+    { messages: [], closure: { ...closure, revisionEvidence: redacted, revision: redacted.label, proof: { print: redacted } } });
+  expect(privateRevision).toContain('data-copy-proof="Printable worksheets · Tested revision"');
+  expect(privateRevision).toContain('data-copy-proof="Printable worksheets · Check print"');
+  expect(privateRevision).not.toContain(redacted.label);
+  const legacyRevision = renderOverview(epic, snapshot,
+    { messages: [], closure: { ...closure, revision: "https://example.test/?token=PRIVATE-MARKER", proof: { print: hidden } } });
+  expect(legacyRevision).not.toContain("PRIVATE-MARKER");
+  expect(legacyRevision).toContain('data-copy-proof="Printable worksheets · Check print"');
   const archive = renderOverview(legacy, snapshot, { messages: [] });
   expect(archive).toContain("Compare the complete class set.");
   expect(archive).toContain("Evidence unavailable in this record. Ask the lead for a shareable copy.");

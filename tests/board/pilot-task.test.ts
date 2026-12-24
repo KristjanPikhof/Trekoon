@@ -75,10 +75,16 @@ test("proof links only expose verified downloads and web URLs without user crede
   expect(html).toContain(`href="${href}" download`);
   expect(html).toContain("File missing or changed");
   expect(html).toContain("Local file · unavailable");
-  for (const label of ["javascript:alert(1)", "https://user:pass@example.test/guide", "file:///tmp/guide"]) {
-    expect(render([{ ...first, artifact: { label, status: "reference" } }])).not.toContain("href=");
+  for (const label of ["javascript:alert(1)", "https://user:pass@example.test/guide", "file:///tmp/guide",
+    "[private URL]", "https://example.test/guide?token=private", "https://example.test/guide#private"]) {
+    const html = render([{ ...first, artifact: { label, status: "reference" } }]);
+    expect(html).not.toContain("href=");
+    expect(html).not.toContain(label);
+    expect(html).toContain('data-copy-proof="ui · Artifact · Submission 1 · Criteria revision 1"');
     expect(render([{ ...first, artifact: { label: "guide", href: label, status: "available" } }])).not.toContain("href=");
   }
+  const git = "git:" + "abcd".repeat(10);
+  expect(render([{ ...first, artifact: { label: git, status: "reference" } }])).toContain(`data-copy-proof="${git}"`);
 });
 
 test("each unavailable check points to its own submission, author and safe reference", () => {
