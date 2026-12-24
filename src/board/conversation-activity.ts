@@ -3,6 +3,8 @@ import type { Database } from "bun:sqlite";
 import { publicPilotData } from "../io/public-text";
 import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS } from "../pilot/workflow";
 
+const SUBMISSION_ACTIONS = new Set(["submit", "review", "accept", "return"]);
+
 export interface BoardStatusChange {
   readonly id: string;
   readonly taskId: string | null;
@@ -51,6 +53,12 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const submissions = new Map(Object.entries(state.tasks).flatMap(([taskId, work]) => work.submissions
     .map((submission, index) => [submission.id, { taskId, number: index + 1, summary: submission.summary }] as const)));
   const verdicts = new Map(Object.values(state.tasks).flatMap(work => work.verdicts.map(v => [v.submissionId, v] as const)));
+  const firstSeen = new Map<string, number>();
+  for (const [index, event] of state.history.entries()) {
+    if (!SUBMISSION_ACTIONS.has(event.action)) continue;
+    const id = event.detail.split(" ", 1)[0]!;
+    if (submissions.get(id)?.taskId === event.task && !firstSeen.has(id)) firstSeen.set(id, index);
+  }
   const latest = new Map<string, { number: number; action: string }>();
   const instructions = state.messages.filter(message => message.kind === "instruction" && message.sender === "board user" &&
     message.to === "lead" && message.from.startsWith("human/"));
@@ -77,7 +85,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     let relatedTaskId = event.relatedTaskId;
     let assignee, decision, criterion, submissionNumber;
     let checks: BoardStatusChange["checks"];
-    if (taskId && ["submit", "review", "accept", "return"].includes(action)) {
+    if (taskId && SUBMISSION_ACTIONS.has(action)) {
       // Only the recorded submission ID identifies a particular revision.
       const [id, ...parts] = detail.split(" ");
       const candidate = submissions.get(id!);
@@ -99,9 +107,13 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       }
       if (action === "accept") accepted.add(taskId);
     } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {
-      // Reopening an unaccepted task or truncated history cannot identify an overturned approval.
+      // If the next submission disappeared from history, this reversal could belong
+      // to it. Require a later event for that submission in tracker order.
       const prior = latest.get(taskId);
-      if (action !== "reopen" || prior?.action === "accept") submissionNumber = prior?.number;
+      const next = prior && state.tasks[taskId]?.submissions[prior.number];
+      if (action !== "reopen" || (prior?.action === "accept" && (!next || (firstSeen.get(next.id) ?? -1) > index))) {
+        submissionNumber = prior?.number;
+      }
       latest.delete(taskId);
       accepted.delete(taskId);
       suspended.delete(taskId);

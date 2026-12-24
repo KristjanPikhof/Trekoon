@@ -234,3 +234,27 @@ test("each reopened acceptance retains its own verdict and public reason, even a
     expect(legacy[2].reopenedBy).toEqual(second.reopenedBy);
   } finally { f.close(); }
 });
+
+test("a gap between acceptances cannot attach the later reversal to an earlier revision", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("recovered");
+    f.call(f.lead, "reopen", { task: "export", text: "Check the footer." });
+    const state = loadPilot(f.db, f.id)!.state;
+    const task = f.ids.export;
+    const last = state.tasks[task]!.submissions.at(-1)!;
+    const firstReopen = state.history.find(e => e.task === task && e.action === "reopen");
+    state.history = state.history.filter(e => e !== firstReopen && !e.detail.startsWith(last.id));
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
+    const get = client(f);
+    const base = "/api/epics/" + f.id;
+    const { activity } = (await (await get(base + "/conversation")).json()).data;
+    const reversal = activity.find((e: { status: string }) => e.status === "reopen");
+    expect(reversal.reason).toBe("Check the footer.");
+    expect(reversal.submissionNumber).toBeUndefined();
+    const { rounds } = (await (await get(base + "/tasks/" + task + "/reviews")).json()).data;
+    expect(rounds[0].resolvedBy).toBe(2);
+    expect(rounds[1]).toMatchObject({ reopenedBy: null, resolvedBy: null });
+    expect(rounds[2]).toMatchObject({ reopenedBy: null, resolvedBy: null });
+  } finally { f.close(); }
+});
