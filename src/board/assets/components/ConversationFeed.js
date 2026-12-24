@@ -1,6 +1,5 @@
 import { reopenedPrerequisite, STATUS } from "../state/task-groups.js";
-import { escapeHtml } from "./helpers.js";
-import { prose } from "./PilotReview.js";
+import { escapeHtml, prose } from "./helpers.js";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });

@@ -2,7 +2,7 @@ import { rememberControl } from "../runtime/control-focus.js";
 import { dependencyCauses, STATUS, taskPosition } from "../state/task-groups.js";
 import { preserveDetailsState } from "./Component.js";
 import { epicStatus } from "./EpicsOverview.js";
-import { readableProof, unavailableProof } from "./PilotReview.js";
+import { readableProof, unavailableProof } from "./ReviewedDetail.js";
 import { escapeHtml as esc, renderReadingBrief } from "./helpers.js";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });

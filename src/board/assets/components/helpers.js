@@ -3,6 +3,23 @@ import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus } from "
 
 export { escapeHtml, formatDate };
 
+// Match from the start of a path so slashes and hyphens cannot trigger repeated scans.
+const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|(?<![\w./-])[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b|\b[a-f\d]{7,64}\b)/gmu;
+
+export function prose(value) {
+  return String(value).split(token).map((part, i) => i % 2
+    ? `<code>${escapeHtml(part.replace(/^`|`$/gu, ""))}</code>`
+    : escapeHtml(part)).join("");
+}
+
+const clock = new Intl.DateTimeFormat(undefined, {
+  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+export function timestamp(at) {
+  return at ? `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>` : "";
+}
+
 // ---------------------------------------------------------------------------
 // Status labels & styles
 // ---------------------------------------------------------------------------

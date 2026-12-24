@@ -1,6 +1,5 @@
 import { STATUS, taskPosition } from "../state/task-groups.js";
 import { frameIcon } from "./FrameIcon.js";
-import { prose, timestamp } from "./PilotReview.js";
 import {
   buttonClasses,
   escapeHtml,
@@ -8,6 +7,7 @@ import {
   formatDate,
   lookupNode,
   neutralChipClasses,
+  prose,
   readNodeLabel,
   readStatusLabel,
   renderDescriptionPreview,
@@ -15,6 +15,7 @@ import {
   renderStatusSelect,
   secondaryPanelClasses,
   sectionLabelClasses,
+  timestamp,
 } from "./helpers.js";
 
 // ---------------------------------------------------------------------------

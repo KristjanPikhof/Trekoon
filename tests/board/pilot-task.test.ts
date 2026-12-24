@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 
 // @ts-expect-error The browser asset modules are plain JavaScript.
-import { prose, renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
+import { prose } from "../../src/board/assets/components/helpers.js";
+// @ts-expect-error The browser asset modules are plain JavaScript.
+import { renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
 // @ts-expect-error The browser asset modules are plain JavaScript.
 import { createReviewReader } from "../../src/board/assets/components/ReviewedDetail.js";
 

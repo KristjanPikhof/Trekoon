@@ -1,44 +1,5 @@
-import { buttonClasses, escapeHtml, fieldClasses } from "./helpers.js";
-
-// Match from the start of a path so slashes and hyphens cannot trigger repeated scans.
-const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|(?<![\w./-])[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b|\b[a-f\d]{7,64}\b)/gmu;
-
-export function prose(value) {
-  return String(value).split(token).map((part, i) => i % 2
-    ? `<code>${escapeHtml(part.replace(/^`|`$/gu, ""))}</code>`
-    : escapeHtml(part)).join("");
-}
-
-const clock = new Intl.DateTimeFormat(undefined, {
-  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-});
-
-export function timestamp(at) {
-  return at ? `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>` : "";
-}
-
-function copy(text, label, action = "Copy") {
-  return `<button type="button" class="task-link overview-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">${action}</button> <small role="status"></small>`;
-}
-
-export function unavailableProof(status, contact, reference) {
-  const reason = status === "missing" ? "File missing or changed."
-    : status === "local-only" ? "Local file · unavailable on this board."
-    : "Evidence unavailable in this record.";
-  return `${reason} Ask ${escapeHtml(contact)} for a shareable copy.<br><small>${escapeHtml(reference)}</small> `
-    + copy(reference, `reference for ${reference}`, "Copy reference");
-}
-
-export function readableProof(value) {
-  const { status, label } = value ?? {};
-  if (!label || label === "[private URL]" || label === "[local file]" || label === "REDACTED") return null;
-  if (status === "note") return "text";
-  if (status !== "reference") return null;
-  if (/^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(label)) return "text";
-  const url = URL.canParse(label) && new URL(label);
-  return url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
-    && !url.search && !url.hash && !label.includes("REDACTED") ? "url" : null;
-}
+import { buttonClasses, escapeHtml, fieldClasses, prose, timestamp } from "./helpers.js";
+import { copyProofButton, readableProof, unavailableProof } from "./ReviewedDetail.js";
 
 function proof(value, task, round, check) {
   if (!round) return "No evidence submitted";
@@ -55,7 +16,7 @@ function proof(value, task, round, check) {
   const display = kind === "url"
     ? `<a href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`
     : prose(text);
-  return `${display} ${copy(text, label)}`;
+  return `${display} ${copyProofButton(text, label)}`;
 }
 
 function line(label, html, tone = "") {
@@ -132,7 +93,7 @@ function revision(task, round, currentSubmissionNumber, links = []) {
       ${verdict ? line(`Lead decision · ${decision}${byline(verdict)}`,
         verdict.reason && !verdict.criterion ? prose(verdict.reason) : `Submission <code>${n}</code>`, tone) : ""}
       ${line("Artifact", proof(round.artifact, task, round, "Artifact"))}
-      ${line("Commits", round.commits.map(hash => `<span class="task-commit"><code>${escapeHtml(hash)}</code> ${copy(hash, "commit " + hash)}</span>`).join(""))}
+      ${line("Commits", round.commits.map(hash => `<span class="task-commit"><code>${escapeHtml(hash)}</code> ${copyProofButton(hash, "commit " + hash)}</span>`).join(""))}
       ${line("Outstanding gaps", round.gaps.map(prose).join("<br>"), "issue")}
     </div>
   </section>`;
