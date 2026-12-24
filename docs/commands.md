@@ -50,7 +50,7 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 ### Upgrading from 9.1.0
 
-Pair the **10.1.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.1.0 for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
+Pair the **10.2.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.2.0 for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
 
 If you used either release candidate, update every writer even though the migration number stays at 16. Switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
 
