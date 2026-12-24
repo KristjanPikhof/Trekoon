@@ -37,6 +37,12 @@ function entrySelector(element) {
   }
 }
 
+// Epic activity runs newest first. Task activity runs oldest first.
+export function newestUnseenEntry(entries, seen, task) {
+  const unseen = entry => !seen.has(entry.dataset.messageId ?? entry.dataset.eventId);
+  return task ? entries.findLast(unseen) : entries.find(unseen);
+}
+
 function openSections(feed) {
   return new Set([...feed.querySelectorAll("details[open]")].map(el => el.dataset.pilotSection));
 }
@@ -147,20 +153,15 @@ export function createConversationThread({ api, model }) {
       loadStatus.hidden = true;
       paintFeed();
       if (!seen) return;
-      const incoming = [...next.messages, ...next.activity]
-        .filter(item => !seen.has(item.id) && (!scope.task || item.taskId === scope.task.id))
-        .sort((a, b) => a.createdAt - b.createdAt).at(-1);
-      if (incoming) {
-        const selector = `[data-message-id="${CSS.escape(incoming.id)}"], [data-event-id="${CSS.escape(incoming.id)}"]`;
-        const entry = feed.querySelector(selector);
-        if (!entry) return;
-        announcement.textContent = incoming.kind ? `New ${incoming.kind} from ${incoming.author}.` :
-          `New activity. ${entry.querySelector(".thread-tag").textContent}.`;
-        const rect = (entry.closest("details:not([open])") || entry).getBoundingClientRect();
-        const bounds = feed.getBoundingClientRect();
-        newestSelector = selector;
-        latest.hidden = rect.top >= bounds.top && rect.bottom <= bounds.bottom;
-      }
+      const entry = newestUnseenEntry([...feed.querySelectorAll(".thread-entry")], seen, scope.task);
+      if (!entry) return;
+      const message = entry.dataset.messageId && next.messages.find(item => item.id === entry.dataset.messageId);
+      announcement.textContent = message ? `New ${message.kind} from ${message.author}.` :
+        `New activity. ${entry.querySelector(".thread-tag").textContent}.`;
+      const rect = (entry.closest("details:not([open])") || entry).getBoundingClientRect();
+      const bounds = feed.getBoundingClientRect();
+      newestSelector = entrySelector(entry);
+      latest.hidden = rect.top >= bounds.top && rect.bottom <= bounds.bottom;
     } catch (error) {
       if (id === request) showLoadError(error);
     }

@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { newestUnseenEntry } from "../../src/board/assets/components/ConversationThread.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { rememberParagraph } from "../../src/board/assets/runtime/reading.js";
 
 test("losing the instruction form preserves a paragraph beyond the new scroll limit", () => {
@@ -62,4 +64,15 @@ test("matching checks keep distinct reading anchors and Clear search keeps its f
   expect(html).toContain('data-thread-link="clear-search" data-clear-activity-search');
   const keys = [...html.matchAll(/<dd [^>]*data-reading-key="([^"]+)"/gu)].map(match => match[1]);
   expect(new Set(keys)).toEqual(new Set(["first:print", "first:layout", "second:print", "second:layout"]));
+});
+
+test("New updates follows the newest unseen result in either feed order", () => {
+  const seen = new Set(["old"]);
+  const old = { dataset: { eventId: "old" } };
+  const comment = { dataset: { messageId: "comment" } };
+  const accepted = { dataset: { eventId: "accepted" } };
+  expect(newestUnseenEntry([old, accepted, comment], seen, null)).toBe(accepted);
+  expect(newestUnseenEntry([old, comment, accepted], seen, { id: "task" })).toBe(accepted);
+  expect(newestUnseenEntry([comment, old], seen, null)).toBe(comment);
+  expect(newestUnseenEntry([old], seen, null)).toBeUndefined();
 });
