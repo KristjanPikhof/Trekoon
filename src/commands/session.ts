@@ -12,31 +12,13 @@ import { formatBoardInbox } from "../io/board-inbox";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
-import { DomainError, type EpicRecord, type EpicTreeDetailed } from "../domain/types";
+import { DomainError, type EpicRecord, type TaskTreeDetailed } from "../domain/types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import type { SyncStatusSummary } from "../sync/types";
 
 interface SessionReadiness {
   readonly readyCount: number;
   readonly blockedCount: number;
-}
-
-interface NextCandidate {
-  readonly id: string;
-  readonly epicId: string;
-  readonly title: string;
-  readonly description: string;
-  readonly descriptionTruncated: boolean;
-  readonly status: string;
-  readonly owner: string | null;
-  readonly subtasks: ReadonlyArray<{
-    readonly id: string;
-    readonly taskId: string;
-    readonly title: string;
-    readonly description: string;
-    readonly descriptionTruncated: boolean;
-    readonly status: string;
-  }>;
 }
 
 /**
@@ -46,41 +28,22 @@ interface NextCandidate {
  */
 const NEXT_DESCRIPTION_PREVIEW_LIMIT = 200;
 
-function previewDescription(description: string): { preview: string; truncated: boolean } {
+function previewDescription(description: string): { description: string; descriptionTruncated: boolean } {
   const firstLine = description.split("\n", 1)[0] ?? "";
   // Spread to code points so the cap never splits a surrogate pair.
   const codePoints = [...firstLine];
-  const exceedsPreviewLimit = codePoints.length > NEXT_DESCRIPTION_PREVIEW_LIMIT;
-  const capped = exceedsPreviewLimit
-    ? `${codePoints.slice(0, NEXT_DESCRIPTION_PREVIEW_LIMIT).join("")}…`
-    : firstLine;
-  return { preview: capped, truncated: description.includes("\n") || exceedsPreviewLimit };
+  const tooLong = codePoints.length > NEXT_DESCRIPTION_PREVIEW_LIMIT;
+  return {
+    description: tooLong ? codePoints.slice(0, NEXT_DESCRIPTION_PREVIEW_LIMIT).join("") + "…" : firstLine,
+    descriptionTruncated: description.includes("\n") || tooLong,
+  };
 }
 
-/**
- * `session --item <epic>` embeds the whole epic tree; full descriptions can
- * dwarf the rest of the payload. Cap every task/subtask description at the
- * same preview limit used for the next-candidate orientation read.
- */
-function capEpicTreeDescriptions(tree: EpicTreeDetailed): unknown {
+function previewTask(task: TaskTreeDetailed) {
   return {
-    ...tree,
-    tasks: tree.tasks.map((task) => {
-      const taskPreview = previewDescription(task.description);
-      return {
-        ...task,
-        description: taskPreview.preview,
-        descriptionTruncated: taskPreview.truncated,
-        subtasks: task.subtasks.map((subtask) => {
-          const subtaskPreview = previewDescription(subtask.description);
-          return {
-            ...subtask,
-            description: subtaskPreview.preview,
-            descriptionTruncated: subtaskPreview.truncated,
-          };
-        }),
-      };
-    }),
+    ...task,
+    ...previewDescription(task.description),
+    subtasks: task.subtasks.map(subtask => ({ ...subtask, ...previewDescription(subtask.description) })),
   };
 }
 
@@ -173,7 +136,7 @@ interface SessionResult {
     readonly status: string;
     readonly blocked: ReadonlyArray<{ readonly id: string; readonly blockers: readonly DependencyBlocker[] }>;
   };
-  readonly next: NextCandidate | null;
+  readonly next: ReturnType<typeof previewTask> | null;
   readonly nextDeps: ReadonlyArray<DependencyBlocker>;
   readonly readiness: SessionReadiness;
   readonly suggestions: ReadonlyArray<SessionSuggestion>;
@@ -308,10 +271,11 @@ function resolveItem(
 ): { kind: ItemKind; parentEpicId: string; entity: unknown; taskId?: string; status: string } | null {
   const epic = domain.getEpic(id);
   if (epic !== null) {
+    const tree = domain.buildEpicTreeDetailed(epic.id);
     return {
       kind: "epic",
       parentEpicId: epic.id,
-      entity: capEpicTreeDescriptions(domain.buildEpicTreeDetailed(epic.id)),
+      entity: { ...tree, tasks: tree.tasks.map(previewTask) },
       status: epic.status,
     };
   }
@@ -466,24 +430,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       epicId ? null : role,
     );
 
-    let nextTask: NextCandidate | null = null;
-    if (topCandidate !== null) {
-      const tree = domain.buildTaskTreeDetailed(topCandidate.task.id);
-      const { preview, truncated } = previewDescription(tree.description);
-      nextTask = {
-        ...tree,
-        description: preview,
-        descriptionTruncated: truncated,
-        subtasks: tree.subtasks.map((subtask) => {
-          const subtaskPreview = previewDescription(subtask.description);
-          return {
-            ...subtask,
-            description: subtaskPreview.preview,
-            descriptionTruncated: subtaskPreview.truncated,
-          };
-        }),
-      };
-    }
+    const nextTask = topCandidate ? previewTask(domain.buildTaskTreeDetailed(topCandidate.task.id)) : null;
 
     const result: SessionResult = {
       diagnostics: {
