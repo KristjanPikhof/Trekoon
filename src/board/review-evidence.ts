@@ -87,7 +87,7 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
   const events = Map.groupBy(pilotActivity(p).filter(event => event.taskId === taskId), event => event.submissionNumber);
   const criteria = work.criteria ?? spec.criteria;
   const verdicts = new Map(work.verdicts.map(v => [v.submissionId, v]));
-  // Walk backwards so each return links to the first later acceptance of the same requirements.
+  // Walk backwards so each return or reopening links to the first later acceptance of the same requirements.
   const accepted = new Map<number, number>();
   const rounds = work.submissions.toReversed().map((submission, i) => {
     const { id, criteriaRevision, author, summary, gaps, commits } = submission;
@@ -99,6 +99,8 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
     const requirements = submission.requirements ?? (criteriaRevision === work.criteriaRevision
       ? { criteria, independentReview: spec.independentReview } : null);
     const proof = references(root, base + "/" + id, submission.files ?? []);
+    const reopen = verdict?.decision === "accept" && history?.find(e => e.status === "reopen");
+    const resolvedBy = verdict?.decision === "return" || reopen ? accepted.get(criteriaRevision) ?? null : null;
     if (verdict?.decision === "accept") accepted.set(criteriaRevision, submissionNumber);
     // A replacement assignment can invalidate an earlier vote on the same submission.
     const decision = submission === current ? review.decision : vote?.decision ?? null;
@@ -118,7 +120,8 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
       // Lead verification already records each finding in checks. The stored
       // reason is a concatenation of those same checks.
       verdict: verdict?.checks ? { ...verdict, reason: null } : verdict,
-      resolvedBy: verdict?.decision === "return" ? accepted.get(criteriaRevision) ?? null : null,
+      reopenedBy: reopen ? { actor: reopen.actor, at: reopen.createdAt, reason: reopen.reason } : null,
+      resolvedBy,
     };
   });
   return { rounds: rounds.reverse(), criteria, currentSubmissionNumber: current ? work.submissions.length : null,

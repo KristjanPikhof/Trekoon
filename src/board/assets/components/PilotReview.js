@@ -43,10 +43,10 @@ function jump(taskId, n, label) {
   return `<button type="button" class="task-link" data-task-id="${escapeHtml(taskId)}" data-revision="${escapeHtml(n)}">${label} ${escapeHtml(n)}</button>`;
 }
 
-function vote(review, reason = review.reason) {
+function vote(review, historical, reason = review.reason) {
   const change = review.decision === "request-changes";
   return line(`Independent review · ${change ? "Changes requested" : "Approved"}${byline(review)}`,
-    reason ? prose(reason) : "Decision recorded.", change ? "issue" : "pass");
+    reason ? prose(reason) : "Decision recorded.", change ? "issue" : historical ? "" : "pass");
 }
 
 function byline(decision) {
@@ -63,17 +63,18 @@ function requirement(item, index, round, current, unavailable = false) {
   const passed = check?.pass;
   const awaiting = unavailable ? "Unavailable" : !round ? "Pending" : !current || verdict ? "Not rated" : "In review";
   const issue = failed || (independent && review.decision === "request-changes");
-  const result = issue ? "Changes requested" : passed ? "Passed" : awaiting;
+  const historical = !current && verdict?.decision === "accept";
+  const result = issue ? "Changes requested" : !passed ? awaiting : historical ? "Passed at the time" : "Passed";
   const title = id.replaceAll(/[-_]/gu, " ");
   return `<article class="task-criterion" data-reading-key="${round?.submissionNumber || 0}-${escapeHtml(id)}">
     <div class="task-row"><h4>${index + 1}. ${escapeHtml(title.charAt(0).toUpperCase() + title.slice(1))}</h4>
-      <span class="detail-badge ${issue ? "issue" : passed ? "pass" : ""}">${result}</span></div>
+      <span class="detail-badge ${issue ? "issue" : passed && !historical ? "pass" : ""}">${result}</span></div>
     ${outcome ? `<p class="task-requirement">${prose(outcome)}</p>` : ""}
     ${expected ? line("How to verify", prose(expected)) : ""}
     ${line("Worker evidence", unavailable ? "Evidence unavailable" : proof(round?.evidence[id], `evidence for ${id}, submission ${round?.submissionNumber}`), "worker")}
-    ${independent ? vote(review, review.reason === failed ? null : review.reason) : ""}
+    ${independent ? vote(review, historical, review.reason === failed ? null : review.reason) : ""}
     ${failed ? line("Reason for return" + byline(verdict), prose(failed), "issue") : ""}
-    ${passed ? line("Lead check" + byline(verdict), prose(passed), "pass") : ""}
+    ${passed ? line("Lead check" + byline(verdict), prose(passed), historical ? "" : "pass") : ""}
   </article>`;
 }
 
@@ -82,26 +83,32 @@ function earlierWarning(task) {
 }
 
 function revision(task, round, currentSubmissionNumber, links = []) {
-  const { submissionNumber: n, review, verdict, resolvedBy } = round;
+  const { submissionNumber: n, review, verdict, reopenedBy, resolvedBy } = round;
   const current = n === currentSubmissionNumber;
   const accepted = verdict?.decision === "accept";
-  const state = verdict ? (accepted ? "Accepted" : "Returned") : !current ? "Superseded"
+  const historical = accepted && !current;
+  const decision = accepted ? "Accepted" : "Returned";
+  const state = reopenedBy ? "Accepted → Reopened" : historical ? "Previously accepted"
+    : verdict ? decision : !current ? "Superseded"
     : review.required && !review.decision ? "Awaiting independent review" : "Awaiting lead review";
+  const tone = historical ? "" : accepted ? "pass" : verdict ? "issue" : "";
   const criteria = round.criteria ?? Object.keys(round.evidence).map(id => ({ id }));
   return `<section class="task-revision" tabindex="-1" data-submission="${n}" data-reading-key="round-${n}">
     <div class="task-row"><strong>${current ? "Submission" : "Earlier submission"} <code>${n}</code></strong>
-      <span class="detail-badge ${accepted ? "pass" : verdict ? "issue" : ""}">${state}</span>
+      <span class="detail-badge ${reopenedBy ? "issue" : tone}">${state}</span>
       ${resolvedBy ? jump(task.id, resolvedBy, "Fixed in submission") : ""}
-      ${links.map(item => jump(task.id, item.submissionNumber, "See finding in submission")).join("")}</div>
+      ${links.map(item => jump(task.id, item.submissionNumber,
+        item.reopenedBy ? "See reopening of submission" : "See finding in submission")).join("")}</div>
     <div class="task-byline">${escapeHtml(round.author)} ${timestamp(round.createdAt)} · Criteria revision <code>${round.criteriaRevision}</code></div>
-    ${!task.submission && task.previousSubmission && n === task.submissionNumber ? earlierWarning(task) : ""}
+    ${reopenedBy ? line("Reopened" + byline(reopenedBy), prose(reopenedBy.reason || "Reason unavailable."), "issue")
+      : !task.submission && task.previousSubmission && n === task.submissionNumber ? earlierWarning(task) : ""}
     ${!round.criteria ? "<p>The original requirements are unavailable.</p>" : ""}
     ${criteria.map((criterion, index) => requirement(criterion, index, round, current)).join("")}
     <div class="task-support" data-reading-key="support-${n}">
       ${line("Submission summary", prose(round.summary))}
-      ${review.decision && !review.criterion ? vote(review) : ""}
-      ${verdict ? line(`Lead decision · ${state}${byline(verdict)}`,
-        verdict.reason && !verdict.criterion ? prose(verdict.reason) : `Submission <code>${n}</code>`, accepted ? "pass" : "issue") : ""}
+      ${review.decision && !review.criterion ? vote(review, historical) : ""}
+      ${verdict ? line(`Lead decision · ${decision}${byline(verdict)}`,
+        verdict.reason && !verdict.criterion ? prose(verdict.reason) : `Submission <code>${n}</code>`, tone) : ""}
       ${line("Artifact", proof(round.artifact, `submission ${n} artifact`))}
       ${line("Commits", round.commits.map(hash => `<span class="task-commit"><code>${escapeHtml(hash)}</code> ${copy(hash, "commit " + hash)}</span>`).join(""))}
       ${line("Outstanding gaps", round.gaps.map(prose).join("<br>"), "issue")}

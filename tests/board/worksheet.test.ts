@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { expect, test } from "bun:test";
 
 import { readConversationActivity } from "../../src/board/conversation-activity";
@@ -8,6 +10,7 @@ import { listConversation, postConversation } from "../../src/domain/conversatio
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { steerPilot } from "../../src/pilot/messages";
+import { readRole } from "../../src/pilot/role";
 import type { Workflow } from "../../src/pilot/state";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { openWorksheetFixture, worksheetPlan } from "./worksheet-fixture";
@@ -190,5 +193,36 @@ test("retained pauses keep their public message IDs after earlier history is rem
     // Before steering persisted direct links, only a unique task and text match is safe.
     delete state.history[0]!.messageId;
     expect(read()).toMatchObject([{ id: message.id, status: "paused", taskId: f.ids.save }]);
+  } finally { f.close(); }
+});
+
+test("a rejected fix and an independent approval leave the reopened worksheet unresolved until lead acceptance", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("reopened");
+    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture" });
+    const check = async (count: number, state: string, resolution: number | null) => {
+      const current = buildBoardSnapshot(new TrackerDomain(f.db)).epics.find(e => e.id === f.id)!;
+      expect(current.progress.completed).toBe(count);
+      expect(readConversationActivity(f.db, f.id).findLast(e => e.progress)?.progress?.after).toBe(count);
+      const response = await handle(new Request(`http://board.test/api/epics/${f.id}/tasks/${f.ids.export}/reviews`,
+        { headers: { authorization: "Bearer fixture" } }));
+      const data = (await response.json()).data;
+      expect(data.state).toBe(state);
+      expect(data.rounds[1].resolvedBy).toBe(resolution);
+      expect(data.rounds[2]).toMatchObject({ verdict: { decision: "return" }, reopenedBy: null, resolvedBy: resolution });
+    };
+    const task = "export";
+    const submit = (summary: string) => String(f.call(f.workers.export!, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary, evidence: { result: "note: Compared both copies." },
+    } }).submission);
+    const rejected = submit("Moved the diagram.");
+    f.call(f.lead, "return", { task, ref: rejected, criterion: "result", text: "Still missing a page number." });
+    await check(5, "returned", null);
+    const ref = submit("Moved the page number too.");
+    f.call(readRole(join(f.cwd, "reviewer.role")), "review", { ref, decision: "approve", text: "Both fit." });
+    await check(5, "review", null);
+    f.call(f.lead, "verify", { task, ref, input: { submissionId: ref, checks: { result: { pass: "Both copies fit." } } } });
+    await check(6, "accepted", 4);
   } finally { f.close(); }
 });

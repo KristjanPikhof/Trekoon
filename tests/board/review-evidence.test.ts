@@ -5,6 +5,8 @@ import { expect, test } from "bun:test";
 
 import { createBoardApiHandler } from "../../src/board/routes";
 import { readEvidenceFile, snapshotFile } from "../../src/pilot/artifact-file";
+import { loadPilot } from "../../src/pilot/workflow";
+import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { openFixture } from "../pilot/fixture";
 import { openWorksheetFixture } from "./worksheet-fixture";
 
@@ -168,5 +170,36 @@ test("a verification return publishes one finding and no duplicate feedback arra
     expect(task.feedbackHistory).toEqual([]);
     expect(task.feedback).toEqual([]);
     expect(task.submissionVerdict.decision).toBe("return");
+  } finally { f.close(); }
+});
+
+test("each reopened acceptance retains its own verdict and public reason, even across a second reversal", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("recovered");
+    f.call(f.lead, "reopen", { task: "export", text: "Recheck the footer in /tmp/PRIVATE-MARKER/log.txt" });
+    const get = client(f);
+    const base = "/api/epics/" + f.id;
+    const reviews = base + "/tasks/" + f.ids.export + "/reviews";
+    for (const url of [reviews, base + "/conversation"]) {
+      const result = await (await get(url)).text();
+      expect(result).not.toContain("PRIVATE-MARKER");
+      expect(result).toContain("Recheck the footer in [local file]");
+    }
+    const rounds = async () => (await (await get(reviews)).json()).data.rounds;
+    const [returned, first, second] = await rounds();
+    expect(returned).toMatchObject({ verdict: { decision: "return" }, reopenedBy: null, resolvedBy: 2 });
+    expect(first).toMatchObject({ verdict: { decision: "accept" }, resolvedBy: 3,
+      reopenedBy: { reason: expect.stringContaining("Landscape printing") } });
+    expect(second).toMatchObject({ verdict: { decision: "accept" }, resolvedBy: null,
+      reopenedBy: { actor: "lead", reason: "Recheck the footer in [local file]" } });
+
+    // A surviving verdict without the corresponding activity cannot date or explain a reversal.
+    const state = loadPilot(f.db, f.id)!.state;
+    state.history = state.history.filter(e => e.action !== "accept" || !e.detail.startsWith(first.id));
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
+    const legacy = await rounds();
+    expect(legacy[1]).toMatchObject({ verdict: first.verdict, reopenedBy: null, resolvedBy: null });
+    expect(legacy[2].reopenedBy).toEqual(second.reopenedBy);
   } finally { f.close(); }
 });

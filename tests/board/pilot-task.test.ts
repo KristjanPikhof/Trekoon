@@ -120,3 +120,24 @@ test("an older review response never replaces the selected task's evidence", asy
   expect(next.history).toBe("current");
   expect(paints).toBe(1);
 });
+
+test("reopened proof shows the original acceptance and reason, with a link only to a lead-accepted correction", () => {
+  const approved = { ...first, review: { required: true, decision: "approve", actor: "Rae" } };
+  const accepted = { ...approved, verdict: { decision: "accept", actor: "Ari", checks: { success: { pass: "Verified." } } } };
+  const reopened = { ...accepted, reopenedBy: { reason: "Print <both> copies.", actor: "Lee", at: 1000 } };
+  const pending = render([reopened, { ...approved, submissionNumber: 2 }]);
+  for (const text of ["Awaiting lead review", "Accepted → Reopened", "Reopened · Lee", "Passed at the time",
+    'datetime="1970-01-01T00:00:01.000Z"', "Print &lt;both&gt; copies.", "Lead decision · Accepted · Ari"]) {
+    expect(pending).toContain(text);
+  }
+  expect(pending).not.toContain("Fixed in submission");
+  expect(pending.slice(pending.indexOf('data-submission="1"'))).not.toContain(' pass"');
+  const corrected = render([{ ...reopened, resolvedBy: 3 }, { ...first, submissionNumber: 2, verdict: { decision: "return" } },
+    { ...accepted, submissionNumber: 3 }]);
+  expect(corrected).toContain('data-revision="3">Fixed in submission 3');
+  expect(corrected).toContain('data-revision="1">See reopening of submission 1');
+  expect(corrected).toContain('detail-badge pass">Accepted');
+  const legacy = render([accepted], { ...review, submission: null }, null);
+  expect(legacy).toContain("Previously accepted");
+  expect(legacy).not.toMatch(/Reopened|Fixed in submission| pass"/u);
+});

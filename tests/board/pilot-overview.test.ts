@@ -64,16 +64,20 @@ test("requirements and reviewer and lead decisions stay with the submitted revis
     expect(second.criteria).toEqual(task().criteria);
     expect(task()).not.toHaveProperty("rounds");
     f.advanceTo("reopened");
-    expect((await read()).currentSubmissionNumber).toBeNull();
+    const reopened = await read();
+    expect(reopened.currentSubmissionNumber).toBeNull();
+    expect(reopened.rounds[1]).toMatchObject({ verdict: second.verdict, resolvedBy: null,
+      reopenedBy: { actor: "lead", at: Date.parse("2026-12-23T14:00:00+02:00"), reason: expect.stringContaining("Landscape printing") } });
     expect(task().submissionVerdict).toBeNull();
     f.advanceTo("recovered");
     const recovered = await read();
     expect(recovered.currentSubmissionNumber).toBe(3);
     expect(recovered.rounds[0].resolvedBy).toBe(2);
-    expect(recovered.rounds[1].resolvedBy).toBeNull();
+    expect(recovered.rounds[1]).toMatchObject({ reopenedBy: reopened.rounds[1].reopenedBy, resolvedBy: 3 });
     f.call(f.lead, "criteria", { task: "export", text: "Check larger paper too.",
       input: [{ id: "size", outcome: "Fits A3.", proof: "Print an A3 sheet." }] });
     const changed = await read();
+    expect(changed.rounds[2].reopenedBy).toBeNull();
     expect(changed.criteria[0].id).toBe("size");
     expect(changed.rounds[0].criteria).toEqual(second.criteria);
     expect(changed.currentSubmissionNumber).toBeNull();

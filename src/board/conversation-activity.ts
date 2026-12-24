@@ -47,9 +47,9 @@ export function readConversationActivity(db: Database, epicId: string): BoardSta
 export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const { state, row, plan } = pilot;
   const changes: BoardStatusChange[] = [];
-  const submissions = new Map(Object.values(state.tasks).flatMap(work => work.submissions
-    .map((submission, index) => [submission.id, { number: index + 1, summary: submission.summary }] as const)));
-  const latest = new Map<string, number>();
+  const submissions = new Map(Object.entries(state.tasks).flatMap(([taskId, work]) => work.submissions
+    .map((submission, index) => [submission.id, { taskId, number: index + 1, summary: submission.summary }] as const)));
+  const latest = new Map<string, { number: number; action: string }>();
   const instructions = state.messages.filter(message => message.kind === "instruction" && message.sender === "board user" &&
     message.to === "lead" && message.from.startsWith("human/"));
   const accepted = new Set<string>();
@@ -77,9 +77,11 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     if (taskId && ["submit", "review", "accept", "return"].includes(action)) {
       // Only the recorded submission ID identifies a particular revision.
       const [id, ...parts] = detail.split(" ");
-      const submission = submissions.get(id!);
+      const candidate = submissions.get(id!);
+      const submission = candidate?.taskId === taskId ? candidate : undefined;
       submissionNumber = submission?.number;
-      if (submission) latest.set(taskId, submission.number);
+      if (submission) latest.set(taskId, { number: submission.number, action });
+      else latest.delete(taskId);
       if (action === "review" && ["approve", "request-changes"].includes(parts[0]!)) {
         decision = parts.shift();
         if (decision === "request-changes") criterion = parts.shift();
@@ -87,7 +89,10 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       reason = action === "submit" ? submission?.summary ?? null : parts.join(" ") || null;
       if (action === "accept") accepted.add(taskId);
     } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {
-      submissionNumber = latest.get(taskId);
+      // Reopening an unaccepted task or truncated history cannot identify an overturned approval.
+      const prior = latest.get(taskId);
+      if (action !== "reopen" || prior?.action === "accept") submissionNumber = prior?.number;
+      latest.delete(taskId);
       accepted.delete(taskId);
       suspended.delete(taskId);
     } else if (action === "paused") {
