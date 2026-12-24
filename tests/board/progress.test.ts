@@ -11,9 +11,12 @@ import { buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/sna
 import { runTask } from "../../src/commands/task";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { steerPilot } from "../../src/pilot/messages";
 import { readRole } from "../../src/pilot/role";
 import type { EpicProgress } from "../../src/board/progress";
+import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { approval, openFixture } from "../pilot/fixture";
+import { openWorksheetFixture } from "./worksheet-fixture";
 
 async function compareCli(cwd: string, epicId: string, progress: EpicProgress): Promise<void> {
   const cli = await runTask({ cwd, mode: "json", args: ["ready", "--epic", epicId] });
@@ -146,6 +149,29 @@ test("pilot progress follows assignment, claim, review, acceptance, and delivery
   } finally {
     f.close();
   }
+});
+
+test("manual and unlinked pauses preserve their instructions without blaming an unmet prerequisite", () => {
+  const f = openWorksheetFixture();
+  try {
+    const domain = new TrackerDomain(f.db);
+    const { preview, export: source } = f.ids;
+    const read = () => buildBoardSnapshot(domain).epics.find(e => e.id === f.id)!.progress.tasks[preview]!;
+    f.advanceTo("six");
+    const { revision } = f.call(f.lead, "brief", { task: "preview" });
+    const instruction = "Wait for the teacher to confirm.";
+    steerPilot(f.db, f.id, preview, Number(revision), instruction, "hold", f.cwd);
+    expect(read()).toMatchObject({ state: "paused", reason: instruction, recheckIds: [] });
+    f.advanceTo("reopened");
+    expect(read()).toMatchObject({ state: "paused", reason: instruction, recheckIds: [source] });
+    f.call(f.lead, "continue", { task: "preview", text: "Teacher confirmed." });
+    expect(read()).toMatchObject({ state: "paused", reason: null, recheckIds: [source], unfinishedPrerequisiteIds: [source] });
+
+    // A legacy instruction without a matching ID cannot identify the cause, even with just one unfinished task.
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=json_set(workflow, ?, json(?)) WHERE epic_id=?")
+      .run(`$.tasks."${preview}".rechecks`, JSON.stringify({ unknown: instruction }), f.id));
+    expect(read()).toMatchObject({ state: "paused", reason: instruction, recheckIds: [], unfinishedPrerequisiteIds: [source] });
+  } finally { f.close(); }
 });
 
 test("snapshot and delta redact private URLs from pilot feedback and never include file digests", () => {

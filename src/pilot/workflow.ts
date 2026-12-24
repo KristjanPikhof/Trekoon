@@ -159,6 +159,7 @@ export interface PilotOverview {
     updatedAt?: number;
     publicReplyCount?: number;
     reopenReason?: string;
+    pause?: { instructions: string[]; recheckIds: string[] };
     criteria: readonly Criterion[];
     blockers: string[];
     holds: string[];
@@ -214,6 +215,14 @@ function addPublicHistory(overview: PilotOverview, state: Workflow): void {
       const label = (ref: string) => files.some(file => file.ref === ref) ? "[local file]" : ref;
       visible.artifact = label(visible.artifact);
       visible.evidence = Object.fromEntries(Object.entries(visible.evidence).map(([id, ref]) => [id, label(ref)]));
+    }
+    if (task.state === "paused") {
+      const { pause, rechecks } = state.tasks[task.id]!;
+      task.pause = { instructions: pause ? [pause] : [], recheckIds: [] };
+      for (const [id, instruction] of Object.entries(rechecks ?? {})) {
+        if (task.dependencies.some(edge => edge.id === id)) task.pause.recheckIds.push(id);
+        else task.pause.instructions.push(instruction);
+      }
     }
     for (const edge of task.dependencies) {
       const delivery = state.tasks[edge.id]?.delivery;

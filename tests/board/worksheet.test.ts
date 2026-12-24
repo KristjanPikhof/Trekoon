@@ -165,8 +165,11 @@ test("the last of two rechecks restores an accepted task to the count", () => {
         input: { submissionId: ref, checks: { result: { pass: "The long sheet fits." } } } });
     }
     expect(count().completed).toBe(before + 2);
+    expect(count().tasks[f.ids.publish]).toMatchObject({
+      state: "paused", unfinishedPrerequisiteIds: [], recheckIds: [f.ids.save, f.ids.preview],
+    });
     f.call(f.lead, "continue", { task: "publish", ref: "save", text: "Saved draft matches." });
-    expect(count().tasks[f.ids.publish]?.state).toBe("paused");
+    expect(count().tasks[f.ids.publish]).toMatchObject({ state: "paused", recheckIds: [f.ids.preview] });
     f.call(f.lead, "continue", { task: "publish", ref: "preview", text: "Preview matches." });
     expect(count().completed).toBe(before + 3);
     expect(count().tasks[f.ids.publish]?.state).toBe("accepted");

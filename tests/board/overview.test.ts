@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { renderOverview } from "../../src/board/assets/components/Overview.js";
 import { buildBoardSnapshot } from "../../src/board/snapshot";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
-import { openWorksheetFixture } from "./worksheet-fixture";
+import { openWorksheetFixture, worksheetPlan } from "./worksheet-fixture";
 
 test("Overview names the next actor and keeps each prerequisite addressable", () => {
   const f = openWorksheetFixture();
@@ -30,6 +30,31 @@ test("Overview names the next actor and keeps each prerequisite addressable", ()
     expect(html).toContain("Approved by Rae · Awaiting lead acceptance");
     expect(html).not.toContain("Rae awaiting submission");
     expect(html).not.toContain("Move the last exercise");
+  } finally { f.close(); }
+});
+
+test("Overview links each reopened task once, including names with commas", () => {
+  const plan = structuredClone(worksheetPlan);
+  const names = { preview: "Preview, landscape", save: "Save, offline" };
+  for (const task of plan.tasks) {
+    if (task.key === "preview" || task.key === "save") Object.assign(task, { title: names[task.key] });
+  }
+  const f = openWorksheetFixture({ plan });
+  try {
+    const row = (id: string) => {
+      const snapshot = buildBoardSnapshot(new TrackerDomain(f.db));
+      const epic = snapshot.epics.find(row => row.id === f.id)!;
+      return renderOverview(epic, snapshot, { messages: [] }).split(`data-task-id="${id}"`)[1].split("</li>")[0];
+    };
+    f.advanceTo("reopened");
+    expect(row(f.ids.preview)).toContain(`Paused · “<button class="overview-link" data-task-id="${f.ids.export}">Export a printable worksheet</button>” was reopened.`);
+    f.advanceTo("accepted");
+    for (const task of Object.keys(names)) f.call(f.lead, "reopen", { task, text: "Check the print order." });
+    const paused = row(f.ids.publish);
+    for (const key of ["preview", "save"] as const) {
+      expect(paused).toContain(`data-task-id="${f.ids[key]}">${names[key]}</button>” was reopened.`);
+      expect(paused.split(names[key])).toHaveLength(2);
+    }
   } finally { f.close(); }
 });
 

@@ -24,6 +24,7 @@ interface TaskProgress {
   readonly questionRecipient: QuestionRecipient;
   readonly ownerSource: "task" | "pilot-assignment" | null;
   readonly unfinishedPrerequisiteIds: readonly string[];
+  readonly recheckIds?: readonly string[];
   readonly completedPrerequisiteIds: readonly string[];
   readonly holds: readonly string[];
 }
@@ -50,9 +51,10 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   if (pilot?.state === "active") state = "in_progress";
   if (pilot?.state === "returned" && pilot.reopenReason) state = "reopened";
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";
-  const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
+  const holds = pilot?.pause?.instructions ?? pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
   const reason = state === "reopened" ? pilot?.reopenReason
     : state === "returned" && pilot?.submissionVerdict?.decision === "return" ? pilot.submissionVerdict.reason
+    : state === "paused" ? holds[0]
     : holds[0] ?? pilot?.blockers[0];
   return {
     state,
@@ -65,6 +67,8 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     questionRecipient: pilot?.questionRecipient ?? questionRecipient(null, task.id, task.owner),
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
     unfinishedPrerequisiteIds: unfinished,
+    // A recheck remains open after delivery until the lead clears it.
+    ...(pilot?.pause && { recheckIds: pilot.pause.recheckIds }),
     completedPrerequisiteIds: completed,
     holds,
   };

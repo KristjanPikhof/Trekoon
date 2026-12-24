@@ -39,11 +39,23 @@ export function taskPosition(epic, task, work = epic.pilot?.tasks.find(item => i
   return { status, owner: progress ? progress.owner : pilot ? work?.worker : task.owner };
 }
 
+export function reopenedPrerequisite(title) {
+  return `“${title}” was reopened.`;
+}
+
+export function dependencyCauses(progress, label) {
+  const rechecks = new Set(progress?.recheckIds);
+  return {
+    rechecks: [...rechecks].map(id => reopenedPrerequisite(label(id))),
+    prerequisites: (progress?.unfinishedPrerequisiteIds ?? []).filter(id => !rechecks.has(id)).map(label),
+  };
+}
+
 function taskPresentation(store, epic, task, work, titles) {
   const { group, filter } = store.boardOptions;
   const query = store.searchQuery;
   const progress = epic.progress?.tasks?.[task.id];
-  const prerequisites = (progress?.unfinishedPrerequisiteIds ?? []).map(id => titles.get(id) ?? id);
+  const { prerequisites, rechecks } = dependencyCauses(progress, id => titles.get(id) ?? "Unavailable prerequisite");
   const { status, owner } = taskPosition(epic, task, work);
   const category = MEMBERS.todo.includes(status) ? "todo" : MEMBERS.needs.includes(status) ? "needs" : status;
   const changed = store.changedTaskIds.has(task.id);
@@ -52,13 +64,13 @@ function taskPresentation(store, epic, task, work, titles) {
   const reason = status === "review" ? reviewNext(work?.review)
     : status === "waiting" && prerequisites.length ? null : progress?.reason;
   const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
-    ...prerequisites, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
+    ...prerequisites, ...rechecks, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
     .some(value => value?.toLowerCase().includes(query));
 
   const key = group === "assignee" ? owner || "" : group === "detailed" ? status : category;
   return {
     key, matches, found, complete,
-    item: { task, status, owner, reason, prerequisites, changed, updatedAt: progress?.updatedAt ?? task.updatedAt },
+    item: { task, status, owner, reason, prerequisites, rechecks, changed, updatedAt: progress?.updatedAt ?? task.updatedAt },
   };
 }
 

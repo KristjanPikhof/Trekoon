@@ -25,7 +25,7 @@ function renderOwner(owner) {
 }
 
 export function renderTaskCard({
-  task, status = task.status, reason, prerequisites = [], updatedAt = task.updatedAt, owner = task.owner,
+  task, status = task.status, reason, prerequisites = [], rechecks = [], updatedAt = task.updatedAt, owner = task.owner,
   selected = false, isMutating = false, reviewed = false, list = false, tagged = false,
   changed = false, descriptions = false, canDrag = true,
 }) {
@@ -36,7 +36,8 @@ export function renderTaskCard({
   const tag = tagged ? `<span class="task-tag">${escapeHtml(STATUS[status])}</span>` : "";
   const message = reason ? `<span class="task-reason" title="${escapeHtml(reason)}">${escapeHtml(reason)}</span>` : "";
   const waiting = prerequisites.map(title => `<span class="task-dependency">${frameIcon("link")}<span>${escapeHtml(title)}</span></span>`).join("");
-  const details = message + waiting;
+  const causes = rechecks.map(text => `<span class="task-reason">${escapeHtml(text)}</span>`).join("");
+  const details = message + causes + waiting;
   const person = renderOwner(owner);
   const time = renderTime(updatedAt);
 
