@@ -10,7 +10,7 @@ import {
   readOption,
   readUnexpectedPositionals,
 } from "./arg-parser";
-import { statusPriority } from "./task-readiness";
+import { listPage } from "./list";
 import { searchScope } from "./search";
 import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
 
@@ -26,54 +26,8 @@ function formatSubtask(subtask: SubtaskRecord): string {
 }
 
 const VIEW_MODES = ["table", "compact"] as const;
-const DEFAULT_SUBTASK_LIST_LIMIT = 10;
-const DEFAULT_OPEN_SUBTASK_STATUSES = ["in_progress", "todo"] as const;
 const LIST_OPTIONS = ["task", "t", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = [] as const;
-
-function filterSortAndLimitSubtasks(
-  subtasks: readonly SubtaskRecord[],
-  statuses: readonly string[] | undefined,
-  limit: number | undefined,
-  cursor: number,
-): { subtasks: SubtaskRecord[]; pagination: { hasMore: boolean; nextCursor: string | null } } {
-  const allowedStatuses = statuses === undefined ? undefined : new Set(statuses);
-  const filtered = allowedStatuses === undefined ? [...subtasks] : subtasks.filter((subtask) => allowedStatuses.has(subtask.status));
-  const sorted = [...filtered].sort((left, right) => {
-    const byStatus = statusPriority(left.status) - statusPriority(right.status);
-    if (byStatus !== 0) {
-      return byStatus;
-    }
-
-    const byCreatedAt = left.createdAt - right.createdAt;
-    if (byCreatedAt !== 0) {
-      return byCreatedAt;
-    }
-
-    return left.id.localeCompare(right.id);
-  });
-
-  if (limit === undefined) {
-    return {
-      subtasks: sorted,
-      pagination: {
-        hasMore: false,
-        nextCursor: null,
-      },
-    };
-  }
-
-  const pagedSubtasks = sorted.slice(cursor, cursor + limit);
-  const nextIndex = cursor + pagedSubtasks.length;
-  const hasMore = nextIndex < sorted.length;
-  return {
-    subtasks: pagedSubtasks,
-    pagination: {
-      hasMore,
-      nextCursor: hasMore ? `${nextIndex}` : null,
-    },
-  };
-}
 
 function formatSubtaskShowTable(subtask: SubtaskRecord, parentTask: { id: string; title: string }): string {
   const sections: string[] = [];
@@ -231,19 +185,9 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
         }
 
         const taskId: string | undefined = readOption(parsed.options, "task", "t") ?? parsed.positional[1];
-        const selectedStatuses = includeAll
-          ? undefined
-          : statuses ?? [...DEFAULT_OPEN_SUBTASK_STATUSES];
-        const selectedLimit = includeAll
-          ? undefined
-          : parsedLimit ?? DEFAULT_SUBTASK_LIST_LIMIT;
-        const listed = filterSortAndLimitSubtasks(
-          domain.listSubtasks(taskId),
-          selectedStatuses,
-          selectedLimit,
-          parsedCursor ?? 0,
-        );
-        const subtasks = listed.subtasks;
+        const { items: subtasks, meta } = listPage(domain.listSubtasks(taskId), {
+          includeAll, statuses, limit: parsedLimit, cursor: parsedCursor, view,
+        }, { taskId: taskId ?? null });
         const listView = view ?? "table";
         const human =
           subtasks.length === 0
@@ -256,29 +200,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
           command: "subtask.list",
           human,
           data: { subtasks },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  pagination: listed.pagination,
-                  defaults: {
-                    statuses: !includeAll && statuses === undefined ? [...DEFAULT_OPEN_SUBTASK_STATUSES] : null,
-                    limit: !includeAll && parsedLimit === undefined ? DEFAULT_SUBTASK_LIST_LIMIT : null,
-                    cursor: parsedCursor === undefined ? 0 : null,
-                    view: view === undefined ? "table" : null,
-                  },
-                  filters: {
-                    taskId: taskId ?? null,
-                    statuses: selectedStatuses ?? null,
-                    includeAll,
-                  },
-                  truncation: {
-                    applied: listed.pagination.hasMore,
-                    returned: subtasks.length,
-                    limit: selectedLimit ?? null,
-                  },
-                },
-              }),
+          ...(context.mode === "human" ? {} : { meta }),
         });
       }
       case "show": {
