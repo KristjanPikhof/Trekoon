@@ -192,10 +192,14 @@ choose **Show Accepted tasks** (**Show Done tasks** for ordinary work).
 The [board walkthrough](quickstart.md#follow-along-on-the-board) explains
 **Changed**, moved tasks and **Restore filters**.
 
-**Search activity** filters the epic's visible history, including decisions
-and messages. Try `reopened` to find a reversal and any tasks it paused.
+**Search activity** matches text in the epic's messages and decisions.
+Try `reopened`, `Earlier revision`, an individual finding or a count like
+`4/7`. Matching routine updates appear individually. If a new match appears
+outside your view, choose **New updates** to jump to it.
+
 Open a task or revision, then use Back to return to the same search and
-position. The search leaves the conversation inside the task unfiltered.
+position. The conversation inside the task stays unfiltered. A paused task
+can still have open planning questions alongside the pause instruction.
 
 **Post comment** adds a note. **Ask a question** shows who can reply at
 their next check-in. To stop work and tell the lead why, use **Pause task
@@ -206,8 +210,10 @@ Under **Requirements & evidence**, compare the independent review with the
 lead's decision. For returned work, read **Reason for return** beside the
 affected check. **Accepted → Reopened** preserves the original checks and
 shows why the lead reopened the task. **Fixed in submission** links a return
-or reopening to its accepted correction when recorded. After closure,
-**Overview** shows the lead's conclusion and integrated checks.
+or reopening to the first accepted correction under the same requirements.
+If the history has gaps, the board leaves uncertain links out. The current
+instruction stays visible even if the lead reopened the task twice.
+After closure, **Overview** shows the lead's conclusion and integrated checks.
 
 Use **Download** for available evidence. The board only serves files recorded
 with a submission or closure under `.trekoon/evidence/` in this worktree.
@@ -215,8 +221,8 @@ Use a relative path, for example `.trekoon/evidence/print/check.txt`.
 Choose a regular file of at most 16 MiB. Avoid hidden names, symbolic links
 and extra hard links. The board verifies the recorded checksum and withholds
 files that trigger its privacy checks. **File missing or changed** means the
-board couldn't verify the recorded copy. For unavailable files, use
-**Copy reference** and ask the named author or lead for a shareable copy.
+board couldn't verify the recorded copy. If a file or private link is unavailable,
+use **Copy reference** and ask the named author or lead for a shareable copy.
 Copying the reference sends no message.
 
 ### Board API

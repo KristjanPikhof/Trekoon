@@ -48,6 +48,8 @@ Once all tasks pass, the lead tests the whole feature and closes with fresh proo
 
 At check-in, read `data.boardInbox` from `pilot resume` or the task’s `pilot brief`. Use the supplied reply command and the question ID with the same role. Reuse the request ID if you retry. The answer appears under the question on the board.
 
+If someone sends a reference from **Copy reference**, find the named submission or closure and check the original proof. Share a safe copy or explain what changed. Leave the recorded file intact so its checksum still matches. Copying a reference on the board sends no message.
+
 ## Working in linked Git worktrees
 
 Worktrees share `.trekoon/trekoon.db`. Switching branches preserves assignments and verdicts. Follow the host repository’s Git rules and include the implementation revisions in each submission. Use `trekoon --toon sync status` to inspect tracker sync. If diagnostics report `recoveryRequired`, follow the [sync and recovery guide](../.agents/skills/trekoon/reference/sync.md).

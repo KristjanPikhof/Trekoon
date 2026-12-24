@@ -48,7 +48,8 @@ const QUICKSTART_TEXT = [
   "For independent review use --decision approve or --decision request-changes with --criterion. Deliver the accepted revision",
   "with --target or pilot deliver when another task needs it. Close with proof for every feature criterion.",
   "",
-  "Run trekoon board open to follow the conversation. Replies to board questions use the role from check-in.",
+  "Run trekoon board open and search Activity for “reopened” to see why work paused.",
+  "Reply to board questions with the role from check-in.",
   "Linked worktrees share the gitignored .trekoon/trekoon.db. Use trekoon --toon sync status for diagnostics.",
   "For role commands and file formats, see trekoon pilot --help and docs/commands.md.",
 ].join("\n");
