@@ -51,7 +51,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   if (pilot?.state === "active") state = "in_progress";
   if (pilot?.state === "returned" && pilot.reopenReason) state = "reopened";
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";
-  const holds = pilot?.pause?.instructions ?? pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
+  const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
   const reason = state === "reopened" ? pilot?.reopenReason
     : state === "returned" && pilot?.submissionVerdict?.decision === "return" ? pilot.submissionVerdict.reason
     : state === "paused" ? holds[0]
@@ -68,7 +68,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
     unfinishedPrerequisiteIds: unfinished,
     // A recheck remains open after delivery until the lead clears it.
-    ...(pilot?.pause && { recheckIds: pilot.pause.recheckIds }),
+    ...(pilot?.recheckIds && { recheckIds: pilot.recheckIds }),
     completedPrerequisiteIds: completed,
     holds,
   };

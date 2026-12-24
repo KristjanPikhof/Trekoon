@@ -174,6 +174,28 @@ test("manual and unlinked pauses preserve their instructions without blaming an 
   } finally { f.close(); }
 });
 
+test("a paused task keeps plan questions and manual instructions alongside linked rechecks", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("six");
+    const { preview, export: source } = f.ids;
+    const { revision } = f.call(f.lead, "brief", { task: "preview" });
+    const instruction = "Wait for the teacher.";
+    steerPilot(f.db, f.id, preview, Number(revision), instruction, "hold", f.cwd);
+    f.advanceTo("reopened");
+    const questions = [{ text: "Which grade?", tasks: [] }, { text: "Which printer?", tasks: ["preview"] }];
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET plan=json_set(plan, '$.questions', json(?)) WHERE epic_id=?")
+      .run(JSON.stringify(questions), f.id));
+    const domain = new TrackerDomain(f.db);
+    const progress = buildBoardSnapshot(domain).epics.find(e => e.id === f.id)!.progress.tasks[preview]!;
+    expect(progress).toMatchObject({ state: "paused", reason: instruction, recheckIds: [source] });
+    expect(progress.holds).toEqual([instruction, "Which grade?", "Which printer?"]);
+    const cli = domain.readPilotOverview(f.id)!.tasks.find(t => t.id === preview)!;
+    expect(cli.holds).toEqual(["Which grade?", "Which printer?", instruction, expect.stringContaining("was reopened")]);
+    expect(cli).not.toHaveProperty("recheckIds");
+  } finally { f.close(); }
+});
+
 test("snapshot and delta redact private URLs from pilot feedback and never include file digests", () => {
   const f = openFixture();
   try {
