@@ -161,8 +161,7 @@ interface ItemSessionResult {
   readonly item: ItemEnvelope;
 }
 
-
-function formatSessionHuman(result: SessionResult): string {
+function sessionHeader(result: SessionResult | ItemSessionResult): string[] {
   const lines: string[] = [];
 
   lines.push("=== Session ===");
@@ -177,6 +176,11 @@ function formatSessionHuman(result: SessionResult): string {
   lines.push(`Behind: ${result.sync.behind}`);
   lines.push(`Pending conflicts: ${result.sync.pendingConflicts}`);
   lines.push(`Branch: ${result.sync.git.branchName ?? "(detached)"}`);
+  return lines;
+}
+
+function formatSessionHuman(result: SessionResult): string {
+  const lines = sessionHeader(result);
 
   lines.push("");
   lines.push("=== Readiness ===");
@@ -233,20 +237,7 @@ function formatSessionHuman(result: SessionResult): string {
 }
 
 function formatItemHuman(result: ItemSessionResult): string {
-  const lines: string[] = [];
-
-  lines.push("=== Session ===");
-  lines.push(`Storage mode: ${result.diagnostics.storageMode}`);
-  lines.push(`Recovery required: ${result.diagnostics.recoveryRequired}`);
-  lines.push(`Recovery status: ${result.diagnostics.recoveryStatus}`);
-
-  lines.push("");
-  lines.push("=== Sync ===");
-  lines.push(`Source branch: ${DEFAULT_SOURCE_BRANCH}`);
-  lines.push(`Ahead: ${result.sync.ahead}`);
-  lines.push(`Behind: ${result.sync.behind}`);
-  lines.push(`Pending conflicts: ${result.sync.pendingConflicts}`);
-  lines.push(`Branch: ${result.sync.git.branchName ?? "(detached)"}`);
+  const lines = sessionHeader(result);
 
   lines.push("");
   lines.push("=== Item ===");
@@ -333,9 +324,13 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     }
 
     database = openTrekoonDatabase(context.cwd);
-    const diagnostics = database.diagnostics;
-
     const syncSummary = resolveSyncStatus(database, context.cwd, DEFAULT_SOURCE_BRANCH);
+    const { storageMode, recoveryRequired, recoveryStatus } = database.diagnostics;
+    const { ahead, behind, pendingConflicts, git } = syncSummary;
+    const sessionInfo = {
+      diagnostics: { storageMode, recoveryRequired, recoveryStatus },
+      sync: { ahead, behind, pendingConflicts, git: { branchName: git.branchName, headSha: git.headSha } },
+    };
     const domain = new TrackerDomain(database.db);
 
     const role = readOrientationRole(database.db, context.cwd);
@@ -367,20 +362,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
         : buildTaskReadiness(domain, undefined);
 
       const result: ItemSessionResult = {
-        diagnostics: {
-          storageMode: diagnostics.storageMode,
-          recoveryRequired: diagnostics.recoveryRequired,
-          recoveryStatus: diagnostics.recoveryStatus,
-        },
-        sync: {
-          ahead: syncSummary.ahead,
-          behind: syncSummary.behind,
-          pendingConflicts: syncSummary.pendingConflicts,
-          git: {
-            branchName: syncSummary.git.branchName,
-            headSha: syncSummary.git.headSha,
-          },
-        },
+        ...sessionInfo,
         item: {
           id: itemId,
           kind: resolved.kind,
@@ -422,7 +404,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const epicCount = domain.countEpics();
     const activeEpic = epicId !== undefined ? domain.getEpic(epicId) : domain.findActiveEpic();
     const suggestions = buildSessionSuggestions(
-      diagnostics.recoveryRequired,
+      recoveryRequired,
       syncSummary,
       readiness,
       epicCount,
@@ -433,20 +415,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const nextTask = topCandidate ? previewTask(domain.buildTaskTreeDetailed(topCandidate.task.id)) : null;
 
     const result: SessionResult = {
-      diagnostics: {
-        storageMode: diagnostics.storageMode,
-        recoveryRequired: diagnostics.recoveryRequired,
-        recoveryStatus: diagnostics.recoveryStatus,
-      },
-      sync: {
-        ahead: syncSummary.ahead,
-        behind: syncSummary.behind,
-        pendingConflicts: syncSummary.pendingConflicts,
-        git: {
-          branchName: syncSummary.git.branchName,
-          headSha: syncSummary.git.headSha,
-        },
-      },
+      ...sessionInfo,
       ...(epicId && activeEpic ? {
         archivedEpic: {
           id: activeEpic.id,
