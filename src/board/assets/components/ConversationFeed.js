@@ -28,7 +28,7 @@ function taskLink(task, key, label = task?.title) {
 
 function revisionLink(task, key, revision) {
   return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
-    aria-label="Revision ${revision} of ${escapeHtml(task.title)}"><code>Revision ${revision}</code> <span aria-hidden="true">↗</span></button>`;
+    aria-label="Revision ${revision} of ${escapeHtml(task.title)}">Revision ${revision} <span aria-hidden="true">↗</span></button>`;
 }
 
 function entryText(entry, body, result) {

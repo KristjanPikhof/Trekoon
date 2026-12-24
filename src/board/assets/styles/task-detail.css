@@ -107,8 +107,6 @@
   .task-trail {margin-inline: 2px; padding: 0; border: none}
   .task-trail :is(strong, .frame-icon, span:not(.detail-title)) {display: none}
   .task-tabs {display: flex; gap: 22px; border-bottom: 1px solid var(--line); padding-inline: 20px}
-  .task-tabs button {font-size: 13px; min-height: 42px; padding: 0 2px; border-radius: 0; color: var(--muted)}
-  .task-tabs [aria-pressed=true] {border-bottom: 2px solid var(--accent); color: var(--text)}
   .task-split {grid-template-columns: 100%}
   .task-split[data-pane="activity"] .task-story, .task-split[data-pane="detail"] .task-conversation {display: none}
   .task-content {padding: 20px 20px 38px}
