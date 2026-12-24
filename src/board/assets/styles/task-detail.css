@@ -27,7 +27,7 @@
   display: grid; place-items: center; width: 30px; min-height: 30px;
   padding: 0; border: 0; background: none;
 }
-.task-modal-toolbar button:disabled {opacity: .35; cursor: default}
+.reader-shell .task-modal-toolbar button:disabled {background: transparent; opacity: .35}
 .task-modal-toolbar button:hover:enabled {background: var(--hover); color: var(--text)}
 .board-task-modal .frame-icon {width: 16px; height: 16px; flex: none}
 .task-tabs {display: none}
@@ -88,9 +88,10 @@
 .task-review :is(.task-link, a) {min-height: 24px; padding: 0; color: var(--accent); font-size: 13px; font-weight: 510; text-align: left}
 .task-review .task-link:hover {text-decoration: underline}
 .task-review .task-relative .task-link {margin-right: 6px}
-.task-review [data-pilot-steer] {display: grid; justify-items: start; gap: 12px; margin-top: 24px; padding: 0}
-.task-review [data-pilot-steer] label, .task-review textarea {display: block; width: 100%}
-.task-review textarea {margin-top: 6px}
+.task-review [data-pilot-steer] {margin-top: 24px}
+[data-pilot-steer] label {display: block; padding-top: 6px; font-size: 13px; font-weight: 580; color: var(--text)}
+[data-pilot-steer] [data-pilot-focus="send"] {display: flex}
+[data-pilot-revision-alert] {margin-bottom: 10px}
 @media (max-width: 690px) {
   .reader-shell .board-task-modal {width: 100vw; height: 100dvh; border: 0; border-radius: 0}
   .task-modal-toolbar {padding-inline: 6px; gap: 3px}

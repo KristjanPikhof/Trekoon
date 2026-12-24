@@ -1,4 +1,5 @@
-import { buttonClasses, escapeHtml, fieldClasses, prose, timestamp } from "./helpers.js";
+import { frameIcon } from "./FrameIcon.js";
+import { buttonClasses, escapeHtml, prose, timestamp } from "./helpers.js";
 import { copyProofButton, readableProof, unavailableProof } from "./ReviewedDetail.js";
 
 function proof(value, task, round, check) {
@@ -155,13 +156,13 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
       <form data-form-id="pilot-steer:${escapeHtml(task.id)}"
         data-pilot-steer="${escapeHtml(task.id)}" data-epic-id="${escapeHtml(epicId)}" data-revision="${escapeHtml(task.revision)}" data-draft-revision="${escapeHtml(draftRevision)}">
         <label>Instruction for the lead
-          <textarea name="instruction" class="${fieldClasses()}" rows="3" required></textarea>
+          <textarea name="instruction" placeholder="What should change before work resumes?" rows="2" required></textarea>
         </label>
         ${stale ? `<div data-pilot-revision-alert role="status">
           <p>Your draft refers to revision ${escapeHtml(draftRevision)}. Review revision ${escapeHtml(task.revision)} before sending.</p>
           <button type="button" class="${buttonClasses()}" data-use-pilot-revision data-pilot-focus="acknowledge">Use revision ${escapeHtml(task.revision)}</button>
         </div>` : ""}
-        <button type="submit" class="${buttonClasses({ kind: "primary" })}" data-pilot-focus="send" ${stale || options.isMutating ? "disabled" : ""}>Pause task and send instruction</button>
+        <button type="submit" class="${buttonClasses()}" data-pilot-focus="send" ${stale || options.isMutating ? "disabled" : ""}>${frameIcon("pause")}Pause task and send</button>
       </form>` : ""}
   </div>`;
 }

@@ -47,13 +47,25 @@
 .thread-change {border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-size: 12px; color: var(--muted)}
 .thread-change .thread-link {color: var(--text); font-size: 13px}
 .thread-change .thread-note {color: var(--accent); margin-inline-end: auto}
-.thread-compose {flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 7px 11px; margin: 8px 12px 12px; max-height: 47%; overflow-y: auto}
-.thread-compose:focus-within {border-color: var(--accent)}
-.thread-panel .thread-compose textarea {display: block; width: 100%; margin: 5px 0; min-height: 42px; resize: vertical; padding: 2px; border: 0; background: transparent; color: inherit; font: 13.5px/1.45 var(--font)}
-.thread-panel .thread-mode {padding: 0; background: transparent; border: 0}
-.thread-panel .thread-mode button, .thread-panel .thread-send, .thread-panel .thread-new button {padding: 4px 8px; min-height: 28px; font-size: 12px; border-radius: 6px}
-.thread-panel .thread-mode button {color: var(--muted)}
-.thread-panel .thread-mode button[aria-pressed=true] {background: var(--hover); color: var(--text); border-color: transparent}
+.thread-compose {flex: none; margin: 8px 12px 12px; max-height: 47%; overflow-y: auto}
+.thread-compose, [data-pilot-steer] {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 6px 12px 10px;
+}
+:is(.thread-compose, [data-pilot-steer]):focus-within {border-color: var(--accent)}
+.reader-shell :is(.thread-compose, [data-pilot-steer]) textarea {
+  display: block; width: 100%; margin: 8px 0; min-height: 44px; resize: vertical; padding: 2px 0;
+  border: 0; background: transparent; color: var(--text); font: 13.5px/1.5 var(--font);
+}
+.thread-mode {display: flex; gap: 16px; border-bottom: 1px solid var(--line)}
+.thread-panel .thread-mode button {
+  color: var(--muted); font-size: 12.5px; padding: 0 2px; min-height: 34px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+}
+.thread-panel .thread-mode button[aria-pressed=true] {background: none; color: var(--text); border-color: var(--accent)}
+.reader-shell :is(.thread-send, [data-pilot-steer] .board-button) {
+  min-height: 34px; padding: 6px 12px; font-size: 12.5px; margin-inline-start: auto;
+}
+.thread-panel .thread-new button {padding: 4px 8px; min-height: 28px; font-size: 12px; border-radius: 6px}
 .thread-route {flex: 1 1 11rem; line-height: 1.35}
 .thread-feedback:not(:empty) {margin-top: 7px}
 .thread-new {position: absolute; top: 8px; z-index: 1; align-self: center}
@@ -69,7 +81,8 @@
 @media(max-width: 690px), (pointer: coarse) {
   .reader-layout[data-pane="conversation"] .reader-reading {padding-top: 10px}
   .thread-panel {font-size: 14px}
-  .thread-panel .thread-compose textarea {font-size: 16px}
-  .thread-panel .thread-history summary, .thread-panel .thread-link, .thread-panel .thread-mode button, .thread-panel .thread-send {min-height: 36px}
+  .reader-shell :is(.thread-compose, [data-pilot-steer]) textarea {font-size: 16px}
+  .thread-panel .thread-history summary, .thread-panel .thread-link {min-height: 36px}
+  .reader-shell :is(.thread-mode button, .thread-send, [data-pilot-steer] .board-button) {min-height: 44px; font-size: 14px}
   .thread-recap {padding: 10px}
 }

@@ -139,29 +139,6 @@ button, input, textarea, select, summary {font-family: inherit}
 }
 .reader-shell details > summary:dir(rtl)::before {transform: rotate(90deg)}
 .reader-shell details[open] > summary::before {transform: none}
-.reader-shell :is(.thread-mode) {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--board-border-strong);
-  border-radius: 8px;
-  background: var(--paper);
-}
-.reader-shell :is(.thread-mode button) {
-  min-height: 34px;
-  padding: .3rem .6rem;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  font-size: .875rem;
-  font-weight: 570;
-  letter-spacing: normal;
-  text-transform: none;
-  opacity: 1;
-}
 .reader-shell :is([aria-current="true"], button[aria-pressed="true"]) {
   background: var(--picked);
   border-color: var(--accent);
