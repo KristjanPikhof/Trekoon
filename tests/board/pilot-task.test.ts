@@ -29,6 +29,17 @@ test("long non-file tokens stay plain while paths, hashes and commands still ren
   expect(prose("bun test tests/board")).toBe("<code>bun test tests/board</code>");
 });
 
+test("long notes get visual pauses between sentences without changing text or splitting code", () => {
+  const intro = "Review ".repeat(26) + "`First. Second` <ok>.";
+  const rest = "Next " + "check ".repeat(32) + "again.";
+  const note = intro + "  " + rest;
+  const rendered = prose(note);
+  expect(rendered).toContain('<code>First. Second</code> &lt;ok&gt;.<span class="prose-break">  </span>Next');
+  expect(rendered.replace(/<\/?span[^>]*>/gu, "")).toBe(prose(intro) + "  " + prose(rest));
+  expect(prose(intro + "\n" + rest)).not.toContain("prose-break");
+  expect(prose("bun test " + note)).not.toContain("prose-break");
+});
+
 test("all criteria, expected proof, submitted proof and gaps stay expanded and in order", () => {
   const html = render([first]);
   for (const text of ["Resume once", "Recording", 'href="https://example.test/recording"', "Show sign-in",

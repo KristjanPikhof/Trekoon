@@ -7,9 +7,27 @@ export { escapeHtml, formatDate };
 const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|(?<![\w./-])[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b|\b[a-f\d]{7,64}\b)/gmu;
 
 export function prose(value) {
-  return String(value).split(token).map((part, i) => i % 2
-    ? `<code>${escapeHtml(part.replace(/^`|`$/gu, ""))}</code>`
-    : escapeHtml(part)).join("");
+  const text = String(value);
+  const dense = text.length > 340 && !text.includes("\n");
+  let offset = 0;
+  let lastBreak = 0;
+  return text.split(token).map((part, i) => {
+    const start = offset;
+    offset += part.length;
+    if (i % 2) return `<code>${escapeHtml(part.replace(/^`|`$/gu, ""))}</code>`;
+    if (!dense) return escapeHtml(part);
+    // Keep the original spaces for copying and never break up code or commands.
+    let html = "";
+    let from = 0;
+    for (const match of part.matchAll(/(?<=[.!?]) +(?=\p{Lu})/gu)) {
+      const position = start + match.index;
+      if (position - lastBreak < 180 || text.length - position < 80) continue;
+      html += escapeHtml(part.slice(from, match.index)) + `<span class="prose-break">${match[0]}</span>`;
+      from = match.index + match[0].length;
+      lastBreak = position;
+    }
+    return html + escapeHtml(part.slice(from));
+  }).join("");
 }
 
 const clock = new Intl.DateTimeFormat(undefined, {

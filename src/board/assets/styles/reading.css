@@ -36,6 +36,7 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-detail summary {width: fit-content}
 .reader-expandable-brief:has(> details[open]) > .reader-summary {display: none}
 .reader-brief {white-space: pre-wrap; line-height: 1.5; max-width: 80ch}
+.prose-break {display: block; height: .75em; white-space: normal}
 .reader-reason {font-size: .9rem; margin-top: 8px}
 @media(prefers-reduced-motion: reduce) {
   .reader-shell *, .reader-shell *::before, .reader-shell *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
