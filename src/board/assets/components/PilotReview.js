@@ -16,18 +16,29 @@ export function timestamp(at) {
   return at ? `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>` : "";
 }
 
-function copy(text, label) {
-  return `<button type="button" class="task-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">Copy</button><small role="status"></small>`;
+function copy(text, label, action = "Copy") {
+  return `<button type="button" class="task-link overview-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">${action}</button> <small role="status"></small>`;
 }
 
-function proof(value, label) {
-  if (!value) return "No evidence submitted";
-  const { status, href, label: text } = value;
-  if (status === "missing") return "File missing or changed. Ask the author for a new copy.";
+export function unavailableProof(status, contact, reference) {
+  const reason = status === "missing" ? "File missing or changed."
+    : status === "local-only" ? "Local file · unavailable on this board."
+    : "Evidence unavailable in this record.";
+  return `${reason} Ask ${escapeHtml(contact)} for a shareable copy.<br><small>${escapeHtml(reference)}</small> `
+    + copy(reference, `reference for ${reference}`, "Copy reference");
+}
+
+function proof(value, task, round, check) {
+  if (!round) return "No evidence submitted";
+  const { status, href, label: text } = value ?? {};
+  const label = `${check} · Submission ${round.submissionNumber}`;
   if (status === "available" && /^\/api\/epics\/[\w-]+\/tasks\/[\w-]+\/reviews\/[\w-]+\/files\/\d+$/u.test(href)) {
     return `<a href="${escapeHtml(href)}" download>Download <code>${escapeHtml(text)}</code></a>`;
   }
-  if (status === "local-only" || status === "available") return "Local file · unavailable on the board";
+  if (status !== "note" && status !== "reference") {
+    const revision = round.criteriaRevision ? ` · Criteria revision ${round.criteriaRevision}` : "";
+    return unavailableProof(status, round.author || "the task author", `${task.title || task.id} · ${label}${revision}`);
+  }
   const url = status === "reference" && URL.canParse(text) && new URL(text);
   const display = url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
     ? `<a href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`
@@ -53,7 +64,7 @@ function byline(decision) {
   return `${decision.actor ? " · " + escapeHtml(decision.actor) : ""} ${timestamp(decision.at)}`;
 }
 
-function requirement(item, index, round, current, unavailable = false) {
+function requirement(task, item, index, round, current, unavailable = false) {
   const { id, outcome, proof: expected } = item;
   const verdict = round?.verdict;
   const review = round?.review;
@@ -71,7 +82,7 @@ function requirement(item, index, round, current, unavailable = false) {
       <span class="detail-badge ${issue ? "issue" : passed && !historical ? "pass" : ""}">${result}</span></div>
     ${outcome ? `<p class="task-requirement">${prose(outcome)}</p>` : ""}
     ${expected ? line("How to verify", prose(expected)) : ""}
-    ${line("Worker evidence", unavailable ? "Evidence unavailable" : proof(round?.evidence[id], `evidence for ${id}, submission ${round?.submissionNumber}`), "worker")}
+    ${line("Worker evidence", unavailable ? "Evidence unavailable" : proof(round?.evidence?.[id], task, round, `Check ${id}`), "worker")}
     ${independent ? vote(review, historical, review.reason === failed ? null : review.reason) : ""}
     ${failed ? line("Reason for return" + byline(verdict), prose(failed), "issue") : ""}
     ${passed ? line("Lead check" + byline(verdict), prose(passed), historical ? "" : "pass") : ""}
@@ -92,7 +103,7 @@ function revision(task, round, currentSubmissionNumber, links = []) {
     : verdict ? decision : !current ? "Superseded"
     : review.required && !review.decision ? "Awaiting independent review" : "Awaiting lead review";
   const tone = historical ? "" : accepted ? "pass" : verdict ? "issue" : "";
-  const criteria = round.criteria ?? Object.keys(round.evidence).map(id => ({ id }));
+  const criteria = round.criteria ?? Object.keys(round.evidence ?? {}).map(id => ({ id }));
   return `<section class="task-revision" tabindex="-1" data-submission="${n}" data-reading-key="round-${n}">
     <div class="task-row"><strong>${current ? "Submission" : "Earlier submission"} <code>${n}</code></strong>
       <span class="detail-badge ${reopenedBy ? "issue" : tone}">${state}</span>
@@ -103,13 +114,13 @@ function revision(task, round, currentSubmissionNumber, links = []) {
     ${reopenedBy ? line("Reopened" + byline(reopenedBy), prose(reopenedBy.reason || "Reason unavailable."), "issue")
       : !task.submission && task.previousSubmission && n === task.submissionNumber ? earlierWarning(task) : ""}
     ${!round.criteria ? "<p>The original requirements are unavailable.</p>" : ""}
-    ${criteria.map((criterion, index) => requirement(criterion, index, round, current)).join("")}
+    ${criteria.map((criterion, index) => requirement(task, criterion, index, round, current)).join("")}
     <div class="task-support" data-reading-key="support-${n}">
       ${line("Submission summary", prose(round.summary))}
       ${review.decision && !review.criterion ? vote(review, historical) : ""}
       ${verdict ? line(`Lead decision · ${decision}${byline(verdict)}`,
         verdict.reason && !verdict.criterion ? prose(verdict.reason) : `Submission <code>${n}</code>`, tone) : ""}
-      ${line("Artifact", proof(round.artifact, `submission ${n} artifact`))}
+      ${line("Artifact", proof(round.artifact, task, round, "Artifact"))}
       ${line("Commits", round.commits.map(hash => `<span class="task-commit"><code>${escapeHtml(hash)}</code> ${copy(hash, "commit " + hash)}</span>`).join(""))}
       ${line("Outstanding gaps", round.gaps.map(prose).join("<br>"), "issue")}
     </div>
@@ -155,7 +166,7 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
     ${unsent && task.previousSubmission && !history ? earlierWarning(task) : ""}
     ${unavailable ? '<p role="alert">Could not load submissions. <button type="button" class="task-link" data-retry-review>Retry</button></p>'
       : missing ? '<p role="status">Loading submissions…</p>' : ""}
-    ${unsent || unavailable ? task.criteria.map((item, index) => requirement(item, index, null, false, unavailable)).join("") : ""}
+    ${unsent || unavailable ? task.criteria.map((item, index) => requirement(task, item, index, null, false, unavailable)).join("") : ""}
     ${unavailable && task.submissionVerdict?.decision === "return"
       ? line("Reason for return · Submission " + task.submissionNumber, prose(task.submissionVerdict.reason), "issue") : ""}
     ${history ? history.rounds.toReversed().map(round =>

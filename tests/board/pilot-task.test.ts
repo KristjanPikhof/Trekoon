@@ -23,7 +23,7 @@ function render(rounds: object[], task: object = review, currentSubmissionNumber
 test("all criteria, expected proof, submitted proof and gaps stay expanded and in order", () => {
   const html = render([first]);
   for (const text of ["Resume once", "Recording", 'href="https://example.test/recording"', "Show sign-in",
-    "No evidence submitted", "Failed renewal fixture", "abcd1234", "Session restored.",
+    "Evidence unavailable in this record.", "Failed renewal fixture", "abcd1234", "Session restored.",
     "Failure fixture missing &lt;script&gt;", "Awaiting independent review"]) expect(html).toContain(text);
   expect(html.indexOf("Recording")).toBeLessThan(html.indexOf("Session restored."));
   expect(html.indexOf("Session restored.")).toBeLessThan(html.indexOf("Show sign-in"));
@@ -63,6 +63,22 @@ test("proof links only expose verified downloads and web URLs without user crede
     expect(render([{ ...first, artifact: { label, status: "reference" } }])).not.toContain("href=");
     expect(render([{ ...first, artifact: { label: "guide", href: label, status: "available" } }])).not.toContain("href=");
   }
+});
+
+test("each unavailable check points to its own submission, author and safe reference", () => {
+  const task = { ...review, title: "Print <copies>" };
+  const hidden = { status: "local-only", label: "PRIVATE-MARKER" };
+  const earlier = { ...first, artifact: hidden, author: "Lee & Sam",
+    evidence: { success: hidden, failure: { status: "missing", label: "PRIVATE-MARKER" } } };
+  const html = render([earlier, { ...first, submissionNumber: 2, criteriaRevision: 3 }], task);
+  for (const check of ["Check success", "Check failure", "Artifact"]) {
+    expect(html).toContain(`data-copy-proof="Print &lt;copies&gt; · ${check} · Submission 1 · Criteria revision 1"`);
+  }
+  expect(html).toContain("File missing or changed. Ask Lee &amp; Sam for a shareable copy.");
+  expect(html).toContain("Local file · unavailable on this board. Ask Lee &amp; Sam for a shareable copy.");
+  expect(html).toContain("Evidence unavailable in this record. Ask Lee for a shareable copy.");
+  expect(html).toContain("Print &lt;copies&gt; · Check failure · Submission 2 · Criteria revision 3");
+  expect(html).not.toMatch(/PRIVATE-MARKER| download/u);
 });
 
 test("warnings can pass while a separate criterion fails, and each code sample copies independently", () => {

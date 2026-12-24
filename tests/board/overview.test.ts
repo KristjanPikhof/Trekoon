@@ -90,3 +90,29 @@ test("only the lead closes the worksheet and task proof stays separate from inte
     expect(ordinary).toContain("Save reading position");
   } finally { f.close(); }
 });
+
+test("unavailable integrated checks give a safe reference even in an older archive", () => {
+  const snapshot = { tasks: [], subtasks: [] };
+  const closure = { revision: "Worksheet build 3", observed: "Both copies match.", verifiedBy: "lead" };
+  const pilot = { closure, tasks: [], constraints: [], criteria: worksheetPlan.pilot.criteria };
+  const epic = { title: worksheetPlan.title, progress: { phase: "completed" }, pilot };
+  const legacy = { ...epic, pilot: { ...pilot, closure: null } };
+  const hidden = { status: "local-only", label: "PRIVATE-MARKER" };
+  const unavailable = (ref: object | null) => renderOverview(epic, snapshot,
+    { messages: [], closure: { ...closure, proof: { print: ref } } });
+  for (const ref of [hidden, { status: "missing", label: "PRIVATE-MARKER" }, null,
+    { status: "available", href: "/api/epics/one/closure/1/files/0?PRIVATE-MARKER", label: "PRIVATE-MARKER" }]) {
+    const row = unavailable(ref);
+    expect(row).toContain("Ask the lead for a shareable copy.");
+    expect(row).toContain('data-copy-proof="Printable worksheets · Check print · Revision Worksheet build 3"');
+    expect(row).not.toMatch(/PRIVATE-MARKER| download/u);
+  }
+  const localRevision = renderOverview(epic, snapshot,
+    { messages: [], closure: { ...closure, revisionEvidence: hidden, revision: hidden.label, proof: { print: hidden } } });
+  expect(localRevision).toContain("Printable worksheets · Tested revision");
+  expect(localRevision).not.toContain("PRIVATE-MARKER");
+  const archive = renderOverview(legacy, snapshot, { messages: [] });
+  expect(archive).toContain("Compare the complete class set.");
+  expect(archive).toContain("Evidence unavailable in this record. Ask the lead for a shareable copy.");
+  expect(archive).toContain('data-copy-proof="Printable worksheets · Check print"');
+});

@@ -2,6 +2,7 @@ import { rememberControl } from "../runtime/control-focus.js";
 import { dependencyCauses, STATUS, taskPosition } from "../state/task-groups.js";
 import { preserveDetailsState } from "./Component.js";
 import { epicStatus } from "./EpicsOverview.js";
+import { unavailableProof } from "./PilotReview.js";
 import { escapeHtml as esc, renderReadingBrief } from "./helpers.js";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
@@ -20,14 +21,16 @@ function section(title, rows) {
   return rows.length ? `<section><h3>${title}</h3><ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul></section>` : "";
 }
 
-function file(ref) {
-  if (!ref) return "Evidence unavailable";
-  if (ref.status === "available" && ref.href?.startsWith("/api/epics/")) {
+function downloadable(ref) {
+  return ref?.status === "available" && /^\/api\/epics\/[\w-]+\/closure\/\d+\/files\/\d+$/u.test(ref.href);
+}
+
+function file(ref, lead, reference) {
+  if (downloadable(ref)) {
     return `<a href="${esc(ref.href)}" download>Download ${esc(ref.label)}</a>`;
   }
-  if (ref.status === "missing") return "File missing or changed";
-  if (ref.status === "local-only") return "Local file · Cannot open on this board";
-  return esc(ref.label);
+  if (ref?.status === "note" || ref?.status === "reference") return esc(ref.label);
+  return unavailableProof(ref?.status, lead, reference);
 }
 
 function conclusion(epic, tasks, detail) {
@@ -41,14 +44,25 @@ function conclusion(epic, tasks, detail) {
   const record = detail.closure || pilot.closure;
   let result = "";
   if (phase === "closed") {
-    const checks = pilot.criteria.map(c =>
-      `<strong>${esc(c.outcome)}</strong><div>${file(detail.closure?.proof?.[c.id])}</div>`);
-    result = record ? `<p>${esc(record.observed)}</p>
-      <p>Tested revision · <code>${esc(record.revision)}</code></p>
-      ${detail.closure ? section("Integrated checks", checks) : ""}` : "<p>Lead closure evidence unavailable for this archive.</p>";
+    const lead = record?.verifiedBy && record.verifiedBy !== "lead" ? record.verifiedBy : "the lead";
+    const revision = record?.revisionEvidence;
+    const fileRevision = revision && !["note", "reference"].includes(revision.status);
+    const revisionLabel = fileRevision && !downloadable(revision) ? null : record?.revision;
+    const quote = revisionLabel && revisionLabel !== "[local file]" ? ` · Revision ${revisionLabel}` : "";
+    const tested = fileRevision ? file(revision, lead, `${epic.title} · Tested revision`)
+      : `<code>${esc(record?.revision || "Unavailable")}</code>`;
+    result = record ? `<p>${esc(record.observed)}</p><p>Tested revision · ${tested}</p>`
+      : "<p>Lead closure evidence unavailable for this archive.</p>";
+    if (detail.closure !== undefined || !record) {
+      result += section("Integrated checks", pilot.criteria.map(c => {
+        const reference = `${epic.title} · Check ${c.id}${quote}`;
+        const expected = !record && c.proof ? `<div>${esc(c.proof)}</div>` : "";
+        return `<strong>${esc(c.outcome)}</strong>${expected}<div>${file(detail.closure?.proof?.[c.id], lead, reference)}</div>`;
+      }));
+    }
   }
   return `<section class="overview-result" data-phase="${phase}">
-    <h3>${label}${record ? ` by ${esc(record.verifiedBy)} · ${time(record.at)}` : ""}</h3>
+    <h3>${label}${record?.verifiedBy ? ` by ${esc(record.verifiedBy)} · ${time(record.at)}` : ""}</h3>
     ${result}${finalTask}
     <button class="overview-link" data-pane="conversation">View full activity</button>
   </section>`;
@@ -116,7 +130,7 @@ export function renderOverview(epic, snapshot, detail) {
     ${remaining(epic, tasks, nodes, detail.messages)}
     ${section("Agreed decisions", (pilot?.decisions ?? []).map(esc))}
     ${section("Brief", brief.map(esc))}
-    ${!pilot?.closure ? section("Acceptance criteria", (pilot?.criteria ?? []).map(c =>
+    ${!pilot?.closure && epic.progress.phase !== "completed" ? section("Acceptance criteria", (pilot?.criteria ?? []).map(c =>
       `<strong>${esc(c.outcome)}</strong><div>${esc(c.proof)}</div>`)) : ""}
 `;
 }
