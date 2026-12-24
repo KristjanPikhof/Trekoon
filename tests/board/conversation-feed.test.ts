@@ -66,6 +66,27 @@ test("a projected instruction and answer share a source and each render once", (
   expect(html).not.toContain("moved to");
 });
 
+test("Activity searches reply text literally and leaves the task conversation unfiltered", () => {
+  const data = { activity: [], messages: [original, { ...reply, text: "Q&A: [yes]?" }] };
+  const filter = { activitySearch: "&a: [YES]?" };
+  const html = renderConversationFeed(scope, data, filter);
+  expect(html).toContain("Q&amp;A: [yes]?");
+  expect(html).not.toContain(original.text);
+  const none = renderConversationFeed(scope, data, { activitySearch: "unknown" });
+  expect(none).toMatch(/No matching activity[^]*data-clear-activity-search>Clear search/u);
+  expect(none).not.toContain("<article");
+  expect(renderConversationFeed({ ...scope, task: { id: "t" } }, data, filter)).toContain(original.text);
+});
+
+test("a foreign message and another epic’s task events cannot enter search results", () => {
+  const snapshot = { tasks: [{ id: "elsewhere", epicId: "other", title: "Test a different door" }] };
+  const data = {
+    messages: [{ ...original, epicId: "other", taskId: null }],
+    activity: [{ id: "foreign", status: "paused", taskId: "elsewhere", createdAt: 200 }],
+  };
+  expect(renderConversationFeed({ ...scope, snapshot }, data, { activitySearch: "pause" })).toContain("No matching activity");
+});
+
 test("a question on a removed task preserves its original address and explains lead fallback", () => {
   const question = { ...original, kind: "question", recipientKind: "owner", recipient: "Tom" };
   const html = renderConversationFeed(scope, { messages: [question], activity: [] });
@@ -150,6 +171,21 @@ test("a comment-free archive keeps the two newest acceptances, closure and every
       .toContain("Some earlier history is unavailable");
     expect(html).not.toContain("No conversation");
     expect(html.match(/data-event-id=/gu)).toHaveLength(data.activity.length);
+    const tasks = snapshot.tasks.map(task => task.id === f.ids.source ? { ...task, description: "Draft reopened" } : task);
+    const find = (activitySearch: string): string => renderConversationFeed({ epic, snapshot: { tasks } }, data, { activitySearch });
+    const results = find(" ReOpEnEd ");
+    expect(results).toContain("2 matching updates");
+    expect(results).toMatch(/data-kind="reopen"[^]*Landscape printing[^]*data-revision="2"/u);
+    expect(results).toMatch(/data-kind="paused"[^]*Prerequisite/u);
+    expect(results).toContain(`data-task-id="${f.ids.preview}"`);
+    expect(results).not.toContain(f.ids.source);
+    expect(find("Luna")).toContain("Started work");
+    expect(find("EXERCISE NUMBERS match.")).toContain("Verified subtask");
+    expect(find("EXERCISE NUMBERS match.")).not.toContain("<details");
+    expect(find("Fit the phone preview")).toContain("Accepted");
+    expect(find("Landscape PRINTING")).toContain("Reopened");
+    expect(find("Changes requested")).toContain("Rae");
+    expect(find(f.ids.export)).toContain("No matching activity");
     expect(html).toMatch(/Resumed[^]*Reopened[^]*Paused[^]*Returned/u);
   } finally { f.close(); }
 });
