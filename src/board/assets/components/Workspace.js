@@ -100,7 +100,8 @@ function render(props) {
   const jump = attention ? `<button type="button" data-jump-attention>
     ${frameIcon("alert")}Needs attention (${attention})${frameIcon("next")}</button>` : "";
   const groups = taskGroups.map(group => renderGroup(group, props)).join("");
-  const content = !count
+  // Ordinary boards can have empty columns that still accept drops.
+  const content = !count && (!groups || !selectedEpic.taskIds.length || props.hiddenFinished)
     ? `<div class="task-empty">${emptyMessage(props)}</div>`
     : list ? `<div class="task-list" data-board-scroll="list"><div>
       <div class="task-list-title">${frameIcon("list")} ${count} task${count === 1 ? "" : "s"}</div>${groups}</div></div>`
