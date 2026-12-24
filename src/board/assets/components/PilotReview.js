@@ -111,8 +111,7 @@ function revision(task, round, currentSubmissionNumber, links = []) {
       ${links.map(item => jump(task.id, item.submissionNumber,
         item.reopenedBy ? "See reopening of submission" : "See finding in submission")).join("")}</div>
     <div class="task-byline">${escapeHtml(round.author)} ${timestamp(round.createdAt)} · Criteria revision <code>${round.criteriaRevision}</code></div>
-    ${reopenedBy ? line("Reopened" + byline(reopenedBy), prose(reopenedBy.reason || "Reason unavailable."), "issue")
-      : !task.submission && task.previousSubmission && n === task.submissionNumber ? earlierWarning(task) : ""}
+    ${reopenedBy ? line("Reopened" + byline(reopenedBy), prose(reopenedBy.reason || "Reason unavailable."), "issue") : ""}
     ${!round.criteria ? "<p>The original requirements are unavailable.</p>" : ""}
     ${criteria.map((criterion, index) => requirement(task, criterion, index, round, current)).join("")}
     <div class="task-support" data-reading-key="support-${n}">
@@ -160,10 +159,13 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
   const unsent = !task.submission;
   const missing = !history && !unsent;
   const findings = history && Map.groupBy(history.rounds, round => round.resolvedBy);
+  const last = history?.rounds.at(-1);
+  const reasonShown = last?.submissionNumber === task.submissionNumber && last?.reopenedBy?.reason
+    && last.reopenedBy.reason === task.reopenReason;
 
   return `<div class="task-review">
     <h3>Requirements &amp; evidence <span>${task.criteria.length}</span></h3>
-    ${unsent && task.previousSubmission && !history ? earlierWarning(task) : ""}
+    ${unsent && task.previousSubmission && !reasonShown ? earlierWarning(task) : ""}
     ${unavailable ? '<p role="alert">Could not load submissions. <button type="button" class="task-link" data-retry-review>Retry</button></p>'
       : missing ? '<p role="status">Loading submissions…</p>' : ""}
     ${unsent || unavailable ? task.criteria.map((item, index) => requirement(task, item, index, null, false, unavailable)).join("") : ""}

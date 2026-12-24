@@ -52,6 +52,22 @@ test("old evidence is marked after reopening and never substituted for new requi
   expect(html).toContain("Criteria revision <code>1</code>");
 });
 
+test("loading an earlier reopening keeps the current instruction with the unsent work", () => {
+  const reason = "Check the footer.";
+  const reopened = { ...first, verdict: { decision: "accept" }, reopenedBy: { actor: "Ari", reason } };
+  const task = { ...review, state: "returned", submission: null, previousSubmission: first, reopenReason: reason };
+  expect(render([reopened], task, null).split(reason)).toHaveLength(2);
+  for (const [index, reopenReason] of ["Recheck both copies.", "New criteria require large print."].entries()) {
+    const changed = { ...task, reopenReason, criteriaRevision: index + 1 };
+    expect(renderPilotTask(changed, "epic")).toContain(reopenReason);
+    const loaded = render([reopened], changed, null);
+    const [current, historical] = loaded.split('data-submission="1"');
+    expect(current).toContain(reopenReason);
+    expect(historical).toContain(reason);
+    expect(historical).not.toContain(reopenReason);
+  }
+});
+
 test("proof links only expose verified downloads and web URLs without user credentials", () => {
   const href = "/api/epics/epic/tasks/ui/reviews/submission/files/0";
   const evidence = { success: { status: "missing" }, failure: { status: "local-only" } };
