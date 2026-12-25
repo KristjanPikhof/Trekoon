@@ -26,16 +26,25 @@ function renderRow(idea, selected) {
   </li>`;
 }
 
-function renderRows({ snapshot, searchQuery, ideaStatus, selectedIdeaIds }) {
-  const ideas = snapshot.ideas.filter(idea => idea.status === ideaStatus && (!searchQuery ||
-    [idea.title, idea.descriptionPreview, idea.id].some(value => value?.toLowerCase().includes(searchQuery))));
+function renderSelection({ count, hidden, removed }) {
+  if (!count && !removed) return "";
+  const warning = removed ? `<span class="task-warning">${removed} selected idea${removed === 1 ? " is" : "s are"} no longer open.</span> ` : "";
+  const action = removed
+    ? `<button type="button" class="board-button" data-confirm-idea-selection>Confirm selection (${count})</button>`
+    : `<button type="button" class="board-button board-button--primary" data-copy-idea-prompt="selection">Copy epic prompt (${count})</button>`;
+  return `<div tabindex="-1">${warning}${count} selected${hidden ? ` · ${hidden} hidden` : ""}
+      <span data-idea-copy-feedback></span></div>
+    <button type="button" data-clear-idea-selection aria-label="Clear selection">Clear</button>
+    ${count ? action : ""}`;
+}
+
+function renderRows({ ideas, searchQuery, ideaStatus, selectedIdeaIds }) {
   if (!ideas.length) {
     return `<section class="task-empty" role="status">${searchQuery
       ? 'No ideas match your search.<button type="button" data-clear-idea-search>Clear search</button>' : EMPTY[ideaStatus]}</section>`;
   }
-  const selected = ideaStatus === "open" && selectedIdeaIds.size ? ` · ${selectedIdeaIds.size} selected` : "";
   return `<div>
-    <div class="task-list-title" role="status">${frameIcon("list")}${ideas.length} idea${ideas.length === 1 ? "" : "s"}${selected}</div>
+    <div class="task-list-title" role="status">${frameIcon("list")}${ideas.length} idea${ideas.length === 1 ? "" : "s"}</div>
     <div class="task-labels" aria-hidden="true"><span>Idea</span><span>Comments</span><span>Updated</span></div>
     <ul>${ideas.map(idea => renderRow(idea, selectedIdeaIds.has(idea.id))).join("")}</ul>
   </div>`;
@@ -43,7 +52,8 @@ function renderRows({ snapshot, searchQuery, ideaStatus, selectedIdeaIds }) {
 
 export function createIdeasList() {
   const rows = createSimpleComponent(renderRows);
-  let host, results, input, send, feedback, lastStatus, lastQuery, requestId;
+  const selection = createSimpleComponent(renderSelection);
+  let host, results, footer, input, send, feedback, lastStatus, lastQuery, requestId;
 
   function edit() {
     requestId = null;
@@ -62,12 +72,15 @@ export function createIdeasList() {
           <p id="idea-feedback" role="status"></p>
         </form>
         <div class="task-list"></div>
+        <div class="idea-selection task-row" aria-live="polite"></div>
       </section>`;
       input = host.querySelector("[data-idea-title]");
       send = host.querySelector('[type="submit"]');
       feedback = host.querySelector("#idea-feedback");
       results = host.querySelector(".task-list");
+      footer = host.querySelector(".idea-selection");
       rows.mount(results);
+      selection.mount(footer);
       return this;
     },
     edit,
@@ -98,18 +111,33 @@ export function createIdeasList() {
       });
     },
     update(store) {
+      const { snapshot, ideaStatus, searchQuery, selectedIdeaIds, removedIdeaCount } = store;
+      const ideas = snapshot.ideas.filter(idea => idea.status === ideaStatus && (!searchQuery ||
+        [idea.title, idea.descriptionPreview, idea.id].some(value => value?.toLowerCase().includes(searchQuery))));
+      const count = selectedIdeaIds.size;
+      const hidden = count ? count - ideas.filter(idea => selectedIdeaIds.has(idea.id)).length : 0;
       const focused = host.ownerDocument.activeElement;
-      const restore = results.contains(focused) ? rememberControl(focused) : null;
-      if (lastStatus !== store.ideaStatus || lastQuery !== store.searchQuery) results.scrollTop = 0;
-      lastStatus = store.ideaStatus;
-      lastQuery = store.searchQuery;
-      rows.update(store);
-      restore?.()?.focus({ preventScroll: true });
+      const inFooter = footer.contains(focused);
+      const inList = inFooter || results.contains(focused);
+      const restore = inList ? rememberControl(focused) : null;
+      if (lastStatus !== ideaStatus || lastQuery !== searchQuery) results.scrollTop = 0;
+      lastStatus = ideaStatus;
+      lastQuery = searchQuery;
+      rows.update({ ideas, ideaStatus, searchQuery, selectedIdeaIds });
+      selection.update({ count, hidden, removed: removedIdeaCount });
+      if (store.ideaModalOpen && count) footer.querySelector("[data-idea-copy-feedback]").textContent = "";
+      const target = restore?.();
+      if (target) target.focus({ preventScroll: true });
+      else if (removedIdeaCount && inList) footer.firstElementChild.focus();
+      else if (inFooter) {
+        (footer.querySelector("[data-copy-idea-prompt]") || results.querySelector("[data-select-idea]") || input).focus();
+      }
     },
     unmount() {
       rows.unmount();
+      selection.unmount();
       host?.replaceChildren();
-      host = results = input = send = feedback = lastStatus = lastQuery = requestId = null;
+      host = results = footer = input = send = feedback = lastStatus = lastQuery = requestId = null;
     },
   };
 }

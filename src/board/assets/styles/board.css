@@ -1079,6 +1079,12 @@ textarea,
 .idea-list form p {grid-column: 1/-1; font-size: 13px; color: var(--muted)}
 .idea-list form p:empty {display: none}
 .idea-list [aria-invalid] ~ p {color: var(--board-danger)}
+.idea-selection:not(:empty) {padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px}
+.idea-selection > div {margin-inline-end: auto}
+.idea-selection .task-warning {display: block; margin: 0}
+.idea-selection [data-clear-idea-selection] {color: var(--muted); padding-inline: 8px}
+[data-idea-copy-feedback] {display: block; flex-basis: 100%; color: var(--muted); font-size: 13px}
+[data-idea-copy-feedback]:empty {display: none}
 .idea-list ul {padding: 0; margin: 0; list-style: none}
 .idea-list .task-empty {text-align: center; padding: 8% 12px}
 .idea-row {display: flex; border-bottom: 1px solid var(--line)}
@@ -1092,7 +1098,12 @@ textarea,
 .idea-comments svg {width: 13px; height: 13px}
 @container (max-width: 715px) {
   .idea-list form {padding: 10px 9px 3px}
+  .idea-selection:not(:empty) {padding-inline: 9px}
   .idea-row label {width: 44px}
   #board-shell .idea-list .task-empty button {min-height: 44px; padding-inline: 14px}
   #board-shell .idea-row .board-list-row {min-height: 44px; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px}
+}
+@container (max-width: 540px) {
+  .idea-selection > div {flex-basis: 100%}
+  .idea-selection .board-button {flex: 1}
 }

@@ -8,6 +8,7 @@ import { openIdea, plannedIdea } from "../fixtures/ideas";
 
 function mount() {
   const results = { innerHTML: "", scrollTop: 0, contains: () => false };
+  const footer = { innerHTML: "", contains: () => false };
   const input = {
     value: "", focus: mock(), setAttribute: mock(), removeAttribute: mock(),
     form: { reset() { input.value = ""; } },
@@ -16,6 +17,7 @@ function mount() {
   const send = { disabled: false };
   const elements = new Map<string, object>([
     [".task-list", results], ["[data-idea-title]", input], ["#idea-feedback", feedback], ['[type="submit"]', send],
+    [".idea-selection", footer],
   ]);
   const host = { innerHTML: "", ownerDocument: { activeElement: input }, querySelector: (key: string) => elements.get(key) };
   const list = createIdeasList().mount(host);
@@ -29,7 +31,7 @@ function mount() {
     list.update(model.store);
     return results.innerHTML;
   };
-  return { list, model, input, feedback, send, update };
+  return { list, model, input, feedback, send, update, footer };
 }
 
 test("newest first with separate open and select controls; search covers escaped titles, IDs and previews", () => {
@@ -49,6 +51,29 @@ test("newest first with separate open and select controls; search covers escaped
   expect(planned).not.toContain("data-select-idea");
   expect(update({ ideaStatus: "archived" })).toContain("No archived ideas yet.");
   expect(input.value).toBe("Pending title");
+});
+
+test("the selection count and lost ideas stay visible even when no checked rows match", () => {
+  const { model, update, footer } = mount();
+  update({});
+  expect(footer.innerHTML).toBe("");
+  expect(update({ selectedIdeaIds: new Set([openIdea.id, "second"]), search: "drafts" })).toMatch(/data-select-idea="second"[^>]*checked/);
+  expect(footer.innerHTML).toContain("2 selected · 1 hidden");
+  expect(footer.innerHTML).toContain("Copy epic prompt (2)");
+  update({ search: "none" });
+  expect(footer.innerHTML).toContain("2 selected · 2 hidden");
+  model.applySnapshotDelta({ ideas: [plannedIdea] });
+  update({});
+  expect(footer.innerHTML).toContain("1 selected idea is no longer open");
+  expect(footer.innerHTML).toContain("1 selected · 1 hidden");
+  expect(footer.innerHTML).toContain("Confirm selection (1)");
+  expect(footer.innerHTML).not.toContain("data-copy-idea-prompt");
+  model.applySnapshotDelta({ deletedIdeaIds: ["second"] });
+  update({ search: "", ideaStatus: "planned" });
+  expect(footer.innerHTML).toContain("2 selected ideas are no longer open");
+  expect(footer.innerHTML).toContain("0 selected");
+  expect(footer.innerHTML).toContain("data-clear-idea-selection");
+  expect(footer.innerHTML).not.toMatch(/data-confirm-idea-selection|data-copy-idea-prompt/);
 });
 
 test("quick add validates, retries the same draft once per request and leaves later edits alone", () => {
