@@ -3,15 +3,14 @@ import { type CliContext, type CliResult } from "../runtime/command-types";
 
 const BOOTSTRAP = ["trekoon --toon init", "trekoon --toon skills install"];
 const IDEAS = [
-  'trekoon --toon idea create "Remember board filters"',
+  'trekoon --toon idea create "Remember board filters" --request-id <capture-key>',
   "trekoon --toon idea list",
-  'trekoon --toon idea comment <idea-id> --text "Save filters per repository."',
+  'trekoon --toon idea comment <idea-id> --text "Save filters per repository." --request-id <comment-key>',
   "trekoon --toon idea show <idea-id>",
 ];
 const PLAN = [
   "trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run",
   "trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary",
-
 ];
 const EXECUTION = [
   'trekoon --toon pilot lead <epic-id> --name lead --role-out "$roles/lead"',
@@ -40,8 +39,10 @@ const QUICKSTART_TEXT = [
   "/trekoon <epic-id> execute      Start or resume with the lead.",
   "",
   "Save and discuss an idea from the CLI (use data.idea.id from create)",
+  "Generate separate keys before creating and commenting. Keep each key and the same input for retries.",
   ...IDEAS,
-  "In Ideas on the board, select one or more open ideas and paste the planning prompt into agent chat.",
+  "In Ideas, open one idea or check several rows. Choose Copy epic prompt and paste it into agent chat.",
+  "If the selection changes because an idea closed, review it and choose Confirm selection before copying.",
   "Only a saved plan links the discussions to tasks. Planned and archived ideas are read-only.",
   "",
   "Plan from the CLI",
@@ -114,6 +115,7 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
       powerUserCommands: [
         ...IDEAS,
         'trekoon --toon idea edit <idea-id> --title "Restore board filters" --revision <n>',
+        "trekoon --toon idea edit <idea-id> --clear-description --revision <n>",
         "trekoon --toon idea archive <idea-id> --revision <n>",
         "trekoon --toon pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json",
         "trekoon --toon pilot brief <epic-id> --task <task> --view guided",

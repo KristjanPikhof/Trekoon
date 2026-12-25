@@ -107,6 +107,7 @@ describe("cli shell dispatch", (): void => {
       expect(help.human).toContain(`trekoon idea ${action}`);
     }
     expect(help.human).toContain("--request-id");
+    expect(help.human).toContain("--clear-description");
     expect(help.human).toContain("--status open|planned|archived");
     const invalid = await executeShell(parseInvocation(["idea", "plan"]), cwd);
     expect(invalid.error?.code).toBe("invalid_subcommand");
@@ -119,10 +120,12 @@ describe("cli shell dispatch", (): void => {
     const result = await executeShell(parseInvocation(["quickstart"]), cwd);
     expect(result.human).toContain("/trekoon create idea");
     expect(result.human).toContain("/trekoon plan idea");
+    expect(result.human).toContain("Copy epic prompt");
     const { machineExamples, powerUserCommands } = result.data as { machineExamples: string[]; powerUserCommands: string[] };
     for (const action of ["create", "list", "comment", "show"]) {
       const example = machineExamples.find(line => line.startsWith(`trekoon --toon idea ${action}`));
       expect(example).toBeDefined();
+      if (action === "create" || action === "comment") expect(example).toContain("--request-id");
       expect(result.human).toContain(example!);
       expect(powerUserCommands).toContain(example!);
     }

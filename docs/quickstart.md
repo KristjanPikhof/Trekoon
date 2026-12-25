@@ -14,7 +14,7 @@ After upgrading the CLI, run `trekoon skills update` to refresh the installed in
 
 ## Save an idea for later
 
-Run `trekoon board open`, choose **Ideas** and save a title. You can do this before you have an epic. Open the idea to add comments as you would on a task. In agent chat, try `/trekoon create idea Remember board filters` or ask the agent to save what you discussed as an idea.
+Run `trekoon board open`, choose **Ideas**, type a title and press Enter or **Add idea**. You can do this before you have an epic. Open the row to **Edit details** or **Post comment**. On a phone, switch between **Details** and **Comments**. In agent chat, try `/trekoon create idea Remember board filters` or ask the agent to save what you discussed as an idea.
 
 To do the same in a terminal, replace `<idea-id>` with the ID from the first command:
 
@@ -24,7 +24,9 @@ trekoon idea comment <idea-id> --text "Save filters per repository."
 trekoon idea show <idea-id>
 ```
 
-For one idea, send `/trekoon plan idea <idea-id>` in chat. For one or more, select the open ideas on the board and copy the planning prompt. It contains the IDs, titles and instructions. Paste it into your agent's chat in the same repository. The agent reads the latest comments, asks about conflicting decisions and saves one epic. It returns the epic ID and stops.
+For one idea, send `/trekoon plan idea <idea-id>` in chat or choose **Copy epic prompt** inside the idea. To combine several ideas, check their rows in **Open** and choose **Copy epic prompt** below the list. The count includes selections hidden by search. If an idea leaves **Open**, review the remaining selection and choose **Confirm selection** before copying.
+
+Paste the prompt into agent chat in the same repository. It contains the selected IDs, titles and instructions. The agent reads the latest comments, asks about conflicting decisions and saves one epic. It returns the epic ID and stops.
 
 Copying and previewing leave the ideas open. Saving the plan moves them to **Planned** with links to their tasks. Archive an open idea to set it aside. Planned and archived ideas are read-only. You can still [read their discussions](commands.md#ideas).
 

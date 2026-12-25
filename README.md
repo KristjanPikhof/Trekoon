@@ -56,15 +56,16 @@ Use `/trekoon brainstorm: <idea>` to discuss a design before planning, or `/trek
 
 ## Save an idea for later
 
-Open **Ideas** on the board, enter a title and save. You can come back to add comments just as you would on a task. Ideas belong to the repository and stay out of epic counts and assignments.
+Open **Ideas** on the board, enter a title and choose **Add idea**. Open the row to edit the note or post a comment. Ideas belong to the repository and stay out of epic counts and assignments.
 
 | In agent chat | In a terminal |
 | --- | --- |
 | `/trekoon create idea Remember board filters` | `trekoon idea create "Remember board filters"` |
 | `/trekoon show idea <idea-id>` | `trekoon idea show <idea-id>` |
 | `/trekoon comment on idea <idea-id>: Save filters per repository.` | `trekoon idea comment <idea-id> --text "Save filters per repository."` |
+| `/trekoon clear the description of idea <idea-id>` | `trekoon idea edit <idea-id> --clear-description --revision <n>` |
 
-To [plan one or more ideas](docs/quickstart.md#save-an-idea-for-later), select them in **Ideas**, copy the planning prompt and paste it into agent chat. The agent reads the latest discussions, saves one epic and stops at its ID. Each planned idea links to its tasks. Planned and archived ideas are read-only and keep their comments.
+To [plan one or more ideas](docs/quickstart.md#save-an-idea-for-later), open one idea or check several rows. Choose **Copy epic prompt** and paste it into agent chat in the same repository. The agent reads the latest discussions, saves one epic and stops at its ID. Each planned idea links to its tasks. Planned and archived ideas are read-only and keep their comments.
 
 ## Follow the work
 

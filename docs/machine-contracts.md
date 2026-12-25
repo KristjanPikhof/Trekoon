@@ -39,6 +39,21 @@ metadata:
 
 Omit `--verbose` for the default envelope. The CLI rejects the retired global `--compact` option.
 
+## Ideas
+
+| Command | Success payload |
+| --- | --- |
+| `idea.create`, `idea.edit`, `idea.archive` | `data.idea` |
+| `idea.list` | `data.ideas[]` for one status, newest creation first. Defaults to `open`. |
+| `idea.show` | `data.idea` with `comments[]` in chronological order |
+| `idea.comment` | `data.comment` with `id`, `ideaId`, `author`, `text` and `createdAt` |
+
+An idea has `id`, `title`, `description`, `status`, `createdAt`, `updatedAt`, `revision`, `commentCount`, `epicId` and `taskIds`. Times are Unix milliseconds. `epicId` is null and `taskIds` is empty until planning. Only `open` ideas accept changes. `--clear-description` sets `description` to `""`. The CLI masks sensitive text and local paths in discussions and import errors.
+
+The revision starts at 1. Each edit that changes a field, new comment, archive or successful planning import increments it. Read `idea.show` after commenting to get the current revision. A stale `--revision` on edit or archive of an open idea returns `precondition_failed`. A closed idea returns `invalid_state` with its status and links.
+
+For retryable writes, generate a unique `--request-id` before each new create or comment. Retrying the same input returns the existing idea or comment without another event. Create keys belong to the repository. Comment keys belong to an idea and author. Reusing a key for different input returns `invalid_input`.
+
 ## Lead-reviewed pilot epics
 
 `epic create --from-file` and `epic show` include `data.pilot` and
@@ -140,7 +155,13 @@ meta:
 
 ## Reviewed plan import
 
-`epic.create` requires `--from-file` and a top-level `pilot` object. Compare `data.fingerprint` between dry run and import. A successful `--summary` import returns only the epic ID and version, fingerprint, counts, readiness with unresolved holds, warning and error counts, and next command. Dry runs and errors retain their details. The full import returns `epic`, `tasks`, `subtasks`, `dependencies`, `result.mappings`, `result.counts`, `pilot` and `readiness` in `data`. A dry-run returns `data.dryRun: true` and a preview without writing the plan. With `--quality warn|strict`, both operations include the quality report. See the [plan file options](commands.md#structured-plans---from-file).
+`epic.create` requires `--from-file` and a top-level `pilot` object. Compare `data.fingerprint` between dry run and import. A successful `--summary` import returns the epic ID and version, fingerprint, counts, readiness with unresolved holds, warning and error counts, and next command. Dry runs and errors retain their details. The full import returns `epic`, `tasks`, `subtasks`, `dependencies`, `result.mappings`, `result.counts`, `pilot` and `readiness` in `data`. A dry-run returns `data.dryRun: true` and a preview without writing the plan. With `--quality warn|strict`, the preview and full import include the quality report. See the [plan file options](commands.md#structured-plans---from-file).
+
+For [selected ideas](commands.md#plan-selected-ideas), `data.ideas` sits beside `data.pilot`. Plans without sources omit `data.ideas`.
+
+- Preview returns `selectedIds` and `sources[]` with `ideaId`, `revision` and `taskKeys`. Each selected ID must appear exactly once in each list. Every source needs at least one task key. The selection, revisions and mapping affect the fingerprint.
+- Saving requires `data.readiness.status: ready`. Full import, `--summary` and `epic show` include `taskIds` on each source in `taskKeys` order. The source revision identifies the discussion used for planning. `idea show` returns the later revision after the idea moves to `planned`.
+- `precondition_failed` means a discussion changed. Reread it and preview again. Missing, closed or invalid sources fail the entire import. A retry after a successful save reports the existing links. The epic, task links and idea changes commit together.
 
 ## Epic waves summary
 
@@ -205,6 +226,14 @@ up to 200 Unicode code points. A longer line ends in an ellipsis.
 `descriptionTruncated` is true if the preview omits text or a line break.
 The same limits apply to tasks and subtasks in an earlier epic's
 `session --item <epic-id>` tree.
+
+## Ideas on the board
+
+The authenticated [board API](commands.md#board-api) includes `repositoryId` in snapshots, deltas and idea reads. Send it as `x-trekoon-repository-id` after bootstrap. The server rejects a mismatch with `409 repository_mismatch`.
+
+`GET /api/ideas`, snapshots and live deltas use `ideas[]` summaries. They replace `description` with an optional `descriptionPreview` and omit comment bodies. Fetch `GET /api/ideas/{id}` for `data.idea` with its comments and optional `maskedFields`. The preview is a sibling field on this response. Omit masked fields from PATCH requests. Use `If-Match` with the revision you read.
+
+Successful writes return `data.idea` or `data.comment` and `data.snapshotDelta`. A stale PATCH returns `409 precondition_failed` with `currentVersion`, `providedVersion` and `snapshotDelta` in `error.details`. Posting to a closed discussion returns `400 invalid_state` with a fresh delta. Keep the draft and check the latest discussion before retrying.
 
 ## Board history and proof
 
@@ -513,13 +542,13 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `invalid_state` | Entity or system is in a state that does not permit the requested operation. |
 | `invalid_subcommand` | Unrecognised subcommand for this command group. |
 | `migrate_failed` | Database schema migration failed. |
-| `migration_down_unsupported` | Down-migrations are not supported; only forward migrations are allowed. |
+| `migration_down_unsupported` | A rollback step is irreversible or would remove protected data or safeguards. See [rollback limits](commands.md#migrate-rollback). |
 | `missing_asset` | Expected bundled asset (skill file, template) was not found. |
 | `no_matching_conflicts` | `sync resolve --all` filters matched zero pending conflicts. |
-| `not_found` | Requested entity (epic, task, subtask, dependency) does not exist. |
+| `not_found` | Requested entity (idea, epic, task, subtask, dependency) does not exist. |
 | `orphaned_external_node` | Dependency graph contains a node that belongs to a different epic. |
 | `outside_repo_target` | Skill install target path is outside the repository root. |
-| `permission_denied` | File-system permission denied for the requested path. |
+| `permission_denied` | The scoped role cannot perform the requested action, or file-system access was denied. |
 | `plan_decision_unresolved` | Plan quality: an implementation task leaves a choice unresolved instead of resolving it or creating a blocking decision task. |
 | `plan_epic_contract_missing` | Plan quality: the epic lacks a required outcome or proof. |
 | `plan_source_not_durable` | Plan quality: a description depends on a temporary or machine-local source path. |
@@ -527,8 +556,9 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `plan_task_contract_missing` | Plan quality: a task lacks an outcome, proof or prerequisite result. |
 | `plan_task_not_decomposed` | Plan quality: a behavior-changing task has no closeable subtask decomposition. |
 | `plan_verification_not_runnable` | Plan quality: verification is neither runnable nor an explicit manual or parent-linked proof. |
-| `precondition_failed` | `If-Match` precondition header did not match the entity's current version. Error details include `currentVersion` and `providedVersion`. |
+| `precondition_failed` | The supplied version or discussion revision is stale. Check `currentVersion` and `providedVersion`. |
 | `precondition_required` | `If-Match` header is required on a PATCH route but was omitted. |
+| `repository_mismatch` | The board request names another repository. Reopen the original project's board. |
 | `row_not_found` | Sync resolve target row no longer exists in the database. |
 | `status_transition_invalid` | Requested status transition is not permitted by the status machine. |
 | `stream_unavailable` | SSE snapshot stream is not available (board not initialised or shutting down). |
