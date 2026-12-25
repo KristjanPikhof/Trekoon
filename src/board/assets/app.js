@@ -21,6 +21,7 @@ import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicSidebar, createEpicsOverview } from "./components/EpicsOverview.js";
 import { createIdeasList } from "./components/IdeasList.js";
 import { createIdeaModal } from "./components/IdeaModal.js";
+import { copyIdeaPrompt } from "./components/IdeaPrompt.js";
 import { frameIcon } from "./components/FrameIcon.js";
 import { panelClasses, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
@@ -626,6 +627,9 @@ export async function bootBoard(appElement) {
       editIdeaTitle: ideasList.edit,
       submitIdea: () => ideasList.submit(actions),
       selectIdea: (id, checked) => actions.selectIdea(id, checked),
+      clearIdeaSelection: actions.clearIdeaSelection,
+      confirmIdeaSelection: actions.confirmIdeaSelection,
+      copyIdeaPrompt: button => copyIdeaPrompt(button, model.store),
       openIdea: (id, opener) => { setOverlayOpener("idea", opener); actions.openIdea(id); },
       ideaModal,
       closeIdea: actions.closeIdea,

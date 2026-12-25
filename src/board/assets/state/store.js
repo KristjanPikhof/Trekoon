@@ -224,6 +224,7 @@ function reconcileBoardState(state) {
   return {
     ideaStatus: derived.screen === "ideas" && Object.hasOwn(IDEA_STATUSES, state.ideaStatus) ? state.ideaStatus : "open",
     selectedIdeaIds: state.selectedIdeaIds,
+    removedIdeaCount: derived.screen === "ideas" ? state.removedIdeaCount : 0,
     selectedIdeaId: derived.selectedIdeaId,
     ideaModalOpen: derived.ideaModalOpen,
     ideaThread: idea && state.ideaThread?.id === idea.id && state.ideaThread.revision === idea.revision ? state.ideaThread : null,
@@ -299,6 +300,7 @@ export function createStore(initialSnapshot) {
     selectedRevision: null,
     ideaStatus: "open",
     selectedIdeaIds: new Set(),
+    removedIdeaCount: 0,
     selectedIdeaId: null,
     ideaModalOpen: false,
     ideaThread: null,
@@ -399,7 +401,10 @@ export function createStore(initialSnapshot) {
     state.snapshot = normalizeSnapshot({ ...next, repositoryId: snapshot.repositoryId, generatedAt });
     if (state.selectedIdeaIds.size) {
       const open = new Set(state.snapshot.ideas.filter(idea => idea.status === "open").map(idea => idea.id));
-      state.selectedIdeaIds = new Set([...state.selectedIdeaIds].filter(id => open.has(id)));
+      const remaining = new Set([...state.selectedIdeaIds].filter(id => open.has(id)));
+      // Pruning a hidden row must not silently authorize a smaller planning request.
+      state.removedIdeaCount += state.selectedIdeaIds.size - remaining.size;
+      state.selectedIdeaIds = remaining;
     }
     syncState();
     persist();

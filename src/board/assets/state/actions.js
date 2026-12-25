@@ -225,6 +225,12 @@ export function createBoardActions(options) {
       else selectedIdeaIds.delete(id);
       transition({ selectedIdeaIds }, { persistState: false });
     },
+    clearIdeaSelection() {
+      transition({ selectedIdeaIds: new Set(), removedIdeaCount: 0 }, { persistState: false });
+    },
+    confirmIdeaSelection() {
+      transition({ removedIdeaCount: 0 }, { persistState: false });
+    },
     openIdea(ideaId) {
       if (!model.getIdeaById(ideaId)) return;
       flushBeforeTransition();

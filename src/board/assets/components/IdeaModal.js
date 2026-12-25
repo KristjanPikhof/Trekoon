@@ -50,8 +50,10 @@ function shell() {
       <div class="task-split" data-pane="detail">
         <section class="task-story" aria-label="Idea details"><div class="task-content">
           <div class="task-row" data-idea-tools hidden>
+            <button type="button" class="board-button" data-copy-idea-prompt="detail">Copy epic prompt</button>
             <button type="button" class="board-button" data-edit-idea>Edit details</button>
             <button type="button" data-archive-idea>${frameIcon("archive")} Archive idea</button>
+            <span role="status" data-idea-copy-feedback></span>
           </div>
           <form data-idea-form="edit" hidden>
             <label>Title<textarea class="board-field" name="title" rows="1" required></textarea></label>
@@ -124,7 +126,8 @@ export function createIdeaModal(actions) {
     const current = thread?.revision === idea.revision;
     const stale = edit && edit.original.revision !== idea.revision;
     find("[data-idea-tools]").hidden = !thread || !open || Boolean(edit);
-    find("[data-edit-idea]").disabled = find("[data-archive-idea]").disabled = !current;
+    for (const button of host.querySelectorAll("[data-idea-tools] button")) button.disabled = !current;
+    if (!current || edit) find("[data-idea-copy-feedback]").textContent = "";
     find("[data-idea-details]").hidden = Boolean(edit && !stale && open);
     form.hidden = !edit;
     if (!edit) return;

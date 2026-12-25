@@ -27,7 +27,10 @@ describe("board app delegated action wiring", () => {
     const listeners = new Map<string, EventListener>();
     const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
     globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
-    const actions = { isMutating: () => true, openIdea: mock(), selectIdea: mock(), submitIdea: mock(), showIdeas: mock() };
+    const actions = {
+      isMutating: () => true, openIdea: mock(), selectIdea: mock(), submitIdea: mock(), showIdeas: mock(),
+      copyIdeaPrompt: mock(), confirmIdeaSelection: mock(), clearIdeaSelection: mock(),
+    };
     createDelegation(root, actions);
     const emit = (event: string, selector: string, dataset: object) => {
       const target = { closest: (key: string) => key === selector ? target : null, dataset, checked: true };
@@ -41,6 +44,14 @@ describe("board app delegated action wiring", () => {
     expect(actions.selectIdea).toHaveBeenCalledWith("a", true);
     const button = emit("click", "[data-open-idea]", { openIdea: "b" });
     expect(actions.openIdea).toHaveBeenCalledWith("b", button);
+    const prompt = emit("click", "[data-copy-idea-prompt]", { copyIdeaPrompt: "detail" });
+    emit("click", "[data-confirm-idea-selection]", {});
+    emit("click", "[data-clear-idea-selection]", {});
+    expect(actions.copyIdeaPrompt).toHaveBeenCalledTimes(1);
+    expect(actions.copyIdeaPrompt).toHaveBeenCalledWith(prompt);
+    expect(actions.confirmIdeaSelection).toHaveBeenCalledTimes(1);
+    expect(actions.clearIdeaSelection).toHaveBeenCalledTimes(1);
+    expect(actions.openIdea).toHaveBeenCalledTimes(1);
     expect(actions.selectIdea).toHaveBeenCalledTimes(1);
     emit("submit", "[data-create-idea]", {});
     expect(actions.submitIdea).toHaveBeenCalledTimes(1);
