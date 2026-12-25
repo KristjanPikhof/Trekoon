@@ -70,6 +70,7 @@
 .reader-shell :is(.thread-mode, .task-tabs) button[aria-pressed=true] {background: none; color: var(--text); border-color: var(--accent)}
 @media (forced-colors: active) {
   .reader-shell :is(.thread-mode, .task-tabs) button[aria-pressed=true] {border: 2px solid Highlight}
+  :is(.thread-compose, [data-pilot-steer]):has(textarea:focus-visible) {outline: 2px solid Highlight}
 }
 .reader-shell :is(.thread-send, [data-pilot-steer] .board-button) {
   min-height: 34px; padding: 6px 12px; font-size: 12.5px; margin-inline-start: auto;
