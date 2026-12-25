@@ -160,6 +160,8 @@ describe("shared Board and List", () => {
       actions.updateSearch("Grade the work");
       workspace.jumpToAttention(model, actions);
       expect(model.store.boardOptions.collapsed).toEqual(["detailed:reopened"]);
+      const missingCard = createWorkspace().mount({ querySelector: () => null });
+      expect(() => missingCard.jumpToAttention(model, actions)).not.toThrow();
       actions.updateSearch("missing");
       workspace.jumpToAttention(model, actions);
       expect(focused).toEqual(['[data-task-id="t1"]']);

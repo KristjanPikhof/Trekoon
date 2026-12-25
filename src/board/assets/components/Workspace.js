@@ -131,6 +131,7 @@ export function createWorkspace() {
         actions.setBoardOption("collapsed", model.store.boardOptions.collapsed.filter(key => !keys.has(key)));
       }
       const card = container.querySelector(`[data-task-id="${CSS.escape(first.task.id)}"]`);
+      if (!card) return;
       card.focus({ preventScroll: true });
       card.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
     },
