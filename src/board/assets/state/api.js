@@ -15,10 +15,9 @@ function cloneSnapshot(snapshot) {
   return JSON.parse(JSON.stringify(snapshot));
 }
 
-const SNAPSHOT_COLLECTIONS = ["ideas", "epics", "tasks", "subtasks", "dependencies"];
+const SNAPSHOT_COLLECTIONS = ["epics", "tasks", "subtasks", "dependencies"];
 
 const COLLECTION_TO_DELETED_KEY = {
-  ideas: "deletedIdeaIds",
   epics: "deletedEpicIds",
   tasks: "deletedTaskIds",
   subtasks: "deletedSubtaskIds",
@@ -55,8 +54,8 @@ function indexById(records) {
  * @param {object} previousSnapshot - Snapshot prior to optimistic apply.
  * @param {object} optimisticSnapshot - Snapshot after optimistic apply.
  * @returns {{
- *   ideas?: object[], epics?: object[], tasks?: object[], subtasks?: object[], dependencies?: object[],
- *   deletedIdeaIds?: string[], deletedEpicIds?: string[], deletedTaskIds?: string[], deletedSubtaskIds?: string[], deletedDependencyIds?: string[],
+ *   epics?: object[], tasks?: object[], subtasks?: object[], dependencies?: object[],
+ *   deletedEpicIds?: string[], deletedTaskIds?: string[], deletedSubtaskIds?: string[], deletedDependencyIds?: string[],
  * }}
  */
 export function computeInverseDelta(previousSnapshot, optimisticSnapshot) {
@@ -135,8 +134,8 @@ export function stripUpToDateEntitiesFromInverse(inverseDelta, currentSnapshot, 
     const filtered = restored.filter((record) => {
       if (!record || typeof record !== "object" || typeof record.id !== "string") return true;
       const live = liveById.get(record.id);
-      const liveVersion = collection === "ideas" ? live?.revision : live?.version;
-      if (typeof liveVersion !== "number") return true;
+      const liveVersion = typeof live?.version === "number" ? live.version : null;
+      if (liveVersion === null) return true;
       // Drop the restore when the live snapshot's version has already advanced
       // past what we sent — an SSE delta or another mutation reconciliation
       // moved this record forward and the user must see that.
@@ -275,6 +274,11 @@ function getCurrentVersion(storeState, kind, id) {
   return typeof record?.version === "number" ? record.version : undefined;
 }
 
+function needsNewInput(error) {
+  return error?.code === "precondition_failed" || error?.code === "repository_mismatch" ||
+    (error?.code === "invalid_state" && error.details?.snapshotDelta?.ideas?.length > 0);
+}
+
 /**
  * Create a serial mutation queue.
  *
@@ -367,8 +371,6 @@ export function createMutationQueue(model, rerender) {
           ? { type: "success", message: mutation.successMessage }
           : null;
       } catch (error) {
-        const isStaleVersion = error?.code === "precondition_failed";
-
         // Revert only the entities this mutation touched, but ALSO drop any
         // entity whose live store version has already advanced past the
         // optimistic version we sent: that means an SSE delta (or another
@@ -383,7 +385,7 @@ export function createMutationQueue(model, rerender) {
           model.applySnapshotDelta(adjustedInverseDelta);
         }
 
-        if (isStaleVersion) {
+        if (error?.code === "precondition_failed") {
           // Typed `stale_version` notice — no retry button because replaying
           // the optimistic payload against the post-advance state would 409
           // again. The user needs to refresh to compose against latest.
@@ -393,6 +395,9 @@ export function createMutationQueue(model, rerender) {
             title: "Stale update",
             message: "Updated by another session — refresh to load the latest version.",
           };
+        } else if (needsNewInput(error)) {
+          if (error.details?.snapshotDelta) model.applySnapshotDelta(error.details.snapshotDelta);
+          model.store.notice = { type: "warning", code: error.code, message: error.message };
         } else {
           const blockedIds = error?.code === "dependency_blocked" && error.details?.unresolvedDependencyIds;
           const blockers = Array.isArray(blockedIds) ? blockedIds.map(id =>
@@ -474,12 +479,7 @@ export function createApi(model, options) {
         }
       },
       onError(error) {
-        // Stale-version 409s are NOT retryable — the captured optimistic
-        // payload was composed against pre-advance state and replaying it
-        // would 409 again. Skip lastFailedMutation so the retry path can't
-        // even be invoked, and surface the typed stale_version notice (which
-        // does not carry a retry button) so the UI stays consistent.
-        if (error?.code === "precondition_failed") {
+        if (needsNewInput(error)) {
           if (lastFailedMutation?.mutationId === mutationId) {
             lastFailedMutation = null;
           }
@@ -496,6 +496,7 @@ export function createApi(model, options) {
   async function request(path, requestOptions = {}) {
     const method = typeof requestOptions.method === "string" ? requestOptions.method.toUpperCase() : "GET";
     const headers = new Headers(requestOptions.headers || {});
+    if (model.store.snapshot?.repositoryId) headers.set("x-trekoon-repository-id", model.store.snapshot.repositoryId);
     const timeoutMs = Number.isFinite(requestOptions.timeoutMs) && requestOptions.timeoutMs > 0
       ? requestOptions.timeoutMs
       : requestTimeoutMs;
@@ -632,19 +633,11 @@ export function createApi(model, options) {
     },
 
     patchIdea(ideaId, revision, updates, { formId, onSuccess, onError } = {}) {
-      // Pin the revision shown when editing began, including on queue delay or
-      // retry. A newer comment must invalidate this edit even if the title fits.
+      // Pin the displayed revision across queue delays and retries. Only a
+      // server response or stream event may publish a title or prune selection.
       const body = JSON.stringify(updates);
-      const { title, status } = updates;
       enqueueMutation({
         formId, onSuccess,
-        resolveIfMatch: () => revision,
-        optimistic(snapshot) {
-          const idea = snapshot.ideas.find(row => row.id === ideaId && row.revision === revision);
-          if (idea && title !== undefined) idea.title = title;
-          if (idea && status === "archived") idea.status = status;
-          return snapshot;
-        },
         request: () => request(`/api/ideas/${encodeURIComponent(ideaId)}`, {
           method: "PATCH", headers: { "if-match": String(revision) }, body,
         }),

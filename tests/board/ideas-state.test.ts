@@ -166,13 +166,13 @@ test("losing a hidden idea blocks list copy until confirmation or clearing; clos
   expect(calls).toHaveLength(3);
 });
 
-test("an optimistic edit cannot expose its unredacted title through the clipboard", async () => {
+test("an unsaved edit cannot expose its unredacted title in the list or clipboard", async () => {
   const { model, actions, calls } = client();
   const { copy, writes, feedback } = clipboard(model.store);
   actions.showIdeas();
   actions.selectIdea(other.id, true);
   actions.editIdea(other, { title: "token=private-key" });
-  expect(model.getIdeaById(other.id).title).toBe("token=private-key");
+  expect(model.getIdeaById(other.id).title).toBe(other.title);
   await copy("selection");
   expect(writes).toHaveLength(0);
   expect(feedback.textContent).toContain("Wait for changes to save");
@@ -333,11 +333,46 @@ test("a foreign mutation response cannot enter the list or reach a draft callbac
   expect(model.store.notice.type).toBe("error");
 });
 
-test("failed edits revert only their own optimistic fields and retry the displayed revision, never a later comment", async () => {
+test("an archive only prunes the selection after confirmation, even when another idea changes mid-request", async () => {
+  const { model, actions, calls, state, stream, api } = client();
+  actions.showIdeas();
+  actions.selectIdea(other.id, true);
+  actions.selectIdea(openIdea.id, true);
+  actions.archiveIdea(openIdea);
+  stream.emit("snapshotDelta", { repositoryId, ideas: [{ ...other, revision: 2 }] });
+  await calls[0]!.finish({ code: "database_busy" }, 503);
+  expect(model.getIdeaById(other.id).revision).toBe(2);
+  expect(state().selectedIdeaIds).toEqual(new Set([openIdea.id, other.id]));
+  expect(state().removedIdeaCount).toBe(0);
+  expect(api.retryLastFailedMutation()).toBe(true);
+  await calls[1]!.finish({ snapshotDelta: { repositoryId, ideas: [{ ...openIdea, revision: 2, status: "archived" }] } });
+  expect(state().selectedIdeaIds).toEqual(new Set([other.id]));
+  expect(state().removedIdeaCount).toBe(1);
+});
+
+test("a rejected comment refreshes a closed idea without the stream and stops offering retry", async () => {
+  const { actions, calls, state, model, api } = client();
+  actions.showIdeas();
+  actions.selectIdea(openIdea.id, true);
+  actions.openIdea(openIdea.id);
+  await calls[0]!.finish({ repositoryId, idea: { ...openIdea, comments: [] } });
+  actions.postIdeaComment(openIdea.id, "A late reply");
+  expect(calls[1]!.headers.get("x-trekoon-repository-id")).toBe(repositoryId);
+  await calls[1]!.finish({ code: "invalid_state", details: { snapshotDelta: { repositoryId, ideas: [plannedIdea] } } }, 400);
+  expect(state().selectedIdea.status).toBe("planned");
+  expect(state().selectedIdeaIds.size).toBe(0);
+  expect(model.store.notice.retryLabel).toBeUndefined();
+  expect(api.retryLastFailedMutation()).toBe(false);
+  await calls[2]!.finish({ repositoryId, idea: { ...plannedIdea, comments: [ideaComment] } });
+  expect(state().ideaThread.comments).toEqual([ideaComment]);
+});
+
+test("failed edits keep server values and retry the displayed revision, never a later comment", async () => {
   const { actions, stream, model, calls, api } = client();
   const original = { ...openIdea, description: "[local file]\r\nMore" };
   actions.editIdea(original, { title: "Draft", description: "[local file]\nMore" });
-  expect(model.getIdeaById(openIdea.id).title).toBe("Draft");
+  expect(model.getIdeaById(openIdea.id).title).toBe(openIdea.title);
+  expect(calls[0]!.headers.get("x-trekoon-repository-id")).toBe(repositoryId);
   expect(calls[0]!.init.body).toBe(JSON.stringify({ title: "Draft" }));
   const changed = { ...other, title: "Live", revision: 2 };
   stream.emit("snapshotDelta", { repositoryId, ideas: [changed] });
@@ -353,7 +388,7 @@ test("failed edits revert only their own optimistic fields and retry the display
   expect(model.store.notice.code).toBe("stale_version");
   expect(model.store.notice.retryMutationId).toBeUndefined();
   actions.archiveIdea(ideaThread);
-  expect(model.getIdeaById(openIdea.id).status).toBe("archived");
+  expect(model.getIdeaById(openIdea.id).status).toBe("open");
   stream.emit("snapshotDelta", { repositoryId, ideas: [plannedIdea] });
   await calls[2]!.finish({ code: "invalid_state" }, 400);
   expect(model.getIdeaById(openIdea.id)).toEqual(ideaSummary(plannedIdea));

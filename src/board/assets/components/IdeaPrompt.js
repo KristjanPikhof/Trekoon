@@ -14,7 +14,7 @@ export async function copyIdeaPrompt(button, store) {
   const scope = button.dataset.copyIdeaPrompt;
   if (store.screen !== "ideas" || scope !== (store.ideaModalOpen ? "detail" : "selection")) return;
   if (scope === "selection" && store.removedIdeaCount) return;
-  // An optimistic title edit has not passed through the server's public text filter yet.
+  // The pending save may change the title or eligibility of a selection.
   if (store.isMutating) {
     feedback.textContent = "Wait for changes to save, then try again.";
     return;
