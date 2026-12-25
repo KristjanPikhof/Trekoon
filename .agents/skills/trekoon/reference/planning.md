@@ -2,6 +2,8 @@
 
 ## Create a lead-reviewed plan
 
+For a request to plan one or more saved ideas, first [read their discussions and map the selection](ideas.md). Add `ideas` beside `pilot` and resolve all holds before import. Omit `ideas` for other plans.
+
 Include a top-level `pilot` object in every plan. Reuse the user’s agreed
 behavior and decisions. Inspect the host repo for facts you can establish. Ask about choices that affect what users will see.
 Keep an unanswered product question with the task keys it affects. Use an
@@ -56,4 +58,4 @@ Check the outcome, task instructions, proof and holds against the request. Keep 
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Compare fingerprints. If they differ, inspect the saved epic with `trekoon --toon epic show <epic-id>` before execution. If they match, report `data.epic.id`, the outcome and open decisions. Stop here for planning requests. Omit strict mode only to save an unfinished draft with holds.
+Compare fingerprints. If they differ, inspect the saved epic with `trekoon --toon epic show <epic-id>` before execution. If they match, report `data.epic.id`, the outcome and open decisions. Stop here for planning requests. Omit strict mode only to save an unfinished draft without idea sources.

@@ -39,6 +39,45 @@ function installedProject(format = "--json") {
   return { cwd, path, file, run };
 }
 
+test("the installed idea examples preview and save exactly the selected discussions", async () => {
+  const { cwd, run, file } = installedProject();
+  try {
+    const { installedDir } = await run(null, ["skills", "install"]);
+    const examples = (name: string) => Array.from(
+      readFileSync(join(installedDir, "reference", name), "utf8").matchAll(/```json\n([\s\S]*?)```/g), match => match[1]!,
+    );
+    const [one, many] = examples("ideas.md");
+    const capture = async (title: string) => (await run(null, ["idea", "create", title])).idea.id as string;
+    const save = async (plan: object) => {
+      const args = ["epic", "create", "--from-file", file("plan.json", plan), "--quality", "strict"];
+      const preview = await run(null, [...args, "--dry-run"]);
+      expect(preview.readiness.status).toBe("ready");
+      const saved = await run(null, [...args, "--summary"]);
+      expect(saved.fingerprint).toBe(preview.fingerprint);
+      return saved;
+    };
+
+    const resume = await capture("Resume after renewal");
+    const single = await save({ ...JSON.parse(examples("planning.md")[0]!), ...JSON.parse(one!.replaceAll('"A"', `"${resume}"`)) });
+    expect(single.ideas).toMatchObject({ selectedIds: [resume], sources: [{ ideaId: resume, taskKeys: ["ui"] }] });
+
+    const filters = await capture("Remember board filters");
+    const reset = await capture("Reset filters");
+    for (const text of ["Clear the saved filters.", "Only clear this repository."]) {
+      await run(null, ["idea", "comment", reset, "--text", text]);
+    }
+    const grouped = await save(JSON.parse(many!.replaceAll('"A"', `"${filters}"`).replaceAll('"B"', `"${reset}"`)));
+    expect(grouped.ideas).toMatchObject({ selectedIds: [filters, reset], sources: [
+      { ideaId: filters, revision: 1, taskKeys: ["save", "reset"] },
+      { ideaId: reset, revision: 3, taskKeys: ["reset"] },
+    ] });
+    const { idea } = await run(null, ["idea", "show", reset]);
+    expect(idea).toMatchObject({ status: "planned", epicId: grouped.epic.id, taskIds: grouped.ideas.sources[1].taskIds, commentCount: 2 });
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 30_000);
+
 test(
   "a fresh launcher resumes the exact returned revision and only accepted results release dependent work",
   async () => {

@@ -99,6 +99,22 @@ describe("skills command", (): void => {
     expect(lstatSync(secondData.installedDir).isSymbolicLink()).toBeFalse();
   });
 
+  test("installed skill routes idea requests separately from ordinary brainstorming and planning", () => {
+    const cwd = createWorkspace();
+    const { installedDir } = runWithTestHome(cwd, ["skills", "install"]).data as { installedDir: string };
+    const skill = readFileSync(join(installedDir, "SKILL.md"), "utf8");
+    for (const prompt of ["trekoon create idea", "save what we discussed", "trekoon brainstorm idea", "trekoon plan idea"]) {
+      expect(skill.split("\n").find(line => line.includes(prompt))).toContain("(reference/ideas.md)");
+    }
+    const reference = (file: string) => readFileSync(join(installedDir, "reference", file), "utf8");
+    const ideas = reference("ideas.md");
+    for (const guide of ["brainstorming.md", "planning.md"]) {
+      expect(skill).toContain(`(reference/${guide})`);
+      expect(reference(guide)).toContain("(ideas.md)");
+      expect(ideas).toContain(`(${guide})`);
+    }
+  });
+
   test("install replaces legacy symlink with directory copy", async (): Promise<void> => {
     const cwd = createWorkspace();
 

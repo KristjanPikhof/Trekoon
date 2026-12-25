@@ -1,6 +1,6 @@
 ---
 name: trekoon
-description: Plan, execute, and inspect Trekoon epics using lead review. Use for tracked work, dependencies, agent assignments, and progress.
+description: Capture and brainstorm Trekoon ideas or plan selected ideas. Plan, execute, and inspect Trekoon epics using lead review. Use for tracked work, dependencies, agent assignments, and progress.
 ---
 
 # Trekoon
@@ -9,6 +9,10 @@ Plan with a top-level `pilot` object. The lead assigns tasks, reviews evidence a
 
 | Request | What to do |
 | --- | --- |
+| `trekoon create idea <title>` or "save what we discussed as an idea" | [Save the idea](reference/ideas.md) and return its ID. A title is enough. |
+| `trekoon show idea <id>` or `comment on idea <id>` | [Read the discussion or append a comment](reference/ideas.md). |
+| `trekoon brainstorm idea <topic or idea-id>` | [Explore a new or existing idea](reference/ideas.md). Save only what the user approves. |
+| `trekoon plan idea <idea-id>` or a pasted request to plan selected ideas | [Read every selected discussion](reference/ideas.md), link the ideas to tasks in one epic and stop at its ID. |
 | `trekoon brainstorm: <topic>` | [Explore the design](reference/brainstorming.md). Plan when the user accepts it and requests a plan. |
 | `trekoon plan <goal>` | Follow [planning](reference/planning.md). Dry-run and import the same file. Report the epic ID, outcome and open decisions. Stop unless asked to execute. |
 | `trekoon <id>` or `analyze` | Read `epic show <epic-id>`. With a role, use `pilot resume <epic-id> --summary`. Resolve task or subtask IDs with `session --item <id>`. |
