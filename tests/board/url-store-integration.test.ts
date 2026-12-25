@@ -262,6 +262,8 @@ describe("board URL/store integration", () => {
     expect(model.store).toMatchObject({ ideaModalOpen: false, taskModalOpen: true, selectedTaskId: "task-1" });
     restore(`#idea=${openIdea.id}`);
     expect(model.store).toMatchObject({ screen: "ideas", ideaModalOpen: true, taskModalOpen: false, selectedIdeaId: openIdea.id });
+    restore("#idea=planned");
+    expect(window.location.hash).toBe("#screen=ideas&idea=planned&status=planned");
     restore("#screen=ideas&idea=missing&search=keep");
     expect(model.store).toMatchObject({ ideaModalOpen: false, notice: { code: "invalid_link" } });
     expect(window.location.hash).toBe("#screen=ideas&search=keep");

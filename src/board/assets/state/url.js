@@ -191,6 +191,9 @@ export function syncUrlHash(store, options = {}) {
     beforeRestore?.();
     isApplyingLocation = true;
     const urlState = hashToState(window.location.hash);
+    if (urlState.selectedIdeaId && urlState.ideaStatus === "open") {
+      urlState.ideaStatus = store.getIdeaById?.(urlState.selectedIdeaId)?.status || "open";
+    }
     const restoredState = store.syncState(urlState);
     store.persist();
     const restoredHash = stateToHash({ ...store.store, ...restoredState });
