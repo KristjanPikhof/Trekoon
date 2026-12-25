@@ -1,5 +1,5 @@
 import { stateToHash } from "../state/url.js";
-import { ideaChanges, IDEA_STATUSES } from "../state/utils.js";
+import { ideaChanges, IDEA_STATUSES, textareaValue } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { renderIdeaComments } from "./ConversationFeed.js";
 import { composerSubmitLabel, readDraft, saveDraft } from "./ConversationThread.js";
@@ -90,7 +90,7 @@ function shell() {
 export function ideaEdit({ id, revision, title, description, maskedFields = [] }, previous) {
   const original = { id, revision, title, description, maskedFields };
   const changes = previous ? ideaChanges(previous.original, previous) : {};
-  return { original, title: title.replace(/\r\n?/g, "\n"), description: description.replace(/\r\n?/g, "\n"), ...changes };
+  return { original, title: textareaValue(title), description: textareaValue(description), ...changes };
 }
 
 export function readIdeaDraft(repositoryId, id, drafts) {
@@ -106,6 +106,16 @@ export function readIdeaDraft(repositoryId, id, drafts) {
     ? { original, title: edit.title, description: edit.description } : null;
   drafts?.set(key, draft);
   return draft;
+}
+
+const READ_ONLY = "This idea is read-only. You can still copy your draft.";
+
+function editWarning(open, stale, newlyMasked, masked) {
+  if (!open) return READ_ONLY;
+  if (newlyMasked) return "An edited field now contains hidden text. Copy your draft before cancelling.";
+  if (stale) return "The discussion changed. Check the latest details below and any new comments. Using the latest revision keeps your edits.";
+  if (masked.length) return `Only the CLI can replace fields with hidden text: ${masked.join(", ")}.`;
+  return "";
 }
 
 export function sendIdeaComment(actions, id, draft) {
@@ -157,11 +167,8 @@ export function createIdeaModal(actions) {
     const warning = form.querySelector(".task-warning");
     const changes = ideaChanges(edit.original, edit);
     const newlyMasked = stale && thread?.maskedFields?.some(field => field in changes);
-    warning.hidden = open && !masked.length && (!stale || edit.saving);
-    warning.textContent = !open ? "This idea is read-only. You can still copy your draft."
-      : newlyMasked ? "An edited field now contains hidden text. Copy your draft before cancelling."
-      : stale ? "The discussion changed. Check the latest details below and any new comments. Using the latest revision keeps your edits."
-      : `Only the CLI can replace fields with hidden text: ${masked.join(", ")}.`;
+    warning.textContent = editWarning(open, stale, newlyMasked, masked);
+    warning.hidden = !warning.textContent || edit.saving;
     find("[data-rebase-idea]").hidden = !open || !current || !stale || edit.saving || newlyMasked;
     find("[data-cancel-idea-edit]").disabled = Boolean(edit.saving);
     const save = form.querySelector("[type=submit]");
@@ -180,7 +187,7 @@ export function createIdeaModal(actions) {
     send.hidden = !open;
     send.disabled = draft.sending || !draft.text.trim();
     send.textContent = composerSubmitLabel(draft);
-    find(".thread-feedback").textContent = open ? draft.feedback : "This idea is read-only. You can still copy your draft.";
+    find(".thread-feedback").textContent = open ? draft.feedback : READ_ONLY;
   }
 
   function scrollToLatest() {

@@ -1,6 +1,6 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { boardOptions, revealTaskPatch } from "./task-groups.js";
-import { ideaChanges, isValidTransition, searchContext } from "./utils.js";
+import { ideaChanges, isValidTransition, searchContext, textareaValue } from "./utils.js";
 
 // The mutation queue supplies a clone of the normalized board snapshot.
 function updateInSnapshot(snapshot, collection, id, updates, normalizeSnapshot) {
@@ -84,7 +84,7 @@ export function createBoardActions(options) {
     if (!form.get("__form_id")?.startsWith("task-status:")) {
       for (const key of ["title", "description"]) {
         const value = form.get(key)?.trim();
-        if (value !== undefined && value !== item[key].trim().replaceAll("\r\n", "\n")) updates[key] = value;
+        if (value !== undefined && value !== textareaValue(item[key].trim())) updates[key] = value;
       }
     }
     const status = normalizeStatus(form.get("status"));

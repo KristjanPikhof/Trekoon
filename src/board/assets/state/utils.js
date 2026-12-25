@@ -6,12 +6,16 @@ export const VIEW_MODES = ["kanban", "list"];
 
 export const IDEA_STATUSES = { open: "Open", planned: "Planned", archived: "Archived" };
 
+export function textareaValue(text) {
+  return text.replace(/\r\n?/g, "\n");
+}
+
 export function ideaChanges(original, changes) {
   const updates = {};
   for (const field of ["title", "description"]) {
     const value = changes[field];
     if (value === undefined || original.maskedFields?.includes(field)) continue;
-    if (value !== original[field].replace(/\r\n?/g, "\n")) updates[field] = value;
+    if (value !== textareaValue(original[field])) updates[field] = value;
   }
   return updates;
 }
