@@ -272,9 +272,7 @@ function mapSnapshotEpic(
   };
 }
 
-export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): Record<string, unknown> & {
-  ideas: BoardIdeaSummary[];
-} {
+export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): ReturnType<typeof readSnapshotDelta> {
   return domain.readTransaction(() => readSnapshotDelta(domain, selection));
 }
 

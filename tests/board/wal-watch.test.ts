@@ -1399,7 +1399,7 @@ describe("WAL watcher leaf fingerprint short-circuit", (): void => {
 });
 
 describe("WAL watcher publish failure recovery", (): void => {
-  test("transient publishSnapshotDelta throw leaves cursor and baseline so next tick re-publishes the same delta", async (): Promise<void> => {
+  test.each([false, true])("retries a failed publication without advancing the baseline (force full snapshot: %s)", (forceFullSnapshotReconcile): void => {
     const workspace: string = createWorkspace();
     const seedDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const epic = new MutationService(seedDb.db, workspace).createEpic({
@@ -1451,6 +1451,7 @@ describe("WAL watcher publish failure recovery", (): void => {
       db: watcherDb.db,
       databaseFile: watcherDb.paths.databaseFile,
       eventBus: wrappedBus,
+      forceFullSnapshotReconcile,
       debounceMs: 10,
     });
 
@@ -1473,7 +1474,7 @@ describe("WAL watcher publish failure recovery", (): void => {
       expect(deltas.length).toBe(0);
       expect(watcher.failureCount()).toBe(1);
 
-      // Second tick: same cursor delta replays and publish succeeds. The
+      // Second tick: the same delta replays and publish succeeds. The
       // delta surfaces to subscribers with the same task payload.
       watcher.reconcile();
       expect(publishCalls).toBe(2);
