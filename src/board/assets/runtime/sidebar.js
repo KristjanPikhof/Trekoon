@@ -40,9 +40,19 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     paint();
   }
   function capture(event, handle, move, finish) {
+    try {
+      handle.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // The pointer can disappear before the delegated handler runs.
+      cancel();
+      if (error.name !== "NotFoundError") console.warn("Sidebar pointer capture failed", error.name);
+      return null;
+    }
     gesture = new AbortController();
     const { signal } = gesture;
-    handle.setPointerCapture(event.pointerId);
+    signal.addEventListener("abort", () => {
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    });
     handle.addEventListener("pointermove", next => {
       if (next.pointerId === event.pointerId) move(next);
     }, { signal });
@@ -51,7 +61,11 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
       finish(up);
       cancel();
     }, { signal });
-    handle.addEventListener("lostpointercapture", cancel, { signal });
+    const abort = next => {
+      if (next.pointerId === event.pointerId) cancel();
+    };
+    handle.addEventListener("pointercancel", abort, { signal });
+    handle.addEventListener("lostpointercapture", abort, { signal });
     return signal;
   }
   function movePanel(event) {
@@ -71,7 +85,7 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     }, () => {
       if (across) switchSide();
     });
-    signal.addEventListener("abort", () => {
+    signal?.addEventListener("abort", () => {
       delete panel.dataset.moving;
       panel.style.translate = "";
       shell.style.removeProperty("--drop-x");
@@ -84,15 +98,16 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     if (!button && event.target.closest("[data-move-sidebar]")) return movePanel(event);
     if (button && topbar.contains(button)) {
       let held = false;
-      const timer = setTimeout(() => {
-        held = true;
-        switchSide();
-      }, 500);
       // A hold or an abandoned press must not also hide the panel on release.
       skipClick = true;
       const signal = capture(event, button, move => {
         if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) > 8) cancel();
       }, () => { skipClick = held; });
+      if (!signal) return;
+      const timer = setTimeout(() => {
+        held = true;
+        switchSide();
+      }, 500);
       signal.addEventListener("abort", () => clearTimeout(timer));
       return;
     }
@@ -108,6 +123,7 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     });
   }
   function keydown(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return false;
     if (gesture && event.key === "Escape") cancel();
     else if (event.key === "Enter" && event.shiftKey && event.target === toggleButton()) {
       if (!event.repeat) switchSide();
@@ -123,6 +139,11 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
   }
   function update() {
     shell.dataset.sidebarSide = prefs.side;
+    // Keep Tab order in sync without detaching focused controls on every update.
+    if (!drawer.open && sidebar.previousElementSibling !== (prefs.side === "right" ? divider : rail)) {
+      if (prefs.side === "right") content.after(divider, sidebar);
+      else rail.after(sidebar, divider);
+    }
     const button = toggleButton();
     if (!button) return;
     button.setAttribute("aria-expanded", String(!sidebar.hidden));
@@ -135,7 +156,10 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     else update();
   }
   function toggle(event) {
-    if (event?.detail && skipClick) return;
+    if (event?.detail && skipClick) {
+      skipClick = false;
+      return;
+    }
     if (drawer.open) return close();
     if (narrow.matches) {
       sidebar.hidden = false;
@@ -144,18 +168,18 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
       sidebar.querySelector('[data-open-epic][aria-current="page"]')?.scrollIntoView({ block: "nearest" });
     } else {
       sidebar.hidden = !sidebar.hidden;
-      if (sidebar.hidden) toggleButton().focus();
+      if (sidebar.hidden) toggleButton()?.focus();
     }
     update();
   }
   function close() {
     if (!drawer.open) return;
     drawer.close();
-    rail.after(sidebar);
     sidebar.hidden = narrow.matches;
     update();
   }
   function reset() {
+    cancel();
     close();
     sidebar.hidden = narrow.matches;
     update();
@@ -168,7 +192,6 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
   window.addEventListener("resize", cancel);
   window.addEventListener("blur", cancel);
   drawer.addEventListener("cancel", dismiss);
-  paint();
   reset();
   return {
     close, update, toggle, pointerDown, keydown,
