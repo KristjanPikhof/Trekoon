@@ -10,7 +10,7 @@ Plan with a top-level `pilot` object. The lead assigns tasks, reviews evidence a
 | Request | What to do |
 | --- | --- |
 | `trekoon create idea <title>` or "save what we discussed as an idea" | [Save the idea](reference/ideas.md) and return its ID. A title is enough. |
-| `trekoon show idea <id>` or `comment on idea <id>` | [Read the discussion or append a comment](reference/ideas.md). |
+| `trekoon show idea <id>`, `comment on idea <id>` or `edit idea <id>` | [Read the discussion, append a comment or edit the requested fields](reference/ideas.md). |
 | `trekoon brainstorm idea <topic or idea-id>` | [Explore a new or existing idea](reference/ideas.md). Save only what the user approves. |
 | `trekoon plan idea <idea-id>` or a pasted request to plan selected ideas | [Read every selected discussion](reference/ideas.md), link the ideas to tasks in one epic and stop at its ID. |
 | `trekoon brainstorm: <topic>` | [Explore the design](reference/brainstorming.md). Plan when the user accepts it and requests a plan. |
