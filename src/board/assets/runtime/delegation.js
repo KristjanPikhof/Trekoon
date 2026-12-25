@@ -164,6 +164,12 @@ export function createDelegation(rootElement, actions) {
 
     // -- Navigation -----------------------------------------------------------
 
+    const idea = target.closest("[data-open-idea]");
+    if (idea) { actions.openIdea(idea.dataset.openIdea, idea); return; }
+    const status = target.closest("[data-idea-status]");
+    if (status) { actions.setIdeaStatus(status.dataset.ideaStatus); return; }
+    if (target.closest("[data-clear-idea-search]")) { actions.clearIdeaSearch(); return; }
+
     const pane = target.closest("button[data-pane]");
     if (pane) {
       actions.setPane(pane.dataset.pane);
@@ -176,6 +182,7 @@ export function createDelegation(rootElement, actions) {
     const navEl = target.closest("[data-nav]");
     if (navEl) {
       if (navEl.dataset.nav === "epics") actions.showEpics();
+      if (navEl.dataset.nav === "ideas") actions.showIdeas();
       return;
     }
 
@@ -221,6 +228,7 @@ export function createDelegation(rootElement, actions) {
   // Input delegation (#board-search-input)
   // ---------------------------------------------------------------------------
   function handleInput(event) {
+    if (event.target.matches?.("[data-idea-title]")) { actions.editIdeaTitle(); return; }
     if (event.target.matches?.("[data-conversation-draft]")) {
       actions.thread.input(event.target.value);
       return;
@@ -234,6 +242,8 @@ export function createDelegation(rootElement, actions) {
   // Change delegation
   // ---------------------------------------------------------------------------
   function handleChange(event) {
+    const idea = event.target.dataset?.selectIdea;
+    if (idea) { actions.selectIdea(idea, event.target.checked); return; }
     const option = event.target.dataset?.boardOption;
     if (option) {
       actions.setBoardOption(option, event.target.type === "checkbox" ? event.target.checked : event.target.value);
@@ -254,6 +264,11 @@ export function createDelegation(rootElement, actions) {
   function handleSubmit(event) {
     const form = event.target;
 
+    if (form.closest("[data-create-idea]")) {
+      event.preventDefault();
+      actions.submitIdea();
+      return;
+    }
     if (form.closest("[data-conversation-form]")) {
       event.preventDefault();
       actions.thread.submit();

@@ -23,6 +23,29 @@ afterEach(() => {
 });
 
 describe("board app delegated action wiring", () => {
+  test("Ideas routes row activation and selection independently, including while another write is queued", () => {
+    const listeners = new Map<string, EventListener>();
+    const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
+    globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
+    const actions = { isMutating: () => true, openIdea: mock(), selectIdea: mock(), submitIdea: mock(), showIdeas: mock() };
+    createDelegation(root, actions);
+    const emit = (event: string, selector: string, dataset: object) => {
+      const target = { closest: (key: string) => key === selector ? target : null, dataset, checked: true };
+      listeners.get(event)!({ target, preventDefault() {} } as unknown as Event);
+      return target;
+    };
+    emit("click", "[data-nav]", { nav: "ideas" });
+    expect(actions.showIdeas).toHaveBeenCalledTimes(1);
+    emit("change", "[data-select-idea]", { selectIdea: "a" });
+    expect(actions.openIdea).not.toHaveBeenCalled();
+    expect(actions.selectIdea).toHaveBeenCalledWith("a", true);
+    const button = emit("click", "[data-open-idea]", { openIdea: "b" });
+    expect(actions.openIdea).toHaveBeenCalledWith("b", button);
+    expect(actions.selectIdea).toHaveBeenCalledTimes(1);
+    emit("submit", "[data-create-idea]", {});
+    expect(actions.submitIdea).toHaveBeenCalledTimes(1);
+  });
+
   test("forwards shared workspace actions to delegation", () => {
     const appSource = readFileSync(join(process.cwd(), "src/board/assets/app.js"), "utf8");
 

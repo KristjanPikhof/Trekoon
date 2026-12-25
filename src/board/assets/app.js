@@ -19,6 +19,7 @@ import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicSidebar, createEpicsOverview } from "./components/EpicsOverview.js";
+import { createIdeasList } from "./components/IdeasList.js";
 import { frameIcon } from "./components/FrameIcon.js";
 import { panelClasses, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
@@ -92,7 +93,7 @@ function createBoardShell(appElement) {
       <div data-slot="topbar"></div>
       <div class="frame-body">
         <nav data-slot="rail" class="frame-rail" aria-label="Workspace"></nav>
-        <aside data-slot="sidebar" id="epic-sidebar" aria-label="Epics"></aside>
+        <aside data-slot="sidebar" id="epic-sidebar" aria-label="Epics and ideas"></aside>
         <div data-slot="divider" class="frame-divider" role="separator" aria-orientation="vertical"
           aria-controls="epic-sidebar" aria-label="Epics sidebar width" tabindex="0"
           title="Drag or use arrow keys to resize. Double-click or press Enter to reset."></div>
@@ -105,13 +106,14 @@ function createBoardShell(appElement) {
             <button type="button" class="task-tool" data-move-action="dismiss" aria-label="Dismiss movement notice">×</button>
           </div>
           <div data-slot="epics-overview"></div>
+          <div data-slot="ideas" hidden></div>
           <div data-slot="tasks-root" hidden>
             <div data-slot="reader" data-board-scroll="reader"></div>
             <div data-slot="tools" hidden><div data-slot="workspace" data-board-scroll="workspace"></div></div>
           </div>
         </div>
       </div>
-      <dialog data-slot="drawer" aria-label="Choose an epic"></dialog>
+      <dialog data-slot="drawer" aria-label="Epics and ideas"></dialog>
       <div data-slot="task-modal"></div>
       <div data-slot="subtask-modal"></div>
       <div data-slot="confirm-dialog"></div>
@@ -130,6 +132,7 @@ function createBoardShell(appElement) {
     drawer: slot("drawer"),
     content: slot("content"),
     epicsOverview: slot("epics-overview"),
+    ideas: slot("ideas"),
     tasksRoot: slot("tasks-root"),
     workspace: slot("workspace"),
     reader: slot("reader"),
@@ -181,6 +184,7 @@ export async function bootBoard(appElement) {
     const notice = createNotice().mount(slots.notice);
     const confirmDialog = createConfirmDialog().mount(slots.confirmDialog);
     const epicsOverview = createEpicsOverview().mount(slots.epicsOverview);
+    const ideasList = createIdeasList().mount(slots.ideas);
 
     // Pending confirm state for destructive actions
     let pendingConfirm = null;
@@ -406,7 +410,8 @@ export async function bootBoard(appElement) {
 
       // Layout toggles
       const showTasks = screen === "tasks" && boardState.selectedEpic;
-      slots.epicsOverview.hidden = Boolean(showTasks);
+      slots.epicsOverview.hidden = screen !== "epics";
+      slots.ideas.hidden = screen !== "ideas";
       slots.tasksRoot.hidden = !showTasks;
 
       slots.reader.hidden = pane === "tools";
@@ -430,10 +435,10 @@ export async function bootBoard(appElement) {
         subtaskModal.update(null);
       }
 
-      document.title = showTasks ? `${boardState.selectedEpic.title} · Trekoon` : "Epics · Trekoon";
+      document.title = showTasks ? `${boardState.selectedEpic.title} · Trekoon` : screen === "ideas" ? "Ideas · Trekoon" : "Epics · Trekoon";
       const restoreNavFocus = [slots.rail, slots.heading, slots.epicsOverview].some(slot => slot.contains(focused))
         ? rememberControl(focused) : null;
-      topBar.update({ theme: store.theme });
+      topBar.update({ theme: store.theme, screen });
       drawer.update();
       sidebar.update({ store, workspaceName });
       heading.update({ state: boardState, workspaceName });
@@ -472,6 +477,8 @@ export async function bootBoard(appElement) {
           snapshot: store.snapshot,
           isMutating: store.isMutating,
         } : null);
+      } else if (screen === "ideas") {
+        ideasList.update(store);
       } else {
         epicsOverview.update({ store });
       }
@@ -589,6 +596,13 @@ export async function bootBoard(appElement) {
       },
       sidebar: drawer,
       showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1")?.focus(); },
+      showIdeas: () => { drawer.close(); actions.showIdeas(); slots.heading.querySelector("h1")?.focus(); },
+      setIdeaStatus: status => actions.setIdeaStatus(status),
+      editIdeaTitle: ideasList.edit,
+      submitIdea: () => ideasList.submit(actions),
+      selectIdea: (id, checked) => actions.selectIdea(id, checked),
+      openIdea: (id, opener) => { setOverlayOpener("idea", opener); actions.openIdea(id); },
+      clearIdeaSearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input")?.focus(); },
       copyProof,
       taskPane: taskModal.pane,
       retryReview: taskModal.retry,

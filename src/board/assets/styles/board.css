@@ -597,7 +597,7 @@ textarea,
   overflow: hidden;
 }
 .frame-main > [data-slot="heading"] {flex: none; max-height: 50%; overflow: auto}
-.frame-main > [data-slot="tasks-root"], .frame-main > [data-slot="epics-overview"] {
+.frame-main > :is([data-slot="tasks-root"], [data-slot="epics-overview"], [data-slot="ideas"]) {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -674,6 +674,7 @@ textarea,
   flex: none;
 }
 #board-shell .frame-action {width: 30px; height: 30px; flex: none}
+#board-shell .frame-top [data-nav="ideas"] {display: none}
 .frame-top > .frame-action {justify-self: end}
 .frame-top .frame-search {
   height: 29px;
@@ -873,6 +874,8 @@ textarea,
 }
 @media (max-width: 1080px) {
   .frame-rail {display: none}
+  #board-shell .frame-top [data-nav="ideas"] {display: flex}
+  #board-shell .frame-top [data-nav="ideas"][aria-current] {background: var(--picked); color: var(--accent)}
   #board-shell .frame-top {height: 44px; padding-inline: 8px; gap: 8px}
   .frame-body {padding: 0 5px 5px}
 }
@@ -888,13 +891,19 @@ textarea,
 }
 @media (max-width: 600px) {
   .frame-brand span:last-child, .frame-search kbd {display: none}
+  .frame-top > div:first-child {gap: 2px}
   .frame-tabs {justify-content: space-between; gap: 2px; padding-inline: 6px}
   #board-shell .frame-action {height: 36px; width: 36px}
   #board-shell .frame-search input[type="search"] {font-size: 16px}
   .frame-top .frame-search {height: 34px}
 }
+@media (max-width: 375px) {
+  .frame-search .frame-icon {display: none}
+  .frame-search input:placeholder-shown::-webkit-search-cancel-button {display: none}
+  #board-shell .frame-top {gap: 4px; padding-inline: 4px}
+}
 @media (max-width: 340px) {
-  .frame-tabs .frame-symbol, .frame-search .frame-icon {display: none}
+  .frame-tabs .frame-symbol {display: none}
 }
 
 /* Board and List share controls and task metadata. */
@@ -1063,4 +1072,27 @@ textarea,
   .task-toolbar {padding-inline: 5px; gap: 3px}
   .task-tool:first-child span {display: none}
   label.task-tool:first-child > svg:first-child {display: block}
+}
+
+/* Ideas share list typography and row spacing. The checkbox is a separate touch target. */
+.idea-list form {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 14px 16px 6px}
+.idea-list form p {grid-column: 1/-1; font-size: 13px; color: var(--muted)}
+.idea-list form p:empty {display: none}
+.idea-list [aria-invalid] ~ p {color: var(--board-danger)}
+.idea-list ul {padding: 0; margin: 0; list-style: none}
+.idea-list .task-empty {text-align: center; padding: 8% 12px}
+.idea-row {display: flex; border-bottom: 1px solid var(--line)}
+.idea-row:has(:checked) {background: var(--picked)}
+.idea-row label {display: grid; place-items: center; flex: none; width: 40px; cursor: pointer}
+.idea-row input {accent-color: var(--accent); margin: 0; width: 15px; height: 15px; cursor: pointer}
+#board-shell .idea-list :is(.board-list-row, .task-labels) {grid-template-columns: minmax(0, 1fr) 78px 78px}
+#board-shell .idea-row .board-list-row {border-bottom: 0; flex: 1; min-width: 0}
+.idea-list .task-labels:has(+ ul [data-select-idea]) span:first-child {padding-left: 40px}
+.idea-comments {display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted)}
+.idea-comments svg {width: 13px; height: 13px}
+@container (max-width: 715px) {
+  .idea-list form {padding: 10px 9px 3px}
+  .idea-row label {width: 44px}
+  #board-shell .idea-list .task-empty button {min-height: 44px; padding-inline: 14px}
+  #board-shell .idea-row .board-list-row {min-height: 44px; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px}
 }

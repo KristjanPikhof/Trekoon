@@ -13,7 +13,7 @@ export function taskSymbol(status) {
   return frameIcon("circle");
 }
 
-function renderTime(timestamp) {
+export function renderTime(timestamp) {
   if (!Number.isFinite(timestamp)) return '<span class="task-time">No updates</span>';
   const full = escapeHtml("Updated " + exactTime.format(timestamp));
   return `<time class="task-time" datetime="${new Date(timestamp).toISOString()}" title="${full}" aria-label="${full}">${frameIcon("clock")}${shortTime.format(timestamp)}</time>`;
