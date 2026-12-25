@@ -77,6 +77,32 @@ test("capture, edits and archive change the revision only on real changes; captu
   ]);
 });
 
+test("rapid saves use their reserved event times and comments stay ordered after pruning", () => {
+  const { cwd, db, transaction } = fixture();
+  const originalNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const first = transaction(() => {
+      now++; // The clock ticks between reserving the event timestamp and inserting the idea.
+      return createIdea(db, cwd, { title: "First" });
+    });
+    const second = createIdea(db, cwd, { title: "Second" });
+    expect(second.createdAt).toBeGreaterThan(first.createdAt);
+    expect(listIdeas(db)).toEqual([second, first]);
+    const post = (text: string) => postIdeaComment(db, cwd, { ideaId: first.id, text, requestId: text }, "Sam");
+    const before = post("Before");
+    expect(db.query("SELECT created_at FROM events ORDER BY created_at").values().flat())
+      .toEqual([first.createdAt, second.createdAt, before.createdAt]);
+
+    db.exec("DELETE FROM events");
+    now = 1;
+    const after = post("After");
+    expect(after.createdAt).toBeGreaterThan(before.createdAt);
+    expect(readIdeaThread(db, first.id).comments).toEqual([before, after]);
+  } finally { Date.now = originalNow; }
+});
+
 test("comment retries use the idea, author and request ID; stale writes and failed events leave no changes", () => {
   const { cwd, db } = fixture();
   const idea = createIdea(db, cwd, { title: openIdea.title });

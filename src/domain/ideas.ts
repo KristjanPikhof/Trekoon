@@ -41,8 +41,10 @@ export interface IdeaPlanLink {
   readonly taskIds: readonly string[];
 }
 
+type IdeaChange = "idea.created" | "idea.updated" | "idea.archived" | "idea.planned";
+
 export type IdeaEvent =
-  | { operation: "idea.created" | "idea.updated" | "idea.archived" | "idea.planned"; fields: IdeaRecord }
+  | { operation: IdeaChange; fields: IdeaRecord }
   | { operation: "idea.commented"; fields: IdeaRecord & { comment: IdeaComment; requestId: string } };
 
 type IdeaRow = Omit<IdeaRecord, "taskIds"> & { taskIds: string };
@@ -128,6 +130,12 @@ function record(db: Database, cwd: string, event: IdeaEvent): void {
   db.query("INSERT INTO idea_applied_events(event_id) VALUES (?)").run(eventId);
 }
 
+function recordChange(db: Database, cwd: string, ideaId: string, operation: IdeaChange): IdeaRecord {
+  const idea = getIdea(db, ideaId);
+  record(db, cwd, { operation, fields: idea });
+  return idea;
+}
+
 function changeTime(db: Database, idea: IdeaRecord): number {
   // Keep the thread chronological even if old events were pruned or the clock moved back.
   return Math.max(nextEventTimestamp(db), idea.updatedAt + 1);
@@ -157,9 +165,7 @@ export function createIdea(db: Database, cwd: string, input: {
     const now = nextEventTimestamp(db);
     db.query(`INSERT INTO ideas(id, title, description, created_at, updated_at, request_id, request_fingerprint)
       VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, title, description, now, now, requestId, fingerprint);
-    const idea = getIdea(db, id);
-    record(db, cwd, { operation: "idea.created", fields: idea });
-    return idea;
+    return recordChange(db, cwd, id, "idea.created");
   });
 }
 
@@ -177,9 +183,7 @@ export function updateIdea(db: Database, cwd: string, ideaId: string, patch: {
     if (title === current.title && description === current.description) return current;
     db.query("UPDATE ideas SET title = ?, description = ?, updated_at = ?, revision = revision + 1 WHERE id = ?")
       .run(title, description, changeTime(db, current), ideaId);
-    const idea = getIdea(db, ideaId);
-    record(db, cwd, { operation: "idea.updated", fields: idea });
-    return idea;
+    return recordChange(db, cwd, ideaId, "idea.updated");
   });
 }
 
@@ -188,9 +192,7 @@ export function archiveIdea(db: Database, cwd: string, ideaId: string, expectedR
     const current = openIdea(db, ideaId, expectedRevision);
     db.query("UPDATE ideas SET status = 'archived', updated_at = ?, revision = revision + 1 WHERE id = ?")
       .run(changeTime(db, current), ideaId);
-    const idea = getIdea(db, ideaId);
-    record(db, cwd, { operation: "idea.archived", fields: idea });
-    return idea;
+    return recordChange(db, cwd, ideaId, "idea.archived");
   });
 }
 
@@ -246,9 +248,7 @@ export function linkIdeasToEpic(db: Database, cwd: string, epicId: string, links
           throw new DomainError({ code: "invalid_input", message: "Covering task not found in this epic.", details: { ideaId, epicId, taskId } });
         }
       }
-      const idea = getIdea(db, ideaId);
-      record(db, cwd, { operation: "idea.planned", fields: idea });
-      return idea;
+      return recordChange(db, cwd, ideaId, "idea.planned");
     });
   });
 }

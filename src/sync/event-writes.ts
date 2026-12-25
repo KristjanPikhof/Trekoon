@@ -37,6 +37,10 @@ const transactionEventContexts: WeakMap<Database, EventWriteContext> = new WeakM
  * subsequent INSERT, preventing (created_at, id) collisions.
  */
 export function nextEventTimestamp(db: Database): number {
+  // An entity and its event must use the same time even if the clock ticks between writes.
+  const context = transactionEventContexts.get(db);
+  if (context) return context.nextTimestamp;
+
   const now: number = Date.now();
   const latestEvent = db
     .query(
