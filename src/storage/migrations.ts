@@ -730,6 +730,22 @@ const MIGRATIONS: readonly Migration[] = [
         DROP INDEX uniq_tasks_id_epic; DROP TABLE idea_comments; DROP TABLE ideas;`);
     },
   },
+  {
+    version: 18,
+    name: "0018_preserve_plan_ideas",
+    up(db: Database): void {
+      // Older protocol 2 writers reconstruct the plan without its idea sources.
+      db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_plan_ideas BEFORE UPDATE OF plan ON pilot_epics
+        WHEN (OLD.plan -> '$.ideas') IS NOT NULL AND (NEW.plan -> '$.ideas') IS NOT (OLD.plan -> '$.ideas')
+        BEGIN SELECT RAISE(ABORT, 'Upgrade Trekoon to preserve the original idea sources when amending this plan.'); END;`);
+    },
+    down(db: Database): void {
+      if (db.query("SELECT 1 FROM pilot_epics WHERE (plan -> '$.ideas') IS NOT NULL LIMIT 1").get()) {
+        throw migrationDownUnsupported("0018_preserve_plan_ideas", 18);
+      }
+      db.exec("DROP TRIGGER preserve_plan_ideas;");
+    },
+  },
 ];
 
 function migrationTableExists(db: Database): boolean {
