@@ -3,7 +3,11 @@ import { join } from "node:path";
 
 import { expect, test } from "bun:test";
 
+import { createBoardEventBus } from "../../src/board/event-bus";
+import { publicBoardField } from "../../src/board/public-text";
 import { createBoardApiHandler } from "../../src/board/routes";
+import { buildBoardSnapshotDelta } from "../../src/board/snapshot";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { readEvidenceFile, snapshotFile } from "../../src/pilot/artifact-file";
 import { loadPilot } from "../../src/pilot/workflow";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
@@ -171,6 +175,102 @@ test("a verification return publishes one finding and no duplicate feedback arra
     expect(task.feedback).toEqual([]);
     expect(task.submissionVerdict.decision).toBe("return");
   } finally { f.close(); }
+});
+
+test("sensitive proof notes stay private in snapshots, stream frames and review details", async () => {
+  const f = openWorksheetFixture();
+  const eventBus = createBoardEventBus();
+  try {
+    f.advanceTo("closed");
+    const state = loadPilot(f.db, f.id)!.state;
+    const task = state.tasks[f.ids.source]!;
+    const evidence = task.submissions[0]!.evidence;
+    const verdict = task.verdicts[0]!;
+    verdict.checks = { token: { pass: "note: PRIVATE secret body" } };
+    verdict.reason = "token: note: PRIVATE secret body";
+    state.history.find(e => e.task === f.ids.source && e.action === "accept")!.detail = verdict.submissionId + " " + verdict.reason;
+    const notes = { token: "note: PRIVATE", cookie: "note:PRIVATE", password: "note: Named PRIVATE", session_id: "note: PRIVATE value" };
+    Object.assign(evidence, notes);
+    Object.assign(state.featureProof!, notes);
+    withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
+    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture", eventBus });
+    const get = (path: string) => handle(new Request("http://board.test" + path, { headers: { cookie: "trekoon_board_session=fixture" } }));
+    const reader = (await get("/api/snapshot/stream")).body!.getReader();
+    try {
+      const frame = async () => new TextDecoder().decode((await reader.read()).value);
+      const initial = await frame();
+      eventBus.publishSnapshotDelta(buildBoardSnapshotDelta(new TrackerDomain(f.db), { epicIds: [f.id] }));
+      for (const text of [initial, await frame(), await (await get("/api/snapshot")).text()]) {
+        expect(text).not.toContain("PRIVATE");
+        expect(text).toContain('"token":{"pass":"note: REDACTED"}');
+        for (const id of Object.keys(notes)) expect(text.split(`"${id}":"note: REDACTED"`)).toHaveLength(3);
+      }
+    } finally { await reader.cancel(); }
+    const base = "/api/epics/" + f.id;
+    const activity = await (await get(base + "/conversation")).text();
+    expect(activity).not.toContain("PRIVATE");
+    expect(activity).toContain('"checks":{"token":"note: REDACTED"}');
+    for (const path of [base + "/tasks/" + f.ids.source + "/reviews", base + "/closure"]) {
+      const text = await (await get(path)).text();
+      expect(text).not.toContain("PRIVATE");
+      for (const id of Object.keys(notes)) expect(text).toContain(`"${id}":{"label":"REDACTED"`);
+    }
+    expect(loadPilot(f.db, f.id)!.state).toEqual(state);
+  } finally { eventBus.close(); f.close(); }
+});
+
+test("sensitive IDs preserve verified file labels and public proof references", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("closed");
+    const get = client(f);
+    const base = "/api/epics/" + f.id;
+    const state = loadPilot(f.db, f.id)!.state;
+    const submission = state.tasks[f.ids.source]!.submissions[0]!;
+    const refs = ["[local file]", "a".repeat(40), "git:" + "b".repeat(64), "https://example.com/run/123"];
+    for (const ref of refs) {
+      const file = ref === "[local file]";
+      const item = { evidence: { token: ref }, proof: { token: ref } };
+      expect(JSON.parse(JSON.stringify(item, publicBoardField))).toEqual(item);
+      submission.evidence.token = file ? submission.artifact : ref;
+      state.featureProof!.token = file ? state.featureProof!.print! : ref;
+      withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
+      const snapshot = (await (await get("/api/snapshot")).json()).data.snapshot;
+      const pilot = snapshot.epics.find((e: { id: string }) => e.id === f.id).pilot;
+      expect(pilot.tasks[0].submission.evidence.token).toBe(ref);
+      expect(pilot.closure.proof.token).toBe(ref);
+      const reviews = (await (await get(base + "/tasks/" + f.ids.source + "/reviews")).json()).data;
+      const closure = (await (await get(base + "/closure")).json()).data.closure;
+      const status = file ? "available" : "reference";
+      expect(reviews.rounds[0].evidence.token).toMatchObject({ label: file ? "source-1.txt" : ref, status });
+      expect(closure.proof.token).toMatchObject({ label: file ? "print-check.txt" : ref, status });
+    }
+  } finally { f.close(); }
+});
+
+test("private references and malformed checks cannot bypass redaction", () => {
+  for (const token of ["note: PRIVATE and more", "https://example.com/?key=PRIVATE", "git:PRIVATE", "https://example.com/ PRIVATE"]) {
+    const evidence = { token };
+    const checks = { token: { pass: "PRIVATE", status: "available" } };
+    expect(JSON.stringify({ evidence, checks }, publicBoardField)).not.toContain("PRIVATE");
+  }
+  expect(JSON.stringify({ checks: { "eyJheader.eyJbody.PRIVATE": "OK" } }, publicBoardField)).toBe("{}");
+});
+
+test("criterion maps preserve arrays, same-named entries and legacy key boundaries", () => {
+  for (const key of ["checks", "proof", "evidence"]) {
+    const array = ["Visible", "token=PRIVATE"];
+    expect(publicBoardField(key, array)).toBe(array);
+    const record = { pass: "Visible" };
+    const map = publicBoardField("checks", { [key]: record });
+    expect(publicBoardField.call(map as object, key, record)).toBe(record);
+  }
+  const legacy = { checks: { "<token>": "PRIVATE", "https://example.com:8080": "Visible" } };
+  expect(JSON.parse(JSON.stringify(legacy, publicBoardField)).checks)
+    .toEqual({ "<token>": "REDACTED", "https://example.com:8080": "Visible" });
+  const label = { label: "source-1.txt", status: "available", href: "/files/0" };
+  const safe = { evidence: { token: label }, checks: { proof: { pass: "Visible" }, checks: { fix: "Retry" } } };
+  expect(JSON.parse(JSON.stringify(safe, publicBoardField))).toEqual(safe);
 });
 
 test("board responses redact criterion keys and sensitive check values without changing saved proof", async () => {
