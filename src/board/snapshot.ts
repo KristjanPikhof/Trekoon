@@ -1,3 +1,4 @@
+import type { IdeaRecord } from "../domain/ideas";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
 
@@ -81,9 +82,18 @@ interface BoardSnapshotEpic {
   readonly searchText: string;
 }
 
+export type BoardIdeaSummary = Omit<IdeaRecord, "description">;
+
+// The note body and comments are only read by the open thread's endpoint.
+export function ideaSummary(idea: IdeaRecord): BoardIdeaSummary {
+  const { id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds } = idea;
+  return { id, title: publicBoardText(title), status, createdAt, updatedAt, revision, commentCount, epicId, taskIds };
+}
+
 export interface BoardSnapshot {
   readonly repositoryId: string;
   readonly generatedAt: number;
+  readonly ideas: readonly BoardIdeaSummary[];
   readonly epics: readonly BoardSnapshotEpic[];
   readonly tasks: readonly BoardSnapshotTask[];
   readonly subtasks: readonly BoardSnapshotSubtask[];
@@ -105,6 +115,7 @@ export function readRecordId(value: unknown): string | null {
 }
 
 export interface SnapshotDeltaSelection {
+  readonly ideaIds?: readonly string[];
   readonly epicIds?: readonly string[];
   readonly taskIds?: readonly string[];
   readonly subtaskIds?: readonly string[];
@@ -278,6 +289,7 @@ export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: Snapsh
   return {
     repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
+    ideas: domain.listIdeas(selection.ideaIds ?? []).map(ideaSummary),
     epics: records.epics,
     tasks: records.tasks.filter(task => requestedTaskIds.has(task.id)),
     subtasks: records.subtasks.filter(subtask => requestedSubtaskIds.has(subtask.id)),
@@ -336,6 +348,7 @@ export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
   return {
     repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
+    ideas: domain.listIdeas().map(ideaSummary),
     ...records,
     counts: {
       epics: countStatuses(epics),

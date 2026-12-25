@@ -57,9 +57,14 @@ function fromRow(row: IdeaRow): IdeaRecord {
   return { ...row, taskIds: JSON.parse(row.taskIds) as string[] };
 }
 
-export function listIdeas(db: Database, filter: { status?: IdeaStatus; epicId?: string } = {}): IdeaRecord[] {
+export function listIdeas(db: Database, filter: { status?: IdeaStatus; epicId?: string; ids?: readonly string[] } = {}): IdeaRecord[] {
   const clauses: string[] = [];
   const values: string[] = [];
+  if (filter.ids !== undefined) {
+    if (!filter.ids.length) return [];
+    clauses.push("id IN (SELECT value FROM json_each(?))");
+    values.push(JSON.stringify(filter.ids));
+  }
   if (filter.status !== undefined) {
     clauses.push("status = ?");
     values.push(filter.status);

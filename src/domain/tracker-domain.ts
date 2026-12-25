@@ -32,6 +32,7 @@ import {
   type ValidStatus,
 } from "./types";
 import { conversationActivity } from "./conversation";
+import { listIdeas, type IdeaRecord } from "./ideas";
 import { assertNonEmpty, normalizeOwner } from "./validation";
 import { searchNodes, type SearchResult } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
@@ -265,6 +266,10 @@ export class TrackerDomain {
 
   conversationActivity(): ReturnType<typeof conversationActivity> {
     return conversationActivity(this.#db);
+  }
+
+  listIdeas(ids?: readonly string[]): IdeaRecord[] {
+    return listIdeas(this.#db, ids ? { ids } : {});
   }
 
   readPilotOverview(epicId: string, includeHistory = false): PilotOverview | null {
