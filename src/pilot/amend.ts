@@ -50,6 +50,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const file = parsed.plan;
   const next = file.pilot;
   if (!next) throw Error("Include a pilot object in the replacement plan.");
+  if (next.ideas) throw Error("Omit ideas from the amendment. The original idea links are preserved.");
   if (file.subtaskSpecs.length) {
     throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
   }
@@ -126,7 +127,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     notifyAssignment(p, who.name, spec.id, "amend", args.text);
     note(p, who.name, "plan changed", spec.id, args.text);
   }
-  const revised: PilotPlan = { ...next, tasks };
+  const revised: PilotPlan = { ...next, tasks, ...(old.ideas ? { ideas: old.ideas } : {}) };
   (p.state.planHistory ??= []).push({ at: Date.now(), actor: who.name, reason: args.text, plan: old });
   p.state.featureProof = null;
   delete p.state.closure;
