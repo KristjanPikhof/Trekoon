@@ -72,6 +72,15 @@ function normalizeVersion(value) {
   return value;
 }
 
+// Only keep list fields, including when a thread read is ahead of the stream.
+function normalizeIdeas(ideas) {
+  return normalizeArray(ideas).filter(idea => getId(idea) && Number.isSafeInteger(idea.revision) && idea.revision > 0)
+    .map(({ id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds }) => ({
+      id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds: normalizeArray(taskIds),
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+}
+
 /**
  * @param {any[]} tasks
  * @returns {Record<string, number>}
@@ -269,6 +278,7 @@ export function normalizeSnapshot(rawSnapshot) {
   return {
     repositoryId: rawSnapshot?.repositoryId ?? null,
     generatedAt: rawSnapshot?.generatedAt ?? null,
+    ideas: normalizeIdeas(rawSnapshot?.ideas),
     epics: epics.map((epic) => ({
       ...epic,
       searchText: normalizeSearchText([
@@ -287,6 +297,7 @@ export function normalizeSnapshot(rawSnapshot) {
 // A queued response may arrive after a newer stream event. Task activity can
 // advance an epic's progress without changing the epic row itself.
 function isOlderRecord(current, incoming) {
+  if (current.revision != null && (!Number.isSafeInteger(incoming.revision) || current.revision > incoming.revision)) return true;
   if (current.version > incoming.version || current.pilot?.version > incoming.pilot?.version ||
       current.conversationVersion > incoming.conversationVersion) return true;
   const tasks = current.progress?.tasks;
@@ -318,6 +329,15 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
   return nextRecords;
 }
 
+// A reconnect can deliver a snapshot captured before a mutation reply. Keep
+// newer rows individually so unrelated changes in that frame still land.
+export function replaceIdeas(snapshot, incoming) {
+  if (!Array.isArray(incoming.ideas)) return snapshot.ideas;
+  const ids = new Set(incoming.ideas.map(getId));
+  const previous = incoming.generatedAt < snapshot.generatedAt ? snapshot.ideas : snapshot.ideas.filter(idea => ids.has(idea.id));
+  return mergeRecordsById(previous, incoming.ideas);
+}
+
 export function applySnapshotDelta(snapshot, delta) {
   const baseSnapshot = snapshot && typeof snapshot === "object"
     ? snapshot
@@ -330,6 +350,7 @@ export function applySnapshotDelta(snapshot, delta) {
   return {
     repositoryId: baseSnapshot.repositoryId,
     generatedAt: delta.generatedAt ?? baseSnapshot.generatedAt ?? null,
+    ideas: mergeRecordsById(baseSnapshot.ideas ?? [], normalizeArray(delta.ideas), normalizeArray(delta.deletedIdeaIds)),
     epics: mergeRecordsById(baseSnapshot.epics ?? [], normalizeArray(delta.epics), normalizeArray(delta.deletedEpicIds)),
     tasks: mergeRecordsById(baseSnapshot.tasks ?? [], normalizeArray(delta.tasks), normalizeArray(delta.deletedTaskIds)),
     subtasks: mergeRecordsById(baseSnapshot.subtasks ?? [], normalizeArray(delta.subtasks), normalizeArray(delta.deletedSubtaskIds)),

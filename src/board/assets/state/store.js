@@ -1,5 +1,5 @@
 import { boardOptions, groupTasks } from "./task-groups.js";
-import { applySnapshotDelta, normalizeSnapshot, VIEW_MODES } from "./utils.js";
+import { applySnapshotDelta, normalizeSnapshot, replaceIdeas, VIEW_MODES } from "./utils.js";
 import { createVisits } from "./visits.js";
 
 export const THEME_STORAGE_KEY = "trekoon-board-theme";
@@ -86,6 +86,12 @@ export function orderEpicsNewestFirst(epics) {
  * @property {"epics"|"tasks"} screen
  * @property {string|null} selectedEpicId
  * @property {object|null} selectedEpic
+ * @property {object|null} selectedIdea
+ * @property {string|null} selectedIdeaId
+ * @property {boolean} ideaModalOpen
+ * @property {object|null} ideaThread
+ * @property {string|null} ideaThreadError
+ * @property {boolean} ideaThreadLoading
  * @property {Set<string>} changedTaskIds
  * @property {number|null} visitSince
  * @property {boolean} firstVisit
@@ -132,6 +138,8 @@ function createBoardStateMemo(compute) {
 }
 
 function resolveSelection(state) {
+  const selectedIdea = state.ideaModalOpen === true && state.selectedIdeaId
+    ? state.snapshot.ideas.find(idea => idea.id === state.selectedIdeaId) ?? null : null;
   const linkedSubtask = state.selectedSubtaskId
     ? state.snapshot.subtasks.find(item => item.id === state.selectedSubtaskId) : null;
   const taskId = state.selectedTaskId || linkedSubtask?.taskId;
@@ -154,6 +162,9 @@ function resolveSelection(state) {
 
   return {
     screen,
+    selectedIdea,
+    selectedIdeaId: selectedIdea?.id ?? null,
+    ideaModalOpen: selectedIdea !== null,
     pane: state.pane,
     focusTaskId: focused && focused.epicId === selectedEpic?.id ? focused.id : null,
     selectedRevision,
@@ -173,6 +184,9 @@ function deriveBoardState(state) {
   const { taskGroups, hiddenFinished } = groupTasks(state, selection.selectedEpic);
   return {
     ...selection,
+    ideaThread: state.ideaThread,
+    ideaThreadError: state.ideaThreadError,
+    ideaThreadLoading: selection.ideaModalOpen && !state.ideaThread && !state.ideaThreadError,
     changedTaskIds: state.changedTaskIds,
     visitSince: state.visitSince,
     firstVisit: state.firstVisit,
@@ -198,7 +212,12 @@ function selectionProblem(requested, resolved) {
 
 function reconcileBoardState(state) {
   const derived = resolveSelection(state);
+  const idea = derived.selectedIdea;
   return {
+    selectedIdeaId: derived.selectedIdeaId,
+    ideaModalOpen: derived.ideaModalOpen,
+    ideaThread: idea && state.ideaThread?.id === idea.id && state.ideaThread.revision === idea.revision ? state.ideaThread : null,
+    ideaThreadError: idea ? state.ideaThreadError : null,
     screen: derived.screen,
     pane: derived.screen === "epics"
       ? (state.pane === "archive" ? "archive" : "conversation")
@@ -268,6 +287,10 @@ export function createStore(initialSnapshot) {
     searchQuery: "",
     ...epicContext(openingEpic?.id),
     selectedRevision: null,
+    selectedIdeaId: null,
+    ideaModalOpen: false,
+    ideaThread: null,
+    ideaThreadError: null,
     selectedTaskId: null,
     selectedSubtaskId: null,
     taskModalOpen: false,
@@ -379,6 +402,10 @@ export function createStore(initialSnapshot) {
       return boardStateMemo.get(state);
     },
 
+    getIdeaById(ideaId) {
+      return state.snapshot.ideas.find(idea => idea.id === ideaId) ?? null;
+    },
+
     /**
      * Find a task by ID in the current snapshot.
      * @param {string} taskId
@@ -403,7 +430,7 @@ export function createStore(initialSnapshot) {
      */
     replaceSnapshot(nextRawSnapshot) {
       if (nextRawSnapshot.repositoryId && nextRawSnapshot.repositoryId !== snapshot.repositoryId) return;
-      state.snapshot = normalizeSnapshot(nextRawSnapshot);
+      state.snapshot = normalizeSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot) });
       syncState();
       persist();
       notify();
