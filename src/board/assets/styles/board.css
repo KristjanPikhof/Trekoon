@@ -745,6 +745,21 @@ textarea,
   white-space: nowrap; pointer-events: none; box-shadow: var(--board-shadow);
 }
 #epic-sidebar:not([hidden]) ~ .frame-main {border-radius: 0 8px 8px 0}
+.frame-top [data-toggle-sidebar] {
+  position: relative; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+}
+.frame-top [data-toggle-sidebar]:active::after {
+  content: ""; position: absolute; inset: auto 5px 1px; height: 2px; background: var(--accent);
+  transform-origin: left; animation: sidebar-hold .4s .1s linear both;
+}
+@keyframes sidebar-hold {from {transform: scaleX(0)} to {transform: scaleX(1)}}
+[data-sidebar-side="right"] [data-toggle-sidebar] svg {transform: scaleX(-1)}
+[data-sidebar-side="right"] .frame-body > #epic-sidebar {
+  order: 2; border: 1px solid var(--line); border-left: 0; border-radius: 0 8px 8px 0;
+}
+[data-sidebar-side="right"] .frame-divider {order: 1}
+[data-sidebar-side="right"] .frame-divider::after {left: auto; right: 16px}
+[data-sidebar-side="right"] #epic-sidebar:not([hidden]) ~ .frame-main {border-radius: 8px 0 0 8px}
 .frame-repo {padding: 0 3px 12px 5px}
 .frame-repo .frame-logo {background: #96469e}
 .frame-repo strong, .frame-project span {overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
@@ -808,6 +823,7 @@ textarea,
   box-shadow: 5px 16px 42px #0008;
 }
 #board-shell [data-slot="drawer"]::backdrop {background: #0007}
+#board-shell[data-sidebar-side="right"] [data-slot="drawer"] {inset-inline: auto 5px}
 [data-slot="drawer"] #epic-sidebar {height: 100%; width: 100%; border: 1px solid var(--line); border-radius: inherit}
 
 /* Shared heading and view navigation. */

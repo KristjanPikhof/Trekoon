@@ -14,7 +14,9 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
   const narrow = window.matchMedia("(max-width: 1080px)");
   const prefs = model.sidebar;
   const toggleButton = () => topbar.querySelector("[data-toggle-sidebar]");
+  const direction = () => prefs.side === "left" ? 1 : -1;
   let gesture;
+  let skipClick = false;
   function paint(preferred = prefs.width, snap = false) {
     if (narrow.matches) return preferred;
     const { width, normal, max } = sidebarSize(window.innerWidth, preferred, snap);
@@ -37,31 +39,57 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     divider.style.removeProperty("--grip-y");
     paint();
   }
-  function pointerDown(event) {
-    if (event.target !== divider || !event.isPrimary || event.button !== 0 || narrow.matches) return;
-    const start = sidebar.offsetWidth;
-    const top = divider.getBoundingClientRect().top;
-    let width = prefs.width;
+  function capture(event, handle, move, finish) {
     gesture = new AbortController();
     const { signal } = gesture;
-    divider.setPointerCapture(event.pointerId);
-    divider.dataset.resizing = "";
-    divider.style.setProperty("--grip-y", event.clientY - top + "px");
-    divider.addEventListener("pointermove", move => {
-      if (move.pointerId === event.pointerId) width = paint(start + move.clientX - event.clientX, true);
+    handle.setPointerCapture(event.pointerId);
+    handle.addEventListener("pointermove", next => {
+      if (next.pointerId === event.pointerId) move(next);
     }, { signal });
-    divider.addEventListener("pointerup", up => {
+    handle.addEventListener("pointerup", up => {
       if (up.pointerId !== event.pointerId) return;
-      if (width !== prefs.width) setWidth(width);
+      finish(up);
       cancel();
     }, { signal });
-    divider.addEventListener("lostpointercapture", cancel, { signal });
+    handle.addEventListener("lostpointercapture", cancel, { signal });
+    return signal;
+  }
+  function pointerDown(event) {
+    if (!event.isPrimary || event.button !== 0 || gesture) return;
+    skipClick = false;
+    const button = event.target.closest("[data-toggle-sidebar]");
+    if (button && topbar.contains(button)) {
+      let held = false;
+      const timer = setTimeout(() => {
+        held = true;
+        switchSide();
+      }, 500);
+      // A hold or an abandoned press must not also hide the panel on release.
+      skipClick = true;
+      const signal = capture(event, button, move => {
+        if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) > 8) cancel();
+      }, () => { skipClick = held; });
+      signal.addEventListener("abort", () => clearTimeout(timer));
+      return;
+    }
+    if (event.target !== divider || narrow.matches) return;
+    const start = sidebar.offsetWidth;
+    let width = prefs.width;
+    divider.dataset.resizing = "";
+    divider.style.setProperty("--grip-y", event.clientY - divider.getBoundingClientRect().top + "px");
+    capture(event, divider, move => {
+      width = paint(start + direction() * (move.clientX - event.clientX), true);
+    }, () => {
+      if (width !== prefs.width) setWidth(width);
+    });
   }
   function keydown(event) {
     if (gesture && event.key === "Escape") cancel();
-    else if (event.target === divider && !gesture) {
+    else if (event.key === "Enter" && event.shiftKey && event.target === toggleButton()) {
+      if (!event.repeat) switchSide();
+    } else if (event.target === divider && !gesture) {
       const { width, max } = sidebarSize(window.innerWidth, prefs.width);
-      const step = event.shiftKey ? 1 : 16;
+      const step = direction() * (event.shiftKey ? 1 : 16);
       const widths = { ArrowLeft: width - step, ArrowRight: width + step, Home: MIN_WIDTH, End: max, Enter: null };
       if (!Object.hasOwn(widths, event.key)) return false;
       setWidth(widths[event.key]);
@@ -70,7 +98,31 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     return true;
   }
   function update() {
-    toggleButton()?.setAttribute("aria-expanded", String(!sidebar.hidden));
+    shell.dataset.sidebarSide = prefs.side;
+    const button = toggleButton();
+    if (!button) return;
+    button.setAttribute("aria-expanded", String(!sidebar.hidden));
+    button.title = "Toggle epic sidebar · Hold to move " + (prefs.side === "left" ? "right" : "left");
+  }
+  function switchSide() {
+    prefs.side = prefs.side === "left" ? "right" : "left";
+    model.persist();
+    if (sidebar.hidden) toggle();
+    else update();
+  }
+  function toggle(event) {
+    if (event?.detail && skipClick) return;
+    if (drawer.open) return close();
+    if (narrow.matches) {
+      sidebar.hidden = false;
+      drawer.append(sidebar);
+      drawer.showModal();
+      sidebar.querySelector('[data-open-epic][aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+    } else {
+      sidebar.hidden = !sidebar.hidden;
+      if (sidebar.hidden) toggleButton().focus();
+    }
+    update();
   }
   function close() {
     if (!drawer.open) return;
@@ -95,7 +147,7 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
   paint();
   reset();
   return {
-    close, update, pointerDown, keydown,
+    close, update, toggle, pointerDown, keydown,
     doubleClick(event) {
       if (event.target === divider) setWidth(null);
     },
@@ -106,19 +158,6 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
       window.removeEventListener("blur", cancel);
       narrow.removeEventListener("change", reset);
       drawer.removeEventListener("cancel", dismiss);
-    },
-    toggle() {
-      if (drawer.open) return close();
-      if (narrow.matches) {
-        sidebar.hidden = false;
-        drawer.append(sidebar);
-        drawer.showModal();
-        sidebar.querySelector('[data-open-epic][aria-current="page"]')?.scrollIntoView({ block: "nearest" });
-      } else {
-        sidebar.hidden = !sidebar.hidden;
-        if (sidebar.hidden) toggleButton().focus();
-      }
-      update();
     },
   };
 }

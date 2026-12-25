@@ -17,7 +17,8 @@ function render({ theme }) {
     <header class="frame-top">
       <div>
         <button class="frame-brand" data-nav="epics" aria-label="Trekoon, all epics" title="All epics"><span class="frame-logo">T</span><span>Trekoon</span></button>
-        <button class="frame-action" data-toggle-sidebar aria-controls="epic-sidebar" aria-label="Toggle epic sidebar" title="Toggle epic sidebar">${frameIcon("sidebar")}</button>
+        <button class="frame-action" data-toggle-sidebar aria-controls="epic-sidebar" aria-label="Toggle epic sidebar"
+          aria-keyshortcuts="Shift+Enter" aria-description="Hold or press Shift+Enter to switch sides.">${frameIcon("sidebar")}</button>
       </div>
       <div class="frame-search">${frameIcon("search")}<div data-search-host></div><kbd>/</kbd></div>
       <button class="frame-action" data-action="toggle-theme" aria-label="Switch to ${appearance} mode" title="Switch to ${appearance} mode">${frameIcon(appearance === "light" ? "sun" : "moon")}</button>
