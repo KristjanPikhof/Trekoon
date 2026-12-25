@@ -34,10 +34,13 @@ export function renderTaskCard({
   const preview = descriptions && task.description?.trim()
     ? `<span class="task-description board-clamped-text__preview board-clamped-text__preview--2">${escapeHtml(task.description.trim())}</span>` : "";
   const tag = tagged ? `<span class="task-tag">${escapeHtml(STATUS[status])}</span>` : "";
-  const message = reason ? `<span class="task-reason" title="${escapeHtml(reason)}">${escapeHtml(reason)}</span>` : "";
+  const reasons = reason ? [reason, ...rechecks] : rechecks;
+  const message = reasons.map(text => {
+    const label = escapeHtml(text);
+    return `<span class="task-reason" title="${label}">${label}</span>`;
+  }).join("");
   const waiting = prerequisites.map(title => `<span class="task-dependency">${frameIcon("link")}<span>${escapeHtml(title)}</span></span>`).join("");
-  const causes = rechecks.map(text => `<span class="task-reason">${escapeHtml(text)}</span>`).join("");
-  const details = message + causes + waiting;
+  const details = message + waiting;
   const person = renderOwner(owner);
   const time = renderTime(updatedAt);
 

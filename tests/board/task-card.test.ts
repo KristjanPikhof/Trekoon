@@ -26,8 +26,10 @@ test("Board and List name the reopened prerequisite once and keep the original i
     for (const list of [true, false]) {
       const html = renderTaskCard({ ...item, list, tagged: true, reviewed: true });
       expect(html).toContain(">Paused<");
-      expect(html).toContain("“Export a printable worksheet” was reopened.");
-      expect(html.match(/Export a printable worksheet/gu)).toHaveLength(1);
+      expect(html).toContain('title="“Export a printable worksheet” was reopened."');
+      const visible = html.replace(/<[^>]+>/gu, "");
+      expect(visible).toContain("“Export a printable worksheet” was reopened.");
+      expect(visible.match(/Export a printable worksheet/gu)).toHaveLength(1);
       expect(html).not.toContain("task-dependency");
     }
     const preview = selectedEpic.pilot.tasks.find((t: { id: string }) => t.id === f.ids.preview);
