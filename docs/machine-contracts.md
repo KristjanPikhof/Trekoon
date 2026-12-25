@@ -216,8 +216,9 @@ Treat these fields as optional when reading older records.
   Use the recorded submission number to open a revision. Gaps in the
   history can leave the revision or progress unknown.
 - In task `reviews`, each round keeps the recorded review and lead verdict.
-  A structured verdict carries `checks` with `pass` or `fix` text and
-  `reason: null`. A linked reopening has `reopenedBy` with `actor`, `at`
+  A structured verdict has `reason: null` and lists `pass` or `fix` text in
+  `checks`. The board omits `checks` from verdicts and activity entries when
+  no public checks remain. A linked reopening has `reopenedBy` with `actor`, `at`
   and `reason`. `resolvedBy` gives the accepted submission number or `null`.
 - For task evidence and closure proof, download only when `status` is
   `available` and use the returned `href`. Board responses mask sensitive
