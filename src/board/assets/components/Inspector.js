@@ -1,6 +1,7 @@
 import { STATUS, taskPosition } from "../state/task-groups.js";
 import { frameIcon } from "./FrameIcon.js";
 import {
+  BRIEF_HEADING,
   buttonClasses,
   escapeHtml,
   fieldClasses,
@@ -214,7 +215,7 @@ function workBrief(description) {
       continue;
     }
     // A short label starts a section, even when the author used a single newline.
-    const label = line.match(/^([\p{L}][\p{L}\p{N} &()/-]{0,32}):(?:[ \t]+|$)/u);
+    const label = line.match(BRIEF_HEADING);
     if (label || !current) {
       current = { title: label?.[1], text: label ? line.slice(label[0].length) : line };
       sections.push(current);
@@ -224,7 +225,7 @@ function workBrief(description) {
   }
   return sections.map(({ title, text }, i) => `<div data-reading-key="brief-${i}">
     ${title ? `<h3>${escapeHtml(title)}</h3>` : ""}
-    <p>${prose(text)}</p></div>`).join("");
+    ${text ? `<p>${prose(text)}</p>` : ""}</div>`).join("");
 }
 
 function introduction(task, epic, state, position, review) {
@@ -243,7 +244,7 @@ function introduction(task, epic, state, position, review) {
     ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${workBrief(description)}</section>` : ""}`;
 }
 
-export function renderTaskSurface(props, position) {
+export function renderTaskSurface(props, position = "Task") {
   const { task, epic, review, snapshot, isMutating = false } = props;
   const progress = epic.progress?.tasks[task.id];
   const intro = introduction(task, epic, taskPosition(epic, task, review).status, position, review);

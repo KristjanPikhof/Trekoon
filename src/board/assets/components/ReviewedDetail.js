@@ -2,7 +2,7 @@ import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { escapeHtml } from "./helpers.js";
 
 export function copyProofButton(text, label, action = "Copy") {
-  return `<button type="button" class="task-link overview-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">${action}</button> <small role="status"></small>`;
+  return `<button type="button" class="task-link overview-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">${escapeHtml(action)}</button> <small role="status"></small>`;
 }
 
 export function unavailableProof(status, contact, reference) {

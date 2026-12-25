@@ -124,10 +124,10 @@ function subtaskSection(task, subtasks, selectedId) {
     ${subtasks.map(sub => {
       const verification = task.subtaskVerifications?.[sub.id];
       const open = selectedId === sub.id;
-      return `<div class="task-relative">
-        <button type="button" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}" data-state="${escapeHtml(sub.status)}">
+      return `<div class="task-relative" data-state="${escapeHtml(sub.status)}">
+        <button type="button" data-review-subtask="${escapeHtml(sub.id)}" aria-expanded="${open}">
           ${frameIcon(sub.status === "done" ? "checked" : "circle")}
-          <span>${escapeHtml(sub.title)}</span><small>${escapeHtml(STATUS[sub.status] ?? sub.status)}</small>
+          <span>${escapeHtml(sub.title)}</span> <small>${escapeHtml(STATUS[sub.status] ?? sub.status)}</small>
           ${frameIcon("chevron")}
         </button>
         ${open ? `<div>${sub.description ? `<p>${prose(sub.description)}</p>` : ""}

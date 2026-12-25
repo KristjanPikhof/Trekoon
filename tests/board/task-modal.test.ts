@@ -9,6 +9,8 @@ import { preserveFormState } from "../../src/board/assets/components/Component.j
 import { renderTaskSurface } from "../../src/board/assets/components/Inspector.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { taskNavigation } from "../../src/board/assets/components/TaskModal.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { renderReadingBrief } from "../../src/board/assets/components/helpers.js";
 
 type MockControl = {
   tagName: string;
@@ -299,6 +301,7 @@ describe("task detail review surface", () => {
 
   test("renders work brief, blockers, and subtasks before the full editor", () => {
     const html = renderTaskSurface({ task, epic, snapshot });
+    expect(html).not.toContain("undefined");
 
     const workBriefIndex = html.indexOf("Work brief");
     const blockersIndex = html.indexOf('data-dependency-form="task-1"');
@@ -322,6 +325,17 @@ describe("task detail review surface", () => {
     expect(html).toContain("<p>Only the preview.</p>");
     expect(html).toContain("<h3>Verify</h3>");
     expect(html).toContain("<code>bun test print.ts</code>");
+  });
+
+  test("brief headings agree across views and standalone headings have no empty paragraph", () => {
+    const intro = "Copy the results.\noutput: summary\nsrc/a: config\nDocs/API: guide";
+    const description = intro + "\nScope & limits:\n\nCheck the heading.\nVerify:\nResult: Done";
+    const html = renderTaskSurface({ task: { ...task, description }, epic, snapshot, review: {} });
+    expect(html).toContain("<p>" + intro + "</p>");
+    expect(html).toContain("<h3>Scope &amp; limits</h3>");
+    expect(html).toContain("<h3>Verify</h3>");
+    expect(html).not.toContain("<p></p>");
+    expect(renderReadingBrief(description, "Full brief")).toContain('<p class="reader-summary">' + intro + "</p>");
   });
 
   test("keeps status correction fast while the full editor is collapsed", () => {

@@ -94,7 +94,8 @@
 }
 .task-relative button > span {flex: 1; min-width: 0; color: var(--text)}
 .task-relative small {display: block; font-size: 12px; font-weight: 450; color: var(--muted)}
-.task-relative :is([data-revision], [data-state="done"]) > svg:first-child {color: var(--green)}
+.task-relative [data-revision] > svg:first-child,
+.task-relative[data-state="done"] > button > svg:first-child {color: var(--green)}
 .task-relative [aria-expanded=true] > svg:last-child {transform: rotate(180deg)}
 .task-relative p {padding: 0 6px 10px 32px}
 .task-review [data-pilot-steer] {margin-top: 24px}

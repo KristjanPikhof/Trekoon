@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { expect, test } from "bun:test";
 
 // @ts-expect-error The browser asset modules are plain JavaScript.
@@ -5,7 +7,9 @@ import { prose } from "../../src/board/assets/components/helpers.js";
 // @ts-expect-error The browser asset modules are plain JavaScript.
 import { renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
 // @ts-expect-error The browser asset modules are plain JavaScript.
-import { createReviewReader } from "../../src/board/assets/components/ReviewedDetail.js";
+import { copyProofButton, createReviewReader } from "../../src/board/assets/components/ReviewedDetail.js";
+// @ts-expect-error The browser asset modules are plain JavaScript.
+import { rememberControl } from "../../src/board/assets/runtime/control-focus.js";
 
 const criteria = [
   { id: "success", outcome: "Resume once", proof: "Recording" },
@@ -27,6 +31,18 @@ test("long non-file tokens stay plain while paths, hashes and commands still ren
   expect(prose(long + " ./proofs/page-one.pdf <check>")).toBe(long + " <code>./proofs/page-one.pdf</code> &lt;check&gt;");
   expect(prose("abc12345/src/view.ts and deadbeef")).toBe("<code>abc12345/src/view.ts</code> and <code>deadbeef</code>");
   expect(prose("bun test tests/board")).toBe("<code>bun test tests/board</code>");
+  const urls = "See https://example.com/docs/guide.html or http://example.com/page.pdf";
+  expect(prose(urls + " and guide.html")).toBe(urls + " and <code>guide.html</code>");
+  const versioned = "https://example.com/deadbeef/guide%20v1.pdf";
+  expect(prose(versioned)).toBe(versioned);
+});
+
+test("each dense paragraph gets its own pauses, skipping abbreviations and initials", () => {
+  const intro = "Review ".repeat(26) + "Dr. Smith, e.g. Board A. Jones.";
+  const rest = "Next " + "check ".repeat(32) + "again.";
+  const paragraph = intro + " " + rest;
+  const expected = intro + '<span class="prose-break"> </span>' + rest;
+  expect(prose(paragraph + "\n\nBrief.\n" + paragraph)).toBe(expected + "\n\nBrief.\n" + expected);
 });
 
 test("long notes get visual pauses between sentences without changing text or splitting code", () => {
@@ -86,6 +102,10 @@ test("loading an earlier reopening keeps the current instruction with the unsent
     expect(historical).toContain(reason);
     expect(historical).not.toContain(reopenReason);
   }
+});
+
+test("custom proof button actions render as plain text", () => {
+  expect(copyProofButton("proof", "result", "Copy <proof> & review")).toContain(">Copy &lt;proof&gt; &amp; review</button>");
 });
 
 test("proof links only expose verified downloads and web URLs without user credentials", () => {
@@ -172,11 +192,41 @@ test("subtask rows show the status and expand only the selected check", () => {
   ];
   const html = renderPilotTask(review, "epic", undefined, undefined, { subtasks, selectedSubtaskId: "copy" });
   expect(html).toContain('data-review-subtask="copy" aria-expanded="true"');
-  expect(html).toContain("<span>Check &amp; print</span><small>Done</small>");
+  expect(html).toContain("<span>Check &amp; print</span> <small>Done</small>");
   expect(html).toContain("Print two copies.");
   expect(html).toContain('data-review-subtask="send" aria-expanded="false"');
   expect(html).toContain("<small>To do</small>");
   expect(html).not.toContain("Share with the class.");
+});
+
+test("a live completion keeps the same subtask focus target and colors its checkmark", () => {
+  const sub = { id: "copy", title: "Check copies", status: "in_progress" };
+  const renderRow = () => renderPilotTask(review, "epic", undefined, undefined, { subtasks: [sub] });
+  let html = renderRow();
+  const slot = {
+    querySelector(selector: string) {
+      const attributes: { name: string; value: string }[] = [];
+      new HTMLRewriter().on(selector, { element(el) {
+        for (const [name, value] of el.attributes) attributes.push({ name, value });
+      } }).transform(html);
+      return attributes.length ? { attributes, dataset: {}, closest: () => slot, hasAttribute: () => false } : null;
+    },
+  };
+  const css = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+  const doneIcon = '.task-relative[data-state="done"] > button > svg:first-child';
+  try {
+    Object.assign(globalThis, { CSS: { escape: String } });
+    const restore = rememberControl(slot.querySelector('button[data-review-subtask="copy"]'));
+    expect(slot.querySelector(doneIcon)).toBeNull();
+    sub.status = "done";
+    html = renderRow();
+    expect(restore()?.attributes).toContainEqual({ name: "data-review-subtask", value: "copy" });
+    expect(slot.querySelector(doneIcon)).not.toBeNull();
+    expect(readFileSync("src/board/assets/styles/task-detail.css", "utf8")).toContain(doneIcon + " {color: var(--green)}");
+  } finally {
+    if (css) Object.defineProperty(globalThis, "CSS", css);
+    else Reflect.deleteProperty(globalThis, "CSS");
+  }
 });
 
 test("an older review response never replaces the selected task's evidence", async () => {
