@@ -22,6 +22,7 @@ const ROOT_HELP = [
   "  quickstart   Plan a feature and run it through lead review",
   "  wipe         Delete repo-wide .trekoon state (requires --yes)",
   "  board        Open the local board",
+  "  idea         Capture and discuss ideas before planning work",
   "  epic         Import reviewed plans, inspect epics, export and reply",
   "  pilot        Assign, submit, review and resume an enrolled epic",
   "  task         Inspect tasks, briefs, blockers, and readiness",
@@ -101,6 +102,31 @@ const BOARD_HELP = [
   "Examples:",
   "  trekoon board open",
   "  trekoon board open --reveal-token",
+].join("\n");
+
+const IDEA_HELP = [
+  "Usage: trekoon idea <create|list|show|edit|comment|archive> [options]",
+  "",
+  "  trekoon idea create <title> [--description <text>] [--request-id <key>]",
+  "  trekoon idea list [--status open|planned|archived]",
+  "  trekoon idea show <idea-id>",
+  "  trekoon idea edit <idea-id> [--title <title>] [--description <text>] [--revision <n>]",
+  "  trekoon idea comment <idea-id> --text <text> [--request-id <key>]",
+  "  trekoon idea archive <idea-id> [--revision <n>]",
+  "",
+  "Ideas belong to this repository. Saving one creates no epic or tasks.",
+  "List defaults to open ideas, newest first. Show includes the full discussion,",
+  "its revision and any linked epic and tasks. Scoped roles can only list and show.",
+  "With --json or --toon, read data.idea.id after create and data.idea after show.",
+  "",
+  "Create accepts a quoted title or --title <title>. Edit at least one field.",
+  "To retry a create or comment, reuse the same --request-id and input.",
+  "Use --revision from show to prevent editing or archiving a changed idea.",
+  "",
+  "Examples:",
+  '  trekoon idea create "Remember board filters"',
+  '  trekoon idea comment <idea-id> --text "Save filters per repository." --request-id filters-1',
+  "  trekoon --toon idea show <idea-id>",
 ].join("\n");
 
 const PILOT_HELP = [
@@ -447,6 +473,7 @@ const COMMAND_HELP: Record<string, string> = {
   quickstart: QUICKSTART_HELP,
   session: SESSION_HELP,
   wipe: WIPE_HELP,
+  idea: IDEA_HELP,
   epic: EPIC_HELP,
   pilot: PILOT_HELP,
   task: TASK_HELP,

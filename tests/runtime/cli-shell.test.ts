@@ -96,6 +96,24 @@ describe("cli shell dispatch", (): void => {
     expect(data.text).toContain(`Version: ${CLI_VERSION}`);
   });
 
+  test("advertises idea actions and routes both forms of idea help without creating storage", async () => {
+    const cwd = createWorkspace();
+    const root = await executeShell(parseInvocation(["--help"]), cwd);
+    expect(root.human).toContain("  idea ");
+    const help = await executeShell(parseInvocation(["idea", "--help"]), cwd);
+    expect(help).toEqual(await executeShell(parseInvocation(["help", "idea"]), cwd));
+    expect(help.data).toMatchObject({ topic: "idea", text: help.human });
+    for (const action of ["create", "list", "show", "edit", "comment", "archive"]) {
+      expect(help.human).toContain(`trekoon idea ${action}`);
+    }
+    expect(help.human).toContain("--request-id");
+    expect(help.human).toContain("--status open|planned|archived");
+    const invalid = await executeShell(parseInvocation(["idea", "plan"]), cwd);
+    expect(invalid.error?.code).toBe("invalid_subcommand");
+    expect(invalid.human).toBe(help.human.split("\n")[0]!);
+    expect(existsSync(join(cwd, ".trekoon"))).toBeFalse();
+  });
+
   test("reports package version for --version", async (): Promise<void> => {
     const workspace = createWorkspace();
     const parsed = parseInvocation(["--version"], { stdoutIsTTY: false });
