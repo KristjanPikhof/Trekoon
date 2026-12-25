@@ -6,6 +6,10 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { listConversation, postConversation } from "../../src/domain/conversation";
+import { archiveIdea, createIdea, listIdeas, readIdeaThread, updateIdea } from "../../src/domain/ideas";
+import { MutationService } from "../../src/domain/mutation-service";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { DomainError } from "../../src/domain/types";
 import { openTrekoonDatabase, resolveStorageResolutionDiagnostics } from "../../src/storage/database";
 import { LATEST_MIGRATION_VERSION, migrateDatabase, rollbackDatabase } from "../../src/storage/migrations";
@@ -102,6 +106,42 @@ function canonicalPath(filePath: string): string {
 }
 
 describe("storage lifecycle", (): void => {
+  test("migration 17 preserves existing work and discussions and refuses to discard saved ideas", () => {
+    const cwd = createWorkspace();
+    const legacy = openTrekoonDatabase(cwd);
+    rollbackDatabase(legacy.db, 16);
+    expect(tableColumns(legacy.db, "ideas")).toEqual([]);
+    const mutations = new MutationService(legacy.db, cwd);
+    const epic = mutations.createEpic({ title: "Earlier plan", description: "Keep the original brief." });
+    const task = mutations.createTask({ epicId: epic.id, title: "Review", description: "Review changes.", owner: "Sam" });
+    const message = postConversation(legacy.db, cwd, {
+      epicId: epic.id, taskId: task.id, kind: "comment", text: "Earlier comment", requestId: "before",
+    });
+    const events = legacy.db.query("SELECT * FROM events ORDER BY id").all();
+    legacy.close();
+
+    const upgraded = openTrekoonDatabase(cwd);
+    expect(listIdeas(upgraded.db)).toEqual([]);
+    expect(upgraded.db.query("SELECT * FROM events ORDER BY id").all()).toEqual(events);
+    const idea = createIdea(upgraded.db, cwd, { title: "First note" });
+    expect(idea).toMatchObject({ title: "First note", status: "open", description: "", revision: 1 });
+    updateIdea(upgraded.db, cwd, idea.id, { description: "Remember this." }, 1);
+    const archived = archiveIdea(upgraded.db, cwd, idea.id, 2);
+    expect(archived).toMatchObject({ id: idea.id, description: "Remember this.", revision: 3, status: "archived" });
+    expect(() => rollbackDatabase(upgraded.db, 16)).toThrow("0017_repository_ideas");
+    upgraded.close();
+
+    const reopened = openTrekoonDatabase(cwd);
+    try {
+      const domain = new TrackerDomain(reopened.db);
+      expect(domain.listEpics()).toEqual([epic]);
+      expect(domain.listTasks()).toEqual([task]);
+      expect(listConversation(reopened.db, epic.id)).toEqual([message]);
+      expect(readIdeaThread(reopened.db, idea.id)).toEqual({ ...archived, comments: [] });
+      expect(reopened.db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally { reopened.close(); }
+  });
+
   test("creates .trekoon database in current workspace", (): void => {
     const workspace: string = createWorkspace();
     const storage = openTrekoonDatabase(workspace);
