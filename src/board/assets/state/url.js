@@ -9,6 +9,8 @@
 const DEFAULT_VIEW = "kanban";
 
 function toHistoryState(state) {
+  // The list has one history entry, independent of any previous epic still in memory.
+  if (state.screen === "ideas") return { screen: "ideas" };
   return {
     task: state.selectedTaskId || null,
     subtask: state.selectedSubtaskId || null,
@@ -50,6 +52,13 @@ function shouldPushHistoryEntry(previousState, nextState) {
  */
 export function stateToHash(state) {
   const params = new URLSearchParams();
+
+  if (state.screen === "ideas") {
+    params.set("screen", "ideas");
+    if (state.ideaStatus && state.ideaStatus !== "open") params.set("status", state.ideaStatus);
+    if (state.search?.trim()) params.set("search", state.search);
+    return params.toString();
+  }
 
   if (state.selectedEpicId) {
     params.set("epic", state.selectedEpicId);
@@ -95,6 +104,13 @@ export function hashToState(hash) {
   const subtaskId = params.get("subtask") || null;
   const screenParam = params.get("screen");
   const search = params.get("search") || "";
+  if (screenParam === "ideas") {
+    return {
+      screen: "ideas", ideaStatus: params.get("status") || "open", search,
+      selectedTaskId: null, selectedSubtaskId: null, focusTaskId: null, selectedRevision: null,
+      selectedIdeaId: null, ideaModalOpen: false,
+    };
+  }
   const view = params.get("view") || DEFAULT_VIEW;
   const focusTaskId = params.get("focus") || null;
   const requestedPane = params.get("pane");

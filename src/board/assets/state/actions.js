@@ -210,6 +210,21 @@ export function createBoardActions(options) {
     },
     cancelPendingSearch,
     flushSearch,
+    showIdeas() {
+      flushBeforeTransition();
+      transition({ screen: "ideas", focusTaskId: null, selectedTaskId: null, selectedSubtaskId: null });
+    },
+    setIdeaStatus(ideaStatus) {
+      flushBeforeTransition();
+      transition({ ideaStatus });
+    },
+    selectIdea(id, checked) {
+      if (store.screen !== "ideas" || model.getIdeaById(id)?.status !== "open") return;
+      const selectedIdeaIds = new Set(store.selectedIdeaIds);
+      if (checked) selectedIdeaIds.add(id);
+      else selectedIdeaIds.delete(id);
+      transition({ selectedIdeaIds }, { persistState: false });
+    },
     openIdea(ideaId) {
       if (!model.getIdeaById(ideaId)) return;
       flushBeforeTransition();

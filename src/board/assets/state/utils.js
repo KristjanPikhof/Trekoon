@@ -4,6 +4,8 @@ export const STATUS_ORDER = ["todo", "blocked", "in_progress", "done"];
 /** @type {readonly string[]} */
 export const VIEW_MODES = ["kanban", "list"];
 
+export const IDEA_STATUSES = { open: "Open", planned: "Planned", archived: "Archived" };
+
 const VALID_STATUSES = new Set(STATUS_ORDER);
 
 /**
@@ -47,6 +49,7 @@ function normalizeOwner(value) {
 }
 
 export function searchContext(state) {
+  if (state.screen === "ideas") return { scope: "ideas", activity: false, value: state.search };
   const tasks = state.screen === "tasks";
   const activity = tasks && state.pane === "conversation";
   const scope = activity ? "activity:" + state.selectedEpicId : tasks ? state.selectedEpicId : state.pane;
@@ -75,8 +78,10 @@ function normalizeVersion(value) {
 // Only keep list fields, including when a thread read is ahead of the stream.
 function normalizeIdeas(ideas) {
   return normalizeArray(ideas).filter(idea => getId(idea) && Number.isSafeInteger(idea.revision) && idea.revision > 0)
-    .map(({ id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds }) => ({
+    .map(({ id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds, descriptionPreview }) => ({
       id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds: normalizeArray(taskIds),
+      ...(typeof descriptionPreview === "string" && descriptionPreview.trim()
+        ? { descriptionPreview: descriptionPreview.trim().match(/^.{0,160}/u)[0] } : {}),
     }))
     .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }

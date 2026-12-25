@@ -1,5 +1,5 @@
 import { boardOptions, groupTasks } from "./task-groups.js";
-import { applySnapshotDelta, normalizeSnapshot, replaceIdeas, VIEW_MODES } from "./utils.js";
+import { applySnapshotDelta, IDEA_STATUSES, normalizeSnapshot, replaceIdeas, VIEW_MODES } from "./utils.js";
 import { createVisits } from "./visits.js";
 
 export const THEME_STORAGE_KEY = "trekoon-board-theme";
@@ -83,11 +83,13 @@ export function orderEpicsNewestFirst(epics) {
 
 /**
  * @typedef {object} BoardState
- * @property {"epics"|"tasks"} screen
+ * @property {"epics"|"tasks"|"ideas"} screen
  * @property {string|null} selectedEpicId
  * @property {object|null} selectedEpic
  * @property {object|null} selectedIdea
  * @property {string|null} selectedIdeaId
+ * @property {Set<string>} selectedIdeaIds
+ * @property {"open"|"planned"|"archived"} ideaStatus
  * @property {boolean} ideaModalOpen
  * @property {object|null} ideaThread
  * @property {string|null} ideaThreadError
@@ -148,7 +150,8 @@ function resolveSelection(state) {
   // A child-only link can infer its parent. An explicit parent must match.
   const epicId = state.selectedEpicId ?? requestedTask?.epicId ?? focused?.epicId;
   const selectedEpic = state.snapshot.epics.find(epic => epic.id === epicId) ?? null;
-  const screen = selectedEpic && (state.screen === "tasks" || requestedTask) ? "tasks" : "epics";
+  const screen = state.screen === "ideas" ? "ideas"
+    : selectedEpic && (state.screen === "tasks" || requestedTask) ? "tasks" : "epics";
   const selectedTask = requestedTask && requestedTask.epicId === selectedEpic?.id
     && (!state.selectedSubtaskId || linkedSubtask?.taskId === taskId) ? requestedTask : null;
   const selectedTaskId = selectedTask?.id ?? null;
@@ -181,9 +184,11 @@ function resolveSelection(state) {
 
 function deriveBoardState(state) {
   const selection = resolveSelection(state);
-  const { taskGroups, hiddenFinished } = groupTasks(state, selection.selectedEpic);
+  const { taskGroups, hiddenFinished } = groupTasks(state, selection.screen === "ideas" ? null : selection.selectedEpic);
   return {
     ...selection,
+    ideaStatus: state.ideaStatus,
+    selectedIdeaIds: state.selectedIdeaIds,
     ideaThread: state.ideaThread,
     ideaThreadError: state.ideaThreadError,
     ideaThreadLoading: selection.ideaModalOpen && !state.ideaThread && !state.ideaThreadError,
@@ -202,6 +207,7 @@ function deriveBoardState(state) {
 }
 
 function selectionProblem(requested, resolved) {
+  if (resolved.screen === "ideas") return null;
   if (requested.selectedEpicId && !resolved.selectedEpicId) return "This epic is unavailable. Choose another epic.";
   if (requested.selectedSubtaskId && !resolved.selectedSubtaskId) return "This subtask is missing or belongs to another task or epic.";
   if (requested.selectedTaskId && !resolved.selectedTaskId) return "This task is missing or belongs to another epic.";
@@ -214,13 +220,15 @@ function reconcileBoardState(state) {
   const derived = resolveSelection(state);
   const idea = derived.selectedIdea;
   return {
+    ideaStatus: derived.screen === "ideas" && Object.hasOwn(IDEA_STATUSES, state.ideaStatus) ? state.ideaStatus : "open",
+    selectedIdeaIds: state.selectedIdeaIds,
     selectedIdeaId: derived.selectedIdeaId,
     ideaModalOpen: derived.ideaModalOpen,
     ideaThread: idea && state.ideaThread?.id === idea.id && state.ideaThread.revision === idea.revision ? state.ideaThread : null,
     ideaThreadError: idea ? state.ideaThreadError : null,
     screen: derived.screen,
-    pane: derived.screen === "epics"
-      ? (state.pane === "archive" ? "archive" : "conversation")
+    pane: derived.screen !== "tasks"
+      ? (derived.screen === "epics" && state.pane === "archive" ? "archive" : "conversation")
       : (["plan", "conversation"].includes(state.pane) ? state.pane : "tools"),
     focusTaskId: derived.focusTaskId,
     selectedRevision: derived.selectedRevision,
@@ -287,6 +295,8 @@ export function createStore(initialSnapshot) {
     searchQuery: "",
     ...epicContext(openingEpic?.id),
     selectedRevision: null,
+    ideaStatus: "open",
+    selectedIdeaIds: new Set(),
     selectedIdeaId: null,
     ideaModalOpen: false,
     ideaThread: null,
@@ -330,10 +340,15 @@ export function createStore(initialSnapshot) {
 
   function syncState(patch = {}) {
     const merged = { ...state, ...patch };
+    if (state.screen === "ideas" && merged.screen !== "ideas") {
+      merged.ideaModalOpen = false;
+      merged.selectedIdeaIds = new Set();
+    }
     const reconciled = reconcileBoardState(merged);
     const previousEpic = state.screen === "tasks" ? state.selectedEpicId : null;
     const nextEpic = reconciled.screen === "tasks" ? reconciled.selectedEpicId : null;
     visits.update(state, nextEpic);
+    if (state.screen !== reconciled.screen && !nextEpic && !("search" in patch)) reconciled.search = "";
     if (previousEpic !== nextEpic) {
       if (previousEpic) {
         const { search, view, boardOptions } = state.move?.prior ?? state;
@@ -341,7 +356,6 @@ export function createStore(initialSnapshot) {
       }
       reconciled.move = null;
       state.notesPanelOpen = false;
-      if (!nextEpic && !("search" in patch)) reconciled.search = "";
       if (nextEpic) {
         // Explicit URL fields win over the context from a previous visit.
         const context = epicContext(nextEpic);
@@ -381,6 +395,10 @@ export function createStore(initialSnapshot) {
     // when an older response carries a useful update for another record.
     const generatedAt = state.snapshot.generatedAt > next.generatedAt ? state.snapshot.generatedAt : next.generatedAt;
     state.snapshot = normalizeSnapshot({ ...next, repositoryId: snapshot.repositoryId, generatedAt });
+    if (state.selectedIdeaIds.size) {
+      const open = new Set(state.snapshot.ideas.filter(idea => idea.status === "open").map(idea => idea.id));
+      state.selectedIdeaIds = new Set([...state.selectedIdeaIds].filter(id => open.has(id)));
+    }
     syncState();
     persist();
     notify();

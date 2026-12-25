@@ -48,6 +48,43 @@ function client() {
   return { model, api, actions, stream, calls, state: model.getBoardState };
 }
 
+test("a discussion ahead of the stream updates the bounded preview without retaining the body in the list", async () => {
+  const { model, actions, calls, state } = client();
+  actions.showIdeas();
+  actions.openIdea(openIdea.id);
+  const idea = { ...ideaThread, description: "[local file]\nNot a list field" };
+  const descriptionPreview = "[local file]…";
+  await calls[0]!.finish({ repositoryId, idea, descriptionPreview });
+  expect(state().ideaThread).toEqual(idea);
+  expect(model.getIdeaById(openIdea.id)).toEqual({ ...ideaSummary(idea), descriptionPreview });
+  actions.closeIdea();
+  model.applySnapshotDelta({ ideas: [{ ...idea, revision: 3, descriptionPreview: "🔍".repeat(200) }] });
+  expect(model.getIdeaById(openIdea.id).descriptionPreview).toBe("🔍".repeat(160));
+  expect(JSON.stringify(model.store.snapshot)).not.toMatch(/Not a list field|Reset filters/u);
+});
+
+test("checking open ideas is independent of discussion, survives search and drops closed or missing records", () => {
+  const { model, actions, calls, state, stream } = client();
+  actions.showIdeas();
+  actions.selectIdea(other.id, true);
+  actions.selectIdea(openIdea.id, true);
+  actions.selectIdea("missing", true);
+  actions.updateSearch("export");
+  actions.flushSearch();
+  expect(state().selectedIdeaIds).toEqual(new Set([other.id, openIdea.id]));
+  expect(state().ideaModalOpen).toBe(false);
+  expect(calls).toHaveLength(0);
+  actions.openIdea(other.id);
+  expect(state().selectedIdeaId).toBe(other.id);
+  expect(state().selectedIdeaIds.size).toBe(2);
+  stream.emit("snapshotDelta", { repositoryId, ideas: [plannedIdea] });
+  actions.selectIdea(openIdea.id, true);
+  expect(state().selectedIdeaIds).toEqual(new Set([other.id]));
+  model.applySnapshotDelta({ deletedIdeaIds: [other.id] });
+  expect(state().selectedIdeaIds.size).toBe(0);
+  expect(state().ideaModalOpen).toBe(false);
+});
+
 test("open idea follows comment-only and planned revisions through SSE and reconnect, with no background threads", async () => {
   const { model, actions, stream, calls, state } = client();
   expect(calls).toHaveLength(0);

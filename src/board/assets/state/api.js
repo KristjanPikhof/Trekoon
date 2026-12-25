@@ -577,7 +577,7 @@ export function createApi(model, options) {
     threadRequest = load;
     model.syncState({ ideaThread: null, ideaThreadError: null });
     try {
-      const { repositoryId, idea: thread } = await request(`/api/ideas/${encodeURIComponent(idea.id)}`, {
+      const { repositoryId, idea: thread, descriptionPreview } = await request(`/api/ideas/${encodeURIComponent(idea.id)}`, {
         signal: load.controller.signal,
       });
       if (load !== threadRequest) return;
@@ -588,7 +588,7 @@ export function createApi(model, options) {
       }
       if (thread.revision > load.revision) {
         load.revision = thread.revision;
-        model.applySnapshotDelta({ repositoryId, ideas: [thread] });
+        model.applySnapshotDelta({ repositoryId, ideas: [{ ...thread, descriptionPreview }] });
       }
       model.syncState({ ideaThread: thread });
     } catch (error) {
