@@ -1,10 +1,37 @@
-# Trekoon
+<p align="center">
+  <img src="docs/images/trekoon.svg" width="72" alt="">
+</p>
 
-Trekoon helps an AI agent take a feature from an agreed plan to a reviewed result. You describe what someone should be able to do. The agent saves the plan in your repository, assigns work, and checks the evidence before closing the epic. You can open another chat and resume from the epic ID.
+<h1 align="center">Trekoon</h1>
 
-## Start in your project
+<p align="center">
+  A local task board for AI coding agents.<br>
+  Plan a feature in chat. See what’s waiting and how each change was tested.
+</p>
 
-Install the CLI with Bun, then initialize the repository and install the agent skill.
+<p align="center">
+  <a href="https://www.npmjs.com/package/trekoon"><img alt="Trekoon on npm" src="https://img.shields.io/npm/v/trekoon?color=6551e4&amp;logo=npm&amp;logoColor=white"></a>
+  <a href="https://bun.sh/"><img alt="Bun 1.2 or later" src="https://img.shields.io/badge/Bun-1.2%2B-14151a?logo=bun&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-257044"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#follow-the-work">Board</a> ·
+  <a href="#task-review">Task review</a> ·
+  <a href="#guides">Guides</a>
+</p>
+
+<p align="center">
+  <a href="docs/images/board.png?raw=true"><img src="docs/images/board.png" width="860" alt="Six tasks for a sample reading app. Two have passed review. The phone test is waiting for the app to support larger text."></a>
+  <br>
+  <strong>2</strong> in progress · <strong>2</strong> waiting · <strong>2</strong> accepted<br>
+  <a href="docs/images/board.png?raw=true">View the example board at full size</a>
+</p>
+
+## Quick start
+
+With [Bun](https://bun.sh/) 1.2 or later installed, run these commands in your Git repository.
 
 ```sh
 bun add -g trekoon
@@ -12,38 +39,53 @@ trekoon init
 trekoon skills install
 ```
 
-In your **agent chat**, ask for a plan. For example:
+Open your coding agent in the same repository. If it can’t find Trekoon, [link the skill to your editor](docs/ai-agents.md#install-the-skill). In the agent’s chat, ask for a plan.
 
-```text
-/trekoon plan Restore the reader’s last paragraph when they reopen an article.
-```
+> `/trekoon plan` Restore the reader’s last paragraph when they reopen an article.
 
-The agent returns an epic ID. Read the expected outcome and how it will be verified. Use the ID in either request:
+The agent saves the plan as an **epic**, a set of tasks for one feature. **Planning stops when you get the epic ID.** Review the proposed changes and how the agent will test them.
 
-| In agent chat | What happens |
-| --- | --- |
-| `/trekoon <epic-id>` | See what the lead has accepted, what is waiting, and why. |
-| `/trekoon <epic-id> execute` | Start or resume work until the lead verifies the outcome or needs a decision from you. |
+Replace `<epic-id>` with the ID the agent returned. You can use it in a new chat, too.
 
-If you still need to settle the design, start with `/trekoon brainstorm: <idea>`. Ask for a plan once you agree on the behavior. For a standalone review of code changes, use `/trekoon code-review: <scope>`.
+- Send `/trekoon <epic-id>` to check progress without starting work.
+- Send `/trekoon <epic-id> execute` when you’re ready to start or resume work.
 
-## What happens during execution
+Your agent acts as the **lead**. It assigns ready tasks to other agents, called **workers**, or takes a task itself. It checks the results and asks you for a decision if needed.
 
-The lead delegates ready tasks. Workers implement, test and submit evidence for each criterion. The lead inspects the exact revision and runs `pilot verify` with one observation or correction per criterion. Any correction sends the task back to its worker. The lead checks every criterion again on the next submission. When another task depends on that result, the lead accepts the revision and identifies where the next worker can use it. To close the epic, the lead checks the whole feature against the original plan.
-
-For a shorter planning reply, compare the fingerprint from `epic create --from-file plan.json --quality strict --dry-run` with the result of `epic create --from-file plan.json --quality strict --summary`. Use `trekoon --toon pilot resume <epic-id> --view guided` with your role for the next check and a template.
+Use `/trekoon brainstorm: <idea>` to discuss a design before planning, or `/trekoon code-review: <scope>` for a standalone code review.
 
 ## Follow the work
+
+Run this in the same repository to open the board in your browser.
 
 ```sh
 trekoon board open
 ```
 
-Trekoon opens **Board** for the most recently created active epic. Choose another epic in the sidebar or search **All epics**. Switch to **List** to scan tasks, **Activity** to catch up on decisions, or **Overview** to see what needs attention.
+The board opens the newest active epic. Choose another in the sidebar or search **All epics**.
 
-To see why work stopped, search **Activity** for `reopened`. Open the linked task to read the decision and check the evidence. Use Back to return to your place in the results. [Follow a moving task or find a closed epic](docs/quickstart.md#follow-along-on-the-board).
+The screenshots use a fictional reading app and the [board built from source](CONTRIBUTING.md#get-the-code-running). In the middle column, **Check large text on a phone** is waiting for **Support larger text** in the left column. Each waiting card lists the tasks it needs.
 
-The board runs locally. The tracker uses one gitignored SQLite database per repository, shared across its Git worktrees.
+- **Overview** shows what needs attention and what can start next.
+- **List** shows who owns each task and why it’s waiting.
+- **Activity** records decisions. Search for `reopened`, open the linked task, then use Back to return to the same results.
+
+The [board](docs/quickstart.md#follow-along-on-the-board) and CLI use the same local SQLite database. Git ignores it, and all worktrees in the repository share it.
+
+## Task review
+
+The first card under **Accepted** is **Resume at the saved paragraph**. Its **Requirements & evidence** panel shows what the worker tested. **Conversation & decisions** shows why the lead accepted the change.
+
+<p align="center">
+  <a href="docs/images/task-review.png?raw=true"><img src="docs/images/task-review.png" width="860" alt="Reading position passed review. The worker reopened an article at paragraph 8, and the lead repeated the test at paragraph 12."></a>
+  <br>
+  The worker stopped at paragraph 8 and the lead at 12. Both returned to the right place.<br>
+  <a href="docs/images/task-review.png?raw=true">View the task review at full size</a>
+</p>
+
+Each worker submits a revision with evidence for every requirement. If a check fails, the lead asks for a specific fix and repeats all checks on the next revision.
+
+The lead hands accepted changes to workers who need them. Before closing the epic, it tests the whole feature against your plan.
 
 ## Earlier epics
 
@@ -53,6 +95,6 @@ Use `trekoon epic show <id> --all` to inspect the saved plan or `trekoon epic ex
 
 - [Quickstart](docs/quickstart.md) for your first epic
 - [Agent guide](docs/ai-agents.md) for roles, handoffs, and recovery
-- [Command reference](docs/commands.md#pilot) for the lead and worker commands
+- [Terminal walkthrough](docs/quickstart.md#run-the-same-workflow-from-a-terminal) and [lead and worker commands](docs/commands.md#pilot)
 - [Machine contracts](docs/machine-contracts.md) for structured output
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
