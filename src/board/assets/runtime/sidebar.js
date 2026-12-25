@@ -10,7 +10,7 @@ export function sidebarSize(viewport, preferred, snap = false) {
 
 // A narrow screen uses the same sidebar in a native modal drawer. The browser
 // handles background inertness, focus containment and return on dismissal.
-export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, shell }, model) {
+export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, shell, content }, model) {
   const narrow = window.matchMedia("(max-width: 1080px)");
   const prefs = model.sidebar;
   const toggleButton = () => topbar.querySelector("[data-toggle-sidebar]");
@@ -54,10 +54,34 @@ export function createSidebarDrawer({ sidebar, topbar, drawer, rail, divider, sh
     handle.addEventListener("lostpointercapture", cancel, { signal });
     return signal;
   }
+  function movePanel(event) {
+    const panel = drawer.open ? drawer : sidebar;
+    const origin = panel.getBoundingClientRect().left;
+    const travel = content.offsetWidth - (drawer.open ? drawer.offsetWidth : 0);
+    const sign = direction();
+    let across = false;
+    // Capture on the permanent sidebar so live updates can replace its heading.
+    const signal = capture(event, sidebar, move => {
+      const distance = Math.min(travel, Math.max(0, sign * (move.clientX - event.clientX)));
+      if (distance < 5 && !panel.hasAttribute("data-moving")) return;
+      across = distance > travel / 2;
+      panel.dataset.moving = "";
+      panel.style.translate = sign * distance + "px";
+      shell.style.setProperty("--drop-x", origin + (across ? sign * travel : 0) + "px");
+    }, () => {
+      if (across) switchSide();
+    });
+    signal.addEventListener("abort", () => {
+      delete panel.dataset.moving;
+      panel.style.translate = "";
+      shell.style.removeProperty("--drop-x");
+    });
+  }
   function pointerDown(event) {
     if (!event.isPrimary || event.button !== 0 || gesture) return;
     skipClick = false;
     const button = event.target.closest("[data-toggle-sidebar]");
+    if (!button && event.target.closest("[data-move-sidebar]")) return movePanel(event);
     if (button && topbar.contains(button)) {
       let held = false;
       const timer = setTimeout(() => {

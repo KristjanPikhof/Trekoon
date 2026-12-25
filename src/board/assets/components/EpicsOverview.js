@@ -75,8 +75,9 @@ function sidebarHTML({ store, workspaceName = "Repository" }) {
       ${key === "archived" ? '<button data-pane="archive" class="frame-all">Search archive</button>' : ""}
     </details>`;
   };
-  return `<div class="frame-repo"><span class="frame-logo">${escapeHtml(workspaceName[0].toUpperCase())}</span>
-      <strong title="${escapeHtml(workspaceName)}">${escapeHtml(workspaceName)}</strong>
+  return `<div class="frame-repo" data-move-sidebar title="${escapeHtml(workspaceName)} · Drag to switch sides">
+      <span class="frame-logo">${escapeHtml(workspaceName[0].toUpperCase())}</span>
+      <strong>${escapeHtml(workspaceName)}</strong>
       <button data-toggle-sidebar class="frame-action" aria-label="Hide sidebar" title="Hide sidebar">${frameIcon("hide")}</button>
     </div>
     <button data-nav="epics" class="frame-all" ${store.screen === "epics" && store.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("grid")}All epics</button>
