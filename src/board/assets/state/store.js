@@ -431,6 +431,8 @@ export function createStore(initialSnapshot) {
     replaceSnapshot(nextRawSnapshot) {
       if (nextRawSnapshot.repositoryId && nextRawSnapshot.repositoryId !== snapshot.repositoryId) return;
       state.snapshot = normalizeSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot) });
+      // A reconnect is also a chance to retry a failed discussion read.
+      state.ideaThreadError = null;
       syncState();
       persist();
       notify();

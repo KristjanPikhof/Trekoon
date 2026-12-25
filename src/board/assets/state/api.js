@@ -15,9 +15,10 @@ function cloneSnapshot(snapshot) {
   return JSON.parse(JSON.stringify(snapshot));
 }
 
-const SNAPSHOT_COLLECTIONS = ["epics", "tasks", "subtasks", "dependencies"];
+const SNAPSHOT_COLLECTIONS = ["ideas", "epics", "tasks", "subtasks", "dependencies"];
 
 const COLLECTION_TO_DELETED_KEY = {
+  ideas: "deletedIdeaIds",
   epics: "deletedEpicIds",
   tasks: "deletedTaskIds",
   subtasks: "deletedSubtaskIds",
@@ -54,8 +55,8 @@ function indexById(records) {
  * @param {object} previousSnapshot - Snapshot prior to optimistic apply.
  * @param {object} optimisticSnapshot - Snapshot after optimistic apply.
  * @returns {{
- *   epics?: object[], tasks?: object[], subtasks?: object[], dependencies?: object[],
- *   deletedEpicIds?: string[], deletedTaskIds?: string[], deletedSubtaskIds?: string[], deletedDependencyIds?: string[],
+ *   ideas?: object[], epics?: object[], tasks?: object[], subtasks?: object[], dependencies?: object[],
+ *   deletedIdeaIds?: string[], deletedEpicIds?: string[], deletedTaskIds?: string[], deletedSubtaskIds?: string[], deletedDependencyIds?: string[],
  * }}
  */
 export function computeInverseDelta(previousSnapshot, optimisticSnapshot) {
@@ -134,8 +135,8 @@ export function stripUpToDateEntitiesFromInverse(inverseDelta, currentSnapshot, 
     const filtered = restored.filter((record) => {
       if (!record || typeof record !== "object" || typeof record.id !== "string") return true;
       const live = liveById.get(record.id);
-      const liveVersion = typeof live?.version === "number" ? live.version : null;
-      if (liveVersion === null) return true;
+      const liveVersion = collection === "ideas" ? live?.revision : live?.version;
+      if (typeof liveVersion !== "number") return true;
       // Drop the restore when the live snapshot's version has already advanced
       // past what we sent — an SSE delta or another mutation reconciliation
       // moved this record forward and the user must see that.
@@ -509,7 +510,8 @@ export function createApi(model, options) {
     }, timeoutMs);
 
     try {
-      response = await fetch(path, { ...requestOptions, headers, signal: controller.signal });
+      const signal = requestOptions.signal ? AbortSignal.any([controller.signal, requestOptions.signal]) : controller.signal;
+      response = await fetch(path, { ...requestOptions, headers, signal });
     } catch (error) {
       if (controller.signal.aborted) {
         throw controller.signal.reason instanceof Error
@@ -552,6 +554,54 @@ export function createApi(model, options) {
 
   const queue = createMutationQueue(model, rerender);
 
+  // Follow just the visible discussion. Identity also distinguishes two reads
+  // of the same revision across a refresh or a close followed by a reopen.
+  let threadRequest = null;
+  async function syncIdeaThread(force = false) {
+    if (!threadRequest && !model.store.ideaModalOpen) return;
+    const { selectedIdea: idea, ideaThreadError } = model.getBoardState();
+    if (!force && idea?.id === threadRequest?.id && idea?.revision === threadRequest?.revision
+        && (!threadRequest?.failed || ideaThreadError)) return;
+    threadRequest?.controller.abort();
+    threadRequest = null;
+    if (!idea) return;
+
+    const load = { id: idea.id, revision: idea.revision, controller: new AbortController() };
+    threadRequest = load;
+    model.syncState({ ideaThread: null, ideaThreadError: null });
+    try {
+      const { repositoryId, idea: thread } = await request(`/api/ideas/${encodeURIComponent(idea.id)}`, {
+        signal: load.controller.signal,
+      });
+      if (load !== threadRequest) return;
+      if (repositoryId !== model.store.snapshot.repositoryId || thread?.id !== load.id || !Array.isArray(thread.comments)
+          || !Number.isSafeInteger(thread.revision) || thread.revision < load.revision) {
+        throw new Error("This discussion is out of date or unavailable. Refresh the idea to try again.");
+      }
+      if (thread.revision > load.revision) {
+        load.revision = thread.revision;
+        model.applySnapshotDelta({ repositoryId, ideas: [thread] });
+      }
+      model.syncState({ ideaThread: thread });
+    } catch (error) {
+      if (load !== threadRequest) return;
+      load.failed = true;
+      model.syncState({ ideaThreadError: error.message });
+    }
+    rerender();
+  }
+
+  model.subscribe?.(() => syncIdeaThread());
+  if (model.store.ideaModalOpen) syncIdeaThread();
+
+  function postIdea(path, input, { requestId = createClientRequestId(), formId, onSuccess, onError } = {}) {
+    const body = JSON.stringify(input);
+    enqueueMutation({
+      mutationId: requestId, formId, onSuccess, onError,
+      request: () => request(path, { method: "POST", headers: { "x-trekoon-idempotency-key": requestId }, body }),
+    });
+  }
+
   return {
     retryLastFailedMutation() {
       if (!lastFailedMutation) {
@@ -559,6 +609,45 @@ export function createApi(model, options) {
       }
       enqueueMutation(lastFailedMutation);
       return true;
+    },
+
+    refreshIdea() {
+      return syncIdeaThread(true);
+    },
+
+    createIdea(input, options) {
+      postIdea("/api/ideas", input, options);
+    },
+
+    postIdeaComment(ideaId, text, options) {
+      postIdea(`/api/ideas/${encodeURIComponent(ideaId)}/comments`, { text }, options);
+    },
+
+    patchIdea(ideaId, revision, updates, { formId, onSuccess, onError } = {}) {
+      // Pin the revision shown when editing began, including on queue delay or
+      // retry. A newer comment must invalidate this edit even if the title fits.
+      const body = JSON.stringify(updates);
+      const { title, status } = updates;
+      enqueueMutation({
+        formId, onSuccess,
+        resolveIfMatch: () => revision,
+        optimistic(snapshot) {
+          const idea = snapshot.ideas.find(row => row.id === ideaId && row.revision === revision);
+          if (idea && title !== undefined) idea.title = title;
+          if (idea && status === "archived") idea.status = status;
+          return snapshot;
+        },
+        request: () => request(`/api/ideas/${encodeURIComponent(ideaId)}`, {
+          method: "PATCH", headers: { "if-match": String(revision) }, body,
+        }),
+        onError(error) {
+          if (error.code === "precondition_failed" && error.details?.snapshotDelta) {
+            model.applySnapshotDelta(error.details.snapshotDelta);
+            model.store.notice.message = "The idea changed. Review the latest discussion before saving again.";
+          }
+          onError?.(error);
+        },
+      });
     },
 
     readClosure(epicId) {

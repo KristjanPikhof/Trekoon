@@ -210,6 +210,38 @@ export function createBoardActions(options) {
     },
     cancelPendingSearch,
     flushSearch,
+    openIdea(ideaId) {
+      if (!model.getIdeaById(ideaId)) return;
+      flushBeforeTransition();
+      transition({ selectedIdeaId: ideaId, ideaModalOpen: true });
+    },
+    closeIdea() {
+      transition({ selectedIdeaId: null, ideaModalOpen: false });
+    },
+    refreshIdea() {
+      const pending = api.refreshIdea();
+      rerender();
+      return pending;
+    },
+    createIdea(input, options) {
+      api.createIdea(input, options);
+    },
+    editIdea(original, changes, options) {
+      // Compare with the thread the user edited. Unchanged fields may contain
+      // public redactions and must never be written back to the original note.
+      const updates = {};
+      for (const field of ["title", "description"]) {
+        const value = changes[field];
+        if (value !== undefined && value !== original[field].replaceAll("\r\n", "\n")) updates[field] = value;
+      }
+      if (Object.keys(updates).length) api.patchIdea(original.id, original.revision, updates, options);
+    },
+    archiveIdea(idea, options) {
+      api.patchIdea(idea.id, idea.revision, { status: "archived" }, options);
+    },
+    postIdeaComment(ideaId, text, options) {
+      api.postIdeaComment(ideaId, text, options);
+    },
     openEpic,
     selectEpic: openEpic,
     showEpics() {
