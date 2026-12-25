@@ -42,6 +42,8 @@ trekoon board open
 
 Check the epic name above the tabs. **Board** opens the most recently created active epic. Use the sidebar to switch epics. If none are active, start in **All epics**. A link to a specific item takes precedence. If the link no longer works, [reopen the board](commands.md#board-commands).
 
+If long epic titles wrap, drag the divider to widen the sidebar. Double-click it to reset the width. To [switch sides](commands.md#adjust-the-epics-sidebar), hold the sidebar button beside **Trekoon** or drag the repository name across the board.
+
 Use **List** to scan owners and reasons for delays. On a phone, tap **Needs attention** on the board to jump to the first reopened, returned or paused task. If the board is empty because you hid accepted tasks, tap **Show Accepted tasks**.
 
 **Board** and **List** share your task search. Open a task and use the arrows to step through the visible results. On a phone, switch between **Details** and **Activity** inside the task. Use **Ask a question** to request a reply at the recipient's next CLI check-in.

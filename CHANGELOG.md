@@ -6,6 +6,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
+- Drag the Epics sidebar divider to resize it. Hold the sidebar button or drag the repository name to switch sides. Your browser remembers both settings for each repository.
 - Search **Activity** by decision, task, finding or progress count. Open a revision and use Back to return to the same results.
 - Follow a returned or reopened submission to its accepted correction. **Copy reference** gives you the details to request missing or private evidence.
 - On a phone, use **Needs attention** to find reopened, returned or paused tasks that match your filters.

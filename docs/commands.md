@@ -166,6 +166,21 @@ starting with `#` from the old address to the end of the new board address,
 replacing its existing fragment. If you see **Link unavailable**, choose
 the epic in **All epics** and search for the task.
 
+### Adjust the Epics sidebar
+
+Click the sidebar button beside **Trekoon** to show or hide the list.
+Hold it for half a second to switch sides, or drag the repository name
+across the board. With the button focused, press Shift+Enter to switch sides.
+
+On a wide screen, drag the divider to resize the sidebar. It snaps to the
+default width and shows the width in pixels. Double-click to reset it.
+With the divider focused, use the left and right arrow keys to resize,
+hold Shift for one-pixel steps, or press Enter to reset. Escape cancels a drag.
+
+Your browser remembers the side and width for this repository. On narrow
+screens, the sidebar opens as a drawer on your chosen side. Your saved
+width applies again when the window is wide enough.
+
 ### Board access
 
 - Every `board open` session gets a unique token
