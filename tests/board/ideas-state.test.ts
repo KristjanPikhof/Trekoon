@@ -126,7 +126,7 @@ test("queued posts reuse request IDs across retry and delayed mutation replies c
   expect(calls).toHaveLength(2);
   expect(calls[1]!.path).toBe("/api/ideas");
   const created = { ...other, id: "created", title: "New" };
-  await calls[1]!.finish({ snapshotDelta: { repositoryId, ideas: [created] } });
+  await calls[1]!.finish({ snapshotDelta: { repositoryId, generatedAt: 12, ideas: [created] } });
   const comment = calls[2]!;
   expect(comment.path).toBe(`/api/ideas/${openIdea.id}/comments`);
   const requestId = comment.headers.get("x-trekoon-idempotency-key");
@@ -140,12 +140,25 @@ test("queued posts reuse request IDs across retry and delayed mutation replies c
   const planned = { ...plannedIdea, comments: [ideaComment] };
   await calls[4]!.finish({ repositoryId, idea: planned });
   const changed = { ...other, title: "Updated", revision: 2 };
-  await calls[3]!.finish({ snapshotDelta: { repositoryId, ideas: [ideaThread, changed] } });
+  await calls[3]!.finish({ snapshotDelta: { repositoryId, generatedAt: 9, ideas: [ideaThread, changed] } });
   expect(api.retryLastFailedMutation()).toBe(false);
   expect(model.getIdeaById(other.id)).toEqual(ideaSummary(changed));
   expect(state().ideaThread).toEqual(planned);
   expect(model.store.snapshot.ideas).toHaveLength(3);
   expect(calls).toHaveLength(5);
+  stream.emit("snapshot", { ...initial, generatedAt: 12 });
+  expect(model.getIdeaById(created.id)).toEqual(ideaSummary(created));
+});
+
+test("a foreign mutation response cannot enter the list or reach a draft callback", async () => {
+  const { model, calls, actions } = client();
+  let saved = false;
+  actions.createIdea({ title: "First" }, { onSuccess: () => { saved = true; } });
+  const idea = { ...other, id: "foreign", title: "Wrong repository" };
+  await calls[0]!.finish({ idea, snapshotDelta: { repositoryId: "two", ideas: [idea] } });
+  expect(saved).toBe(false);
+  expect(model.getIdeaById(idea.id)).toBeNull();
+  expect(model.store.notice.type).toBe("error");
 });
 
 test("failed edits revert only their own optimistic fields and retry the displayed revision, never a later comment", async () => {

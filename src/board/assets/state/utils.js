@@ -334,7 +334,8 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
 export function replaceIdeas(snapshot, incoming) {
   if (!Array.isArray(incoming.ideas)) return snapshot.ideas;
   const ids = new Set(incoming.ideas.map(getId));
-  const previous = incoming.generatedAt < snapshot.generatedAt ? snapshot.ideas : snapshot.ideas.filter(idea => ids.has(idea.id));
+  const olderOrTied = incoming.generatedAt != null && incoming.generatedAt <= snapshot.generatedAt;
+  const previous = olderOrTied ? snapshot.ideas : snapshot.ideas.filter(idea => ids.has(idea.id));
   return mergeRecordsById(previous, incoming.ideas);
 }
 

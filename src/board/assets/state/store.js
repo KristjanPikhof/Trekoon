@@ -376,6 +376,16 @@ export function createStore(initialSnapshot) {
   // Reconcile initial state
   syncState();
 
+  function setSnapshot(next) {
+    // Keep the latest observed timestamp for reconnect membership checks, even
+    // when an older response carries a useful update for another record.
+    const generatedAt = state.snapshot.generatedAt > next.generatedAt ? state.snapshot.generatedAt : next.generatedAt;
+    state.snapshot = normalizeSnapshot({ ...next, repositoryId: snapshot.repositoryId, generatedAt });
+    syncState();
+    persist();
+    notify();
+  }
+
   return {
     /** Live state used by rendering, URL history and the mutation queue. */
     store: state,
@@ -430,20 +440,14 @@ export function createStore(initialSnapshot) {
      */
     replaceSnapshot(nextRawSnapshot) {
       if (nextRawSnapshot.repositoryId && nextRawSnapshot.repositoryId !== snapshot.repositoryId) return;
-      state.snapshot = normalizeSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot) });
       // A reconnect is also a chance to retry a failed discussion read.
       state.ideaThreadError = null;
-      syncState();
-      persist();
-      notify();
+      setSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot) });
     },
 
     applySnapshotDelta(delta) {
       if (delta?.repositoryId && delta.repositoryId !== snapshot.repositoryId) return;
-      state.snapshot = normalizeSnapshot(applySnapshotDelta(state.snapshot, delta));
-      syncState();
-      persist();
-      notify();
+      setSnapshot(applySnapshotDelta(state.snapshot, delta));
     },
 
     /** Persist navigational state to localStorage. */
