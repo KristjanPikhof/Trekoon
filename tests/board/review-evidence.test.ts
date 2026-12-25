@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { expect, test } from "bun:test";
 
+// @ts-expect-error The browser asset modules are plain JavaScript.
+import { renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { publicBoardField } from "../../src/board/public-text";
 import { createBoardApiHandler } from "../../src/board/routes";
@@ -222,6 +224,34 @@ test("a verified return masks sensitive multiline fixes in progress and retains 
     const epic = JSON.parse(snapshots[2]!).data.snapshot.epics.find((e: { id: string }) => e.id === f.id);
     expect(epic.progress.tasks[f.ids.source]).toMatchObject({ state: "returned", reason: "REDACTED" });
     expect(loadPilot(f.db, f.id)!.state.tasks[f.ids.source]!.verdicts[0]!.checks).toEqual(checks);
+  } finally { f.close(); }
+});
+
+test("a sensitive pass leaves an ordinary return instruction visible when review details are unavailable", async () => {
+  const plan = structuredClone(worksheetPlan);
+  plan.pilot.tasks.source!.criteria.push({ id: "session_id", outcome: "The session is valid.", proof: "Check renewal." });
+  const f = openWorksheetFixture({ plan });
+  try {
+    const task = "source";
+    const worker = f.worker(task);
+    f.call(worker, "claim");
+    const ref = String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary: "Chose a set.",
+      evidence: { result: "note: Compared sets.", session_id: "note: Checked renewal." },
+    } }).submission);
+    const fix = "Retry the page after printing.";
+    const checks = { result: { fix }, session_id: { pass: "note: PRIVATE session details" } };
+    f.call(f.lead, "verify", { task, ref, input: { submissionId: ref, checks } });
+    const snapshots = await snapshotResponses(f);
+    for (const text of snapshots) {
+      expect(text).not.toContain("PRIVATE");
+      expect(text).toContain('"session_id":{"pass":"note: REDACTED"}');
+    }
+    const epic = JSON.parse(snapshots[2]!).data.snapshot.epics.find((e: { id: string }) => e.id === f.id);
+    const returned = epic.pilot.tasks.find((t: { id: string }) => t.id === f.ids.source);
+    expect(epic.progress.tasks[f.ids.source].reason).toBe("result: " + fix);
+    expect(returned.submissionVerdict.reason).toBe("result: " + fix);
+    expect(renderPilotTask(returned, f.id, undefined, undefined, { unavailable: true })).toContain(fix);
   } finally { f.close(); }
 });
 

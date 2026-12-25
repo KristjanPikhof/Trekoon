@@ -32,13 +32,19 @@ function redactFinding(text: string, reference: boolean): string {
 }
 
 interface CheckContext {
-  checks?: unknown;
+  checks?: Readonly<Record<string, unknown>>;
+  decision?: string;
   criterion?: string | null;
 }
 
 export function publicCheckReason(reason: string, context: CheckContext | void): string {
-  // A verified verdict repeats the checks as free text, losing the boundaries of multi-line findings.
-  if (context?.checks && Object.keys(context.checks).some(sensitiveCriterion)) return "REDACTED";
+  // Acceptances repeat all findings as free text. Returns repeat only the fixes.
+  if (context?.checks) {
+    for (const [id, check] of Object.entries(context.checks)) {
+      if (context.decision === "return" && check && typeof check === "object" && "pass" in check && !("fix" in check)) continue;
+      if (sensitiveCriterion(id)) return "REDACTED";
+    }
+  }
   if (typeof context?.criterion === "string" && sensitiveCriterion(context.criterion)) return redactFinding(reason, false);
   return publicBoardText(reason);
 }
