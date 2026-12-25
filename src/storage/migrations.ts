@@ -677,6 +677,59 @@ const MIGRATIONS: readonly Migration[] = [
       db.exec("DROP TRIGGER require_explicit_review_writer; ALTER TABLE pilot_write_scope DROP COLUMN protocol;");
     },
   },
+  {
+    version: 17,
+    name: "0017_repository_ideas",
+    up(db: Database): void {
+      // Both sides of a coverage link must keep the same epic, even when
+      // a legacy writer or sync attempts to move or delete a linked task.
+      db.exec(`CREATE TABLE IF NOT EXISTS ideas (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','archived','planned')),
+        epic_id TEXT REFERENCES epics(id),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        request_id TEXT UNIQUE,
+        request_fingerprint TEXT,
+        CHECK((status = 'planned') = (epic_id IS NOT NULL)),
+        UNIQUE(id, epic_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_ideas_epic ON ideas(epic_id);
+      CREATE TABLE IF NOT EXISTS idea_comments (
+        id TEXT PRIMARY KEY,
+        idea_id TEXT NOT NULL REFERENCES ideas(id),
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        request_id TEXT NOT NULL,
+        UNIQUE(idea_id, author, request_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_idea_comments_time ON idea_comments(idea_id, created_at, id);
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_id_epic ON tasks(id, epic_id);
+      CREATE TABLE IF NOT EXISTS idea_tasks (
+        idea_id TEXT NOT NULL,
+        epic_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        PRIMARY KEY(idea_id, task_id),
+        FOREIGN KEY(idea_id, epic_id) REFERENCES ideas(id, epic_id),
+        FOREIGN KEY(task_id, epic_id) REFERENCES tasks(id, epic_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_idea_tasks_task ON idea_tasks(task_id);
+      CREATE TABLE IF NOT EXISTS idea_applied_events (
+        event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
+      );`);
+    },
+    down(db: Database): void {
+      if (db.query("SELECT 1 FROM ideas LIMIT 1").get()) {
+        throw migrationDownUnsupported("0017_repository_ideas", 17);
+      }
+      db.exec(`DROP TABLE idea_applied_events; DROP TABLE idea_tasks;
+        DROP INDEX uniq_tasks_id_epic; DROP TABLE idea_comments; DROP TABLE ideas;`);
+    },
+  },
 ];
 
 function migrationTableExists(db: Database): boolean {
