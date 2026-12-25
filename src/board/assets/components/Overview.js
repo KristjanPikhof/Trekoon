@@ -33,6 +33,15 @@ function file(ref, lead, reference) {
   return unavailableProof(ref?.status, lead, reference);
 }
 
+// Older snapshots have only the revision string. Apply the same rules as review-evidence.ts.
+function fallbackRevision(label) {
+  if (/^(?:file:|\/|\.\.?\/|\.trekoon\/)/u.test(label)) return { status: "local-only" };
+  if (/^https?:/iu.test(label) || /^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(label)) {
+    return { status: "reference", label };
+  }
+  return { status: "note", label: label?.replace(/^note:\s*/u, "") };
+}
+
 function conclusion(epic, tasks, detail) {
   const { pilot } = epic;
   const { phase, label } = epicStatus(epic);
@@ -45,9 +54,7 @@ function conclusion(epic, tasks, detail) {
   let result = "";
   if (phase === "closed") {
     const lead = record?.verifiedBy && record.verifiedBy !== "lead" ? record.verifiedBy : "the lead";
-    const revision = record?.revisionEvidence ?? {
-      status: /^https?:/iu.test(record?.revision) ? "reference" : "note", label: record?.revision,
-    };
+    const revision = record?.revisionEvidence ?? fallbackRevision(record?.revision);
     const readable = readableProof(revision);
     const quote = readable || downloadable(revision) ? ` · Revision ${revision.label}` : "";
     const tested = readable ? `<code>${esc(revision.label)}</code>`

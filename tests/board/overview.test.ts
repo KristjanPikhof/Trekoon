@@ -117,10 +117,22 @@ test("unavailable integrated checks give a safe reference even in an older archi
   expect(privateRevision).toContain('data-copy-proof="Printable worksheets · Tested revision"');
   expect(privateRevision).toContain('data-copy-proof="Printable worksheets · Check print"');
   expect(privateRevision).not.toContain(redacted.label);
-  const legacyRevision = renderOverview(epic, snapshot,
-    { messages: [], closure: { ...closure, revision: "https://example.test/?token=PRIVATE-MARKER", proof: { print: hidden } } });
-  expect(legacyRevision).not.toContain("PRIVATE-MARKER");
-  expect(legacyRevision).toContain('data-copy-proof="Printable worksheets · Check print"');
+  for (const revision of ["https://example.test/?token=PRIVATE-MARKER", "https:example.test/?token=PRIVATE-MARKER"]) {
+    const html = renderOverview(epic, snapshot, { messages: [], closure: { ...closure, revision, proof: { print: hidden } } });
+    expect(html).not.toContain("PRIVATE-MARKER");
+    expect(html).toContain('data-copy-proof="Printable worksheets · Check print"');
+  }
+  for (const prefix of ["./", "../", ".trekoon/", "/", "file:///"]) {
+    const html = renderOverview(epic, snapshot,
+      { messages: [], closure: { ...closure, revision: prefix + "PRIVATE-MARKER", proof: { print: hidden } } });
+    expect(html).toContain("Tested revision · Local file · unavailable");
+    expect(html).toContain('data-copy-proof="Printable worksheets · Check print"');
+    expect(html).not.toContain("PRIVATE-MARKER");
+  }
+  for (const label of ["git:" + "abcd".repeat(10), "https://example.test/guide", "note: Worksheet build 3"]) {
+    const html = renderOverview(epic, snapshot, { messages: [], closure: { ...closure, revision: label } });
+    expect(html).toContain("Tested revision · <code>" + label.replace("note: ", "") + "</code>");
+  }
   const archive = renderOverview(legacy, snapshot, { messages: [] });
   expect(archive).toContain("Compare the complete class set.");
   expect(archive).toContain("Evidence unavailable in this record. Ask the lead for a shareable copy.");
