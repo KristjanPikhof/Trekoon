@@ -71,3 +71,18 @@ test("reopening links only the last recorded acceptance of that task in tracker 
     expect(links()[0]).toBeUndefined();
   } finally { f.close(); }
 });
+
+test("a return with no matching findings keeps its reason and omits checks", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("returned");
+    const pilot = loadPilot(f.db, f.id)!;
+    const verdict = pilot.state.tasks[f.ids.export]!.verdicts[0]!;
+    for (const checks of [{}, { result: { pass: "Visible" } }]) {
+      verdict.checks = checks;
+      const event = pilotActivity(pilot).find(e => e.status === "return")!;
+      expect(event.reason).toBe("Move the last exercise onto a new page.");
+      expect(event).not.toHaveProperty("checks");
+    }
+  } finally { f.close(); }
+});

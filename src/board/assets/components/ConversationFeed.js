@@ -31,9 +31,9 @@ function revisionLink(task, key, revision) {
     aria-label="Revision ${revision} of ${escapeHtml(task.title)}">Revision ${revision} <span aria-hidden="true">↗</span></button>`;
 }
 
-function entryText(entry, body, result) {
+function entryText(entry, body, checks, result) {
   if (result) {
-    return `<dl class="thread-checks">${Object.entries(entry.checks).map(([id, text]) =>
+    return `<dl class="thread-checks">${checks.map(([id, text]) =>
       `<dt>${escapeHtml(id)} <span class="thread-note">${result}</span></dt><dd class="thread-text" data-reading-key="${escapeHtml(entry.id)}:${escapeHtml(id)}">${prose(text)}</dd>`).join("")}</dl>`;
   }
   if (body) return `<p class="thread-text">${entry.kind ? escapeHtml(body) : prose(body)}</p>`;
@@ -76,7 +76,8 @@ function entryHtml(entry, context) {
   const pause = status === "paused" && related ? reopenedPrerequisite(related.title) : undefined;
   const body = entry.text || pause || entry.reason || (closed && closure.observed);
   const label = ACTIONS[action] || action;
-  const result = entry.checks && (status === "accept" ? "Passed" : "Needs correction");
+  const checks = entry.checks && Object.entries(entry.checks);
+  const result = checks?.length && (status === "accept" ? "Passed" : "Needs correction");
   const hasRevision = task && Number.isSafeInteger(submissionNumber) && submissionNumber > 0;
   const count = progress && `${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted`;
   const earlier = submissionNumber && (submissionNumber < revisions.get(taskId) ||
@@ -88,7 +89,7 @@ function entryHtml(entry, context) {
       taskId ? task?.title ?? TASK_UNAVAILABLE : kind && "Epic"];
     if (entry.relatedTaskId) fields.push("Prerequisite", pause ?? related?.title ?? TASK_UNAVAILABLE);
     if (!pause && result) {
-      for (const [id, text] of Object.entries(entry.checks)) fields.push(`${id} ${result}`, text);
+      for (const [id, text] of checks) fields.push(`${id} ${result}`, text);
     } else if (!pause) {
       fields.push(body || (status === "return" && NO_INSTRUCTION));
     }
@@ -109,7 +110,7 @@ function entryHtml(entry, context) {
       ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}
       ${time(createdAt)}</div>
       ${note ? `<p class="thread-note">${escapeHtml(note)}</p>` : ""}
-      ${pause ? "" : entryText(entry, body, result)}
+      ${pause ? "" : entryText(entry, body, checks, result)}
       ${entry.relatedTaskId ? `<div class="thread-links"><span class="thread-note">Prerequisite</span> ${taskLink(related, entry.id + "-related", pause)}</div>` : ""}
       ${closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : ""}
     </div></article>`;

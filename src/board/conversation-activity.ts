@@ -101,9 +101,10 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       // Only split a recorded verdict. Free text can also contain lines that look like checks.
       const verdict = submission && verdicts.get(id!);
       if (verdict?.checks && verdict.decision === action && verdict.reason === reason) {
-        checks = Object.fromEntries(Object.entries(verdict.checks)
+        const rows = Object.entries(verdict.checks)
           .filter(([, check]) => action === "accept" || "fix" in check)
-          .map(([key, check]) => [key, "fix" in check ? check.fix : check.pass]));
+          .map(([key, check]) => [key, "fix" in check ? check.fix : check.pass]);
+        if (rows.length) checks = Object.fromEntries(rows);
       }
       if (action === "accept") accepted.add(taskId);
     } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {

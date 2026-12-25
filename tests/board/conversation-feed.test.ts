@@ -197,6 +197,18 @@ test("a return keeps its own instruction and proof link before and after resubmi
   expect(render().match(/Replace the handle/g)).toHaveLength(1);
 });
 
+test("empty checks leave the return instruction or fallback visible and searchable", () => {
+  for (const reason of ["Retry with the door closed.", ""]) {
+    const expected = reason || "No return instruction was recorded.";
+    const activity = [{ id: "return", status: "return", createdAt: 100, checks: {}, reason }];
+    for (const activitySearch of ["", expected]) {
+      const html = renderConversationFeed(scope, { messages: [], activity }, { activitySearch });
+      expect(html).toContain(expected);
+      expect(html).not.toContain("thread-checks");
+    }
+  }
+});
+
 test("only recorded checks get labels, and pasted markup stays text in prose and code", () => {
   const checks = { print: "See proofs/page.pdf at 123abcde.", warning: "No <script> tags.\nbun test print.ts" };
   const reason = "print: " + checks.print + "\nwarning: " + checks.warning;
