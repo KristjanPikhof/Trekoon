@@ -48,14 +48,15 @@ function events(db: Database, ideaId: string): IdeaEvent[] {
 test("capture, edits and archive change the revision only on real changes; capture retries survive edits", () => {
   const { cwd, db } = fixture();
   const capture = { title: `  ${openIdea.title}  `, requestId: "capture" };
+  const manual = { title: "Test", status: "planned" };
   expect(() => createIdea(db, cwd, { title: "\n  \t" })).toThrow("title");
-  expect(() => createIdea(db, cwd, { ...capture, ...{ status: "planned" } })).toThrow("status");
+  expect(() => createIdea(db, cwd, manual)).toThrow("status");
   expect(listIdeas(db)).toEqual([]);
   const idea = createIdea(db, cwd, capture);
   expect(idea).toEqual({ ...openIdea, id: idea.id, createdAt: idea.createdAt, updatedAt: idea.createdAt });
   const newer = createIdea(db, cwd, { title: "An unrelated idea" });
   expect(() => updateIdea(db, cwd, idea.id, { title: "   " })).toThrow("title");
-  expect(() => updateIdea(db, cwd, idea.id, { title: "Test", ...{ status: "planned" } })).toThrow("edited");
+  expect(() => updateIdea(db, cwd, idea.id, manual)).toThrow("edited");
   expect(updateIdea(db, cwd, idea.id, { title: capture.title }, 1)).toEqual(idea);
   const patch = { title: "Saved filters", description: "Per repository.\n\nInclude Reset." };
   const edited = updateIdea(db, cwd, idea.id, patch, 1);
@@ -154,7 +155,8 @@ test("a single transaction can group and split coverage, protecting both ends ag
   expect(() => updateIdea(db, cwd, a.id, { title: "Replacement" })).toThrow(epicId);
   expect(() => postIdeaComment(db, cwd, { ...input, requestId: "new" }, "Sam")).toThrow(epicId);
   const other = graph();
-  expect(() => mutations.deleteTask(first)).toThrow();
+  expect(() => mutations.deleteTask(first)).toThrow("linked to a planned idea");
+  expect(() => db.query("DELETE FROM tasks WHERE id = ?").run(first)).toThrow("FOREIGN KEY");
   expect(() => db.query("DELETE FROM epics WHERE id = ?").run(epicId)).toThrow("FOREIGN KEY");
   expect(() => db.query("UPDATE tasks SET epic_id = ? WHERE id = ?").run(other.epicId, second)).toThrow("FOREIGN KEY");
   expect(() => db.query("UPDATE ideas SET epic_id = ? WHERE id = ?").run(other.epicId, a.id)).toThrow("FOREIGN KEY");
