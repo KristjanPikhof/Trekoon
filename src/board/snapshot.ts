@@ -82,12 +82,20 @@ interface BoardSnapshotEpic {
   readonly searchText: string;
 }
 
-export type BoardIdeaSummary = Omit<IdeaRecord, "description">;
+export type BoardIdeaSummary = Omit<IdeaRecord, "description"> & { readonly descriptionPreview?: string };
 
-// Keep note and comment bodies out of the list and the live stream.
+// Redact before taking the first line: truncating a path or credential can mask it from the redactor.
+export function ideaPreview(description: string): string {
+  const text = publicBoardText(description).trim();
+  const first = text.match(/^.{0,159}/u)![0];
+  return first === text ? first : first.trimEnd().replace(/\.+$/u, "") + "…";
+}
+
 export function ideaSummary(idea: IdeaRecord): BoardIdeaSummary {
   const { id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds } = idea;
-  return { id, title: publicBoardText(title), status, createdAt, updatedAt, revision, commentCount, epicId, taskIds };
+  const descriptionPreview = ideaPreview(idea.description);
+  return { id, title: publicBoardText(title), status, createdAt, updatedAt, revision, commentCount, epicId, taskIds,
+    ...(descriptionPreview ? { descriptionPreview } : {}) };
 }
 
 export interface BoardSnapshot {

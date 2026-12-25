@@ -39,7 +39,9 @@ test("zero epics: snapshots, targeted deltas and lists have summaries only, with
   expect(buildBoardSnapshotDelta(domain, { ideaIds: [f.filters.id, f.filters.id, "missing"] }).ideas)
     .toEqual([ideaSummary(f.filters)]);
   expect((await (await f.get("ideas")).json()).data).toEqual({ repositoryId: snapshot.repositoryId, ideas: snapshot.ideas });
-  expect(JSON.stringify(snapshot)).not.toMatch(/description|comments|I lose|Reset filters/u);
+  expect(snapshot.ideas[0]?.descriptionPreview).toBe("Keep the current task visible.");
+  expect(snapshot.ideas[1]).not.toHaveProperty("descriptionPreview");
+  expect(JSON.stringify(snapshot)).not.toMatch(/"description"|"comments"|Reset filters/u);
   expect((await f.get("ideas/missing")).status).toBe(404);
   const linked = f.plan();
   expect((await (await f.get(`ideas/${linked.id}`)).json()).data.idea).toEqual({ ...linked, comments: [f.comment] });
@@ -49,6 +51,28 @@ test("zero epics: snapshots, targeted deltas and lists have summaries only, with
   expect(stale.status).toBe(409);
   expect((await stale.json()).error.details.snapshotDelta.ideas).toEqual([ideaSummary(linked)]);
   expect(buildBoardSnapshot(domain).ideas).toContainEqual(ideaSummary(linked));
+});
+
+test("previews redact first, stop at one line and never split Unicode or leak the rest of the note", async () => {
+  const f = board();
+  const prefix = "📝".repeat(158);
+  const description = `${prefix}🏡 Long tail\nPrivate second line`;
+  const long = createIdea(f.peer, f.cwd, { title: "Long", description });
+  const multiline = createIdea(f.peer, f.cwd, { title: "Short", description: "  Look at /tmp/SECRET-MARKER\r\nPrivate second line" });
+  const redacted = "Look at [local file]…";
+  expect(ideaSummary({ ...long, description: "  \n " })).not.toHaveProperty("descriptionPreview");
+  expect(ideaSummary(multiline).descriptionPreview).toBe(redacted);
+  expect(ideaSummary(long).descriptionPreview).toBe(`${prefix}🏡…`);
+  for (const path of ["ideas", "snapshot"]) {
+    const data = (await (await f.get(path)).json()).data;
+    const ideas = (data.snapshot ?? data).ideas;
+    expect(ideas).toContainEqual(ideaSummary(long));
+    expect(ideas).toContainEqual(ideaSummary(multiline));
+    expect(JSON.stringify(ideas)).not.toMatch(/"description"|"comments"|Long tail|Private second line|SECRET-MARKER/u);
+  }
+  const detail = (await (await f.get(`ideas/${long.id}`)).json()).data;
+  expect(detail.descriptionPreview).toBe(ideaSummary(long).descriptionPreview);
+  expect(detail.idea.description).toBe(description);
 });
 
 test("board writes authenticate, enforce domain rules and keep retries to one canonical event", async () => {
@@ -122,7 +146,7 @@ test("SSE, board and external CLI service writes converge through the WAL cursor
       async next(event: string) {
         const frame = new TextDecoder().decode((await reader.read()).value);
         expect(frame).toContain(`event: ${event}\n`);
-        expect(frame).not.toMatch(/SECRET-MARKER|I lose|Reset filters|comment body|note body/u);
+        expect(frame).not.toMatch(/SECRET-MARKER|Reset filters|comment body|private continuation/u);
         return JSON.parse(frame.split("data: ")[1]!)[event];
       },
       close: () => reader.cancel(),
@@ -130,10 +154,11 @@ test("SSE, board and external CLI service writes converge through the WAL cursor
   }
   const stream = await connect();
   expect((await stream.next("snapshot")).ideas).toHaveLength(3);
-  const description = "note body /tmp/SECRET-MARKER";
+  const description = "note body /tmp/SECRET-MARKER\nprivate continuation";
   const created = await f.write("ideas", "POST", { title: "Export /tmp/SECRET-MARKER", description }, "export");
   const { idea, snapshotDelta } = (await created.json()).data;
-  expect(idea.description).toBe("note body [local file]");
+  expect(idea.description).toBe("note body [local file]\nprivate continuation");
+  expect(snapshotDelta.ideas[0].descriptionPreview).toBe("note body [local file]…");
   expect(getIdea(f.peer, idea.id).description).toBe(description);
   expect(await stream.next("snapshotDelta")).toEqual(snapshotDelta);
   const post = await f.write(`ideas/${idea.id}/comments`, "POST", { text: "comment body token=SECRET-MARKER" }, "secret");

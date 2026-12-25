@@ -11,7 +11,7 @@ import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
 import { publicBoardField } from "./public-text";
 import { readReviewEvidence } from "./review-evidence";
-import { buildBoardSnapshot, buildBoardSnapshotDelta, ideaSummary, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
+import { buildBoardSnapshot, buildBoardSnapshotDelta, ideaPreview, ideaSummary, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
 
 interface BoardRouteContext {
   readonly db: Database;
@@ -707,7 +707,9 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         const ideaId = ideaMatch[1]!;
         if (request.method === "GET") {
           const idea = readIdeaThread(context.db, ideaId);
-          return jsonResponse(200, { ok: true, data: { repositoryId: domain.repositoryId(), idea } });
+          // A discussion can arrive before its summary on the live stream.
+          return jsonResponse(200, { ok: true, data: { repositoryId: domain.repositoryId(), idea,
+            descriptionPreview: ideaPreview(idea.description) || undefined } });
         }
         if (request.method === "PATCH") {
           const revision = parseIfMatchHeader(request);
