@@ -3,6 +3,7 @@ import { runHelp } from "../commands/help";
 import { runDep } from "../commands/dep";
 import { runEpic } from "../commands/epic";
 import { runEvents } from "../commands/events";
+import { runIdea } from "../commands/idea";
 import { runInit } from "../commands/init";
 import { runMigrate } from "../commands/migrate";
 import { runPilot } from "../commands/pilot";
@@ -25,6 +26,7 @@ const COMMANDS = new Map<string, (context: CliContext) => Promise<CliResult>>([
   ["init", runInit],
   ["quickstart", runQuickstart],
   ["session", runSession],
+  ["idea", runIdea],
   ["epic", runEpic],
   ["pilot", runPilot],
   ["task", runTask],
@@ -43,6 +45,7 @@ function isScopedCommand(command:string,args:readonly string[]):boolean {
   if (["pilot","session","quickstart","help"].includes(command)) return true;
   if (command === "epic" && args[0] === "reply") return true; // The reply validates its role inside the write transaction.
   const reads:Record<string,readonly string[]>={
+    idea:["list","show"],
     epic:["show","list","search","export","waves"],
     task:["show","list","search","brief","ready"],subtask:["show","list","search"],
     dep:["list","reverse"], sync:["status","conflicts"], migrate:["status"],skills:["status"],
