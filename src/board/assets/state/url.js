@@ -10,7 +10,7 @@ const DEFAULT_VIEW = "kanban";
 
 function toHistoryState(state) {
   // The list has one history entry, independent of any previous epic still in memory.
-  if (state.screen === "ideas") return { screen: "ideas" };
+  if (state.screen === "ideas") return { screen: "ideas", idea: state.selectedIdeaId };
   return {
     task: state.selectedTaskId || null,
     subtask: state.selectedSubtaskId || null,
@@ -29,6 +29,7 @@ function shouldPushHistoryEntry(previousState, nextState) {
   }
 
   return previousState.selectedEpicId !== nextState.selectedEpicId
+    || previousState.idea !== nextState.idea
     || previousState.task !== nextState.task
     || previousState.subtask !== nextState.subtask
     || previousState.revision !== nextState.revision
@@ -55,6 +56,7 @@ export function stateToHash(state) {
 
   if (state.screen === "ideas") {
     params.set("screen", "ideas");
+    if (state.ideaModalOpen && state.selectedIdeaId) params.set("idea", state.selectedIdeaId);
     if (state.ideaStatus && state.ideaStatus !== "open") params.set("status", state.ideaStatus);
     if (state.search?.trim()) params.set("search", state.search);
     return params.toString();
@@ -104,11 +106,12 @@ export function hashToState(hash) {
   const subtaskId = params.get("subtask") || null;
   const screenParam = params.get("screen");
   const search = params.get("search") || "";
-  if (screenParam === "ideas") {
+  const ideaId = params.get("idea") || null;
+  if (screenParam === "ideas" || (ideaId && !screenParam && !epicId && !taskId && !subtaskId)) {
     return {
       screen: "ideas", ideaStatus: params.get("status") || "open", search,
       selectedTaskId: null, selectedSubtaskId: null, focusTaskId: null, selectedRevision: null,
-      selectedIdeaId: null, ideaModalOpen: false,
+      selectedIdeaId: ideaId, ideaModalOpen: Boolean(ideaId),
     };
   }
   const view = params.get("view") || DEFAULT_VIEW;

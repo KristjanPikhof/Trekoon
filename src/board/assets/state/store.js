@@ -207,7 +207,9 @@ function deriveBoardState(state) {
 }
 
 function selectionProblem(requested, resolved) {
-  if (resolved.screen === "ideas") return null;
+  if (resolved.screen === "ideas") {
+    return requested.selectedIdeaId && !resolved.selectedIdeaId ? "This idea is unavailable. Choose another idea." : null;
+  }
   if (requested.selectedEpicId && !resolved.selectedEpicId) return "This epic is unavailable. Choose another epic.";
   if (requested.selectedSubtaskId && !resolved.selectedSubtaskId) return "This subtask is missing or belongs to another task or epic.";
   if (requested.selectedTaskId && !resolved.selectedTaskId) return "This task is missing or belongs to another epic.";
@@ -372,9 +374,9 @@ export function createStore(initialSnapshot) {
 
     const problem = selectionProblem(merged, reconciled);
     if (problem) {
-      if (!nextEpic) reconciled.search = "";
+      if (!nextEpic && reconciled.screen !== "ideas") reconciled.search = "";
       reconciled.notice = { type: "warning", code: "invalid_link", title: "Link unavailable", message: problem };
-    } else if (state.notice?.code === "invalid_link" && ("selectedEpicId" in patch || "selectedTaskId" in patch)) {
+    } else if (state.notice?.code === "invalid_link" && ("selectedEpicId" in patch || "selectedTaskId" in patch || "selectedIdeaId" in patch)) {
       reconciled.notice = null;
     }
 
