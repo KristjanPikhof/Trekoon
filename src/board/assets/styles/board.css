@@ -854,9 +854,9 @@ textarea,
 .frame-slash {color: var(--dim)}
 .frame-symbol {width: 14px; height: 14px; border-radius: 3px}
 .frame-symbol .frame-icon {width: 10px; height: 10px; stroke-width: 2.4}
-.symbol-grid {background: #7870da}
-.symbol-list {background: #20a68b}
-.symbol-board {background: #508dec}
+.symbol-grid, .symbol-archive {background: #7870da}
+.symbol-list, .symbol-layers {background: #20a68b}
+.symbol-board, .symbol-idea {background: #508dec}
 .symbol-activity {background: #dd679d}
 .frame-crumb h1 {flex: 1; max-height: 5.4em; overflow-y: auto; font-size: 14px; font-weight: 620; letter-spacing: -.16px}
 .frame-progress {flex: none; gap: 14px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums}
@@ -921,8 +921,9 @@ textarea,
 .task-tool select {position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer}
 .task-tool:focus-within {outline: 2px solid var(--board-focus); outline-offset: 2px}
 .task-tool[data-toggle-accepted] {margin-left: auto}
-#board-shell :is(summary.task-tool, .task-tool[data-pane]) {border-radius: 6px; color: var(--text)}
-#board-shell .task-tool[data-pane] {background: var(--text); color: var(--base)}
+#board-shell :is(summary.task-tool, .task-tool[data-pane], .task-tool--primary, .task-tool--secondary) {border-radius: 6px; color: var(--text)}
+#board-shell :is(.task-tool[data-pane], .task-tool--primary) {background: var(--text); color: var(--base)}
+#board-shell .task-tool:disabled {background: var(--line); color: var(--muted)}
 .task-toolbar details {display: flex}
 .task-options {
   position: absolute; z-index: 4; right: 12px; top: 46px; width: min(295px, 94%); max-height: calc(100% - 56px);
@@ -1075,18 +1076,22 @@ textarea,
 }
 
 /* Ideas share list typography and row spacing. The checkbox is a separate touch target. */
-.idea-list form {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 14px 16px 6px}
-.idea-list form p {grid-column: 1/-1; font-size: 13px; color: var(--muted)}
+#board-shell [data-idea-title] {
+  flex: 1; min-width: 0; max-width: 24rem; min-height: 26px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: 450 13px/1.45 var(--font);
+}
+#board-shell [data-idea-title][aria-invalid] {border-color: var(--board-danger)}
+.idea-list form p {flex-basis: 100%; font-size: 13px; color: var(--muted)}
 .idea-list form p:empty {display: none}
 .idea-list [aria-invalid] ~ p {color: var(--board-danger)}
-.idea-selection:not(:empty) {padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px}
+.idea-selection:empty {min-height: 0; padding: 0}
+.idea-selection:not(:empty) {border-top: 1px solid var(--line); font-size: 13px}
 .idea-selection > div {margin-inline-end: auto}
 .idea-selection .task-warning {display: block; margin: 0}
-.idea-selection [data-clear-idea-selection] {color: var(--muted); padding-inline: 8px}
 [data-idea-copy-feedback] {display: block; flex-basis: 100%; color: var(--muted); font-size: 13px}
 [data-idea-copy-feedback]:empty {display: none}
 .idea-list ul {padding: 0; margin: 0; list-style: none}
-.idea-list .task-empty {text-align: center; padding: 8% 12px}
+.idea-list .task-empty {text-align: center}
 .idea-row {display: flex; border-bottom: 1px solid var(--line)}
 .idea-row:has(:checked) {background: var(--picked)}
 .idea-row label {display: grid; place-items: center; flex: none; width: 40px; cursor: pointer}
@@ -1097,13 +1102,16 @@ textarea,
 .idea-comments {display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted)}
 .idea-comments svg {width: 13px; height: 13px}
 @container (max-width: 715px) {
-  .idea-list form {padding: 10px 9px 3px}
-  .idea-selection:not(:empty) {padding-inline: 9px}
+  #board-shell [data-idea-title] {min-height: 34px}
   .idea-row label {width: 44px}
   #board-shell .idea-list .task-empty button {min-height: 44px; padding-inline: 14px}
   #board-shell .idea-row .board-list-row {min-height: 44px; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px}
 }
 @container (max-width: 540px) {
   .idea-selection > div {flex-basis: 100%}
-  .idea-selection .board-button {flex: 1}
+  .idea-selection .task-tool--primary {flex: 1}
+}
+@media (max-width: 690px), (pointer: coarse) {
+  #board-shell [data-idea-title] {font-size: 16px}
+  #board-shell :is([data-idea-title], .idea-list .task-tool, .idea-modal .task-tool) {min-height: 44px}
 }

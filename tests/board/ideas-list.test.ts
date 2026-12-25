@@ -3,6 +3,10 @@ import { expect, mock, test } from "bun:test";
 // @ts-expect-error Browser modules are plain JavaScript.
 import { createIdeasList } from "../../src/board/assets/components/IdeasList.js";
 // @ts-expect-error Browser modules are plain JavaScript.
+import { createEpicHeader } from "../../src/board/assets/components/TopBar.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { detailNavigation } from "../../src/board/assets/components/helpers.js";
+// @ts-expect-error Browser modules are plain JavaScript.
 import { createStore } from "../../src/board/assets/state/store.js";
 import { openIdea, plannedIdea } from "../fixtures/ideas";
 
@@ -27,12 +31,42 @@ function mount() {
     { ...plannedIdea, id: "planned", title: "Already covered" },
   ] });
   const update = (patch: object) => {
-    model.syncState({ screen: "ideas", ...patch });
-    list.update(model.store);
+    list.update(model.syncState({ screen: "ideas", ...patch }));
     return results.innerHTML;
   };
-  return { list, model, input, feedback, send, update, footer };
+  return { list, model, input, feedback, send, update, footer, host };
 }
+
+test("Ideas use the Epic tab symbols and compact toolbar for quick entry and selection", () => {
+  const { host, footer, model, update } = mount();
+  const heading = { innerHTML: "", querySelector: () => null };
+  const header = createEpicHeader().mount(heading);
+  update({ selectedIdeaIds: new Set([openIdea.id]) });
+  header.update({ state: model.getBoardState(), workspaceName: "Example" });
+  expect(heading.innerHTML.match(/class="frame-symbol symbol-/g)).toHaveLength(3);
+  expect(heading.innerHTML).toContain('data-idea-status="open" aria-current="page"');
+  expect(host.innerHTML).toMatch(/<form class="task-toolbar" data-create-idea[^>]*>\s*<input [^>]*data-idea-title/);
+  expect(host.innerHTML).toMatch(/class="task-tool task-tool--primary"><svg [^>]*class="frame-icon".*Add idea/);
+  expect(footer.innerHTML).toContain('class="task-tool task-tool--primary" data-copy-idea-prompt="selection"');
+});
+
+test("detail neighbors follow visible rows as search, status and live changes narrow the list", () => {
+  const { model, update } = mount();
+  function navigation() {
+    const { selectedIdea, visibleIdeas } = model.getBoardState();
+    return detailNavigation(selectedIdea, visibleIdeas, "Idea");
+  }
+  update({ ideaModalOpen: true, selectedIdeaId: "second" });
+  expect(navigation()).toEqual({ position: "Idea 1 of 2", previous: undefined, next: openIdea.id });
+  update({ selectedIdeaId: openIdea.id });
+  expect(navigation()).toEqual({ position: "Idea 2 of 2", previous: "second", next: undefined });
+  update({ search: " FILTERS " });
+  expect(navigation()).toEqual({ position: "Idea 1 of 1", previous: undefined, next: undefined });
+  model.applySnapshotDelta({ ideas: [plannedIdea] });
+  expect(navigation()).toEqual({ position: "Outside current results" });
+  update({ search: "", ideaStatus: "planned" });
+  expect(navigation()).toEqual({ position: "Idea 2 of 2", previous: "planned", next: undefined });
+});
 
 test("newest first with separate open and select controls; search covers escaped titles, IDs and previews", () => {
   const { update, input } = mount();

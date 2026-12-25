@@ -1,4 +1,6 @@
 const paths = {
+  plus: "M5 12h14M12 5v14",
+  edit: "M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4",
   sort: "M8 3v18m-5-5 5 5 5-5M16 21V3m-5 5 5-5 5 5",
   filter: "M3 5h18M3 12h12M3 19h6",
   chevron: "m6 9 6 6 6-6",

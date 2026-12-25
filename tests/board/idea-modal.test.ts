@@ -6,6 +6,27 @@ import { ideaEdit, renderIdeaComments, renderIdeaDetails, sendIdeaComment } from
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
 import { ideaComment, ideaThread, openIdea, plannedIdea } from "../fixtures/ideas";
 
+test("idea details lead with the list position, title, status and dates, then the task brief", () => {
+  const idea = { ...openIdea, description: "Open `filters.ts` first.\n\nCheck <saved> filters." };
+  const html = renderIdeaDetails({ idea, snapshot: {}, position: "Idea 2 of 3" });
+  expect(html).toMatch(/task-index.*Idea 2 of 3.*<h2>Remember board filters<\/h2>.*Status.*detail-badge.*Open.*Created.*Updated.*detail-brief/s);
+  expect(html).toContain("Open <code>filters.ts</code> first.");
+  expect(html).toContain("<p>Check &lt;saved&gt; filters.</p>");
+  expect(html).not.toContain("<h3>Description</h3>");
+  expect(renderIdeaDetails({ idea: openIdea, snapshot: {} })).not.toContain("detail-brief");
+});
+
+test("comments share the conversation date separators and bylines without task or epic labels", () => {
+  const comments = [12, 14, 36].map((hour, i) => ({
+    ...ideaComment, id: String(i), createdAt: new Date(2026, 11, 20, hour).getTime(),
+  }));
+  const html = renderIdeaComments(comments);
+  expect(html.match(/class="thread-date"/g)).toHaveLength(2);
+  expect(html.match(/class="thread-avatar">B/g)).toHaveLength(3);
+  expect(html.match(/<strong>board user<\/strong>\s*<span class="thread-tag">Comment<\/span>\s*<time /g)).toHaveLength(3);
+  expect(html).not.toMatch(/Epic|data-task-id|Revision/);
+});
+
 test("idea history shows complete escaped comments and author times in the order received", () => {
   const long = "Long comment\n".repeat(100);
   const next = { ...ideaComment, id: "second", author: "<Other>", text: long + "<last>", createdAt: ideaComment.createdAt + 1 };

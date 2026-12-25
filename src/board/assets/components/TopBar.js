@@ -10,6 +10,11 @@ const TABS = [
   ["Board", "board", "kanban"],
   ["Activity", "activity", "conversation"],
 ];
+const IDEA_ICONS = { open: "idea", planned: "layers", archived: "archive" };
+
+function tabLabel(icon, label) {
+  return `<span class="frame-symbol symbol-${icon}">${frameIcon(icon)}</span>${label}`;
+}
 
 function render({ theme, screen }) {
   const appearance = theme === "dark" ? "light" : "dark";
@@ -30,7 +35,7 @@ function renderTabs(state, rail = false) {
   const current = state.pane === "tools" ? state.view : state.pane;
   return TABS.map(([label, icon, key]) => {
     const action = ["list", "kanban"].includes(key) ? "data-view" : "data-pane";
-    const glyph = rail ? frameIcon(icon) : `<span class="frame-symbol symbol-${icon}">${frameIcon(icon)}</span>${label}`;
+    const glyph = rail ? frameIcon(icon) : tabLabel(icon, label);
     return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}
       ${rail ? `aria-label="Open ${label}" title="${label}"` : ""}>${glyph}</button>`;
   }).join("");
@@ -56,7 +61,7 @@ function renderHeading({ state, workspaceName }) {
     ${epic ? '<div class="frame-progress" role="status" aria-atomic="true"><span class="frame-state"></span><span></span></div>' : ""}
   </div>
   ${ideas ? `<nav class="frame-tabs" aria-label="Idea status">${Object.entries(IDEA_STATUSES).map(([key, label]) =>
-    `<button data-idea-status="${key}" ${state.ideaStatus === key ? 'aria-current="page"' : ""}>${label}</button>`).join("")}</nav>` : ""}
+    `<button data-idea-status="${key}" ${state.ideaStatus === key ? 'aria-current="page"' : ""}>${tabLabel(IDEA_ICONS[key], label)}</button>`).join("")}</nav>` : ""}
   ${epic ? `<nav class="frame-tabs" aria-label="Epic views">${renderTabs(state)}</nav>` : ""}`;
 }
 

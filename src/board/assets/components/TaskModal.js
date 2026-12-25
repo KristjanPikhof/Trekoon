@@ -6,16 +6,10 @@ import { frameIcon } from "./FrameIcon.js";
 import { renderTaskSurface, taskBadge } from "./Inspector.js";
 import { renderPilotTask } from "./PilotReview.js";
 import { createReviewReader } from "./ReviewedDetail.js";
-import { escapeHtml } from "./helpers.js";
+import { detailNavigation, escapeHtml } from "./helpers.js";
 
 export function taskNavigation(task, visibleTasks) {
-  const index = visibleTasks.findIndex(item => item.id === task.id);
-  if (index < 0) return { position: "Outside current results" };
-  return {
-    position: `Task ${index + 1} of ${visibleTasks.length}`,
-    previous: visibleTasks[index - 1]?.id,
-    next: visibleTasks[index + 1]?.id,
-  };
+  return detailNavigation(task, visibleTasks, "Task");
 }
 
 function toolbar(task, epic, { previous, next }) {

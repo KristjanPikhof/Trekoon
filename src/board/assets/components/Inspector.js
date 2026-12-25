@@ -202,11 +202,11 @@ function renderIdReference(task) {
 // Task detail shown in the modal
 // ---------------------------------------------------------------------------
 
-export function taskBadge(state) {
-  return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(STATUS[state] || state)}</span>`;
+export function taskBadge(state, label = STATUS[state] || state) {
+  return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(label)}</span>`;
 }
 
-function workBrief(description) {
+export function workBrief(description) {
   const sections = [];
   let current;
   for (const line of description.trim().split(/\r?\n/u)) {

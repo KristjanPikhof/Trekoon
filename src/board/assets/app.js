@@ -492,7 +492,7 @@ export async function bootBoard(appElement) {
           isMutating: store.isMutating,
         } : null);
       } else if (screen === "ideas") {
-        ideasList.update(store);
+        ideasList.update(boardState);
         // Back, Forward and direct links have no click target to remember.
         if (showIdea && !overlayOpeners.has("idea")) {
           const row = slots.ideas.querySelector(`[data-open-idea="${CSS.escape(boardState.selectedIdeaId)}"]`);
@@ -630,7 +630,10 @@ export async function bootBoard(appElement) {
       clearIdeaSelection: actions.clearIdeaSelection,
       confirmIdeaSelection: actions.confirmIdeaSelection,
       copyIdeaPrompt: button => copyIdeaPrompt(button, model.store),
-      openIdea: (id, opener) => { setOverlayOpener("idea", opener); actions.openIdea(id); },
+      openIdea: (id, opener) => {
+        if (!model.store.ideaModalOpen) setOverlayOpener("idea", opener);
+        actions.openIdea(id);
+      },
       ideaModal,
       closeIdea: actions.closeIdea,
       refreshIdea: actions.refreshIdea,
@@ -729,7 +732,7 @@ export async function bootBoard(appElement) {
       onRestore: () => {
         const state = model.getBoardState();
         const fromIdea = Boolean(slots.ideaModal.firstElementChild);
-        if (state.ideaModalOpen) overlayOpeners.delete("idea");
+        if (state.ideaModalOpen && !fromIdea) overlayOpeners.delete("idea");
         rerender();
         if (fromIdea && state.screen === "tasks" && !state.taskModalOpen) {
           slots.heading.querySelector("h1")?.focus({ preventScroll: true });

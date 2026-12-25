@@ -63,11 +63,12 @@
   border: 0; background: transparent; color: var(--text); font: 13.5px/1.5 var(--font);
 }
 .thread-mode {display: flex; gap: 16px; border-bottom: 1px solid var(--line)}
-.reader-shell :is(.thread-mode, .task-tabs) button {
+.reader-shell :is(.thread-mode, .task-tabs) :is(button, label) {
   color: var(--muted); font-size: 12.5px; padding: 0 2px; min-height: 34px;
   border: 0; border-bottom: 2px solid transparent; border-radius: 0;
 }
-.reader-shell :is(.thread-mode, .task-tabs) button[aria-pressed=true] {background: none; color: var(--text); border-color: var(--accent)}
+.thread-mode label {display: flex; align-items: center; font-weight: 570; line-height: 1.35; cursor: text}
+.reader-shell :is(.thread-mode, .task-tabs) :is(button[aria-pressed=true], label) {background: none; color: var(--text); border-color: var(--accent)}
 @media (forced-colors: active) {
   .reader-shell :is(.thread-mode, .task-tabs) button[aria-pressed=true] {border: 2px solid Highlight}
   :is(.thread-compose, [data-pilot-steer]):has(textarea:focus-visible) {outline: 2px solid Highlight}
@@ -93,6 +94,6 @@
   .thread-panel {font-size: 14px}
   .reader-shell :is(.thread-compose, [data-pilot-steer]) textarea {font-size: 16px}
   .thread-panel .thread-history summary, .thread-panel .thread-link {min-height: 36px}
-  .reader-shell :is(.thread-mode button, .task-tabs button, .thread-send, [data-pilot-steer] .board-button) {min-height: 44px; font-size: 14px}
+  .reader-shell :is(.thread-mode button, .thread-mode label, .task-tabs button, .thread-send, [data-pilot-steer] .board-button) {min-height: 44px; font-size: 14px}
   .thread-recap {padding: 10px}
 }

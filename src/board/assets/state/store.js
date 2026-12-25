@@ -89,6 +89,8 @@ export function orderEpicsNewestFirst(epics) {
  * @property {object|null} selectedIdea
  * @property {string|null} selectedIdeaId
  * @property {Set<string>} selectedIdeaIds
+ * @property {object[]} visibleIdeas
+ * @property {number} removedIdeaCount
  * @property {"open"|"planned"|"archived"} ideaStatus
  * @property {boolean} ideaModalOpen
  * @property {object|null} ideaThread
@@ -105,6 +107,7 @@ export function orderEpicsNewestFirst(epics) {
  * @property {boolean} taskModalOpen
  * @property {boolean} subtaskModalOpen
  * @property {string} search
+ * @property {string} searchQuery
  * @property {string} activitySearch
  * @property {object[]} visibleTasks
  * @property {object[]} taskGroups
@@ -185,9 +188,17 @@ function resolveSelection(state) {
 function deriveBoardState(state) {
   const selection = resolveSelection(state);
   const { taskGroups, hiddenFinished } = groupTasks(state, selection.screen === "ideas" ? null : selection.selectedEpic);
+  const { ideaStatus, searchQuery } = state;
+  const visibleIdeas = selection.screen === "ideas" ? state.snapshot.ideas.filter(idea => {
+    if (idea.status !== ideaStatus) return false;
+    return !searchQuery || [idea.title, idea.descriptionPreview, idea.id].some(value => value?.toLowerCase().includes(searchQuery));
+  }) : [];
   return {
     ...selection,
-    ideaStatus: state.ideaStatus,
+    ideaStatus,
+    visibleIdeas,
+    searchQuery,
+    removedIdeaCount: state.removedIdeaCount,
     selectedIdeaIds: state.selectedIdeaIds,
     ideaThread: state.ideaThread,
     ideaThreadError: state.ideaThreadError,

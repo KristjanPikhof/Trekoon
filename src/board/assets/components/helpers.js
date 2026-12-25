@@ -46,6 +46,16 @@ export function timestamp(at) {
   return at ? `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>` : "";
 }
 
+export function detailNavigation(item, visible, label) {
+  const index = visible.findIndex(entry => entry.id === item.id);
+  if (index < 0) return { position: "Outside current results" };
+  return {
+    position: `${label} ${index + 1} of ${visible.length}`,
+    previous: visible[index - 1]?.id,
+    next: visible[index + 1]?.id,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Status labels & styles
 // ---------------------------------------------------------------------------

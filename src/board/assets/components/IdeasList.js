@@ -2,7 +2,7 @@ import { rememberControl } from "../runtime/control-focus.js";
 import { createSimpleComponent } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { renderTime } from "./TaskCard.js";
-import { escapeHtml } from "./helpers.js";
+import { escapeHtml, renderCopyIcon } from "./helpers.js";
 
 const EMPTY = {
   open: "No open ideas. Add a title above to save one.",
@@ -19,7 +19,7 @@ function renderRow(idea, selected) {
   return `<li class="idea-row">
     ${idea.status === "open" ? `<label><input type="checkbox" data-select-idea="${id}" aria-label="Select ${title}" ${selected ? "checked" : ""}></label>` : ""}
     <button type="button" class="board-list-row" data-open-idea="${id}">
-      <span class="task-title">${title}${preview}</span>
+      <span><span class="task-title">${title}</span>${preview}</span>
       <span class="idea-comments">${count ? `${frameIcon("chat")}${escapeHtml(count)}<span class="sr-only"> comment${count === 1 ? "" : "s"}</span>` : ""}</span>
       ${renderTime(idea.updatedAt)}
     </button>
@@ -30,11 +30,11 @@ function renderSelection({ count, hidden, removed }) {
   if (!count && !removed) return "";
   const warning = removed ? `<span class="task-warning">${removed} selected idea${removed === 1 ? " is" : "s are"} no longer open.</span> ` : "";
   const action = removed
-    ? `<button type="button" class="board-button" data-confirm-idea-selection>Confirm selection (${count})</button>`
-    : `<button type="button" class="board-button board-button--primary" data-copy-idea-prompt="selection">Copy epic prompt (${count})</button>`;
+    ? `<button type="button" class="task-tool task-tool--primary" data-confirm-idea-selection>${frameIcon("checked")}Confirm selection (${count})</button>`
+    : `<button type="button" class="task-tool task-tool--primary" data-copy-idea-prompt="selection">${renderCopyIcon()}Copy epic prompt (${count})</button>`;
   return `<div tabindex="-1">${warning}${count} selected${hidden ? ` · ${hidden} hidden` : ""}
       <span data-idea-copy-feedback></span></div>
-    <button type="button" data-clear-idea-selection aria-label="Clear selection">Clear</button>
+    <button type="button" class="task-tool" data-clear-idea-selection aria-label="Clear selection">${frameIcon("close")}Clear</button>
     ${count ? action : ""}`;
 }
 
@@ -66,13 +66,13 @@ export function createIdeasList() {
     mount(element) {
       host = element;
       host.innerHTML = `<section class="board-workspace idea-list" aria-label="Ideas">
-        <form data-create-idea novalidate>
+        <form class="task-toolbar" data-create-idea novalidate>
           <input class="board-field" type="text" name="title" data-idea-title aria-label="Idea title" placeholder="Idea title" aria-describedby="idea-feedback" required autocomplete="off">
-          <button type="submit" class="board-button board-button--primary">Add idea</button>
+          <button type="submit" class="task-tool task-tool--primary">${frameIcon("plus")}Add idea</button>
           <p id="idea-feedback" role="status"></p>
         </form>
         <div class="task-list"></div>
-        <div class="idea-selection task-row" aria-live="polite"></div>
+        <div class="idea-selection task-toolbar" aria-live="polite"></div>
       </section>`;
       input = host.querySelector("[data-idea-title]");
       send = host.querySelector('[type="submit"]');
@@ -110,10 +110,7 @@ export function createIdeasList() {
         onError() { if (submitted === requestId) send.disabled = false; },
       });
     },
-    update(store) {
-      const { snapshot, ideaStatus, searchQuery, selectedIdeaIds, removedIdeaCount } = store;
-      const ideas = snapshot.ideas.filter(idea => idea.status === ideaStatus && (!searchQuery ||
-        [idea.title, idea.descriptionPreview, idea.id].some(value => value?.toLowerCase().includes(searchQuery))));
+    update({ visibleIdeas: ideas, ideaStatus, searchQuery, selectedIdeaIds, removedIdeaCount, ideaModalOpen }) {
       const count = selectedIdeaIds.size;
       const hidden = count ? count - ideas.filter(idea => selectedIdeaIds.has(idea.id)).length : 0;
       const focused = host.ownerDocument.activeElement;
@@ -125,7 +122,7 @@ export function createIdeasList() {
       lastQuery = searchQuery;
       rows.update({ ideas, ideaStatus, searchQuery, selectedIdeaIds });
       selection.update({ count, hidden, removed: removedIdeaCount });
-      if (store.ideaModalOpen && count) footer.querySelector("[data-idea-copy-feedback]").textContent = "";
+      if (ideaModalOpen && count) footer.querySelector("[data-idea-copy-feedback]").textContent = "";
       const target = restore?.();
       if (target) target.focus({ preventScroll: true });
       else if (removedIdeaCount && inList) footer.firstElementChild.focus();
