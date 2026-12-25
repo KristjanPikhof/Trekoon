@@ -237,6 +237,11 @@ export function createStore(initialSnapshot) {
   const snapshot = normalizeSnapshot(initialSnapshot);
   const storageKey = snapshot.repositoryId ? STATE_STORAGE_KEY + ":" + snapshot.repositoryId : STATE_STORAGE_KEY;
   const storedState = readStoredState(storageKey);
+  const savedSidebar = storedState?.sidebar;
+  const sidebar = {
+    side: savedSidebar?.side === "right" ? "right" : "left",
+    width: Number.isSafeInteger(savedSidebar?.width) && savedSidebar.width > 0 ? savedSidebar.width : null,
+  };
   const visits = createVisits(storedState?.visits);
   // syncUrlHash restores explicit links. Do not visit the default epic on the way there.
   const openingEpic = globalThis.window?.location?.hash?.length > 1 ? null
@@ -297,7 +302,7 @@ export function createStore(initialSnapshot) {
         boardOptions: state.move?.prior?.boardOptions ?? state.boardOptions,
       });
     }
-    return writeStoredState({ byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
+    return writeStoredState({ sidebar, byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
   }
 
   function syncState(patch = {}) {
@@ -351,6 +356,8 @@ export function createStore(initialSnapshot) {
   return {
     /** Live state used by rendering, URL history and the mutation queue. */
     store: state,
+    /** Layout belongs to this browser and repository, outside navigation history. */
+    sidebar,
 
     /**
      * Register a listener that fires on state changes.

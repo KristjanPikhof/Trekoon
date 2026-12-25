@@ -50,6 +50,20 @@ afterEach(() => {
 });
 
 describe("board state store reconciliation", () => {
+  test("sidebar layout survives live updates and reloads in just this repository", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const snapshot = { repositoryId: "paper", epics: [], tasks: [], subtasks: [] };
+    const model = createStore(snapshot);
+    expect(model.sidebar).toEqual({ side: "left", width: null });
+    Object.assign(model.sidebar, { side: "right", width: 376 });
+    model.persist();
+    model.replaceSnapshot(snapshot);
+    expect(createStore(snapshot).sidebar).toEqual({ side: "right", width: 376 });
+    expect(createStore({ ...snapshot, repositoryId: "ink" }).sidebar).toEqual({ side: "left", width: null });
+    localStorage.setItem("trekoon-board-state:paper", JSON.stringify({ sidebar: { side: "top", width: "500px" } }));
+    expect(createStore(snapshot).sidebar).toEqual({ side: "left", width: null });
+  });
+
   test("a return finds a reversal, recovery and a reply even with no net progress change", () => {
     const f = openWorksheetFixture({ discussion: false });
     const storage = createMockStorage();
