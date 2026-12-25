@@ -34,11 +34,11 @@ test("sync skips shared idea events by ID and quarantines unrecognized authors a
         .run(event.operation, fields.id, event.operation, JSON.stringify({ fields }));
     }
     // Reset cursors to exercise replay, including the original IDs after a later edit.
-    for (let i = 0; i < 2; i++) {
+    for (const createdConflicts of [3, 0]) {
       db.exec("DELETE FROM sync_cursors");
       expect(syncPull(cwd, "source")).toMatchObject({ scannedEvents: 2, createdConflicts: 0 });
       expect(syncPull(cwd, "untrusted")).toMatchObject({
-        scannedEvents: 3, appliedEvents: 0, diagnostics: { applyRejectedEvents: 3, quarantinedEvents: 3 },
+        scannedEvents: 3, appliedEvents: 0, createdConflicts, diagnostics: { applyRejectedEvents: 3, quarantinedEvents: 3 },
       });
       expect(syncPull(cwd, "untrusted").scannedEvents).toBe(0);
       expect(db.query("SELECT count(*) AS n FROM sync_conflicts WHERE resolution = 'invalid' AND field_name = '__apply__'").get())
