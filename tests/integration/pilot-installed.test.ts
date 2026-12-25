@@ -1,51 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, rmSync } from "node:fs";
 
-import { decode } from "@toon-format/toon";
 import { expect, test } from "bun:test";
+
 import { renewalChecks, renewalPlan, runRenewal, validTrace } from "../fixtures/pilot/renewal";
 import plan from "../fixtures/pilot/session-renewal.json";
-
-const launcher = process.env.TREKOON_TEST_LAUNCHER ?? fileURLToPath(new URL("../../bin/trekoon", import.meta.url));
-
-function installedProject(format = "--json") {
-  const cwd = mkdtempSync(join(tmpdir(), "trekoon-installed-"));
-  const path = (name: string) => join(cwd, name);
-  const file = (name: string, value: unknown) => {
-    writeFileSync(path(name), JSON.stringify(value));
-    return path(name);
-  };
-  async function run(role: string | null, args: string[], failure?: string) {
-    const env = { ...process.env };
-    delete env.TREKOON_ROLE_FILE;
-    if (role) env.TREKOON_ROLE_FILE = path(role);
-    const proc = Bun.spawn([launcher, format, ...args], { cwd, env, stdout: "pipe", stderr: "pipe" });
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    if (failure) {
-      expect(code).not.toBe(0);
-      expect(stderr).toContain(failure);
-      return {};
-    }
-    if (code !== 0) throw Error(args.slice(0, 2).join(" ") + " failed: " + stderr);
-    const json = format === "--toon" ? JSON.stringify(decode(stdout)) : stdout;
-    return JSON.parse(json).data;
-  }
-  return { cwd, path, file, run };
-}
+import { installedProject } from "./installed-project";
 
 test("the installed idea examples preview and save exactly the selected discussions", async () => {
-  const { cwd, run, file } = installedProject();
+  const { cwd, run, file, installExamples } = installedProject();
   try {
-    const { installedDir } = await run(null, ["skills", "install"]);
-    const examples = (name: string) => Array.from(
-      readFileSync(join(installedDir, "reference", name), "utf8").matchAll(/```json\n([\s\S]*?)```/g), match => match[1]!,
-    );
+    const examples = await installExamples();
     const [one, many] = examples("ideas.md");
     const capture = async (title: string) => (await run(null, ["idea", "create", title])).idea.id as string;
     const save = async (plan: object) => {
