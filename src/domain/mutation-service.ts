@@ -246,6 +246,11 @@ export class MutationService {
         }
         const sources = resolveIdeaSources(pilot.ideas, pilot.tasks);
         linkIdeasToEpic(this.#db, this.#cwd, graph.epic.id, sources);
+        // Only a committed graph can expose durable task IDs alongside the reviewed keys.
+        if (!dryRun) {
+          const ideas = { ...pilot.ideas, sources };
+          return { ...graph, pilot: { ...pilot, ideas } };
+        }
       }
       if (dryRun) throw new DryRunRollback(graph);
       return graph;

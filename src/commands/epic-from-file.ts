@@ -1,4 +1,4 @@
-import { parsePilotPlan, type IdeaSelection, type IdeaSource, type PilotPlanInput } from "../planning/pilot-plan";
+import { parsePilotPlan, planFieldPath, type IdeaSelection, type IdeaSource, type PilotPlanInput } from "../planning/pilot-plan";
 import { isValidCompactTempKey, parseCompactEntityRef } from "./arg-parser";
 
 import {
@@ -47,7 +47,7 @@ function unknownKeyIssues(record: Record<string, unknown>, allowed: ReadonlySet<
   return Object.keys(record)
     .filter((key) => !allowed.has(key))
     .map((key) => ({
-      path: `${path}.${key}`,
+      path: planFieldPath(path, key),
       message: `Unknown key '${key}'. Allowed keys: ${[...allowed].join(", ")}.`,
     }));
 }
@@ -140,9 +140,9 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, issues: [{ path: "$", message: `Invalid JSON: ${message}` }] };
+  } catch {
+    // Parser diagnostics can quote arbitrary fragments of the input.
+    return { ok: false, issues: [{ path: "$", message: "Invalid JSON. Check quotes, commas and matching brackets." }] };
   }
 
   if (!isObjectRecord(parsed)) {

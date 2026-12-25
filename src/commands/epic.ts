@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { publicBoardData } from "../board/public-text";
 import {
   findUnknownOption,
   hasFlag,
@@ -9,6 +10,7 @@ import {
   parseCsvOption,
   parseStrictNonNegativeInt,
   parseStrictPositiveInt,
+  type ParsedArgs,
   readEnumOption,
   readMissingOptionValue,
   readOption,
@@ -48,11 +50,11 @@ function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
 }
 
-function planOutput(plan: PilotPlan, dryRun = false) {
-  const { ideas, ...pilot } = plan;
+function planOutput({ ideas, ...pilot }: PilotPlan, origin: "import" | "storage") {
   if (!ideas) return { pilot };
-  // Preview IDs are disposable. Only expose durable IDs alongside the reviewed task keys.
-  return { pilot, ideas: dryRun ? ideas : { ...ideas, sources: resolveIdeaSources(ideas, pilot.tasks) } };
+  if (origin === "import") return { pilot, ideas };
+  // Stored plans contain only the original discussion revisions and task keys.
+  return { pilot, ideas: { ...ideas, sources: resolveIdeaSources(ideas, pilot.tasks) } };
 }
 
 function ideaLines(ideas?: IdeaSelection): string[] {
@@ -287,11 +289,16 @@ async function readStdinPlan(): Promise<string> {
 }
 
 export async function runEpic(context: CliContext): Promise<CliResult> {
+  const parsed = parseArgs(context.args);
+  const result = await executeEpic(context, parsed);
+  return !result.ok && parsed.positional[0] === "create" ? publicBoardData(result) : result;
+}
+
+async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<CliResult> {
   let database: TrekoonDatabase | undefined;
 
   try {
     database = openTrekoonDatabase(context.cwd);
-    const parsed = parseArgs(context.args);
     const subcommand: string | undefined = parsed.positional[0];
     const domain = new TrackerDomain(database.db);
     const mutations = new MutationService(database.db, context.cwd);
@@ -439,7 +446,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             human: humanLines.join("\n"),
             data: {
               dryRun: true, fingerprint,
-              ...(validated.pilot ? { ...planOutput(validated.pilot, true), readiness: pilotReadiness(validated.pilot) } : {}),
+              ...(validated.pilot ? { ...planOutput(validated.pilot, "import"), readiness: pilotReadiness(validated.pilot) } : {}),
               source: "file",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
@@ -480,7 +487,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return failPlanImport(error, qualityReport, planResult.plan.pilot.ideas);
         }
 
-        const output = created.pilot ? planOutput(created.pilot) : undefined;
+        const output = created.pilot ? planOutput(created.pilot, "import") : undefined;
         if (summary) {
           const { id, version } = created.epic;
           const ready = pilotReadiness(planResult.plan.pilot);
@@ -650,7 +657,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
 
         const pilot = readPilotPlan(database.db, epicId);
         const overview = pilot ? domain.readPilotOverview(epicId) : null;
-        const pilotData = pilot && overview ? { ...planOutput(pilot), readiness: overview.readiness } : {};
+        const pilotData = pilot && overview ? { ...planOutput(pilot, "storage"), readiness: overview.readiness } : {};
         const coverage = pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "";
         if (overview && view === undefined && !includeAll) {
           const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);

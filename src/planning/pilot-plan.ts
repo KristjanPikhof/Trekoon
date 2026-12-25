@@ -85,6 +85,11 @@ interface Issue {
   message: string;
 }
 
+// Quote unexpected field names so a pasted path or credential remains a separate value in diagnostics.
+export function planFieldPath(path: string, key: string): string {
+  return /^[\w.-]+$/u.test(key) ? `${path}.${key}` : `${path}['${key}']`;
+}
+
 interface PilotGraph {
   description: string;
   status: string | undefined;
@@ -105,7 +110,7 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
     }
     if (keys) {
       for (const key of Object.keys(value)) {
-        if (!keys.includes(key)) issue(path + "." + key, "Unknown field.");
+        if (!keys.includes(key)) issue(planFieldPath(path, key), "Unknown field.");
       }
     }
     return value as Record<string, unknown>;
@@ -154,7 +159,7 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
   const taskKeys = new Set(graph.taskSpecs.map(task => task.tempKey));
   const taskPlans = object(plan.tasks === undefined ? {} : plan.tasks, "$.pilot.tasks", [...taskKeys]);
   const tasks = Object.fromEntries(graph.taskSpecs.map(task => {
-    const path = "$.pilot.tasks." + task.tempKey;
+    const path = planFieldPath("$.pilot.tasks", task.tempKey);
     const spec = object(Object.hasOwn(taskPlans, task.tempKey) ? taskPlans[task.tempKey] : {}, path, ["outcome", "criteria", "independentReview"]);
     if (spec.independentReview !== undefined && typeof spec.independentReview !== "boolean") {
       issue(path + ".independentReview", "Expected a boolean.");

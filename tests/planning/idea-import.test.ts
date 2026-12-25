@@ -61,9 +61,10 @@ test("strict previews fingerprint the exact discussion revision and task coverag
   const single = plan(source(first, "api"));
   const before = snapshot();
   const preview = await strict(single, "--dry-run");
-  expect(preview.data).toMatchObject({ dryRun: true, ideas: single.ideas, readiness: { status: "ready" } });
+  expect(preview.data).toMatchObject({ dryRun: true, readiness: { status: "ready" } });
+  const { fingerprint, ideas: previewIdeas } = preview.data as { fingerprint: string; ideas: unknown };
+  expect(previewIdeas).toEqual(single.ideas);
   expect(preview.human).toContain(`Idea ${first.id} (revision 1) → api`);
-  const { fingerprint } = preview.data as { fingerprint: string };
   expect((await strict(single, "--summary", "--dry-run")).data).toMatchObject({ fingerprint });
   for (const changed of [plan(source(first, "ui")), plan(source(second, "api"))]) {
     const alternate = await strict(changed, "--dry-run");
@@ -97,6 +98,36 @@ test("strict previews fingerprint the exact discussion revision and task coverag
   expect(saved.data).toMatchObject({ fingerprint: (updated.data as { fingerprint: string }).fingerprint });
   expect((await show(epic.id)).data).toMatchObject({ ideas, pilot: { tasks: { api: { id: planned.taskIds[0] } } } });
   expect(getIdea(db, second.id)).toEqual(second);
+});
+
+test("preview and save redact sensitive idea IDs, unknown task keys and malformed fields in every output mode", async () => {
+  const { first, snapshot, run } = fixture();
+  const before = snapshot();
+  const secret = "syntheticPrivateValue";
+  const input = plan(source(first, "api"));
+  const unreviewed = { key: `eyJheader.eyJbody.${secret}`, title: "Extra task", description: "Missing criteria." };
+  for (const flags of [["--dry-run"], []]) {
+    const missing = await run(plan(source({ id: `token=${secret}`, revision: 1 }, "api")), ...flags);
+    const unknown = await run(plan(source(first, `Bearer ${secret}`)), "--quality", "strict", ...flags);
+    const unmatched = await run({ ...input, ideas: { ...input.ideas, selectedIds: [first.id, `/tmp/${secret}`] } }, ...flags);
+    const malformed = await run({
+      ...input,
+      ideas: { ...input.ideas, [`api_key=${secret}`]: true, [`/tmp/${secret}`]: true },
+      pilot: { ...input.pilot, tasks: { ...input.pilot.tasks, [`/tmp/${secret}`]: {}, [`Bearer\t${secret}`]: {} } },
+    }, ...flags);
+    const partial = await run({ ...input, tasks: [...input.tasks, unreviewed] }, ...flags);
+    expect(missing.error?.code).toBe("not_found");
+    expect(unknown.human).toContain("Unknown task key");
+    expect(unknown.data).toMatchObject({ ideaId: first.id, quality: { mode: "strict" } });
+    expect(unmatched.human).toContain("Missing idea sources");
+    expect(malformed.human).toContain("$.ideas");
+    expect(partial.data).toMatchObject({ readiness: { status: "partial", tasks: { api: [] } } });
+    for (const result of [missing, unknown, unmatched, malformed, partial]) {
+      expect(result.ok).toBeFalse();
+      for (const mode of ["human", "json", "toon"] as const) expect(renderResult(result, mode)).not.toContain(secret);
+    }
+  }
+  expect(snapshot()).toEqual(before);
 });
 
 test("invalid selections, revisions and task keys fail strict preview and save without any writes", async () => {

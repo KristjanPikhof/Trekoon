@@ -36,6 +36,9 @@ test("blank input, invalid options and extra arguments fail before initializing 
     ["create", "title", "--title", "twice"], ["create", "title", "--description"], ["create", "title", "--request-id", " "],
     ["list", "extra"], ["list", "--status", "todo"], ["list", "--status", "open", "--status", "planned"],
     ["show"], ["show", "id", "extra"], ["edit", "id"], ["edit", "id", "--title", "\t"],
+    ["edit", "id", "--description"], ["edit", "id", "--description", ""], ["edit", "id", "--clear-description", "yes"],
+    ["edit", "id", "--clear-description", "--description", "new"], ["edit", "id", "--description", "new", "--clear-description"],
+    ["edit", "id", "--clear-description", "--clear-description"], ["edit", "id", "--clear-description", "--revision"],
     ["comment", "id", "--text", " \n"], ["comment", "id", "--text", "a", "--text", "b"],
     ["archive"], ["archive", "id", "--revision", "0"], ["archive", "id", "--revision", "1.5"],
   ]) {
@@ -43,11 +46,25 @@ test("blank input, invalid options and extra arguments fail before initializing 
   }
   for (const args of [
     ["create", "title", "--status", "planned"], ["edit", "id", "--status", "archived"],
+    ["create", "title", "--clear-description"],
     ["comment", "id", "--text", "hello", "--author", "lead"], ["list", "--statu", "planned"],
   ]) {
     expect((await idea(...args)).error?.code).toBe("unknown_option");
   }
   expect(existsSync(join(cwd, ".trekoon"))).toBeFalse();
+});
+
+test("idea edit --clear-description preserves the title and discussion and checks the revision", async () => {
+  const { idea, capture } = fixture();
+  const { id, title } = await capture(openIdea.title, "--description", "Old description");
+  const posted = await idea("comment", id, "--text", ideaComment.text);
+  const stale = await idea("edit", id, "--clear-description", "--revision", "1");
+  expect(stale.error?.code).toBe("precondition_failed");
+  const cleared = await idea("edit", id, "--clear-description", "--revision", "2", "--json");
+  expect(cleared.data).toMatchObject({ idea: { id, title, description: "", revision: 3 } });
+  const shown = await idea("show", id);
+  expect(shown.data).toMatchObject({ idea: { id, title, description: "", comments: [(posted.data as { comment: unknown }).comment] } });
+  expect(shown.human).not.toContain("Old description");
 });
 
 test("title-only capture, edits, comments and archive leave task readiness and epic counts unchanged", async () => {
