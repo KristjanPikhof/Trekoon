@@ -24,6 +24,11 @@ function sensitiveCriterion(id: string): boolean {
   return redactSensitive(sample, "prose") !== sample;
 }
 
+// A verified verdict repeats the checks as free text, losing the boundaries of multi-line findings.
+export function publicCheckReason(reason: string, checks: unknown): string {
+  return checks && Object.keys(checks).some(sensitiveCriterion) ? "REDACTED" : publicBoardText(reason);
+}
+
 function redactFinding(text: string, reference: boolean): string {
   if (text === "[local file]") return text;
   if (reference && (/^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(text) ||
@@ -35,9 +40,7 @@ function redactFinding(text: string, reference: boolean): string {
 // instead of merging unrelated criteria under the same redacted key.
 export function publicBoardField(this: { checks?: unknown } | void, key: string, value: unknown): unknown {
   if (typeof value === "string") {
-    // A verified verdict repeats the checks as free text, losing the boundaries of multi-line findings.
-    if (key === "reason" && this?.checks && Object.keys(this.checks).some(sensitiveCriterion)) return "REDACTED";
-    return publicBoardText(value);
+    return key === "reason" ? publicCheckReason(value, this?.checks) : publicBoardText(value);
   }
   if (!value || typeof value !== "object" || Array.isArray(value) || !["checks", "evidence", "proof"].includes(key)) return value;
   if (this && criterionMaps.has(this)) return value;

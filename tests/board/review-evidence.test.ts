@@ -12,13 +12,28 @@ import { readEvidenceFile, snapshotFile } from "../../src/pilot/artifact-file";
 import { loadPilot } from "../../src/pilot/workflow";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { openFixture } from "../pilot/fixture";
-import { openWorksheetFixture } from "./worksheet-fixture";
+import { openWorksheetFixture, worksheetPlan } from "./worksheet-fixture";
 
 function client(f: ReturnType<typeof openFixture>) {
   const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture" });
   return (path: string, authorized = true) => handle(new Request("http://board.test" + path, {
     headers: authorized ? { authorization: "Bearer fixture" } : {},
   }));
+}
+
+async function snapshotResponses(f: ReturnType<typeof openFixture>): Promise<string[]> {
+  const eventBus = createBoardEventBus();
+  try {
+    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture", eventBus });
+    const get = (path: string) => handle(new Request("http://board.test" + path, { headers: { cookie: "trekoon_board_session=fixture" } }));
+    const reader = (await get("/api/snapshot/stream")).body!.getReader();
+    try {
+      const frame = async () => new TextDecoder().decode((await reader.read()).value);
+      const initial = await frame();
+      eventBus.publishSnapshotDelta(buildBoardSnapshotDelta(new TrackerDomain(f.db), { epicIds: [f.id] }));
+      return [initial, await frame(), await (await get("/api/snapshot")).text()];
+    } finally { await reader.cancel(); }
+  } finally { eventBus.close(); }
 }
 
 test("an attachment is bound to the task, submission and verified bytes, including historical downloads", async () => {
@@ -174,12 +189,43 @@ test("a verification return publishes one finding and no duplicate feedback arra
     expect(task.feedbackHistory).toEqual([]);
     expect(task.feedback).toEqual([]);
     expect(task.submissionVerdict.decision).toBe("return");
+    expect(snapshot.epics[0].progress.tasks[worker.taskId!].reason).toBe("contract: " + fix);
+  } finally { f.close(); }
+});
+
+test("a verified return masks sensitive multiline fixes in progress and retains ordinary checks", async () => {
+  const plan = structuredClone(worksheetPlan);
+  for (const id of ["token", "cookie"]) {
+    plan.pilot.tasks.source!.criteria.push({ id, outcome: "The session is valid.", proof: "Check renewal." });
+  }
+  const f = openWorksheetFixture({ plan });
+  try {
+    const task = "source";
+    const worker = f.worker(task);
+    f.call(worker, "claim");
+    const ref = String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary: "Chose a set.",
+      evidence: { result: "note: Compared sets.", token: "note: Checked renewal.", cookie: "note: Checked expiry." },
+    } }).submission);
+    const fix = "Retry with a larger set.";
+    const checks = { result: { fix }, token: { fix: "note: PRIVATE secret body" }, cookie: { fix: "note:PRIVATE\nPRIVATE next line" } };
+    f.call(f.lead, "verify", { task, ref, input: { submissionId: ref, checks } });
+    const get = client(f);
+    const base = "/api/epics/" + f.id;
+    const snapshots = await snapshotResponses(f);
+    for (const text of [...snapshots, await (await get(base + "/conversation")).text(),
+      await (await get(base + "/tasks/" + worker.taskId + "/reviews")).text()]) {
+      expect(text).not.toContain("PRIVATE");
+      expect(text).toContain(fix);
+    }
+    const epic = JSON.parse(snapshots[2]!).data.snapshot.epics.find((e: { id: string }) => e.id === f.id);
+    expect(epic.progress.tasks[f.ids.source]).toMatchObject({ state: "returned", reason: "REDACTED" });
+    expect(loadPilot(f.db, f.id)!.state.tasks[f.ids.source]!.verdicts[0]!.checks).toEqual(checks);
   } finally { f.close(); }
 });
 
 test("sensitive proof notes stay private in snapshots, stream frames and review details", async () => {
   const f = openWorksheetFixture();
-  const eventBus = createBoardEventBus();
   try {
     f.advanceTo("closed");
     const state = loadPilot(f.db, f.id)!.state;
@@ -193,19 +239,12 @@ test("sensitive proof notes stay private in snapshots, stream frames and review 
     Object.assign(evidence, notes);
     Object.assign(state.featureProof!, notes);
     withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=? WHERE epic_id=?").run(JSON.stringify(state), f.id));
-    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture", eventBus });
-    const get = (path: string) => handle(new Request("http://board.test" + path, { headers: { cookie: "trekoon_board_session=fixture" } }));
-    const reader = (await get("/api/snapshot/stream")).body!.getReader();
-    try {
-      const frame = async () => new TextDecoder().decode((await reader.read()).value);
-      const initial = await frame();
-      eventBus.publishSnapshotDelta(buildBoardSnapshotDelta(new TrackerDomain(f.db), { epicIds: [f.id] }));
-      for (const text of [initial, await frame(), await (await get("/api/snapshot")).text()]) {
-        expect(text).not.toContain("PRIVATE");
-        expect(text).toContain('"token":{"pass":"note: REDACTED"}');
-        for (const id of Object.keys(notes)) expect(text.split(`"${id}":"note: REDACTED"`)).toHaveLength(3);
-      }
-    } finally { await reader.cancel(); }
+    for (const text of await snapshotResponses(f)) {
+      expect(text).not.toContain("PRIVATE");
+      expect(text).toContain('"token":{"pass":"note: REDACTED"}');
+      for (const id of Object.keys(notes)) expect(text.split(`"${id}":"note: REDACTED"`)).toHaveLength(3);
+    }
+    const get = client(f);
     const base = "/api/epics/" + f.id;
     const activity = await (await get(base + "/conversation")).text();
     expect(activity).not.toContain("PRIVATE");
@@ -216,7 +255,7 @@ test("sensitive proof notes stay private in snapshots, stream frames and review 
       for (const id of Object.keys(notes)) expect(text).toContain(`"${id}":{"label":"REDACTED"`);
     }
     expect(loadPilot(f.db, f.id)!.state).toEqual(state);
-  } finally { eventBus.close(); f.close(); }
+  } finally { f.close(); }
 });
 
 test("sensitive IDs preserve verified file labels and public proof references", async () => {
