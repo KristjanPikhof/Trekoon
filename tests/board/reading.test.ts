@@ -141,6 +141,7 @@ test.each([200, 80])("rotation restores a hidden paragraph in a %ipx pane withou
     querySelectorAll: () => [paragraph], querySelector: () => paragraph,
   };
   const parts: Record<string, object> = {
+    "#task-previous": { dataset: {} }, "#task-next": { dataset: {} },
     ".task-story": story, ".task-split": { dataset: {}, querySelector: () => null }, ".task-content": { querySelector: () => null },
   };
   const globals = {

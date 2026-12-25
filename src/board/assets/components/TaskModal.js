@@ -2,37 +2,21 @@ import { rememberControl } from "../runtime/control-focus.js";
 import { rememberParagraph } from "../runtime/reading.js";
 import { taskPosition } from "../state/task-groups.js";
 import { preserveFormState, preserveDetailsState, restoreSelection } from "./Component.js";
+import { detailToolbar, showDetailPane, updateDetailToolbar } from "./DetailToolbar.js";
 import { frameIcon } from "./FrameIcon.js";
-import { renderTaskSurface, taskBadge } from "./Inspector.js";
+import { renderTaskSurface } from "./Inspector.js";
 import { renderPilotTask } from "./PilotReview.js";
 import { createReviewReader } from "./ReviewedDetail.js";
-import { detailNavigation, escapeHtml } from "./helpers.js";
+import { detailNavigation } from "./helpers.js";
 
 export function taskNavigation(task, visibleTasks) {
   return detailNavigation(task, visibleTasks, "Task");
 }
 
-function toolbar(task, epic, { previous, next }) {
-  function arrow(id, label, icon) {
-    return `<button type="button" id="task-${icon}" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
-  }
-  return `${arrow(previous, "Previous", "previous")}${arrow(next, "Next", "next")}
-    <span class="task-trail">${frameIcon("layers")}<strong>${escapeHtml(epic.title)}</strong><span>/</span>
-      <span class="detail-title">${escapeHtml(task.title)}</span></span>`;
-}
-
 function shell() {
   return `<div class="board-task-modal-backdrop" data-close-task>
     <section class="board-task-modal" role="dialog" aria-modal="true" aria-labelledby="board-task-modal-title" data-overlay-root tabindex="-1">
-      <header class="task-modal-toolbar"><div class="task-navigation">
-        <div class="task-arrows"></div><span role="status" aria-atomic="true"></span>
-      </div>
-        <button type="button" data-overlay-initial-focus data-close-task aria-label="Close task">${frameIcon("close")}</button>
-      </header>
-      <nav class="task-tabs" aria-label="Task panes">
-        <button type="button" data-task-pane="detail" aria-pressed="true">Details</button>
-        <button type="button" data-task-pane="activity" aria-pressed="false">Activity</button>
-      </nav>
+      ${detailToolbar("task")}
       <div class="task-split">
         <section class="task-story" aria-label="Task details">
           <div class="task-content"></div>
@@ -48,7 +32,7 @@ function shell() {
 export function createTaskModal() {
   const drafts = new Map();
   const reviews = createReviewReader(() => render(props));
-  let container, story, body, props, markup, navigation, pendingJump, hiddenPlace;
+  let container, story, body, props, markup, pendingJump, hiddenPlace;
 
   // Rotating a phone can reveal both panes without a tab click.
   const hiddenPane = new ResizeObserver(([entry]) => {
@@ -67,12 +51,9 @@ export function createTaskModal() {
     const restore = hiddenPlace;
     hiddenPlace = !reset && outgoing ? rememberParagraph(outgoing) : null;
     hiddenPane.disconnect();
-    split.dataset.pane = name;
+    showDetailPane(container, "task", name);
     if (hiddenPlace) hiddenPane.observe(outgoing);
     if (!reset) restore?.();
-    for (const button of container.querySelectorAll("[data-task-pane]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.taskPane === name));
-    }
   }
 
   function jump() {
@@ -119,15 +100,9 @@ export function createTaskModal() {
     props = next;
     const { status: state } = taskPosition(epic, task, review);
     const neighbors = taskNavigation(task, next.visibleTasks);
-    const bar = toolbar(task, epic, neighbors);
     const active = document.activeElement;
     const restore = !changed && container.contains(active) && rememberControl(active);
-    if (navigation !== bar) {
-      container.querySelector(".task-arrows").innerHTML = bar;
-      navigation = bar;
-    }
-    const status = container.querySelector(".task-navigation [role=status]");
-    if (status.firstElementChild?.dataset.state !== state) status.innerHTML = taskBadge(state);
+    updateDetailToolbar(container, "task", neighbors, { group: epic.title, title: task.title, state });
 
     const draft = drafts.get(task.id);
     const result = reviews.read(next.api, epic.id, review);
@@ -151,7 +126,7 @@ export function createTaskModal() {
       markup = html;
       if (restorePosition) restorePosition();
     }
-    if (restore && !active.isConnected) {
+    if (restore && (!active.isConnected || active.disabled)) {
       const target = restore() || (active.href && [...body.querySelectorAll("a[href]")].find(link => link.href === active.href));
       (target && !target.disabled ? target : container.querySelector("[data-overlay-initial-focus]")).focus({ preventScroll: true });
     }
@@ -167,7 +142,7 @@ export function createTaskModal() {
         reviews.reset();
         hiddenPane.disconnect();
         container.replaceChildren();
-        props = body = story = markup = navigation = pendingJump = hiddenPlace = null;
+        props = body = story = markup = pendingJump = hiddenPlace = null;
       }
     },
     get threadParent() { return container.querySelector(".task-conversation"); },

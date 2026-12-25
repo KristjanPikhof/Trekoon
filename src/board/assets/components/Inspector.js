@@ -206,6 +206,10 @@ export function taskBadge(state, label = STATUS[state] || state) {
   return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(label)}</span>`;
 }
 
+export function detailRow(icon, label, html) {
+  return `<div><dt>${frameIcon(icon)}${label}</dt><dd>${html}</dd></div>`;
+}
+
 export function workBrief(description) {
   const sections = [];
   let current;
@@ -231,15 +235,14 @@ export function workBrief(description) {
 function introduction(task, epic, state, position, review) {
   const progress = epic.progress?.tasks[task.id];
   const owner = progress ? progress.owner : task.owner;
-  const row = (icon, label, html) => `<div><dt>${frameIcon(icon)}${label}</dt><dd>${html}</dd></div>`;
   const description = task.description || review?.outcome;
   return `<div class="task-index">${frameIcon("task")} ${escapeHtml(position)}</div>
     <h2 id="board-task-modal-title" tabindex="-1">${escapeHtml(task.title)}</h2>
     <dl class="task-meta">
-      ${row("status", "Status", taskBadge(state))}
-      ${row("person", "Assignee", owner ? escapeHtml(owner) : "Unassigned")}
-      ${row("clock", "Updated", timestamp(progress?.updatedAt || task.updatedAt))}
-      ${review?.review?.reviewer ? row("person", "Reviewer", escapeHtml(review.review.reviewer)) : ""}
+      ${detailRow("status", "Status", taskBadge(state))}
+      ${detailRow("person", "Assignee", owner ? escapeHtml(owner) : "Unassigned")}
+      ${detailRow("clock", "Updated", timestamp(progress?.updatedAt || task.updatedAt))}
+      ${review?.review?.reviewer ? detailRow("person", "Reviewer", escapeHtml(review.review.reviewer)) : ""}
     </dl>
     ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${workBrief(description)}</section>` : ""}`;
 }

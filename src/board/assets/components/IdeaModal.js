@@ -3,8 +3,9 @@ import { ideaChanges, IDEA_STATUSES, textareaValue } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { renderIdeaComments } from "./ConversationFeed.js";
 import { composerSubmitLabel, readDraft, saveDraft } from "./ConversationThread.js";
+import { detailToolbar, showDetailPane, updateDetailToolbar } from "./DetailToolbar.js";
 import { frameIcon } from "./FrameIcon.js";
-import { taskBadge, workBrief } from "./Inspector.js";
+import { detailRow, taskBadge, workBrief } from "./Inspector.js";
 import { detailNavigation, escapeHtml, renderCopyIcon, timestamp } from "./helpers.js";
 
 export { renderIdeaComments };
@@ -20,11 +21,11 @@ export function renderIdeaDetails({ idea, snapshot, position = "Idea", descripti
   return `<div class="task-index">${frameIcon("idea")} ${escapeHtml(position)}</div>
     <h2>${escapeHtml(idea.title)}</h2>
     <dl class="task-meta">
-      <div><dt>${frameIcon("status")}Status</dt><dd>${taskBadge(idea.status, IDEA_STATUSES[idea.status])}</dd></div>
-      <div><dt>${frameIcon("clock")}Created</dt><dd>${timestamp(idea.createdAt)}</dd></div>
-      <div><dt>${frameIcon("clock")}Updated</dt><dd>${timestamp(idea.updatedAt)}</dd></div>
-      ${idea.status === "planned" ? `<div><dt>${frameIcon("layers")}Epic</dt><dd>${link(epic)}</dd></div>
-        <div><dt>${frameIcon("task")}Tasks</dt><dd>${idea.taskIds.map(id => `<div>${link(tasks?.get(id), true)}</div>`).join("")}</dd></div>` : ""}
+      ${detailRow("status", "Status", taskBadge(idea.status, IDEA_STATUSES[idea.status]))}
+      ${detailRow("clock", "Created", timestamp(idea.createdAt))}
+      ${detailRow("clock", "Updated", timestamp(idea.updatedAt))}
+      ${idea.status === "planned" ? detailRow("layers", "Epic", link(epic)) +
+        detailRow("task", "Tasks", idea.taskIds.map(id => `<div>${link(tasks?.get(id), true)}</div>`).join("")) : ""}
     </dl>
     ${description?.trim() ? `<section class="detail-brief" aria-label="Description">${workBrief(description)}</section>` : ""}`;
 }
@@ -32,19 +33,7 @@ export function renderIdeaDetails({ idea, snapshot, position = "Idea", descripti
 function shell() {
   return `<div class="board-task-modal-backdrop" data-close-idea>
     <section class="board-task-modal idea-modal" role="dialog" aria-modal="true" aria-labelledby="idea-heading" data-overlay-root tabindex="-1">
-      <header class="task-modal-toolbar">
-        <div class="task-navigation">
-          <button type="button" id="idea-previous" aria-label="Previous idea" disabled>${frameIcon("previous")}</button>
-          <button type="button" id="idea-next" aria-label="Next idea" disabled>${frameIcon("next")}</button>
-          <span class="task-trail">${frameIcon("idea")}<strong>Ideas</strong><span>/</span><span class="detail-title" id="idea-heading"></span></span>
-          <span role="status" aria-atomic="true"></span>
-        </div>
-        <button type="button" data-close-idea data-overlay-initial-focus aria-label="Close idea">${frameIcon("close")}</button>
-      </header>
-      <nav class="task-tabs" aria-label="Idea panes">
-        <button type="button" data-idea-pane="detail" aria-pressed="true">Details</button>
-        <button type="button" data-idea-pane="activity" aria-pressed="false">Comments <span class="thread-count"></span></button>
-      </nav>
+      ${detailToolbar("idea")}
       <p class="thread-load" role="status"><span></span> <button type="button" data-refresh-idea hidden>Try again</button></p>
       <span class="sr-only" role="status" data-idea-announcement></span>
       <div class="task-split" data-pane="detail">
@@ -220,16 +209,10 @@ export function createIdeaModal(actions) {
       idea = next;
       const focused = host.ownerDocument.activeElement;
       const inside = host.contains(focused);
-      find("#idea-heading").textContent = idea.title;
       const navigation = detailNavigation(idea, state.visibleIdeas, "Idea");
-      for (const direction of ["previous", "next"]) {
-        const arrow = find(`#idea-${direction}`);
-        arrow.disabled = !navigation[direction];
-        if (arrow.disabled) delete arrow.dataset.openIdea;
-        else arrow.dataset.openIdea = navigation[direction];
-      }
-      const status = find(".task-navigation [role=status]");
-      if (status.firstElementChild?.dataset.state !== idea.status) status.innerHTML = taskBadge(idea.status, IDEA_STATUSES[idea.status]);
+      updateDetailToolbar(host, "idea", navigation, {
+        group: "Ideas", title: idea.title, state: idea.status, label: IDEA_STATUSES[idea.status],
+      });
       find(".thread-route").textContent = `Comment on idea “${idea.title}”`;
       const load = find(".thread-load");
       load.hidden = !state.ideaThreadError && Boolean(state.ideaThread || thread);
@@ -257,11 +240,8 @@ export function createIdeaModal(actions) {
       }
     },
     pane(name) {
-      find(".task-split").dataset.pane = name;
+      showDetailPane(host, "idea", name);
       scrollToLatest();
-      for (const button of host.querySelectorAll("[data-idea-pane]")) {
-        button.setAttribute("aria-pressed", String(button.dataset.ideaPane === name));
-      }
     },
     edit() {
       if (!thread || thread.revision !== idea.revision || idea.status !== "open") return;
