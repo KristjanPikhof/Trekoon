@@ -101,9 +101,14 @@ function deriveCounts(tasks) {
  * Normalize a raw board snapshot into the canonical shape with search text,
  * dependency cross-references, and epic counts.
  * @param {object} rawSnapshot
+ * @param {object} [previous] Last normalized snapshot when merging a delta.
  * @returns {object}
  */
-export function normalizeSnapshot(rawSnapshot) {
+export function normalizeSnapshot(rawSnapshot, previous) {
+  // An idea-only delta leaves the normalized work graph intact.
+  if (previous && ["epics", "tasks", "subtasks", "dependencies"].every(key => rawSnapshot[key] === previous[key])) {
+    return { ...previous, generatedAt: rawSnapshot.generatedAt, ideas: normalizeIdeas(rawSnapshot.ideas) };
+  }
   const rawEpics = normalizeArray(rawSnapshot?.epics);
   const rawTasks = normalizeArray(rawSnapshot?.tasks);
   const rawSubtasks = normalizeArray(rawSnapshot?.subtasks);
@@ -311,6 +316,7 @@ function isOlderRecord(current, incoming) {
 }
 
 function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
+  if (!incomingRecords.length && !deletedIds.length) return existingRecords;
   const deletedIdSet = new Set(deletedIds);
   const nextRecords = existingRecords.filter((record) => !deletedIdSet.has(record.id));
   const indexById = new Map(nextRecords.map((record, index) => [record.id, index]));
@@ -336,10 +342,10 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
 
 // A reconnect can deliver a snapshot captured before a mutation reply. Keep
 // newer rows individually so unrelated changes in that frame still land.
-export function replaceIdeas(snapshot, incoming) {
+export function replaceIdeas(snapshot, incoming, latestFrame) {
   if (!Array.isArray(incoming.ideas)) return snapshot.ideas;
   const ids = new Set(incoming.ideas.map(getId));
-  const olderOrTied = incoming.generatedAt != null && incoming.generatedAt <= snapshot.generatedAt;
+  const olderOrTied = incoming.generatedAt != null && incoming.generatedAt <= latestFrame;
   const previous = olderOrTied ? snapshot.ideas : snapshot.ideas.filter(idea => ids.has(idea.id));
   return mergeRecordsById(previous, incoming.ideas);
 }

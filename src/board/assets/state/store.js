@@ -276,6 +276,7 @@ function reconcileBoardState(state) {
  */
 export function createStore(initialSnapshot) {
   const snapshot = normalizeSnapshot(initialSnapshot);
+  let latestFrame = snapshot.generatedAt ?? 0;
   const storageKey = snapshot.repositoryId ? STATE_STORAGE_KEY + ":" + snapshot.repositoryId : STATE_STORAGE_KEY;
   const storedState = readStoredState(storageKey);
   const savedSidebar = storedState?.sidebar;
@@ -406,10 +407,10 @@ export function createStore(initialSnapshot) {
   syncState();
 
   function setSnapshot(next) {
-    // Keep the latest observed timestamp for reconnect membership checks, even
-    // when an older response carries a useful update for another record.
-    const generatedAt = state.snapshot.generatedAt > next.generatedAt ? state.snapshot.generatedAt : next.generatedAt;
-    state.snapshot = normalizeSnapshot({ ...next, repositoryId: snapshot.repositoryId, generatedAt });
+    // Reconnect membership needs the newest timestamp. Visits need the actual
+    // frame timestamp to distinguish delayed readiness updates.
+    latestFrame = Math.max(latestFrame, next.generatedAt ?? 0);
+    state.snapshot = normalizeSnapshot({ ...next, repositoryId: snapshot.repositoryId }, state.snapshot);
     if (state.selectedIdeaIds.size) {
       const open = new Set(state.snapshot.ideas.filter(idea => idea.status === "open").map(idea => idea.id));
       const remaining = new Set([...state.selectedIdeaIds].filter(id => open.has(id)));
@@ -478,7 +479,7 @@ export function createStore(initialSnapshot) {
       if (nextRawSnapshot.repositoryId && nextRawSnapshot.repositoryId !== snapshot.repositoryId) return;
       // A reconnect is also a chance to retry a failed discussion read.
       state.ideaThreadError = null;
-      setSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot) });
+      setSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot, latestFrame) });
     },
 
     applySnapshotDelta(delta) {

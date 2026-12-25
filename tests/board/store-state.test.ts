@@ -137,6 +137,24 @@ describe("board state store reconciliation", () => {
     expect(model.getTaskById("other")).toBeTruthy();
   });
 
+  test("idea reconnect ordering cannot make a late readiness change look new", () => {
+    const records = (generatedAt: number, isReady: boolean) => ({
+      generatedAt,
+      epics: [{ id: "e", progress: { phase: "current", tasks: { t: { activityVersion: 1, isReady } } } }],
+      tasks: [{ id: "t", epicId: "e", version: 1 }],
+    });
+    const model = createStore(records(200, true));
+    const tasks = model.store.snapshot.tasks;
+    model.applySnapshotDelta({ generatedAt: 300, ideas: [{ id: "note", revision: 1, status: "open" }] });
+    expect(model.store.snapshot.tasks).toBe(tasks);
+    model.applySnapshotDelta(records(100, false));
+    expect(model.getBoardState().changedTaskIds.size).toBe(0);
+    model.replaceSnapshot({ ...records(250, true), ideas: [] });
+    expect(model.getIdeaById("note")).toBeTruthy();
+    model.replaceSnapshot({ ...records(310, true), ideas: [] });
+    expect(model.getIdeaById("note")).toBeNull();
+  });
+
   test("duplicate, stale and cross-repository updates do not erase or spread markers", () => {
     globalThis.localStorage = createMockStorage() as Storage;
     const snapshot = (repositoryId: string, version: number) => ({
