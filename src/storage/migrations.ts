@@ -368,6 +368,8 @@ function migrateBoardIdempotencyState(db: Database): void {
 interface Migration {
   readonly version: number;
   readonly name: string;
+  /** A row means rolling back would discard data or remove a required guard. */
+  readonly rollbackBlockedBy?: string;
   up(db: Database): void;
   down(db: Database): void;
 }
@@ -397,6 +399,8 @@ export interface RollbackSummary {
   readonly rolledBack: number;
   readonly rolledBackMigrations: readonly string[];
 }
+
+const HAS_PILOT_EPICS = "SELECT 1 FROM pilot_epics LIMIT 1";
 
 const MIGRATIONS: readonly Migration[] = [
   {
@@ -617,10 +621,8 @@ const MIGRATIONS: readonly Migration[] = [
         for (const statement of PILOT_GUARD_STATEMENTS) db.exec(statement);
       }
     },
+    rollbackBlockedBy: HAS_PILOT_EPICS,
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
-        throw migrationDownUnsupported("0014_pilot_epics", 14);
-      }
       for (const statement of PILOT_GUARD_DOWN_STATEMENTS) db.exec(statement);
       db.exec("DROP TABLE pilot_epics;");
     },
@@ -650,10 +652,8 @@ const MIGRATIONS: readonly Migration[] = [
         event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
       );`);
     },
+    rollbackBlockedBy: "SELECT 1 FROM conversation_messages LIMIT 1",
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM conversation_messages LIMIT 1").get()) {
-        throw migrationDownUnsupported("0015_epic_conversation", 15);
-      }
       db.exec("DROP TABLE conversation_applied_events; DROP TABLE conversation_messages;");
     },
   },
@@ -670,10 +670,8 @@ const MIGRATIONS: readonly Migration[] = [
         WHEN NEW.protocol IS NOT 2
         BEGIN SELECT RAISE(ABORT, 'Upgrade the Trekoon CLI and skill for explicit review decisions.'); END;`);
     },
+    rollbackBlockedBy: HAS_PILOT_EPICS,
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
-        throw migrationDownUnsupported("0016_explicit_review_writer", 16);
-      }
       db.exec("DROP TRIGGER require_explicit_review_writer; ALTER TABLE pilot_write_scope DROP COLUMN protocol;");
     },
   },
@@ -722,10 +720,8 @@ const MIGRATIONS: readonly Migration[] = [
         event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
       );`);
     },
+    rollbackBlockedBy: "SELECT 1 FROM ideas LIMIT 1",
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM ideas LIMIT 1").get()) {
-        throw migrationDownUnsupported("0017_repository_ideas", 17);
-      }
       db.exec(`DROP TABLE idea_applied_events; DROP TABLE idea_tasks;
         DROP INDEX uniq_tasks_id_epic; DROP TABLE idea_comments; DROP TABLE ideas;`);
     },
@@ -739,10 +735,8 @@ const MIGRATIONS: readonly Migration[] = [
         WHEN (OLD.plan -> '$.ideas') IS NOT NULL AND (NEW.plan -> '$.ideas') IS NOT (OLD.plan -> '$.ideas')
         BEGIN SELECT RAISE(ABORT, 'Upgrade Trekoon to preserve the original idea sources when amending this plan.'); END;`);
     },
+    rollbackBlockedBy: "SELECT 1 FROM pilot_epics WHERE (plan -> '$.ideas') IS NOT NULL LIMIT 1",
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM pilot_epics WHERE (plan -> '$.ideas') IS NOT NULL LIMIT 1").get()) {
-        throw migrationDownUnsupported("0018_preserve_plan_ideas", 18);
-      }
       db.exec("DROP TRIGGER preserve_plan_ideas;");
     },
   },
@@ -1285,6 +1279,9 @@ export function rollbackDatabase(db: Database, targetVersion: number): RollbackS
 
     for (const row of appliedDescending) {
       const migration: Migration = migrationForVersion(row.version);
+      if (migration.rollbackBlockedBy && db.query(migration.rollbackBlockedBy).get()) {
+        throw migrationDownUnsupported(migration.name, migration.version);
+      }
       migration.down(db);
       db.query("DELETE FROM schema_migrations WHERE version = ?;").run(row.version);
       rolledBackMigrations.push(migration.name);
