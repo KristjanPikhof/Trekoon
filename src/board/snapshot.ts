@@ -275,6 +275,10 @@ function mapSnapshotEpic(
 export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): Record<string, unknown> & {
   ideas: BoardIdeaSummary[];
 } {
+  return domain.readTransaction(() => readSnapshotDelta(domain, selection));
+}
+
+function readSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection) {
   const requestedTaskIds = new Set(selection.taskIds ?? []);
   const requestedSubtaskIds = new Set(selection.subtaskIds ?? []);
   const requestedDependencyIds = new Set(selection.dependencyIds ?? []);
@@ -353,6 +357,10 @@ function mapSnapshotRecords(
 }
 
 export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
+  return domain.readTransaction(() => readSnapshot(domain));
+}
+
+function readSnapshot(domain: TrackerDomain): BoardSnapshot {
   const epics = domain.listEpics();
   const tasks = domain.listTasks();
   const subtasks = domain.listSubtasks();

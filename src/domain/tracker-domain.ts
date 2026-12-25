@@ -259,6 +259,11 @@ export class TrackerDomain {
     this.#db = db;
   }
 
+  /** Keep related reads on one SQLite snapshot while another connection writes. */
+  readTransaction<T>(read: () => T): T {
+    return this.#db.transaction(read)();
+  }
+
   repositoryId(): string {
     // Worktrees share this file. Never send its local path to a browser.
     return createHash("sha256").update(this.#db.filename).digest("hex");

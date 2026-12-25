@@ -4,7 +4,7 @@ import { createBoardEventBus, type BoardDeltaEvent } from "../../src/board/event
 import { createBoardApiHandler } from "../../src/board/routes";
 import { buildBoardSnapshot, buildBoardSnapshotDelta, ideaSummary } from "../../src/board/snapshot";
 import { startWalWatcher } from "../../src/board/wal-watcher";
-import { createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea } from "../../src/domain/ideas";
+import { archiveIdea, createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea } from "../../src/domain/ideas";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { openIdeasFixture } from "./ideas-fixture";
@@ -51,6 +51,63 @@ test("zero epics: snapshots, targeted deltas and lists have summaries only, with
   expect(stale.status).toBe(409);
   expect((await stale.json()).error.details.snapshotDelta.ideas).toEqual([ideaSummary(linked)]);
   expect(buildBoardSnapshot(domain).ideas).toContainEqual(ideaSummary(linked));
+});
+
+test("a peer import cannot split a planned idea from its tasks in the initial snapshot", () => {
+  const f = board();
+  class ConcurrentReader extends TrackerDomain {
+    override listIdeas() {
+      f.plan(f.peer);
+      return super.listIdeas();
+    }
+  }
+  const during = buildBoardSnapshot(new ConcurrentReader(f.db));
+  expect(during.epics).toEqual([]);
+  expect(during.ideas).toContainEqual(ideaSummary(f.filters));
+  const after = buildBoardSnapshot(new TrackerDomain(f.db));
+  expect(after.ideas.find(row => row.id === f.filters.id)).toMatchObject({ status: "planned", epicId: after.epics[0]!.id });
+  expect(after.tasks).toHaveLength(2);
+});
+
+test("a tab from a different repository cannot submit drafts even with a valid session", async () => {
+  const f = board();
+  for (const [path, method, body] of [
+    ["ideas", "POST", { title: "Stray note" }],
+    [`ideas/${f.keyboard.id}`, "PATCH", { title: "Stray edit" }],
+    [`ideas/${f.keyboard.id}/comments`, "POST", { text: "Stray reply" }],
+  ] as const) {
+    const response = await f.handle(new Request(`http://board.test/api/${path}`, {
+      method, body: JSON.stringify(body), headers: {
+        cookie: "trekoon_board_session=fixture", "content-type": "application/json", "x-trekoon-repository-id": "another",
+        "x-trekoon-idempotency-key": "first", "if-match": "1",
+      },
+    }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("repository_mismatch");
+  }
+  expect(new TrackerDomain(f.peer).listIdeas()).toEqual([f.preview, f.keyboard, f.filters]);
+  expect(f.events).toHaveLength(0);
+});
+
+test("masked fields are protected individually and a rejected comment reports the closed summary", async () => {
+  const f = board();
+  const original = createIdea(f.peer, f.cwd, { title: "Details", description: "See /tmp/SECRET-MARKER\nOther text" });
+  const path = `ideas/${original.id}`;
+  const { idea } = (await (await f.get(path)).json()).data;
+  expect(idea.maskedFields).toEqual(["description"]);
+  expect(idea.description).toBe("See [local file]\nOther text");
+  const blocked = await f.write(path, "PATCH", { description: idea.description + "!" }, "1");
+  expect(blocked.status).toBe(400);
+  expect(await blocked.text()).not.toContain("SECRET-MARKER");
+  expect((await f.write(path, "PATCH", { title: "Renamed" }, "1")).ok).toBe(true);
+  expect(getIdea(f.peer, original.id)).toEqual({ ...original, title: "Renamed", revision: 2, updatedAt: expect.any(Number) });
+  const archived = archiveIdea(f.peer, f.cwd, original.id);
+  const rejected = await f.write(`${path}/comments`, "POST", { text: "Too late" }, "late");
+  expect(rejected.status).toBe(400);
+  expect((await rejected.json()).error).toMatchObject({ code: "invalid_state", details: {
+    snapshotDelta: { ideas: [ideaSummary(archived)] },
+  } });
+  expect(f.events).toHaveLength(1);
 });
 
 test("previews redact first, stop at one line and never split Unicode or leak the rest of the note", async () => {
