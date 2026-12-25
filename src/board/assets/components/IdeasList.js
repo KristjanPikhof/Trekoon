@@ -59,7 +59,6 @@ export function createIdeasList() {
     requestId = null;
     input.removeAttribute("aria-invalid");
     feedback.textContent = "";
-    send.disabled = false;
   }
 
   return {
@@ -93,21 +92,28 @@ export function createIdeasList() {
         input.focus();
         return;
       }
-      // Reuse the key on a manual retry. A later edit owns a different draft,
-      // even if its text happens to be identical to the one in flight.
+      // Keep this draft in the input until acknowledged. A second capture
+      // cannot hide a failure or displace its retry key.
       requestId ??= crypto.randomUUID();
       const submitted = requestId;
-      send.disabled = true;
+      input.focus();
+      input.readOnly = send.disabled = true;
+      feedback.textContent = "Saving…";
       actions.createIdea({ title }, {
         requestId,
         onSuccess() {
           if (submitted !== requestId) return;
+          input.readOnly = send.disabled = false;
           input.form.reset();
           edit();
           if (lastQuery || lastStatus !== "open") feedback.textContent = "Idea saved to Open.";
           else results.scrollTop = 0;
         },
-        onError() { if (submitted === requestId) send.disabled = false; },
+        onError() {
+          if (submitted !== requestId) return;
+          input.readOnly = send.disabled = false;
+          feedback.textContent = "Couldn’t confirm the save. Check the title and try again.";
+        },
       });
     },
     update({ visibleIdeas: ideas, ideaStatus, searchQuery, selectedIdeaIds, removedIdeaCount, ideaModalOpen }) {
@@ -128,7 +134,7 @@ export function createIdeasList() {
       else if (removedIdeaCount && inList) footer.firstElementChild.focus();
       else if (inFooter) {
         (footer.querySelector("[data-copy-idea-prompt]") || results.querySelector("[data-select-idea]") || input).focus();
-      }
+      } else if (inList) (results.querySelector("[data-open-idea]") || input).focus();
     },
     unmount() {
       rows.unmount();

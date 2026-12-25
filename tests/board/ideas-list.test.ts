@@ -14,7 +14,7 @@ function mount() {
   const results = { innerHTML: "", scrollTop: 0, contains: () => false };
   const footer = { innerHTML: "", contains: () => false };
   const input = {
-    value: "", focus: mock(), setAttribute: mock(), removeAttribute: mock(),
+    value: "", readOnly: false, focus: mock(), setAttribute: mock(), removeAttribute: mock(),
     form: { reset() { input.value = ""; } },
   };
   const feedback = { textContent: "" };
@@ -110,7 +110,7 @@ test("the selection count and lost ideas stay visible even when no checked rows 
   expect(footer.innerHTML).not.toMatch(/data-confirm-idea-selection|data-copy-idea-prompt/);
 });
 
-test("quick add validates, retries the same draft once per request and leaves later edits alone", () => {
+test("quick add keeps the title until acknowledgement and retries with the same key", () => {
   const { list, model, update, input, feedback, send } = mount();
   type Callbacks = { requestId: string; onSuccess(): void; onError(): void };
   const createIdea = mock((_input: { title: string }, _options: Callbacks) => {});
@@ -130,18 +130,27 @@ test("quick add validates, retries the same draft once per request and leaves la
   const [payload, pending] = createIdea.mock.calls[0]!;
   expect(payload).toEqual({ title: "New note" });
   expect(pending.requestId).toBeTruthy();
+  expect(input.focus).toHaveBeenCalledTimes(2);
+  expect(input.readOnly).toBe(true);
   pending.onError();
+  expect(input.readOnly).toBe(false);
   expect(send.disabled).toBe(false);
+  expect(feedback.textContent).toContain("try again");
   expect(input.value).toBe("  New note  ");
   submit();
   const retry = createIdea.mock.calls[1]![1];
   expect(retry.requestId).toBe(pending.requestId);
+  submit();
+  expect(createIdea).toHaveBeenCalledTimes(2);
+  retry.onSuccess();
+  expect(input.readOnly).toBe(false);
+  expect(input.value).toBe("");
   input.value = "Next note";
   list.edit();
   submit();
   const next = createIdea.mock.calls[2]![1];
   expect(next.requestId).not.toBe(retry.requestId);
-  retry.onSuccess();
+  pending.onSuccess(); // A late callback cannot clear a different capture.
   expect(input.value).toBe("Next note");
   expect(send.disabled).toBe(true);
   update({ ideaStatus: "archived", search: "query" });
