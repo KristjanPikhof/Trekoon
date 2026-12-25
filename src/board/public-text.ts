@@ -24,11 +24,6 @@ function sensitiveCriterion(id: string): boolean {
   return redactSensitive(sample, "prose") !== sample;
 }
 
-// A verified verdict repeats the checks as free text, losing the boundaries of multi-line findings.
-export function publicCheckReason(reason: string, checks: unknown): string {
-  return checks && Object.keys(checks).some(sensitiveCriterion) ? "REDACTED" : publicBoardText(reason);
-}
-
 function redactFinding(text: string, reference: boolean): string {
   if (text === "[local file]") return text;
   if (reference && (/^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(text) ||
@@ -36,11 +31,23 @@ function redactFinding(text: string, reference: boolean): string {
   return text.startsWith("note:") ? "note: REDACTED" : "REDACTED";
 }
 
+interface CheckContext {
+  checks?: unknown;
+  criterion?: string | null;
+}
+
+export function publicCheckReason(reason: string, context: CheckContext | void): string {
+  // A verified verdict repeats the checks as free text, losing the boundaries of multi-line findings.
+  if (context?.checks && Object.keys(context.checks).some(sensitiveCriterion)) return "REDACTED";
+  if (typeof context?.criterion === "string" && sensitiveCriterion(context.criterion)) return redactFinding(reason, false);
+  return publicBoardText(reason);
+}
+
 // JSON replacers see values, but never rewrite property names. Omit private IDs
 // instead of merging unrelated criteria under the same redacted key.
-export function publicBoardField(this: { checks?: unknown } | void, key: string, value: unknown): unknown {
+export function publicBoardField(this: CheckContext | void, key: string, value: unknown): unknown {
   if (typeof value === "string") {
-    return key === "reason" ? publicCheckReason(value, this?.checks) : publicBoardText(value);
+    return key === "reason" ? publicCheckReason(value, this) : publicBoardText(value);
   }
   if (!value || typeof value !== "object" || Array.isArray(value) || !["checks", "evidence", "proof"].includes(key)) return value;
   if (this && criterionMaps.has(this)) return value;

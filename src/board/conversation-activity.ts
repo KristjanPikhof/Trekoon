@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { publicPilotData } from "../io/public-text";
 import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS } from "../pilot/workflow";
+import { publicCheckReason } from "./public-text";
 
 const SUBMISSION_ACTIONS = new Set(["submit", "review", "accept", "return"]);
 
@@ -100,8 +101,10 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       reason = action === "submit" ? submission?.summary ?? null : parts.join(" ") || null;
       // Only split a recorded verdict. Free text can also contain lines that look like checks.
       const verdict = submission && verdicts.get(id!);
-      if (verdict?.checks && verdict.decision === action && verdict.reason === reason) {
-        const rows = Object.entries(verdict.checks)
+      if (verdict?.decision === action && verdict.reason === reason) {
+        // Return events carry no criterion label. Use the verdict before discarding that context.
+        reason = publicCheckReason(reason, verdict);
+        const rows = Object.entries(verdict.checks ?? {})
           .filter(([, check]) => action === "accept" || "fix" in check)
           .map(([key, check]) => [key, "fix" in check ? check.fix : check.pass]);
         if (rows.length) checks = Object.fromEntries(rows);

@@ -55,7 +55,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
   const reason = state === "reopened" ? pilot?.reopenReason
     : state === "returned" && pilot?.submissionVerdict?.decision === "return"
-      ? publicCheckReason(pilot.submissionVerdict.reason, pilot.submissionVerdict.checks)
+      ? publicCheckReason(pilot.submissionVerdict.reason, pilot.submissionVerdict)
     : state === "paused" ? holds[0]
     : holds[0] ?? pilot?.blockers[0];
   return {

@@ -9,6 +9,7 @@ import { createBoardApiHandler } from "../../src/board/routes";
 import { buildBoardSnapshotDelta } from "../../src/board/snapshot";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { readEvidenceFile, snapshotFile } from "../../src/pilot/artifact-file";
+import { readRole } from "../../src/pilot/role";
 import { loadPilot } from "../../src/pilot/workflow";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { openFixture } from "../pilot/fixture";
@@ -221,6 +222,38 @@ test("a verified return masks sensitive multiline fixes in progress and retains 
     const epic = JSON.parse(snapshots[2]!).data.snapshot.epics.find((e: { id: string }) => e.id === f.id);
     expect(epic.progress.tasks[f.ids.source]).toMatchObject({ state: "returned", reason: "REDACTED" });
     expect(loadPilot(f.db, f.id)!.state.tasks[f.ids.source]!.verdicts[0]!.checks).toEqual(checks);
+  } finally { f.close(); }
+});
+
+test("single-criterion review and return notes stay private without adding an Activity label", async () => {
+  const plan = structuredClone(worksheetPlan);
+  plan.pilot.tasks.source!.criteria[0]!.id = "token";
+  const f = openWorksheetFixture({ plan });
+  try {
+    const task = "source";
+    const worker = f.worker(task);
+    f.call(worker, "claim");
+    const ref = String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary: "Chose a set.", evidence: { token: "note: Compared sets." },
+    } }).submission);
+    const roleOut = join(f.cwd, "reviewer.role");
+    f.call(f.lead, "reviewer", { task, name: "Reader", roleOut });
+    const text = "note: PRIVATE secret body\nPRIVATE next line";
+    f.call(readRole(roleOut), "review", { ref, decision: "request-changes", criterion: "token", text });
+    const get = client(f);
+    const base = "/api/epics/" + f.id;
+    for (const action of ["review", "return"]) {
+      if (action === "return") f.call(f.lead, "return", { task, ref, criterion: "token", text });
+      const activity = await (await get(base + "/conversation")).text();
+      for (const body of [...await snapshotResponses(f), activity, await (await get(base + "/tasks/" + worker.taskId + "/reviews")).text()]) {
+        expect(body).not.toContain("PRIVATE");
+        expect(body).toContain('"reason":"note: REDACTED"');
+      }
+      const last = JSON.parse(activity).data.activity.at(-1);
+      expect(last.status).toBe(action);
+      expect(last.criterion).toBe(action === "review" ? "token" : undefined);
+    }
+    expect(loadPilot(f.db, f.id)!.state.tasks[f.ids.source]!.verdicts[0]!.reason).toBe(text);
   } finally { f.close(); }
 });
 
