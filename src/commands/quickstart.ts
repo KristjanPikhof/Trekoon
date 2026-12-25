@@ -2,6 +2,12 @@ import { okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 
 const BOOTSTRAP = ["trekoon --toon init", "trekoon --toon skills install"];
+const IDEAS = [
+  'trekoon --toon idea create "Remember board filters"',
+  "trekoon --toon idea list",
+  'trekoon --toon idea comment <idea-id> --text "Save filters per repository."',
+  "trekoon --toon idea show <idea-id>",
+];
 const PLAN = [
   "trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run",
   "trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary",
@@ -26,13 +32,22 @@ const QUICKSTART_TEXT = [
   ...BOOTSTRAP,
   "",
   "In agent chat",
+  "/trekoon create idea <title>    Save a note for later. No epic is created.",
+  "/trekoon brainstorm idea <id>   Discuss a change and decide whether to save it.",
+  "/trekoon plan idea <id>         Plan the selected idea and stop at the epic ID.",
   "/trekoon plan <goal>            Save the agreed outcome and acceptance criteria.",
   "/trekoon <epic-id>              Inspect progress and holds.",
   "/trekoon <epic-id> execute      Start or resume with the lead.",
   "",
-  "From the CLI",
+  "Save and discuss an idea from the CLI (use data.idea.id from create)",
+  ...IDEAS,
+  "In Ideas on the board, select one or more open ideas and paste the planning prompt into agent chat.",
+  "Only a saved plan links the discussions to tasks. Planned and archived ideas are read-only.",
+  "",
+  "Plan from the CLI",
   "Copy the JSON example from .agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
-  "Include its top-level pilot object. Check the dry-run criteria and holds before importing the same file.",
+  "Keep the top-level pilot object. For selected ideas, see .agents/skills/trekoon/reference/ideas.md.",
+  "Check the criteria and holds before importing the same file. Idea sources require current revisions and a ready plan.",
   ...PLAN,
   "Compare data.fingerprint. On mismatch, inspect the saved epic with trekoon --toon epic show <epic-id>.",
   "For an older epic, use epic show or epic export. To continue its work, plan a new reviewed epic.",
@@ -97,6 +112,9 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "Do not commit .trekoon/trekoon.db; remove the tracked DB and keep .trekoon ignored",
       ],
       powerUserCommands: [
+        ...IDEAS,
+        'trekoon --toon idea edit <idea-id> --title "Restore board filters" --revision <n>',
+        "trekoon --toon idea archive <idea-id> --revision <n>",
         "trekoon --toon pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json",
         "trekoon --toon pilot brief <epic-id> --task <task> --view guided",
         "trekoon --toon epic show <epic-id>",
@@ -107,7 +125,7 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "trekoon --toon epic export <epic-id>",
         "trekoon --toon migrate backup",
       ],
-      machineExamples: [...BOOTSTRAP, ...PLAN, ...EXECUTION],
+      machineExamples: [...BOOTSTRAP, ...IDEAS, ...PLAN, ...EXECUTION],
       acceptedAliases: [],
       wipeWarning: {
         command: "trekoon wipe --yes",

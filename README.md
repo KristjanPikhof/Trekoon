@@ -54,6 +54,18 @@ Your agent acts as the **lead**. It assigns ready tasks to other agents, called 
 
 Use `/trekoon brainstorm: <idea>` to discuss a design before planning, or `/trekoon code-review: <scope>` for a standalone code review.
 
+## Save an idea for later
+
+Open **Ideas** on the board, enter a title and save. You can come back to add comments just as you would on a task. Ideas belong to the repository and stay out of epic counts and assignments.
+
+| In agent chat | In a terminal |
+| --- | --- |
+| `/trekoon create idea Remember board filters` | `trekoon idea create "Remember board filters"` |
+| `/trekoon show idea <idea-id>` | `trekoon idea show <idea-id>` |
+| `/trekoon comment on idea <idea-id>: Save filters per repository.` | `trekoon idea comment <idea-id> --text "Save filters per repository."` |
+
+To [plan one or more ideas](docs/quickstart.md#save-an-idea-for-later), select them in **Ideas**, copy the planning prompt and paste it into agent chat. The agent reads the latest discussions, saves one epic and stops at its ID. Each planned idea links to its tasks. Planned and archived ideas are read-only and keep their comments.
+
 ## Follow the work
 
 Run this in the same repository to open the board in your browser.

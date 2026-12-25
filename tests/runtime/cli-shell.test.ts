@@ -114,6 +114,22 @@ describe("cli shell dispatch", (): void => {
     expect(existsSync(join(cwd, ".trekoon"))).toBeFalse();
   });
 
+  test("quickstart separates idea chat requests from terminal examples and links to import help", async () => {
+    const cwd = createWorkspace();
+    const result = await executeShell(parseInvocation(["quickstart"]), cwd);
+    expect(result.human).toContain("/trekoon create idea");
+    expect(result.human).toContain("/trekoon plan idea");
+    const { machineExamples, powerUserCommands } = result.data as { machineExamples: string[]; powerUserCommands: string[] };
+    for (const action of ["create", "list", "comment", "show"]) {
+      const example = machineExamples.find(line => line.startsWith(`trekoon --toon idea ${action}`));
+      expect(example).toBeDefined();
+      expect(result.human).toContain(example!);
+      expect(powerUserCommands).toContain(example!);
+    }
+    const help = await executeShell(parseInvocation(["epic", "--help"]), cwd);
+    for (const field of ["selectedIds", "sources", "ideaId", "revision", "taskKeys"]) expect(help.human).toContain(field);
+  });
+
   test("reports package version for --version", async (): Promise<void> => {
     const workspace = createWorkspace();
     const parsed = parseInvocation(["--version"], { stdoutIsTTY: false });

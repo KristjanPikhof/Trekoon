@@ -9,6 +9,7 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
+- `trekoon idea <create|list|show|edit|comment|archive>` (see [Ideas](#ideas))
 - `trekoon epic <create|list|show|search|waves|export|reply>`
 - `trekoon --toon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
 - `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
@@ -45,6 +46,35 @@ trekoon quickstart --toon
 Trekoon uses long-form flags for commands and subcommands. Root help and version
 also accept `-h` and `-v`. Use canonical long option names such as
 `--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
+
+## Ideas
+
+Save ideas in **Ideas** on the board, in chat with `/trekoon create idea <title>`, or in a terminal with `trekoon idea create`. A title is enough. Ideas belong to the repository. They do not affect task readiness, assignments, progress or epic counts.
+
+| Terminal command | Result |
+| --- | --- |
+| `trekoon idea create "Remember board filters"` | Returns an open idea. Use `--title` in place of the positional title and `--description <text>` for optional notes. |
+| `trekoon idea list` | Open ideas, newest first. Use `--status open`, `--status planned` or `--status archived` for a specific list. |
+| `trekoon idea show <idea-id>` | Title, notes, all comments in order, current revision and any links to an epic and tasks. |
+| `trekoon idea comment <idea-id> --text "Save filters per repository."` | Appends a comment to the discussion, just like commenting on the board. |
+| `trekoon idea edit <idea-id> --title "Restore board filters" --revision <n>` | Changes the title, `--description <text>` or both. |
+| `trekoon idea archive <idea-id> --revision <n>` | Sets aside an open idea and keeps its discussion. |
+
+With `--json` or `--toon`, read `data.idea.id` after create. Changes and comments advance `data.idea.revision`. Use the latest value from `show` for the optional `--revision` check on edit or archive. To retry a create or comment safely, supply `--request-id <key>` on the first attempt and reuse it with identical input. Planned and archived ideas are read-only. With `TREKOON_ROLE_FILE` set, only `idea list` and `idea show` are allowed for ideas. Scoped roles cannot run `epic create`, even with `--dry-run`.
+
+### Plan selected ideas
+
+Select one or more open ideas and paste the board's planning prompt into agent chat. The agent uses the IDs in the prompt to read the latest discussions, including comments posted after you copied it. Selection, copying and preview leave the ideas open.
+
+For a terminal import, run `trekoon --toon idea show <idea-id>` for each selection and resolve conflicting decisions. Add `ideas` beside `pilot` in the [plan file](#epic-create). For a single idea, merge this field into the `ui` example, replacing `A` and `1` with its ID and revision:
+
+```json
+{"ideas":{"selectedIds":["A"],"sources":[{"ideaId":"A","revision":1,"taskKeys":["ui"]}]}}
+```
+
+Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/ideas.md) can share a task, and one idea can cover several tasks.
+
+Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. Import the unchanged file. On `precondition_failed`, reread the discussions, account for changes and repeat the preview. If an idea is missing, archived or already planned, the whole import fails. Check existing links before retrying. A successful import saves one epic, marks the selected ideas planned and keeps their discussions. Compare the fingerprints and check `data.ideas.sources[].taskIds` in the result or `epic show`. Execution is a separate step.
 
 ## Pilot
 
@@ -147,7 +177,7 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
+The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit `ideas` and keep every task linked to a planned idea. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
 
 ## Board commands
 
@@ -346,7 +376,7 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Incomplete plans can be saved with holds. Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
+Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Plans with holds can be saved only if they have no [idea sources](#plan-selected-ideas). Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
 
 Compare `data.fingerprint` from the full preview and short confirmation. Inspect the saved epic before execution on mismatch. Omit `--summary` to keep the full import reply.
 

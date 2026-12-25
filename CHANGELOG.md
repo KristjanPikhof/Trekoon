@@ -6,6 +6,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Added
 
+- Save a title in **Ideas**, in agent chat or with `trekoon idea create`. Add comments over time, then ask your agent to plan one or more ideas in a single epic. Each discussion links to the tasks it inspired.
 - Drag the Epics sidebar divider to resize it. Hold the sidebar button or drag the repository name to switch sides. Your browser remembers both settings for each repository.
 - Search **Activity** by decision, task, finding or progress count. Open a revision and use Back to return to the same results.
 - Follow a returned or reopened submission to its accepted correction. **Copy reference** gives you the details to request missing or private evidence.
