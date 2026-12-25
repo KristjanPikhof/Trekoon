@@ -661,8 +661,10 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
   const domain = new TrackerDomain(options.db);
   const buildSnapshot = options.buildSnapshot ?? buildBoardSnapshot;
 
-  let lastSnapshot = buildSnapshot(domain);
+  // Read the cursor first so a peer committing during the snapshot is still
+  // visible on the next tick. The same ordering matters after event pruning.
   let lastEventCursor: EventCursor | null = readLatestEventCursor(options.db);
+  let lastSnapshot = buildSnapshot(domain);
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
@@ -676,6 +678,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
   let lastLoggedFailureMessage = "";
 
   function runFullSnapshotReconcile(shouldSuppressInProcessTick: boolean, inProcessWriteAt: number): void {
+    const cursor = readLatestEventCursor(options.db);
     const fresh = buildSnapshot(domain);
     const ideasDiff = diffById(lastSnapshot.ideas, fresh.ideas, { isLeaf: true });
     const epicsDiff = diffById(lastSnapshot.epics, fresh.epics, { isLeaf: false });
@@ -727,7 +730,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     // Reseat the cursor at the latest event so the next tick can attempt the
     // optimized path again. Without this, every subsequent tick would also
     // see "cursor stale" on a freshly-recovered watcher.
-    lastEventCursor = readLatestEventCursor(options.db);
+    lastEventCursor = cursor;
 
     if (!hasChanges) {
       return;
@@ -832,7 +835,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     const publishSubtasksDiff = suppressed?.subtasks ?? subtasksDiff;
     const publishDependenciesDiff = suppressed?.dependencies ?? dependenciesDiff;
 
-    const ideas = Array.isArray(snapshotDelta.ideas) ? snapshotDelta.ideas : [];
+    const { ideas } = snapshotDelta;
     if (!ideas.length && !hasDiffChanges(publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff)) {
       // Nothing to publish (suppression filtered the in-process duplicate, or
       // the targeted snapshot read returned no rows for the touched IDs).

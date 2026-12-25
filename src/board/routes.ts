@@ -720,10 +720,15 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
               : updateIdea(context.db, context.cwd, ideaId, body, revision);
             return respondWithMutationDelta({ idea }, selection);
           } catch (error) {
-            if (!(error instanceof DomainError) || error.code !== "precondition_failed") throw error;
+            // Planning or archiving also advances the revision. The domain
+            // reports a closed idea first, even if this draft is stale too.
+            if (!(error instanceof DomainError) || !["precondition_failed", "invalid_state"].includes(error.code)) throw error;
+            const snapshotDelta = buildBoardSnapshotDelta(domain, selection);
+            const currentVersion = snapshotDelta.ideas[0]?.revision;
+            if (currentVersion === undefined || currentVersion === revision) throw error;
             return jsonResponse(409, { ok: false, error: {
-              code: error.code, message: error.message,
-              details: { ...error.details, entityKind: "idea", entityId: ideaId, snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
+              code: "precondition_failed", message: error.message,
+              details: { entityKind: "idea", entityId: ideaId, currentVersion, providedVersion: revision, snapshotDelta },
             } });
           }
         }

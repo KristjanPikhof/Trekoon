@@ -45,6 +45,9 @@ test("zero epics: snapshots, targeted deltas and lists have summaries only, with
   expect((await (await f.get(`ideas/${linked.id}`)).json()).data.idea).toEqual({ ...linked, comments: [f.comment] });
   expect((await f.write(`ideas/${linked.id}/comments`, "POST", { text: "Late" }, "late")).status).toBe(400);
   expect((await f.write(`ideas/${linked.id}`, "PATCH", { title: "Late" }, String(linked.revision))).status).toBe(400);
+  const stale = await f.write(`ideas/${linked.id}`, "PATCH", { title: "Before planning" }, String(f.filters.revision));
+  expect(stale.status).toBe(409);
+  expect((await stale.json()).error.details.snapshotDelta.ideas).toEqual([ideaSummary(linked)]);
   expect(buildBoardSnapshot(domain).ideas).toContainEqual(ideaSummary(linked));
 });
 
@@ -178,4 +181,20 @@ test("full WAL reconciliation detects a revision alone, suppresses board echoes 
   expect(f.events[2]!.snapshotDelta.ideas).toEqual([{ ...ideaSummary(f.filters), revision: f.filters.revision + 1 }]);
   expect(other.events).toHaveLength(0);
   expect((await other.get(`ideas/${f.filters.id}`)).status).toBe(404);
+});
+
+test("a peer comment committed during WAL cursor recovery is still seen on the next tick", () => {
+  const f = board();
+  let recover = false;
+  const watcher = startWalWatcher({ ...f, buildSnapshot(domain) {
+    const snapshot = buildBoardSnapshot(domain);
+    if (recover) postIdeaComment(f.peer, f.cwd, { ideaId: f.filters.id, text: "During recovery", requestId: "peer" }, "Sam");
+    return snapshot;
+  } });
+  cleanup.push(watcher.close);
+  f.peer.query("DELETE FROM events WHERE entity_id = ?").run(f.preview.id);
+  recover = true;
+  watcher.reconcile();
+  watcher.reconcile();
+  expect(f.events.map(event => event.snapshotDelta.ideas)).toEqual([[ideaSummary(getIdea(f.peer, f.filters.id))]]);
 });

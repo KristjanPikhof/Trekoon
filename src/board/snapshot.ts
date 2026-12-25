@@ -84,7 +84,7 @@ interface BoardSnapshotEpic {
 
 export type BoardIdeaSummary = Omit<IdeaRecord, "description">;
 
-// The note body and comments are only read by the open thread's endpoint.
+// Keep note and comment bodies out of the list and the live stream.
 export function ideaSummary(idea: IdeaRecord): BoardIdeaSummary {
   const { id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds } = idea;
   return { id, title: publicBoardText(title), status, createdAt, updatedAt, revision, commentCount, epicId, taskIds };
@@ -264,7 +264,9 @@ function mapSnapshotEpic(
   };
 }
 
-export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): Record<string, unknown> {
+export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): Record<string, unknown> & {
+  ideas: BoardIdeaSummary[];
+} {
   const requestedTaskIds = new Set(selection.taskIds ?? []);
   const requestedSubtaskIds = new Set(selection.subtaskIds ?? []);
   const requestedDependencyIds = new Set(selection.dependencyIds ?? []);
@@ -285,7 +287,9 @@ export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: Snapsh
   // publishes only the one changed task. Other epics need no snapshot read.
   const tasks = epics.flatMap(epic => domain.listTasks(epic.id));
   const subtasks = [...domain.listSubtasksByTaskIds(tasks.map(task => task.id)).values()].flat();
-  const records = mapSnapshotRecords(domain, epics, tasks, subtasks);
+  // An idea-only change needs no epic conversation or progress queries.
+  const records = epics.length ? mapSnapshotRecords(domain, epics, tasks, subtasks)
+    : { epics: [], tasks: [], subtasks: [], dependencies: [] };
   return {
     repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
