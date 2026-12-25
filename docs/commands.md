@@ -216,8 +216,10 @@ Open a task or revision, then use Back to return to the same search and
 position. The conversation inside the task stays unfiltered. A paused task
 can still have open planning questions alongside the pause instruction.
 
-To make a long task brief easier to scan, start a line with a short label
-like `Acceptance:` or `Verify:`. The board displays the label as a heading.
+For a heading in a task brief, start a line with a short label like
+`Acceptance:` or `Verify:`. Labels must start with a capital letter and
+contain no slashes.
+The board shows `output:` and `Docs/API:` as plain text.
 Under **Depends on**, select an accepted task to open the revision that
 met the dependency. Select a subtask to read its description and verification.
 

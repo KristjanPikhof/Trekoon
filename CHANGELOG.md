@@ -13,7 +13,7 @@ All notable changes to Trekoon are documented in this file.
 
 ### Changed
 
-- Task briefs show short labels as headings. Long review notes have paragraph breaks, and a divider separates each decision.
+- Task briefs show labels like `Verify:` as headings. Long review notes have paragraph breaks, and a divider separates each decision.
 - Select a prerequisite or subtask anywhere on its title row. **Pause task and send** now sits below the instruction field.
 
 ### Fixed
