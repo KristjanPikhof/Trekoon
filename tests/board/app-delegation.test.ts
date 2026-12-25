@@ -46,6 +46,44 @@ describe("board app delegated action wiring", () => {
     expect(actions.submitIdea).toHaveBeenCalledTimes(1);
   });
 
+  test("idea dialog panes, mutations and dismissal use delegation without invoking task actions", () => {
+    const listeners = new Map<string, EventListener>();
+    const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
+    globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
+    const ideaModal = { pane: mock(), input: mock(), submit: mock(), edit: mock(), cancel: mock() };
+    const actions = { ideaModal, closeIdea: mock(), archiveIdea: mock(), refreshIdea: mock(), isMutating: () => true };
+    createDelegation(root, actions);
+    const emit = (event: string, target: object) => {
+      const preventDefault = mock();
+      listeners.get(event)!({ target, preventDefault } as unknown as Event);
+      return preventDefault;
+    };
+    const click = (match: string, dataset = {}) => {
+      const button = { dataset, closest: (selector: string) => selector === match ? button : null };
+      emit("click", button);
+      return button;
+    };
+    click("[data-idea-pane]", { ideaPane: "activity" });
+    expect(ideaModal.pane).toHaveBeenCalledWith("activity");
+    for (const ideaForm of ["edit", "comment"]) {
+      const form = { dataset: { ideaForm }, closest: () => null };
+      const field = { form };
+      emit("input", field);
+      expect(ideaModal.input).toHaveBeenLastCalledWith(field);
+      expect(emit("submit", form)).toHaveBeenCalledTimes(1);
+      expect(ideaModal.submit).toHaveBeenLastCalledWith(ideaForm);
+    }
+    const archive = click("[data-archive-idea]");
+    expect(actions.archiveIdea).toHaveBeenCalledWith(archive);
+    click("[data-refresh-idea]");
+    expect(actions.refreshIdea).toHaveBeenCalledTimes(1);
+    const backdrop = { classList: { contains: () => true }, closest: (s: string) => s === "[data-close-idea]" ? backdrop : null };
+    emit("click", { closest: backdrop.closest });
+    expect(actions.closeIdea).not.toHaveBeenCalled();
+    emit("click", backdrop);
+    expect(actions.closeIdea).toHaveBeenCalledTimes(1);
+  });
+
   test("forwards shared workspace actions to delegation", () => {
     const appSource = readFileSync(join(process.cwd(), "src/board/assets/app.js"), "utf8");
 

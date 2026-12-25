@@ -10,7 +10,7 @@ export function threadKey({ snapshot, epic, task }) {
   return "trekoon-thread:" + JSON.stringify([snapshot.repositoryId, epic.id, task?.id]);
 }
 
-function readDraft(key) {
+export function readDraft(key) {
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(key)); } catch { /* Storage may be unavailable. */ }
   const text = typeof saved?.text === "string" ? saved.text : "";
@@ -23,7 +23,7 @@ function readDraft(key) {
   };
 }
 
-function saveDraft(key, draft) {
+export function saveDraft(key, draft) {
   try {
     if (!draft.text && draft.mode === "comment" && !draft.attempt) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, JSON.stringify({ text: draft.text, mode: draft.mode, attempt: draft.attempt }));

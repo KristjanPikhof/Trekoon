@@ -20,6 +20,7 @@ import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicSidebar, createEpicsOverview } from "./components/EpicsOverview.js";
 import { createIdeasList } from "./components/IdeasList.js";
+import { createIdeaModal } from "./components/IdeaModal.js";
 import { frameIcon } from "./components/FrameIcon.js";
 import { panelClasses, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
@@ -114,6 +115,7 @@ function createBoardShell(appElement) {
         </div>
       </div>
       <dialog data-slot="drawer" aria-label="Epics and ideas"></dialog>
+      <div data-slot="idea-modal"></div>
       <div data-slot="task-modal"></div>
       <div data-slot="subtask-modal"></div>
       <div data-slot="confirm-dialog"></div>
@@ -133,6 +135,7 @@ function createBoardShell(appElement) {
     content: slot("content"),
     epicsOverview: slot("epics-overview"),
     ideas: slot("ideas"),
+    ideaModal: slot("idea-modal"),
     tasksRoot: slot("tasks-root"),
     workspace: slot("workspace"),
     reader: slot("reader"),
@@ -248,6 +251,7 @@ export async function bootBoard(appElement) {
 
     function getActiveOverlayElement() {
       return slots.confirmDialog.querySelector("[data-overlay-root]")
+        || slots.ideaModal.querySelector("[data-overlay-root]")
         || slots.subtaskModal.querySelector("[data-overlay-root]")
         || slots.taskModal.querySelector("[data-overlay-root]")
         || null;
@@ -272,7 +276,7 @@ export async function bootBoard(appElement) {
     function syncOverlayEnvironment() {
       const hadOverlay = activeOverlay instanceof HTMLElement;
       const nextOverlay = getActiveOverlayElement();
-      for (const layer of [slots.taskModal, slots.subtaskModal]) {
+      for (const layer of [slots.taskModal, slots.subtaskModal, slots.ideaModal]) {
         layer.inert = Boolean(nextOverlay && layer.firstElementChild && !layer.contains(nextOverlay));
       }
       const noticeHost = nextOverlay || slots.shell;
@@ -417,10 +421,19 @@ export async function bootBoard(appElement) {
       slots.reader.hidden = pane === "tools";
       slots.tools.hidden = pane !== "tools";
 
-      if ((!showTasks || !taskModalOpen) && pendingConfirm) {
+      const showIdea = screen === "ideas" && boardState.ideaModalOpen;
+      if (pendingConfirm && (pendingConfirm.ideaId
+        ? !showIdea || pendingConfirm.ideaId !== boardState.selectedIdeaId
+        : !showTasks || !taskModalOpen)) {
         pendingConfirm = null;
         confirmDialog.update(null);
       }
+
+      if (slots.ideaModal.firstElementChild && !showIdea) {
+        if (screen === "ideas") returningFrom = "idea";
+        else overlayOpeners.delete("idea");
+      }
+      ideaModal.update(showIdea ? boardState : null, store.snapshot);
 
       if (!showTasks || !taskModalOpen) {
         if (taskModal.threadParent) {
@@ -479,6 +492,11 @@ export async function bootBoard(appElement) {
         } : null);
       } else if (screen === "ideas") {
         ideasList.update(store);
+        // Back, Forward and direct links have no click target to remember.
+        if (showIdea && !overlayOpeners.has("idea")) {
+          const row = slots.ideas.querySelector(`[data-open-idea="${CSS.escape(boardState.selectedIdeaId)}"]`);
+          setOverlayOpener("idea", row || slots.heading.querySelector("h1"));
+        }
       } else {
         epicsOverview.update({ store });
       }
@@ -550,6 +568,11 @@ export async function bootBoard(appElement) {
           return;
         }
 
+        if (slots.ideaModal.firstElementChild) {
+          actions.closeIdea();
+          return;
+        }
+
         if (model.getBoardState().selectedSubtaskId) {
           if (slots.subtaskModal.firstElementChild) returningFrom = "subtask";
           actions.closeSubtask();
@@ -565,6 +588,8 @@ export async function bootBoard(appElement) {
       focusTaskDetail: () => document.querySelector(".board-task-modal")?.scrollIntoView({ block: "nearest", behavior: getScrollBehavior() }),
       searchFocusKeys: SEARCH_FOCUS_KEYS,
     });
+
+    const ideaModal = createIdeaModal(actions).mount(slots.ideaModal);
 
     // Event delegation
     createDelegation(appElement, {
@@ -602,6 +627,18 @@ export async function bootBoard(appElement) {
       submitIdea: () => ideasList.submit(actions),
       selectIdea: (id, checked) => actions.selectIdea(id, checked),
       openIdea: (id, opener) => { setOverlayOpener("idea", opener); actions.openIdea(id); },
+      ideaModal,
+      closeIdea: actions.closeIdea,
+      refreshIdea: actions.refreshIdea,
+      archiveIdea: opener => {
+        const { ideaThread: idea } = model.getBoardState();
+        if (idea?.status !== "open") return;
+        setOverlayOpener("confirm", opener);
+        pendingConfirm = { ideaId: idea.id, action: () => actions.archiveIdea(idea) };
+        confirmDialog.update({ open: true, title: "Archive idea?", confirmLabel: "Archive idea",
+          message: `“${idea.title}” and its comments will stay in Archived. You won’t be able to edit it or add comments.` });
+        syncOverlayEnvironment();
+      },
       clearIdeaSearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input")?.focus(); },
       copyProof,
       taskPane: taskModal.pane,
@@ -687,7 +724,12 @@ export async function bootBoard(appElement) {
       beforeRestore: () => { drawer.close(); actions.cancelPendingSearch(); },
       onRestore: () => {
         const state = model.getBoardState();
+        const fromIdea = Boolean(slots.ideaModal.firstElementChild);
+        if (state.ideaModalOpen) overlayOpeners.delete("idea");
         rerender();
+        if (fromIdea && state.screen === "tasks" && !state.taskModalOpen) {
+          slots.heading.querySelector("h1")?.focus({ preventScroll: true });
+        }
         if (state.screen === "epics" && window.history.state?.epicResult) {
           const id = CSS.escape(window.history.state.epicResult);
           const result = slots.epicsOverview.querySelector(`[data-open-epic="${id}"]`);

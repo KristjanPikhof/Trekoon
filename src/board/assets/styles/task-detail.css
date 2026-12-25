@@ -102,7 +102,27 @@
 [data-pilot-steer] label {display: block; padding-top: 6px; font-size: 13px; font-weight: 580; color: var(--text)}
 [data-pilot-steer] [data-pilot-focus="send"] {display: flex}
 [data-pilot-revision-alert] {margin-bottom: 10px}
+
+/* In a discussion, keep the board's retry notice clear of the comment draft. */
+.idea-modal > [data-slot="notice"] {position: static; height: auto; max-height: 30%; overflow: auto}
+.idea-modal .board-toast-region {position: static; width: auto}
+.idea-modal .board-toast {border-radius: 0; box-shadow: none}
+.idea-modal .detail-badge[data-state="open"] {--tone: var(--blue)}
+.idea-modal .detail-badge[data-state="planned"] {--tone: var(--green)}
+.idea-modal .task-trail {border: none; padding: 0; margin-inline-start: 0}
+.idea-modal .task-meta a {display: inline-block; padding-block: 6px; color: var(--accent); text-underline-offset: 3px}
+.idea-modal [data-archive-idea] {display: flex; align-items: center; gap: 7px; color: var(--muted); margin-inline-start: auto}
+.idea-modal [data-idea-form="edit"], .idea-modal label {display: grid; gap: 8px; font-size: 13px; font-weight: 570}
+.idea-modal [data-idea-form="edit"] {gap: 16px}
+.idea-modal .board-field {resize: vertical; font-weight: 400}
+.idea-modal [name="title"] {field-sizing: content}
+.idea-modal .task-warning {margin: 0}
+.idea-modal .thread-load {overflow: auto; max-height: 25%; overflow-wrap: anywhere}
+.idea-modal .thread-feed:focus-visible {outline-offset: -3px}
+.idea-modal .thread-feedback {flex: 1 1 9rem; margin: 0}
 @media (max-width: 690px) {
+  .idea-modal .task-conversation > h3 {display: none}
+  .idea-modal .task-meta a {padding-block: 12px}
   .reader-shell .board-task-modal {width: 100vw; height: 100dvh; border: 0; border-radius: 0}
   .task-modal-toolbar {padding-inline: 6px; gap: 3px}
   .task-trail {margin-inline: 2px; padding: 0; border: none}

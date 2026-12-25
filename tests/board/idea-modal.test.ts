@@ -1,0 +1,86 @@
+import { expect, mock, test } from "bun:test";
+
+// @ts-expect-error Browser modules are plain JavaScript.
+import { ideaEdit, renderIdeaComments, renderIdeaDetails, sendIdeaComment } from "../../src/board/assets/components/IdeaModal.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { createBoardActions } from "../../src/board/assets/state/actions.js";
+import { ideaComment, ideaThread, openIdea, plannedIdea } from "../fixtures/ideas";
+
+test("idea history shows complete escaped comments and author times in the order received", () => {
+  const long = "Long comment\n".repeat(100);
+  const next = { ...ideaComment, id: "second", author: "<Other>", text: long + "<last>", createdAt: ideaComment.createdAt + 1 };
+  const html = renderIdeaComments([ideaComment, next]);
+  expect(html).toContain(ideaComment.text);
+  expect(html).toContain(long + "&lt;last&gt;");
+  expect(html).not.toContain("<Other>");
+  expect(html.indexOf(ideaComment.author)).toBeLessThan(html.indexOf("&lt;Other&gt;"));
+  expect(html).toContain(new Date(ideaComment.createdAt).toISOString());
+  expect(html).toContain(new Date(next.createdAt).toISOString());
+  expect(renderIdeaComments([])).toContain("No comments yet");
+});
+
+test("planned details link only to the covering tasks in the linked epic and keep the original note", () => {
+  const idea = { ...plannedIdea, title: "Filters <&>", description: "Remember my choices.\n<note>" };
+  const snapshot = {
+    epics: [{ id: idea.epicId, title: "Saved <filters>" }],
+    tasks: [
+      { id: idea.taskIds[0], epicId: idea.epicId, title: "Store & restore" },
+      { id: idea.taskIds[1], epicId: "elsewhere", title: "Foreign task" },
+      { id: "other", epicId: idea.epicId, title: "Unrelated task" },
+    ],
+  };
+  const html = renderIdeaDetails({ idea, snapshot });
+  expect(html).toContain(`href="#epic=${idea.epicId}"`);
+  expect(html).toContain(`href="#epic=${idea.epicId}&amp;task=${idea.taskIds[0]}"`);
+  expect(html).toContain("Store &amp; restore");
+  expect(html).toContain("Remember my choices.\n&lt;note&gt;");
+  expect(html).toContain("Saved &lt;filters&gt;");
+  expect(html).toContain("Task unavailable");
+  expect(html).not.toMatch(/Foreign task|Unrelated task|<note>|<filters>/);
+  expect(renderIdeaDetails({ idea: openIdea, snapshot: {} })).not.toMatch(/href=|Assignee|task-id/);
+});
+
+test("a draft pins its starting revision and only carries changed fields across explicit review", () => {
+  const original = { ...openIdea, title: "[redacted]", description: "[local file]\r\nMore" };
+  const edit = ideaEdit(original);
+  edit.description += "\nDraft";
+  const patchIdea = mock();
+  const actions = createBoardActions({ model: {}, api: { patchIdea } });
+  const next = { ...ideaThread, title: "New title", description: original.description };
+  actions.editIdea(edit.original, edit);
+  expect(patchIdea).toHaveBeenCalledWith(openIdea.id, 1, { description: "[local file]\nMore\nDraft" }, undefined);
+  const reviewed = ideaEdit(next, edit);
+  expect(reviewed).toMatchObject({ title: "New title", description: edit.description, original: { revision: 2 } });
+  actions.editIdea(reviewed.original, reviewed);
+  expect(patchIdea).toHaveBeenLastCalledWith(openIdea.id, 2, { description: edit.description }, undefined);
+  const rename = ideaEdit(original);
+  rename.title = "Rename";
+  actions.editIdea(rename.original, rename);
+  expect(patchIdea).toHaveBeenLastCalledWith(openIdea.id, 1, { title: "Rename" }, undefined);
+});
+
+test("comment double submit, failed send and retry share one key and an old success leaves later typing intact", () => {
+  type Options = { requestId: string; onSuccess(): void; onError(): void };
+  const postIdeaComment = mock((_id: string, _text: string, _options: Options) => {});
+  const draft = { key: "test:idea", text: "  Keep my draft.  ", attempt: null, sending: false, feedback: "" };
+  const send = () => sendIdeaComment({ postIdeaComment }, openIdea.id, draft);
+  send();
+  send();
+  expect(postIdeaComment).toHaveBeenCalledTimes(1);
+  const [id, text, attempt] = postIdeaComment.mock.calls[0]!;
+  expect([id, text]).toEqual([openIdea.id, "Keep my draft."]);
+  attempt.onError();
+  expect(draft).toMatchObject({ text: "  Keep my draft.  ", sending: false });
+  send();
+  const retry = postIdeaComment.mock.calls[1]![2];
+  expect(retry.requestId).toBe(attempt.requestId);
+  draft.text = "Second comment";
+  draft.attempt = null;
+  retry.onSuccess();
+  expect(draft.text).toBe("Second comment");
+  send();
+  const next = postIdeaComment.mock.calls[2]![2];
+  expect(next.requestId).not.toBe(attempt.requestId);
+  next.onSuccess();
+  expect(draft).toMatchObject({ text: "", sending: false, attempt: null });
+});

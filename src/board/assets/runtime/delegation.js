@@ -47,6 +47,13 @@ export function createDelegation(rootElement, actions) {
 
     const taskPane = target.closest("[data-task-pane]");
     if (taskPane) { actions.taskPane(taskPane.dataset.taskPane); return; }
+    const ideaPane = target.closest("[data-idea-pane]");
+    if (ideaPane) { actions.ideaModal.pane(ideaPane.dataset.ideaPane); return; }
+    if (target.closest("[data-refresh-idea]")) { actions.refreshIdea(); return; }
+    if (target.closest("[data-edit-idea], [data-rebase-idea]")) { actions.ideaModal.edit(); return; }
+    if (target.closest("[data-cancel-idea-edit]")) { actions.ideaModal.cancel(); return; }
+    const archive = target.closest("[data-archive-idea]");
+    if (archive) { actions.archiveIdea(archive); return; }
     if (target.closest("[data-retry-review]")) { actions.retryReview(); return; }
     const child = target.closest("[data-review-subtask]");
     if (child) { actions.reviewSubtask(child.dataset.reviewSubtask); return; }
@@ -109,6 +116,12 @@ export function createDelegation(rootElement, actions) {
         return;
       }
       actions.closeSubtask();
+      return;
+    }
+
+    const closeIdea = target.closest("[data-close-idea]");
+    if (closeIdea && (target === closeIdea || !closeIdea.classList.contains("board-task-modal-backdrop"))) {
+      actions.closeIdea();
       return;
     }
 
@@ -229,6 +242,7 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleInput(event) {
     if (event.target.matches?.("[data-idea-title]")) { actions.editIdeaTitle(); return; }
+    if (event.target.form?.dataset.ideaForm) { actions.ideaModal.input(event.target); return; }
     if (event.target.matches?.("[data-conversation-draft]")) {
       actions.thread.input(event.target.value);
       return;
@@ -267,6 +281,11 @@ export function createDelegation(rootElement, actions) {
     if (form.closest("[data-create-idea]")) {
       event.preventDefault();
       actions.submitIdea();
+      return;
+    }
+    if (form.dataset?.ideaForm) {
+      event.preventDefault();
+      actions.ideaModal.submit(form.dataset.ideaForm);
       return;
     }
     if (form.closest("[data-conversation-form]")) {
