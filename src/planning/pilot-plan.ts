@@ -1,4 +1,4 @@
-import type { CompactDependencySpec, CompactSubtaskSpec, CompactTaskSpec } from "../domain/types";
+import { type CompactDependencySpec, type CompactSubtaskSpec, type CompactTaskSpec, DomainError } from "../domain/types";
 
 export const proofKinds = ["file", "git", "external", "note"] as const;
 export type ProofKind = typeof proofKinds[number];
@@ -27,7 +27,20 @@ export interface PilotTaskPlan {
   readonly independentReview: boolean;
 }
 
+export interface IdeaSource {
+  readonly ideaId: string;
+  readonly revision: number;
+  readonly taskKeys: readonly string[];
+}
+
+export interface IdeaSelection {
+  readonly selectedIds: readonly string[];
+  readonly sources: readonly IdeaSource[];
+}
+
 export interface PilotPlan {
+  /** Original discussion revisions and task keys, preserved across amendments. */
+  readonly ideas?: IdeaSelection;
   readonly presentBehavior: string;
   readonly outcome: string;
   readonly constraints: readonly string[];
@@ -40,6 +53,31 @@ export interface PilotPlan {
 
 export interface PilotPlanInput extends Omit<PilotPlan, "tasks"> {
   readonly tasks: Readonly<Record<string, Omit<PilotTaskPlan, "id">>>;
+}
+
+/** Use only the enrolled task map: no subtask, existing UUID or inherited key can be a target. */
+export function resolveIdeaSources(ideas: IdeaSelection, tasks: PilotPlan["tasks"]): (IdeaSource & { taskIds: string[] })[] {
+  const missing = new Set(ideas.selectedIds);
+  if (!missing.size || missing.size !== ideas.selectedIds.length) {
+    throw new DomainError({ code: "invalid_input", message: "Select one or more distinct ideas." });
+  }
+  const sources = ideas.sources.map(source => {
+    const { ideaId } = source;
+    if (!missing.delete(ideaId)) {
+      throw new DomainError({ code: "invalid_input", message: `Duplicate or unselected idea source: ${ideaId}.`, details: { ideaId } });
+    }
+    const taskIds = source.taskKeys.map(key => {
+      if (!Object.hasOwn(tasks, key)) {
+        throw new DomainError({ code: "invalid_input", message: `Unknown task key '${key}' for idea ${ideaId}.`, details: { ideaId, key } });
+      }
+      return tasks[key]!.id;
+    });
+    return { ...source, taskIds };
+  });
+  if (missing.size) {
+    throw new DomainError({ code: "invalid_input", message: `Missing idea sources: ${[...missing].join(", ")}.`, details: { missingIdeaIds: [...missing] } });
+  }
+  return sources;
 }
 
 interface Issue {
