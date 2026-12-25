@@ -6,6 +6,16 @@ export const VIEW_MODES = ["kanban", "list"];
 
 export const IDEA_STATUSES = { open: "Open", planned: "Planned", archived: "Archived" };
 
+export function ideaChanges(original, changes) {
+  const updates = {};
+  for (const field of ["title", "description"]) {
+    const value = changes[field];
+    if (value === undefined || original.maskedFields?.includes(field)) continue;
+    if (value !== original[field].replace(/\r\n?/g, "\n")) updates[field] = value;
+  }
+  return updates;
+}
+
 const VALID_STATUSES = new Set(STATUS_ORDER);
 
 /**

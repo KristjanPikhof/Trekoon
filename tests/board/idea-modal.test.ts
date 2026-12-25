@@ -1,7 +1,9 @@
 import { expect, mock, test } from "bun:test";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { ideaEdit, renderIdeaComments, renderIdeaDetails, sendIdeaComment } from "../../src/board/assets/components/IdeaModal.js";
+import { ideaEdit, readIdeaDraft, renderIdeaComments, renderIdeaDetails, sendIdeaComment } from "../../src/board/assets/components/IdeaModal.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { saveDraft } from "../../src/board/assets/components/ConversationThread.js";
 // @ts-expect-error Browser modules are plain JavaScript.
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
 import { ideaComment, ideaThread, openIdea, plannedIdea } from "../fixtures/ideas";
@@ -62,22 +64,51 @@ test("planned details link only to the covering tasks in the linked epic and kee
 });
 
 test("a draft pins its starting revision and only carries changed fields across explicit review", () => {
-  const original = { ...openIdea, title: "[redacted]", description: "[local file]\r\nMore" };
+  const original = { ...openIdea, title: "[redacted]", maskedFields: ["title"], description: "First\r\nMore" };
   const edit = ideaEdit(original);
   edit.description += "\nDraft";
   const patchIdea = mock();
   const actions = createBoardActions({ model: {}, api: { patchIdea } });
   const next = { ...ideaThread, title: "New title", description: original.description };
   actions.editIdea(edit.original, edit);
-  expect(patchIdea).toHaveBeenCalledWith(openIdea.id, 1, { description: "[local file]\nMore\nDraft" }, undefined);
+  expect(patchIdea).toHaveBeenCalledWith(openIdea.id, 1, { description: "First\nMore\nDraft" }, undefined);
   const reviewed = ideaEdit(next, edit);
   expect(reviewed).toMatchObject({ title: "New title", description: edit.description, original: { revision: 2 } });
   actions.editIdea(reviewed.original, reviewed);
   expect(patchIdea).toHaveBeenLastCalledWith(openIdea.id, 2, { description: edit.description }, undefined);
-  const rename = ideaEdit(original);
+  const rename = ideaEdit({ ...openIdea, description: "[local file]\rMore", maskedFields: ["description"] });
   rename.title = "Rename";
+  rename.description += "!";
   actions.editIdea(rename.original, rename);
   expect(patchIdea).toHaveBeenLastCalledWith(openIdea.id, 1, { title: "Rename" }, undefined);
+});
+
+test("reload restores the original revision and both drafts only for their own repository and idea", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: values.get.bind(values), setItem: values.set.bind(values), removeItem: values.delete.bind(values),
+  } });
+  try {
+    const draft = readIdeaDraft("project", openIdea.id);
+    draft.edit = { ...ideaEdit(openIdea), description: "Pending", saving: true };
+    draft.text = "Reply";
+    saveDraft(draft.key, draft);
+    const restored = readIdeaDraft("project", openIdea.id);
+    expect(restored).toMatchObject({ text: "Reply", edit: { description: "Pending", original: { revision: 1 } } });
+    expect(restored.edit.saving).toBeFalsy();
+    expect(readIdeaDraft("other", openIdea.id).edit).toBeFalsy();
+    expect(readIdeaDraft("project", "other").edit).toBeFalsy();
+    restored.text = "";
+    saveDraft(draft.key, restored);
+    expect(readIdeaDraft("project", openIdea.id).edit.description).toBe("Pending");
+    restored.edit = null;
+    saveDraft(draft.key, restored);
+    expect(values.size).toBe(0);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
 });
 
 test("comment double submit, failed send and retry share one key and an old success leaves later typing intact", () => {

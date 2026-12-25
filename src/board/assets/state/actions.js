@@ -1,6 +1,6 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { boardOptions, revealTaskPatch } from "./task-groups.js";
-import { isValidTransition, searchContext } from "./utils.js";
+import { ideaChanges, isValidTransition, searchContext } from "./utils.js";
 
 // The mutation queue supplies a clone of the normalized board snapshot.
 function updateInSnapshot(snapshot, collection, id, updates, normalizeSnapshot) {
@@ -244,24 +244,14 @@ export function createBoardActions(options) {
       rerender();
       return pending;
     },
-    createIdea(input, options) {
-      api.createIdea(input, options);
-    },
+    createIdea: api?.createIdea,
+    postIdeaComment: api?.postIdeaComment,
     editIdea(original, changes, options) {
-      // Compare with the thread the user edited. Unchanged fields may contain
-      // public redactions and must never be written back to the original note.
-      const updates = {};
-      for (const field of ["title", "description"]) {
-        const value = changes[field];
-        if (value !== undefined && value !== original[field].replaceAll("\r\n", "\n")) updates[field] = value;
-      }
+      const updates = ideaChanges(original, changes);
       if (Object.keys(updates).length) api.patchIdea(original.id, original.revision, updates, options);
     },
     archiveIdea(idea, options) {
       api.patchIdea(idea.id, idea.revision, { status: "archived" }, options);
-    },
-    postIdeaComment(ideaId, text, options) {
-      api.postIdeaComment(ideaId, text, options);
     },
     openEpic,
     selectEpic: openEpic,

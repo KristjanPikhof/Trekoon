@@ -1,5 +1,5 @@
 import { stateToHash } from "../state/url.js";
-import { IDEA_STATUSES } from "../state/utils.js";
+import { ideaChanges, IDEA_STATUSES } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { renderIdeaComments } from "./ConversationFeed.js";
 import { composerSubmitLabel, readDraft, saveDraft } from "./ConversationThread.js";
@@ -87,10 +87,25 @@ function shell() {
 
 // Keep the exact revision the editor started from. Only an explicit review can
 // carry changed fields forward; untouched fields follow the new public values.
-export function ideaEdit({ id, revision, title, description }, previous) {
-  const original = { id, revision, title: title.replace(/\r\n?/g, "\n"), description: description.replace(/\r\n?/g, "\n") };
-  const field = name => previous && previous[name] !== previous.original[name] ? previous[name] : original[name];
-  return { original, title: field("title"), description: field("description") };
+export function ideaEdit({ id, revision, title, description, maskedFields = [] }, previous) {
+  const original = { id, revision, title, description, maskedFields };
+  const changes = previous ? ideaChanges(previous.original, previous) : {};
+  return { original, title: title.replace(/\r\n?/g, "\n"), description: description.replace(/\r\n?/g, "\n"), ...changes };
+}
+
+export function readIdeaDraft(repositoryId, id, drafts) {
+  const key = "trekoon-idea:" + JSON.stringify([repositoryId, id]);
+  if (drafts?.has(key)) return drafts.get(key);
+  const draft = { key, ...readDraft(key) };
+  const { edit } = draft;
+  // A reload cannot resume a request. Restore the editor at the revision it
+  // started from, so intervening changes still require explicit review.
+  const original = edit?.original;
+  draft.edit = original?.id === id && Number.isSafeInteger(original.revision) &&
+    Array.isArray(original.maskedFields) && [original.title, original.description, edit.title, edit.description].every(v => typeof v === "string")
+    ? { original, title: edit.title, description: edit.description } : null;
+  drafts?.set(key, draft);
+  return draft;
 }
 
 export function sendIdeaComment(actions, id, draft) {
@@ -133,21 +148,25 @@ export function createIdeaModal(actions) {
     find("[data-idea-details]").hidden = Boolean(edit && !stale && open);
     form.hidden = !edit;
     if (!edit) return;
+    const masked = edit.original.maskedFields;
     for (const name of ["title", "description"]) {
       const field = form.elements[name];
       if (field.value !== edit[name]) field.value = edit[name];
-      field.readOnly = !open || Boolean(edit.saving);
+      field.readOnly = !open || Boolean(edit.saving) || masked.includes(name);
     }
     const warning = form.querySelector(".task-warning");
-    warning.hidden = open && (!stale || edit.saving);
+    const changes = ideaChanges(edit.original, edit);
+    const newlyMasked = stale && thread?.maskedFields?.some(field => field in changes);
+    warning.hidden = open && !masked.length && (!stale || edit.saving);
     warning.textContent = !open ? "This idea is read-only. You can still copy your draft."
-      : "The discussion changed. Check the latest details below and any new comments. Using the latest revision keeps your edits.";
-    find("[data-rebase-idea]").hidden = !open || !current || !stale || edit.saving;
+      : newlyMasked ? "An edited field now contains hidden text. Copy your draft before cancelling."
+      : stale ? "The discussion changed. Check the latest details below and any new comments. Using the latest revision keeps your edits."
+      : `Only the CLI can replace fields with hidden text: ${masked.join(", ")}.`;
+    find("[data-rebase-idea]").hidden = !open || !current || !stale || edit.saving || newlyMasked;
     find("[data-cancel-idea-edit]").disabled = Boolean(edit.saving);
     const save = form.querySelector("[type=submit]");
     save.hidden = !open || Boolean(stale && !edit.saving);
-    save.disabled = !thread || edit.saving || !edit.title.trim() ||
-      (edit.title === edit.original.title && edit.description === edit.original.description);
+    save.disabled = !current || edit.saving || !edit.title.trim() || !Object.keys(changes).length;
     save.textContent = edit.saving ? "Saving…" : "Save changes";
   }
 
@@ -189,9 +208,7 @@ export function createIdeaModal(actions) {
         composer = find('[data-idea-form="comment"]');
         feed = find(".thread-feed");
         followLatest = true;
-        const key = "trekoon-idea:" + JSON.stringify([snapshot.repositoryId, next.id]);
-        if (!drafts.has(key)) drafts.set(key, { key, ...readDraft(key) });
-        draft = drafts.get(key);
+        draft = readIdeaDraft(snapshot.repositoryId, next.id, drafts);
       }
       idea = next;
       const focused = host.ownerDocument.activeElement;
@@ -242,13 +259,16 @@ export function createIdeaModal(actions) {
     edit() {
       if (!thread || thread.revision !== idea.revision || idea.status !== "open") return;
       draft.edit = ideaEdit(thread, draft.edit);
+      saveDraft(draft.key, draft);
       paintEditor();
-      form.elements.title.focus();
+      (form.querySelector("textarea:not([readonly])") || form.elements.title).focus();
     },
     cancel() {
       draft.edit = null;
+      saveDraft(draft.key, draft);
       paintEditor();
-      find(idea.status === "open" ? "[data-edit-idea]" : "[data-overlay-initial-focus]").focus();
+      const edit = find("[data-edit-idea]");
+      (idea.status === "open" && !edit.disabled ? edit : find("[data-overlay-initial-focus]")).focus();
     },
     input(field) {
       if (field.name === "comment") {
@@ -259,6 +279,7 @@ export function createIdeaModal(actions) {
         paintComposer();
       } else {
         draft.edit[field.name] = field.value;
+        saveDraft(draft.key, draft);
         paintEditor();
       }
     },
@@ -280,7 +301,10 @@ export function createIdeaModal(actions) {
       actions.editIdea(edit.original, { title, description }, {
         onSuccess() {
           // A retry from the board notice may finish after the user kept typing.
-          if (current.edit === edit && edit.title === title && edit.description === description) current.edit = null;
+          if (current.edit === edit && edit.title === title && edit.description === description) {
+            current.edit = null;
+            saveDraft(current.key, current);
+          }
         },
         onError() { edit.saving = false; },
       });
