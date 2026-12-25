@@ -1,11 +1,12 @@
-import { STATUS, taskPosition } from "../state/task-groups.js";
+import { dependencyCauses, STATUS, taskPosition } from "../state/task-groups.js";
 import { createOverview } from "./Overview.js";
 import { escapeHtml, renderReadingBrief } from "./helpers.js";
 import { preserveDetailsState } from "./Component.js";
 
 function waitingOn(progress, nodes) {
-  const edges = progress.unfinishedPrerequisiteIds.map(id => nodes.get(id)?.title ?? id);
-  return edges.length ? `Waiting on ${edges.join(", ")}` : progress.holds.join(" · ");
+  const { prerequisites, rechecks } = dependencyCauses(progress, id => nodes.get(id)?.title ?? "Unavailable prerequisite");
+  const waiting = prerequisites.map(title => `Waiting on ${title}`);
+  return [...progress.holds, ...rechecks, ...waiting].join(" · ");
 }
 
 function ownerLabel(owner) {

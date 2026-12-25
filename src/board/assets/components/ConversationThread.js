@@ -1,6 +1,7 @@
 import { rememberParagraph } from "../runtime/reading.js";
 import { BOARD_SESSION_HELP } from "../state/api.js";
-import { renderConversationFeed } from "./ConversationFeed.js";
+import { restoreSelection } from "./Component.js";
+import { activityQuery, renderConversationFeed } from "./ConversationFeed.js";
 
 const EPIC_LEAD = { kind: "lead", name: "lead" };
 
@@ -37,6 +38,12 @@ function entrySelector(element) {
   }
 }
 
+// Epic activity runs newest first. Task activity runs oldest first.
+export function newestUnseenEntry(entries, seen, task) {
+  const unseen = entry => !seen.has(entry.dataset.messageId ?? entry.dataset.eventId);
+  return task ? entries.findLast(unseen) : entries.find(unseen);
+}
+
 function openSections(feed) {
   return new Set([...feed.querySelectorAll("details[open]")].map(el => el.dataset.pilotSection));
 }
@@ -62,6 +69,7 @@ export function createConversationThread({ api, model }) {
   let request = 0;
   let data = null;
   let markup = "";
+  let query = "";
   let newestSelector = "";
   let positionObserver;
   let lastConnection = "";
@@ -101,18 +109,20 @@ export function createConversationThread({ api, model }) {
     const active = document.activeElement;
     const focus = feed.contains(active) && entrySelector(active);
     const first = !markup;
-    const previous = first && drafts.get(scopeKey).reading;
-    const expanded = previous ? previous.expanded : openSections(feed);
+    const draft = drafts.get(scopeKey);
+    const previous = first && draft.reading?.query === query && draft.reading;
+    const expanded = first ? draft.expanded : openSections(feed);
     const restoreReading = first ? null : rememberParagraph(feed);
     feed.innerHTML = html;
     markup = html;
-    for (const group of feed.querySelectorAll("details")) group.open = expanded.has(group.dataset.pilotSection);
+    for (const group of feed.querySelectorAll("details")) group.open = expanded?.has(group.dataset.pilotSection) ?? false;
     if (focus) {
       const entry = feed.querySelector(focus);
       restoreEntryFocus(active.tagName === "SUMMARY" ? entry?.querySelector("summary") : entry);
     }
     restoreReading?.();
     if (first) {
+      feed.style.paddingBottom = "";
       // On phones the conversation can start hidden behind the Details tab.
       const restore = () => {
         if (!feed.clientHeight) return;
@@ -144,20 +154,15 @@ export function createConversationThread({ api, model }) {
       loadStatus.hidden = true;
       paintFeed();
       if (!seen) return;
-      const incoming = [...next.messages, ...next.activity]
-        .filter(item => !seen.has(item.id) && (!scope.task || item.taskId === scope.task.id))
-        .sort((a, b) => a.createdAt - b.createdAt).at(-1);
-      if (incoming) {
-        const selector = `[data-message-id="${CSS.escape(incoming.id)}"], [data-event-id="${CSS.escape(incoming.id)}"]`;
-        const entry = feed.querySelector(selector);
-        if (!entry) return;
-        announcement.textContent = incoming.kind ? `New ${incoming.kind} from ${incoming.author}.` :
-          `New activity. ${entry.querySelector(".thread-tag").textContent}.`;
-        const rect = (entry.closest("details:not([open])") || entry).getBoundingClientRect();
-        const bounds = feed.getBoundingClientRect();
-        newestSelector = selector;
-        latest.hidden = rect.top >= bounds.top && rect.bottom <= bounds.bottom;
-      }
+      const entry = newestUnseenEntry([...feed.querySelectorAll(".thread-entry")], seen, scope.task);
+      if (!entry) return;
+      const message = entry.dataset.messageId && next.messages.find(item => item.id === entry.dataset.messageId);
+      announcement.textContent = message ? `New ${message.kind} from ${message.author}.` :
+        `New activity. ${entry.querySelector(".thread-tag").textContent}.`;
+      const rect = (entry.closest("details:not([open])") || entry).getBoundingClientRect();
+      const bounds = feed.getBoundingClientRect();
+      newestSelector = entrySelector(entry);
+      latest.hidden = rect.top >= bounds.top && rect.bottom <= bounds.bottom;
     } catch (error) {
       if (id === request) showLoadError(error);
     }
@@ -265,11 +270,10 @@ export function createConversationThread({ api, model }) {
     // Measure before the shared thread moves into a potentially hidden phone pane.
     rememberReading(next) {
       if (!scope || !markup || (next?.epic.id === scope.epic.id && next.task?.id === scope.task?.id)) return;
-      if (!feed.clientHeight) return;
-      drafts.get(scopeKey).reading = {
-        top: feed.scrollTop, expanded: openSections(feed),
-        start: editor.selectionStart, end: editor.selectionEnd, direction: editor.selectionDirection,
-      };
+      const draft = drafts.get(scopeKey);
+      if (!query) draft.expanded = openSections(feed);
+      draft.caret = [editor.selectionStart, editor.selectionEnd, editor.selectionDirection];
+      if (feed.clientHeight) draft.reading = { top: feed.scrollTop, query };
     },
     update(next) {
       const key = next ? threadKey(next) : "";
@@ -291,15 +295,24 @@ export function createConversationThread({ api, model }) {
         if (!next) return;
         feed.dataset.boardScroll = key;
         if (!drafts.has(key)) drafts.set(key, readDraft(key));
-        const { text, reading } = drafts.get(key);
+        const { text, caret } = drafts.get(key);
         editor.value = text;
-        if (reading) editor.setSelectionRange(reading.start, reading.end, reading.direction);
+        if (caret) restoreSelection(editor, ...caret);
         if (data) loadStatus.hidden = true;
       }
       scope = next;
       if (!scope) return;
       updateConnection();
       paintComposer();
+      const nextQuery = activityQuery(scope, model.store);
+      if (query !== nextQuery && markup) {
+        // Preserve the unfiltered history while matching routine updates are shown inline.
+        if (!query) drafts.get(key).expanded = openSections(feed);
+        drafts.get(key).reading = null;
+        latest.hidden = true;
+        markup = "";
+      }
+      query = nextQuery;
       if (!markup && data) paintFeed();
       const { epic, snapshot } = scope;
       const taskVersions = snapshot.tasks.filter(task => task.epicId === epic.id).map(task => [task.id, task.version]);
@@ -315,6 +328,7 @@ export function createConversationThread({ api, model }) {
     showLatest() {
       const entry = newestSelector && feed.querySelector(newestSelector);
       if (!entry) return;
+      feed.style.paddingBottom = "";
       latest.hidden = true;
       restoreEntryFocus(entry);
       entry.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });

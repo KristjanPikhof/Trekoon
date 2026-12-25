@@ -41,7 +41,7 @@ trekoon board open
 
 Trekoon opens **Board** for the most recently created active epic. Choose another epic in the sidebar or search **All epics**. Switch to **List** to scan tasks, **Activity** to catch up on decisions, or **Overview** to see what needs attention.
 
-Open a task to see who owns it, what blocks it and how the lead checked the work. [Follow a moving task or find a closed epic](docs/quickstart.md#follow-along-on-the-board).
+To see why work stopped, search **Activity** for `reopened`. Open the linked task to read the decision and check the evidence. Use Back to return to your place in the results. [Follow a moving task or find a closed epic](docs/quickstart.md#follow-along-on-the-board).
 
 The board runs locally. The tracker uses one gitignored SQLite database per repository, shared across its Git worktrees.
 

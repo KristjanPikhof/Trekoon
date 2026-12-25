@@ -46,6 +46,13 @@ function normalizeOwner(value) {
   return typeof value === "string" ? value : null;
 }
 
+export function searchContext(state) {
+  const tasks = state.screen === "tasks";
+  const activity = tasks && state.pane === "conversation";
+  const scope = activity ? "activity:" + state.selectedEpicId : tasks ? state.selectedEpicId : state.pane;
+  return { scope, activity, value: activity ? state.activitySearch : state.search };
+}
+
 function normalizeSearchText(parts) {
   return parts.filter((part) => typeof part === "string" && part.length > 0).join(" ").toLowerCase();
 }

@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createWorkspace } from "../../src/board/assets/components/Workspace.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
+import { taskNavigation } from "../../src/board/assets/components/TaskModal.js";
+// @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createTaskFollow } from "../../src/board/assets/runtime/task-follow.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
@@ -43,7 +45,13 @@ function sample(review = { required: true, decision: "approve", reviewer: "Quinn
     const ids = (view: string) => Array.from(html(view).matchAll(/data-task-id="([^"]+)"/g), match => match[1]);
     const board = ids("kanban");
     expect(ids("list")).toEqual(board);
-    expect(model.getBoardState().visibleTasks.map((task: { id: string }) => task.id)).toEqual(board);
+    const { visibleTasks } = model.getBoardState();
+    expect(visibleTasks.map((task: { id: string }) => task.id)).toEqual(board);
+    for (const [index, id] of board.entries()) {
+      expect(taskNavigation({ id }, visibleTasks)).toEqual({
+        previous: board[index - 1], next: board[index + 1], position: `Task ${index + 1} of ${board.length}`,
+      });
+    }
     expect(model.getBoardState().selectedEpic.progress).toMatchObject({ completed: 2, total: 12 });
     return board;
   }
@@ -123,6 +131,77 @@ describe("shared Board and List", () => {
     expect(compare()).toEqual(["t0"]);
   });
 
+  test("counts only matching interruptions, including collapsed cards, across groupings", () => {
+    const { actions, html, model } = sample();
+    actions.toggleBoardGroup("status:needs");
+    for (const group of ["status", "detailed", "assignee"]) {
+      actions.setBoardOption("group", group);
+      expect(html("kanban")).toContain("Needs attention (3)");
+      expect(html("list")).not.toContain("data-jump-attention");
+    }
+    actions.setBoardOption("filter", "paused");
+    expect(html("kanban")).toContain("Needs attention (1)");
+    model.syncState({ search: "no match" });
+    expect(html("kanban")).not.toContain("data-jump-attention");
+  });
+
+  test("Needs attention expands and focuses only groups matching the pending search", () => {
+    const { actions, model } = sample();
+    actions.setBoardOption("group", "detailed");
+    actions.toggleBoardGroup("detailed:reopened");
+    actions.toggleBoardGroup("detailed:paused");
+    const focused: string[] = [];
+    const workspace = createWorkspace().mount({
+      querySelector: (selector: string) => ({ focus() { focused.push(selector); }, scrollIntoView() {} }),
+    });
+    const css = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+    try {
+      Object.assign(globalThis, { CSS: { escape: String } });
+      actions.updateSearch("Grade the work");
+      workspace.jumpToAttention(model, actions);
+      expect(model.store.boardOptions.collapsed).toEqual(["detailed:reopened"]);
+      const missingCard = createWorkspace().mount({ querySelector: () => null });
+      expect(() => missingCard.jumpToAttention(model, actions)).not.toThrow();
+      actions.updateSearch("missing");
+      workspace.jumpToAttention(model, actions);
+      expect(focused).toEqual(['[data-task-id="t1"]']);
+    } finally {
+      if (css) Object.defineProperty(globalThis, "CSS", css);
+      else Reflect.deleteProperty(globalThis, "CSS");
+    }
+  });
+
+  test("explains only finished tasks that would otherwise match", () => {
+    const { actions, html, model } = sample();
+    actions.setBoardOption("hideAccepted", true);
+    for (const view of ["kanban", "list"]) {
+      model.syncState({ search: "forms" });
+      expect(html(view)).toContain("2 accepted tasks are hidden.");
+      expect(html(view)).toContain("Show Accepted tasks</button>");
+      model.syncState({ search: "deliver forms" });
+      expect(html(view)).toContain("1 accepted task is hidden.");
+      model.syncState({ search: "absent" });
+      expect(html(view)).toContain("No tasks match your search.");
+    }
+    model.syncState({ search: "" });
+    actions.setBoardOption("filter", "ready");
+    expect(html("list")).toContain("No tasks match this filter.");
+  });
+
+  test("distinguishes hidden Done tasks from an empty ordinary epic", () => {
+    const model = createStore({ epics: [{ id: "e", title: "Notes" }],
+      tasks: [{ id: "a", epicId: "e", title: "Write notes", status: "done" }] });
+    model.syncState({ screen: "tasks", selectedEpicId: "e" });
+    createBoardActions({ model, rerender() {} }).setBoardOption("hideAccepted", true);
+    const container = { innerHTML: "", querySelectorAll: () => [] };
+    const workspace = createWorkspace().mount(container);
+    workspace.update({ ...model.getBoardState(), store: model.store });
+    expect(container.innerHTML).toContain("Show Done tasks</button>");
+    model.applySnapshotDelta({ deletedTaskIds: ["a"] });
+    workspace.update({ ...model.getBoardState(), store: model.store });
+    expect(container.innerHTML).toContain("No tasks in this epic.");
+  });
+
   test("can reveal moved work without losing compatible search, sorting and group settings", () => {
     const { actions, model, compare } = sample();
     actions.setBoardOption("group", "assignee");
@@ -169,6 +248,14 @@ describe("shared Board and List", () => {
       expect(model.store).toMatchObject({ search: "reopened", view, boardOptions: options, move: null });
     });
   }
+
+  test("removing the open task closes it without selecting a neighbor", () => {
+    const { model, actions } = sample();
+    actions.selectTask("t0");
+    const { snapshot } = model.store;
+    model.replaceSnapshot({ ...snapshot, tasks: snapshot.tasks.slice(1) });
+    expect(model.getBoardState()).toMatchObject({ taskModalOpen: false, selectedTaskId: null });
+  });
 
   test("a move cannot redirect focus from an unrelated task or open a dialog", () => {
     const { model, actions } = sample();

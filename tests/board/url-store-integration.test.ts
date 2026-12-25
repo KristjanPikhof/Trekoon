@@ -165,6 +165,7 @@ function createSnapshot() {
 }
 
 function createActions(model: ReturnType<typeof createStore>, overrides: Partial<{
+  rerender: () => void;
   closeActiveOverlay: () => void;
   closeTopmostDisclosure: () => boolean;
   dismissSearch: () => boolean;
@@ -227,6 +228,31 @@ function createMockSearchInput() {
 }
 
 describe("board URL/store integration", () => {
+  test("flushing search before navigation persists and renders only the destination", () => {
+    const model = createStore(createSnapshot());
+    let renders = 0;
+    let writes = 0;
+    const actions = createBoardActions({
+      model: { ...model, persist() { writes++; } },
+      rerender() { renders++; },
+    });
+    const navigate = [
+      () => actions.openEpic("epic-1"),
+      () => actions.setPane("conversation"),
+      () => actions.setView("list"),
+      () => actions.selectTask("task-1"),
+      () => actions.showEpics(),
+    ];
+    for (const [i, go] of navigate.entries()) {
+      actions.updateSearch("draft " + i);
+      go();
+      expect(renders).toBe(i + 1);
+      expect(writes).toBe(i + 1);
+    }
+    actions.openEpic("epic-1");
+    expect(model.store).toMatchObject({ search: "draft 4", activitySearch: "draft 2" });
+  });
+
   test("All epics and archive share pending search while each epic keeps its own task query", () => {
     globalThis.localStorage = createMockStorage() as Storage;
     globalThis.window = createMockWindow().window as unknown as Window & typeof globalThis;
@@ -248,6 +274,41 @@ describe("board URL/store integration", () => {
     expect(model.store.search).toBe("");
     actions.openEpic("epic-1");
     expect(model.store.search).toBe("Luna");
+    cleanup();
+  });
+
+  test("Back restores Activity and Board queries separately and cancels input for a different epic", async () => {
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    globalThis.document = createMockDocument();
+    globalThis.HTMLInputElement = class {} as typeof HTMLInputElement;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const model = createStore(createSnapshot());
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model, { beforeRestore: actions.cancelPendingSearch });
+    actions.openEpic("epic-1");
+    actions.updateSearch("Task 1");
+    actions.setPane("conversation");
+    actions.updateSearch("stale");
+    actions.updateSearch("Reopened & paused?");
+    actions.selectTask("task-1");
+    const results = browser.calls.at(-2)!;
+    expect(results.mode).toBe("replace");
+    expect(results.url).toContain("pane=activity&search=Task+1&activitySearch=Reopened+%26+paused%3F");
+    actions.openEpic("epic-2");
+    actions.setPane("conversation");
+    expect(model.store.activitySearch).toBe("");
+    actions.updateSearch("other");
+    window.location.hash = results.url.slice(results.url.indexOf("#"));
+    browser.emit("popstate");
+    await new Promise(resolve => setTimeout(resolve, 220));
+    expect(model.store).toMatchObject({ pane: "conversation", selectedTaskId: null, selectedEpicId: "epic-1",
+      search: "Task 1", activitySearch: "Reopened & paused?" });
+    actions.updateSearch("another");
+    actions.clearSearch();
+    expect(window.location.hash).toBe("#epic=epic-1&pane=activity&search=Task+1");
+    actions.setView("list");
+    expect(model.store.search).toBe("Task 1");
     cleanup();
   });
 
@@ -401,6 +462,32 @@ describe("board URL/store integration", () => {
     cleanup();
   });
 
+  test("keyboard navigation uses the pending results, including transitions to and from no matches", () => {
+    globalThis.document = createMockDocument();
+    globalThis.localStorage = createMockStorage() as Storage;
+    const snapshot = createSnapshot();
+    snapshot.tasks[1]!.epicId = "epic-1";
+    const model = createStore(snapshot);
+    let renders = 0;
+    const actions = createActions(model, { rerender() { renders++; } });
+    actions.openEpic("epic-1");
+    const press = (key: string) => {
+      renders = 0;
+      actions.handleKeydown({ key, preventDefault() {} });
+      expect(renders).toBe(1);
+    };
+    for (const key of ["ArrowDown", "ArrowUp", "j", "k", "Enter"]) {
+      actions.updateSearch("Task 2");
+      press(key);
+      expect(model.store.selectedTaskId).toBe("task-2");
+      actions.closeTask();
+      actions.updateSearch("missing");
+      press(key);
+      expect(model.store.taskModalOpen).toBe(false);
+      expect(model.getBoardState().visibleTasks).toEqual([]);
+    }
+  });
+
   test("debounced search does not steal focus back after blur", async () => {
     const searchInput = createMockSearchInput();
     let focusCalls = 0;
@@ -429,6 +516,45 @@ describe("board URL/store integration", () => {
     expect(model.getBoardState().search).toBe("ship");
     expect(focusCalls).toBe(0);
 
+    cleanup();
+  });
+
+  test("movement actions and Show all tasks reconcile pending input with the URL", async () => {
+    const input = createMockSearchInput();
+    globalThis.document = createMockDocument(input);
+    globalThis.window = createMockWindow().window as unknown as Window & typeof globalThis;
+    globalThis.localStorage = createMockStorage() as Storage;
+    const model = createStore(createSnapshot());
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model);
+    const type = (value: string) => {
+      input.value = value;
+      actions.updateSearch(value);
+    };
+    actions.openEpic("epic-1");
+    actions.setBoardOption("filter", "done");
+    type("Fonts");
+    actions.resetTaskFilter();
+    expect([input.value, model.store.search, window.location.hash]).toEqual(["", "", "#epic=epic-1"]);
+
+    actions.setBoardOption("filter", "done");
+    actions.revealTask("task-1");
+    type("Fonts");
+    actions.finishMove(true);
+    expect([input.value, model.store.search, model.store.boardOptions.filter]).toEqual(["", "", "done"]);
+    actions.revealTask("task-1");
+    actions.setPane("conversation");
+    type("reopened");
+    actions.finishMove(true);
+    expect(model.store).toMatchObject({ search: "", activitySearch: "reopened", boardOptions: { filter: "done" } });
+    expect(input.value).toBe("reopened");
+
+    actions.revealTask("task-1", { locate: false });
+    type("paused");
+    actions.finishMove(false);
+    await new Promise(resolve => setTimeout(resolve, 220));
+    expect([input.value, model.store.activitySearch]).toEqual(["paused", "paused"]);
+    expect(window.location.hash).toBe("#epic=epic-1&pane=activity&activitySearch=paused");
     cleanup();
   });
 

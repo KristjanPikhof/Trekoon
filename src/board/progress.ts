@@ -1,6 +1,7 @@
 import { isTaskReady } from "../commands/task-readiness";
 import type { TrackerDomain } from "../domain/tracker-domain";
 import { questionRecipient, type QuestionRecipient, type PilotOverview } from "../pilot/workflow";
+import { publicCheckReason } from "./public-text";
 
 type Prerequisites = ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>;
 type PilotTask = PilotOverview["tasks"][number];
@@ -24,6 +25,7 @@ interface TaskProgress {
   readonly questionRecipient: QuestionRecipient;
   readonly ownerSource: "task" | "pilot-assignment" | null;
   readonly unfinishedPrerequisiteIds: readonly string[];
+  readonly recheckIds?: readonly string[];
   readonly completedPrerequisiteIds: readonly string[];
   readonly holds: readonly string[];
 }
@@ -52,7 +54,9 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";
   const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
   const reason = state === "reopened" ? pilot?.reopenReason
-    : state === "returned" && pilot?.submissionVerdict?.decision === "return" ? pilot.submissionVerdict.reason
+    : state === "returned" && pilot?.submissionVerdict?.decision === "return"
+      ? publicCheckReason(pilot.submissionVerdict.reason, pilot.submissionVerdict)
+    : state === "paused" ? holds[0]
     : holds[0] ?? pilot?.blockers[0];
   return {
     state,
@@ -65,6 +69,8 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     questionRecipient: pilot?.questionRecipient ?? questionRecipient(null, task.id, task.owner),
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
     unfinishedPrerequisiteIds: unfinished,
+    // A recheck remains open after delivery until the lead clears it.
+    ...(pilot?.recheckIds && { recheckIds: pilot.recheckIds }),
     completedPrerequisiteIds: completed,
     holds,
   };

@@ -3,6 +3,49 @@ import { escapeHtml, formatDate, getSelectableStatuses, normalizeStatus } from "
 
 export { escapeHtml, formatDate };
 
+// Match from the start of a path so slashes and hyphens cannot trigger repeated scans.
+const token = /(^[ \t]*(?:\$ |(?:bunx?|npm|npx|git|trekoon|pnpm|yarn|cargo|go|python3?|node|curl|make) )[^\n]*|`[^`\n]+`|https?:\/\/[^\s<>`]+|(?<![\w./:-])[\w./-]+\.(?:mjs|[jt]sx?|md|sql|css|html|log|json|txt|png|jpg|webp|pdf|csv|sh|py|yml|yaml)\b|\b[a-f\d]{7,64}\b)/gmu;
+// Single-letter initials also cover the last period in e.g. and i.e.
+const SENTENCE_GAP = /(?<=[.!?])(?<![^\p{L}](?:\p{L}|Dr|Mrs?|Ms|Prof|Sr|Jr|St|vs|etc)\.) +(?=\p{Lu})/gu;
+
+export function prose(value) {
+  return String(value).split("\n").map(proseParagraph).join("\n");
+}
+
+function proseParagraph(text) {
+  const dense = text.length > 340;
+  let offset = 0;
+  let lastBreak = 0;
+  return text.split(token).map((part, i) => {
+    const start = offset;
+    offset += part.length;
+    if (i % 2) {
+      if (/^https?:\/\//u.test(part)) return escapeHtml(part);
+      return `<code>${escapeHtml(part.replace(/^`|`$/gu, ""))}</code>`;
+    }
+    if (!dense) return escapeHtml(part);
+    // Keep the original spaces for copying and never break up code or commands.
+    let html = "";
+    let from = 0;
+    for (const match of part.matchAll(SENTENCE_GAP)) {
+      const position = start + match.index;
+      if (position - lastBreak < 180 || text.length - position < 80) continue;
+      html += escapeHtml(part.slice(from, match.index)) + `<span class="prose-break">${match[0]}</span>`;
+      from = match.index + match[0].length;
+      lastBreak = position;
+    }
+    return html + escapeHtml(part.slice(from));
+  }).join("");
+}
+
+const clock = new Intl.DateTimeFormat(undefined, {
+  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+export function timestamp(at) {
+  return at ? `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>` : "";
+}
+
 // ---------------------------------------------------------------------------
 // Status labels & styles
 // ---------------------------------------------------------------------------
@@ -112,10 +155,14 @@ export function renderDescriptionPreview(description) {
   return `<p class="board-related-item__description mt-2 text-sm leading-6 text-[var(--board-text-muted)]">${escapeHtml(description)}</p>`;
 }
 
+export const BRIEF_HEADING = /^(\p{Lu}[\p{L}\p{N} &()-]{0,32}):(?:[ \t]+|$)/u;
+
 export function renderReadingBrief(text, heading) {
   const full = (text || "").trim();
   if (!full) return "";
-  const first = full.split(/\n\s*\n|\n(?=[A-Z][\w ]+:)/)[0].trim();
+  const lines = full.split(/\r?\n/u);
+  const end = lines.findIndex((line, i) => i > 0 && (!line.trim() || BRIEF_HEADING.test(line)));
+  const first = end < 0 ? full : lines.slice(0, end).join("\n").trim();
   if (first === full && full.length <= 320) return `<p class="reader-summary">${escapeHtml(full)}</p>`;
   const summary = first.length <= 320 ? first : first.slice(0, 316).replace(/\s+\S*$/, "") + "…";
   return `<div class="reader-expandable-brief"><p class="reader-summary">${escapeHtml(summary)}</p>

@@ -75,8 +75,9 @@ function sidebarHTML({ store, workspaceName = "Repository" }) {
       ${key === "archived" ? '<button data-pane="archive" class="frame-all">Search archive</button>' : ""}
     </details>`;
   };
-  return `<div class="frame-repo"><span class="frame-logo">${escapeHtml(workspaceName[0].toUpperCase())}</span>
-      <strong title="${escapeHtml(workspaceName)}">${escapeHtml(workspaceName)}</strong>
+  return `<div class="frame-repo" data-move-sidebar title="${escapeHtml(workspaceName)} · Drag to switch sides">
+      <span class="frame-logo">${escapeHtml(workspaceName[0].toUpperCase())}</span>
+      <strong>${escapeHtml(workspaceName)}</strong>
       <button data-toggle-sidebar class="frame-action" aria-label="Hide sidebar" title="Hide sidebar">${frameIcon("hide")}</button>
     </div>
     <button data-nav="epics" class="frame-all" ${store.screen === "epics" && store.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("grid")}All epics</button>
@@ -132,54 +133,4 @@ function render({ store }) {
 
 export function createEpicsOverview() {
   return createSimpleComponent(render);
-}
-
-// A narrow screen uses the same sidebar in a native modal drawer. The browser
-// handles background inertness, focus containment and return on dismissal.
-export function createSidebarDrawer({ sidebar, topbar, drawer, rail }) {
-  const narrow = window.matchMedia("(max-width: 1080px)");
-  const toggleButton = () => topbar.querySelector("[data-toggle-sidebar]");
-  function update() {
-    toggleButton()?.setAttribute("aria-expanded", String(!sidebar.hidden));
-  }
-  function close() {
-    if (!drawer.open) return;
-    drawer.close();
-    rail.after(sidebar);
-    sidebar.hidden = narrow.matches;
-    update();
-  }
-  function reset() {
-    close();
-    sidebar.hidden = narrow.matches;
-    update();
-  }
-  function dismiss(event) {
-    event.preventDefault();
-    close();
-  }
-  narrow.addEventListener("change", reset);
-  drawer.addEventListener("cancel", dismiss);
-  reset();
-  return {
-    close, update,
-    unmount() {
-      close();
-      narrow.removeEventListener("change", reset);
-      drawer.removeEventListener("cancel", dismiss);
-    },
-    toggle() {
-      if (drawer.open) return close();
-      if (narrow.matches) {
-        sidebar.hidden = false;
-        drawer.append(sidebar);
-        drawer.showModal();
-        sidebar.querySelector('[data-open-epic][aria-current="page"]')?.scrollIntoView({ block: "nearest" });
-      } else {
-        sidebar.hidden = !sidebar.hidden;
-        if (sidebar.hidden) toggleButton().focus();
-      }
-      update();
-    },
-  };
 }

@@ -4,10 +4,12 @@ import { join } from "node:path";
 
 import { expect, test } from "bun:test";
 
-import { readConversationActivity } from "../../src/board/conversation-activity";
+import { pilotActivity, readConversationActivity } from "../../src/board/conversation-activity";
 import { MutationService } from "../../src/domain/mutation-service";
+import { loadPilot } from "../../src/pilot/workflow";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { approval, openFixture } from "../pilot/fixture";
+import { openWorksheetFixture } from "./worksheet-fixture";
 
 test("conversation activity reports recorded status changes once and excludes description edits", () => {
   const cwd = mkdtempSync(join(tmpdir(), "trekoon-activity-"));
@@ -49,4 +51,38 @@ test("the worker submission and lead acceptance are separate recorded events", (
   } finally {
     fixture.close();
   }
+});
+
+test("reopening links only the last recorded acceptance of that task in tracker order", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("recovered");
+    f.call(f.lead, "reopen", { task: "export", text: "Check the footer." });
+    const pilot = loadPilot(f.db, f.id)!;
+    for (const event of pilot.state.history) event.at = 1000;
+    const links = () => pilotActivity(pilot).filter(e => e.status === "reopen").map(e => e.submissionNumber);
+    expect(links()).toEqual([2, 3]);
+    const [first, second] = pilot.state.history.filter(e => e.task === f.ids.export && e.action === "accept");
+    first!.action = "return";
+    second!.action = "criteria";
+    expect(links()).toEqual([undefined, undefined]);
+    first!.action = "accept";
+    first!.detail = pilot.state.tasks[f.ids.source]!.submissions[0]!.id;
+    expect(links()[0]).toBeUndefined();
+  } finally { f.close(); }
+});
+
+test("a return with no matching findings keeps its reason and omits checks", () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("returned");
+    const pilot = loadPilot(f.db, f.id)!;
+    const verdict = pilot.state.tasks[f.ids.export]!.verdicts[0]!;
+    for (const checks of [{}, { result: { pass: "Visible" } }]) {
+      verdict.checks = checks;
+      const event = pilotActivity(pilot).find(e => e.status === "return")!;
+      expect(event.reason).toBe("Move the last exercise onto a new page.");
+      expect(event).not.toHaveProperty("checks");
+    }
+  } finally { f.close(); }
 });

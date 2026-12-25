@@ -1,43 +1,25 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { boardOptions, revealTaskPatch } from "./task-groups.js";
-import { isValidTransition } from "./utils.js";
+import { isValidTransition, searchContext } from "./utils.js";
 
-function normalizeArray(value) {
-  return Array.isArray(value) ? value : [];
-}
+// The mutation queue supplies a clone of the normalized board snapshot.
+function updateInSnapshot(snapshot, collection, id, updates, normalizeSnapshot) {
+  const item = snapshot[collection].find(candidate => candidate.id === id);
+  if (!item) return snapshot;
 
-export function updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot) {
-  const task = snapshot.tasks.find((candidate) => candidate.id === taskId);
-  if (!task) {
-    return snapshot;
-  }
-
-  if (updates.title !== undefined) task.title = updates.title;
-  if (updates.description !== undefined) task.description = updates.description;
-  if (updates.status !== undefined) task.status = updates.status;
-  task.updatedAt = Date.now();
-  return normalizeSnapshot(snapshot);
-}
-
-export function updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeSnapshot) {
-  const subtask = snapshot.subtasks.find((candidate) => candidate.id === subtaskId);
-  if (!subtask) {
-    return snapshot;
-  }
-
-  if (updates.title !== undefined) subtask.title = updates.title;
-  if (updates.description !== undefined) subtask.description = updates.description;
-  if (updates.status !== undefined) subtask.status = updates.status;
-  subtask.updatedAt = Date.now();
+  if (updates.title !== undefined) item.title = updates.title;
+  if (updates.description !== undefined) item.description = updates.description;
+  if (updates.status !== undefined) item.status = updates.status;
+  item.updatedAt = Date.now();
   return normalizeSnapshot(snapshot);
 }
 
 export function addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot, optimisticId = null) {
-  const duplicate = normalizeArray(snapshot.dependencies).some(
+  const duplicate = snapshot.dependencies.some(
     (dependency) => dependency.sourceId === sourceId && dependency.dependsOnId === dependsOnId,
   );
   if (!duplicate) {
-    normalizeArray(snapshot.dependencies).push({
+    snapshot.dependencies.push({
       id: optimisticId ?? crypto.randomUUID(),
       sourceId,
       sourceKind: snapshot.subtasks.some((subtask) => subtask.id === sourceId) ? "subtask" : "task",
@@ -51,14 +33,14 @@ export function addDependencyInSnapshot(snapshot, sourceId, dependsOnId, normali
 }
 
 export function removeDependencyInSnapshot(snapshot, sourceId, dependsOnId, normalizeSnapshot) {
-  snapshot.dependencies = normalizeArray(snapshot.dependencies).filter(
+  snapshot.dependencies = snapshot.dependencies.filter(
     (dependency) => !(dependency.sourceId === sourceId && dependency.dependsOnId === dependsOnId),
   );
   return normalizeSnapshot(snapshot);
 }
 
 export function createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, optimisticId = null) {
-  normalizeArray(snapshot.subtasks).push({
+  snapshot.subtasks.push({
     id: optimisticId ?? crypto.randomUUID(),
     taskId: input.taskId,
     title: input.title,
@@ -71,8 +53,8 @@ export function createSubtaskInSnapshot(snapshot, input, normalizeSnapshot, opti
 }
 
 export function deleteSubtaskInSnapshot(snapshot, subtaskId, normalizeSnapshot) {
-  snapshot.subtasks = normalizeArray(snapshot.subtasks).filter((candidate) => candidate.id !== subtaskId);
-  snapshot.dependencies = normalizeArray(snapshot.dependencies).filter(
+  snapshot.subtasks = snapshot.subtasks.filter((candidate) => candidate.id !== subtaskId);
+  snapshot.dependencies = snapshot.dependencies.filter(
     (dependency) => dependency.sourceId !== subtaskId && dependency.dependsOnId !== subtaskId,
   );
   return normalizeSnapshot(snapshot);
@@ -123,19 +105,18 @@ export function createBoardActions(options) {
   };
 
   let searchTimer = null;
-  let pendingSearchValue = null;
+  let pendingSearch = null;
   let copyFeedbackTimer = null;
 
   const syncSearchInputToState = () => {
-    const input = document.querySelector("#board-search-input");
-    if (input instanceof HTMLInputElement) {
-      input.value = store.search;
-    }
+    const input = globalThis.document?.querySelector("#board-search-input");
+    const { value } = searchContext(store);
+    if (input && input.value !== value) input.value = value;
   };
 
   const cancelPendingSearch = (options = {}) => {
     const { syncInput = true } = options;
-    pendingSearchValue = null;
+    pendingSearch = null;
     if (searchTimer !== null) {
       clearTimeout(searchTimer);
       searchTimer = null;
@@ -177,15 +158,23 @@ export function createBoardActions(options) {
     }, 1800);
   };
 
-  const commitSearch = (nextSearch) => {
+  const commitSearch = (nextSearch, options) => {
     cancelPendingSearch({ syncInput: false });
-    syncState({ search: nextSearch });
-    persist();
-    rerender();
+    const patch = searchContext(store).activity ? { activitySearch: nextSearch, focusTaskId: null } : { search: nextSearch };
+    transition(patch, options);
   };
 
+  const flushSearch = (options) => {
+    if (!pendingSearch) return;
+    if (pendingSearch.scope !== searchContext(store).scope) cancelPendingSearch({ syncInput: false });
+    else commitSearch(pendingSearch.value, options);
+  };
+
+  // Save the query in its original scope. The next transition persists and renders it.
+  const flushBeforeTransition = () => flushSearch({ persistState: false, rerenderBoard: false });
+
   const openEpic = (epicId) => {
-    if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+    flushBeforeTransition();
     transition({
       screen: "tasks",
       selectedEpicId: epicId || null,
@@ -210,24 +199,21 @@ export function createBoardActions(options) {
       rerender();
     },
     updateSearch(value) {
+      if (store.screen === "tasks" && store.pane === "plan") this.setPane("tools");
       const nextSearch = typeof value === "string" ? value : "";
       cancelPendingSearch({ syncInput: false });
-      pendingSearchValue = nextSearch;
-      searchTimer = setTimeout(() => {
-        if (pendingSearchValue !== nextSearch) {
-          return;
-        }
-        commitSearch(nextSearch);
-      }, 180);
+      pendingSearch = { scope: searchContext(store).scope, value: nextSearch };
+      searchTimer = setTimeout(flushSearch, 180);
     },
     clearSearch() {
       commitSearch("");
     },
     cancelPendingSearch,
+    flushSearch,
     openEpic,
     selectEpic: openEpic,
     showEpics() {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      flushBeforeTransition();
       transition({
         screen: "epics",
         pane: "conversation",
@@ -238,11 +224,11 @@ export function createBoardActions(options) {
       });
     },
     setPane(pane, selection = {}) {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      flushBeforeTransition();
       transition({ pane, ...(pane === "archive" ? { screen: "epics" } : {}), ...selection });
     },
     setView(view) {
-      if (pendingSearchValue !== null) commitSearch(pendingSearchValue);
+      flushBeforeTransition();
       transition({ view, pane: "tools" });
     },
     async copyEpicId(epicId) {
@@ -281,6 +267,7 @@ export function createBoardActions(options) {
       if (!task) {
         return;
       }
+      flushBeforeTransition();
       transition({
         screen: "tasks",
         selectedEpicId: task.epicId,
@@ -314,7 +301,7 @@ export function createBoardActions(options) {
       api.patchTask(
         taskId,
         updates,
-        (snapshot) => updateTaskInSnapshot(snapshot, taskId, updates, normalizeSnapshot),
+        (snapshot) => updateInSnapshot(snapshot, "tasks", taskId, updates, normalizeSnapshot),
         "form:" + (formData.get("__form_id") || "task-edit:" + taskId),
       );
     },
@@ -325,7 +312,7 @@ export function createBoardActions(options) {
       api.patchSubtask(
         subtaskId,
         updates,
-        (snapshot) => updateSubtaskInSnapshot(snapshot, subtaskId, updates, normalizeSnapshot),
+        (snapshot) => updateInSnapshot(snapshot, "subtasks", subtaskId, updates, normalizeSnapshot),
         "subtask:" + subtaskId,
       );
     },
@@ -405,7 +392,7 @@ export function createBoardActions(options) {
       api.patchTask(
         taskId,
         { status: nextStatus },
-        (snapshot) => updateTaskInSnapshot(snapshot, taskId, { status: nextStatus }, normalizeSnapshot),
+        (snapshot) => updateInSnapshot(snapshot, "tasks", taskId, { status: nextStatus }, normalizeSnapshot),
       );
     },
     changeEpicStatus(epicId, newStatus) {
@@ -430,12 +417,13 @@ export function createBoardActions(options) {
     resetTaskFilter() {
       cancelPendingSearch({ syncInput: false });
       transition({ search: "", move: null, boardOptions: { ...store.boardOptions, filter: "all", hideAccepted: false, collapsed: [] } });
+      syncSearchInputToState();
     },
     revealTask(id, { from, locate = true, rerenderBoard = true } = {}) {
       const { selectedEpic } = getBoardState();
       const task = getTaskById(id);
       if (!task || !selectedEpic || task.epicId !== selectedEpic.id) return;
-      cancelPendingSearch({ syncInput: false });
+      flushBeforeTransition();
       const { search, boardOptions, view } = store;
       const patch = locate ? revealTaskPatch(store, selectedEpic, task) : {};
       const next = patch.boardOptions;
@@ -443,27 +431,30 @@ export function createBoardActions(options) {
         || boardOptions.hideAccepted !== next.hideAccepted || boardOptions.collapsed.length !== next.collapsed.length);
       const prior = store.move?.prior ?? (relaxed ? { search, boardOptions, view } : null);
       transition({ ...patch, move: { id, from, prior } }, { rerenderBoard });
+      if (locate) syncSearchInputToState();
     },
     finishMove(restore) {
-      cancelPendingSearch({ syncInput: false });
-      transition({ ...(restore && store.move?.prior), move: null });
+      const prior = restore && store.move?.prior;
+      if (prior && !searchContext(store).activity) cancelPendingSearch({ syncInput: false });
+      else flushBeforeTransition();
+      transition({ ...prior, move: null });
+      syncSearchInputToState();
     },
     handleKeydown(event) {
-      const boardState = getBoardState();
       const activeElement = document.activeElement;
       const tagName = activeElement?.tagName?.toLowerCase();
       const isTypingTarget = tagName === "input" || tagName === "textarea" || tagName === "select";
-      const visibleTasks = boardState.visibleTasks;
-      const currentIndex = visibleTasks.findIndex((task) => task.id === boardState.selectedTaskId);
+      const key = event.key.toLowerCase();
 
-      if (searchFocusKeys.has(event.key.toLowerCase()) && activeElement?.id !== "board-search-input" && !isTypingTarget) {
+      if (searchFocusKeys.has(key) && activeElement?.id !== "board-search-input" && !isTypingTarget) {
         event.preventDefault();
         focusSearch?.(activeElement);
         return;
       }
 
       if (event.key === "Escape") {
-        if (activeElement?.id === "board-search-input" && pendingSearchValue !== null) {
+        const boardState = getBoardState();
+        if (activeElement?.id === "board-search-input" && pendingSearch !== null) {
           event.preventDefault();
           activeElement.value = "";
           this.clearSearch();
@@ -507,42 +498,28 @@ export function createBoardActions(options) {
         return;
       }
 
-      if (hasOpenOverlay?.()) {
+      if (hasOpenOverlay?.() || store.screen !== "tasks" || store.pane !== "tools" || isTypingTarget) return;
+      if (!["j", "k", "arrowdown", "arrowup", "enter"].includes(key)) return;
+      // Let native controls handle Enter before a pending search can replace them.
+      if (key === "enter" && activeElement?.closest?.("button, a[href], summary")) return;
+
+      const hadSearch = pendingSearch !== null;
+      flushBeforeTransition();
+      const { visibleTasks, selectedTaskId } = getBoardState();
+      const current = visibleTasks.findIndex(task => task.id === selectedTaskId);
+      if (visibleTasks.length) event.preventDefault();
+      if (!visibleTasks.length || (key === "enter" && current >= 0)) {
+        // No selectTask transition will render these results.
+        if (hadSearch) {
+          persist();
+          rerender();
+        }
+        if (visibleTasks.length) focusTaskDetail?.();
         return;
       }
-
-      if (boardState.pane && boardState.pane !== "tools") return;
-      if (boardState.screen !== "tasks" || isTypingTarget || visibleTasks.length === 0) {
-        return;
-      }
-
-      if (event.key.toLowerCase() === "j" || event.key === "ArrowDown") {
-        event.preventDefault();
-        const nextTask = visibleTasks[Math.min(currentIndex + 1, visibleTasks.length - 1)] ?? visibleTasks[0];
-        this.selectTask(nextTask.id);
-        return;
-      }
-
-      if (event.key.toLowerCase() === "k" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const previousTask = visibleTasks[Math.max(currentIndex - 1, 0)] ?? visibleTasks[0];
-        this.selectTask(previousTask.id);
-        return;
-      }
-
-      // Native controls handle Enter themselves, including the task button that restores focus on close.
-      if (event.key === "Enter" && activeElement?.closest?.("button, a[href], summary")) return;
-
-      if (event.key === "Enter" && currentIndex >= 0) {
-        event.preventDefault();
-        focusTaskDetail?.();
-        return;
-      }
-
-      if (event.key === "Enter" && currentIndex === -1 && visibleTasks[0]) {
-        event.preventDefault();
-        this.selectTask(visibleTasks[0].id);
-      }
+      const previous = key === "k" || key === "arrowup";
+      const index = previous ? Math.max(current - 1, 0) : Math.min(current + 1, visibleTasks.length - 1);
+      this.selectTask(visibleTasks[index].id);
     },
   };
 }

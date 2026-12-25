@@ -7,6 +7,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { preserveFormState } from "../../src/board/assets/components/Component.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { renderTaskSurface } from "../../src/board/assets/components/Inspector.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { taskNavigation } from "../../src/board/assets/components/TaskModal.js";
+// @ts-expect-error Untyped browser asset module is exercised directly in tests.
+import { renderReadingBrief } from "../../src/board/assets/components/helpers.js";
 
 type MockControl = {
   tagName: string;
@@ -271,6 +275,15 @@ describe("task detail review surface", () => {
     dependencies: [],
   };
 
+  test("a single result and a linked task outside the results have no neighbors", () => {
+    const only = taskNavigation(task, [task]);
+    expect(only).toEqual({ position: "Task 1 of 1", previous: undefined, next: undefined });
+    expect(renderTaskSurface({ task, epic, snapshot }, only.position)).toContain("Task 1 of 1");
+    for (const visible of [[], snapshot.tasks.slice(1)]) {
+      expect(taskNavigation(task, visible)).toEqual({ position: "Outside current results" });
+    }
+  });
+
   test("shows the board label while keeping the original status in the editor", () => {
     for (const [state, raw, prerequisite, label] of [
       ["ready", "todo", false, "To do"],
@@ -288,6 +301,7 @@ describe("task detail review surface", () => {
 
   test("renders work brief, blockers, and subtasks before the full editor", () => {
     const html = renderTaskSurface({ task, epic, snapshot });
+    expect(html).not.toContain("undefined");
 
     const workBriefIndex = html.indexOf("Work brief");
     const blockersIndex = html.indexOf('data-dependency-form="task-1"');
@@ -298,6 +312,30 @@ describe("task detail review surface", () => {
     expect(blockersIndex).toBeGreaterThan(workBriefIndex);
     expect(subtasksIndex).toBeGreaterThan(blockersIndex);
     expect(editIndex).toBeGreaterThan(subtasksIndex);
+  });
+
+  test("separates labeled brief sections without splitting paths or ordinary continuation lines", () => {
+    const description = "Check the printout.\r\nRead first: GUIDE.md\r\nhttps://example.test/a\nAt 12:30 bring <copies>.\n\n"
+      + "Scope & limits:\nOnly the preview.\nVerify: bun test print.ts";
+    const html = renderTaskSurface({ task: { ...task, description }, epic, snapshot, review: {} });
+    expect(html.match(/data-reading-key="brief-\d+"/gu)).toHaveLength(4);
+    expect(html).toContain("<h3>Read first</h3>");
+    expect(html).toContain("<code>GUIDE.md</code>\nhttps://example.test/a\nAt 12:30 bring &lt;copies&gt;.");
+    expect(html).toContain("<h3>Scope &amp; limits</h3>");
+    expect(html).toContain("<p>Only the preview.</p>");
+    expect(html).toContain("<h3>Verify</h3>");
+    expect(html).toContain("<code>bun test print.ts</code>");
+  });
+
+  test("brief headings agree across views and standalone headings have no empty paragraph", () => {
+    const intro = "Copy the results.\noutput: summary\nsrc/a: config\nDocs/API: guide";
+    const description = intro + "\nScope & limits:\n\nCheck the heading.\nVerify:\nResult: Done";
+    const html = renderTaskSurface({ task: { ...task, description }, epic, snapshot, review: {} });
+    expect(html).toContain("<p>" + intro + "</p>");
+    expect(html).toContain("<h3>Scope &amp; limits</h3>");
+    expect(html).toContain("<h3>Verify</h3>");
+    expect(html).not.toContain("<p></p>");
+    expect(renderReadingBrief(description, "Full brief")).toContain('<p class="reader-summary">' + intro + "</p>");
   });
 
   test("keeps status correction fast while the full editor is collapsed", () => {

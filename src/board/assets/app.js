@@ -7,6 +7,7 @@ import { createBoardScroll } from "./runtime/board-scroll.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
+import { createSidebarDrawer } from "./runtime/sidebar.js";
 import { createTaskFollow } from "./runtime/task-follow.js";
 import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
@@ -17,7 +18,7 @@ import { createTaskModal } from "./components/TaskModal.js";
 import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
-import { createEpicSidebar, createEpicsOverview, createSidebarDrawer } from "./components/EpicsOverview.js";
+import { createEpicSidebar, createEpicsOverview } from "./components/EpicsOverview.js";
 import { frameIcon } from "./components/FrameIcon.js";
 import { panelClasses, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
@@ -92,6 +93,9 @@ function createBoardShell(appElement) {
       <div class="frame-body">
         <nav data-slot="rail" class="frame-rail" aria-label="Workspace"></nav>
         <aside data-slot="sidebar" id="epic-sidebar" aria-label="Epics"></aside>
+        <div data-slot="divider" class="frame-divider" role="separator" aria-orientation="vertical"
+          aria-controls="epic-sidebar" aria-label="Epics sidebar width" tabindex="0"
+          title="Drag or use arrow keys to resize. Double-click or press Enter to reset."></div>
         <div data-slot="content" class="frame-main">
           <div data-slot="heading"></div>
           <div data-slot="movement" hidden>
@@ -122,6 +126,7 @@ function createBoardShell(appElement) {
     movement: slot("movement"),
     rail: slot("rail"),
     sidebar: slot("sidebar"),
+    divider: slot("divider"),
     drawer: slot("drawer"),
     content: slot("content"),
     epicsOverview: slot("epics-overview"),
@@ -169,7 +174,7 @@ export async function bootBoard(appElement) {
     const heading = createEpicHeader().mount(slots.heading);
     const rail = createRail().mount(slots.rail);
     const sidebar = createEpicSidebar().mount(slots.sidebar);
-    const drawer = createSidebarDrawer(slots);
+    const drawer = createSidebarDrawer(slots, model);
     const workspace = createWorkspace().mount(slots.workspace);
     const taskModal = createTaskModal().mount(slots.taskModal);
     const subtaskModal = createSubtaskModal().mount(slots.subtaskModal);
@@ -190,6 +195,7 @@ export async function bootBoard(appElement) {
       slots.topbar,
       slots.rail,
       slots.sidebar,
+      slots.divider,
       slots.content,
     ];
 
@@ -348,20 +354,19 @@ export async function bootBoard(appElement) {
       return true;
     }
 
-    function dismissSearch(boardState, activeElement) {
+    function dismissSearch(_boardState, activeElement) {
       const searchInput = document.querySelector("#board-search-input");
       if (!(searchInput instanceof HTMLInputElement)) {
         return false;
       }
 
-      const searchHasValue = boardState.search.trim().length > 0;
-      const pendingSearchHasValue = searchInput.value.trim().length > 0;
+      const searchHasValue = searchInput.value.trim().length > 0;
       const searchIsFocused = activeElement === searchInput;
-      if (!searchHasValue && !pendingSearchHasValue && !searchIsFocused) {
+      if (!searchHasValue && !searchIsFocused) {
         return false;
       }
 
-      if (searchHasValue || pendingSearchHasValue) {
+      if (searchHasValue) {
         searchInput.value = "";
         actions.clearSearch();
       }
@@ -457,10 +462,12 @@ export async function bootBoard(appElement) {
           selectedTask,
           store,
           taskGroups: boardState.taskGroups,
+          hiddenFinished: boardState.hiddenFinished,
         });
 
         taskModal.update(taskModalOpen ? {
           task: selectedTask, epic: boardState.selectedEpic, review, api, notice: store.notice, resetFormIds,
+          visibleTasks: boardState.visibleTasks,
           selectedRevision: boardState.selectedRevision, selectedSubtaskId: selectedSubtask?.id,
           snapshot: store.snapshot,
           isMutating: store.isMutating,
@@ -475,9 +482,7 @@ export async function bootBoard(appElement) {
       thread.update(threadScope);
 
       restoreNavFocus?.()?.focus({ preventScroll: true });
-      const searchScope = showTasks ? boardState.selectedEpicId : pane;
-      const searchLabel = showTasks ? "Search tasks in this epic" : pane === "archive" ? "Search completed epics" : "Search epics";
-      boardSearch.update(slots.topbar.querySelector("[data-search-host]"), searchScope, searchLabel, store.search, searchFocused);
+      boardSearch.update(slots.topbar.querySelector("[data-search-host]"), store, searchFocused);
 
       subtaskModal.update(showTasks && taskModalOpen && subtaskModalOpen && !review ? {
         subtask: selectedSubtask, resetFormIds,
@@ -582,8 +587,8 @@ export async function bootBoard(appElement) {
         returningFrom = "task";
         actions.closeTask();
       },
-      toggleSidebar: drawer.toggle,
-      showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1").focus(); },
+      sidebar: drawer,
+      showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1")?.focus(); },
       copyProof,
       taskPane: taskModal.pane,
       retryReview: taskModal.retry,
@@ -613,10 +618,11 @@ export async function bootBoard(appElement) {
       confirmDelete: () => {
         if (pendingConfirm) {
           returningFrom = "confirm";
-          pendingConfirm.action();
+          const { action } = pendingConfirm;
           pendingConfirm = null;
           confirmDialog.update(null);
           syncOverlayEnvironment();
+          action();
         }
       },
       cancelDelete: () => {
@@ -643,12 +649,8 @@ export async function bootBoard(appElement) {
         actions.selectTask(id, child, model.store.pane, revision);
         if (repeated && revision) taskModal.focusRevision(revision);
       },
-      updateSearch: (value) => {
-        if (model.store.screen === "tasks" && model.store.pane !== "tools") {
-          actions.setPane("tools");
-        }
-        actions.updateSearch(value);
-      },
+      updateSearch: (value) => actions.updateSearch(value),
+      clearActivitySearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input")?.focus(); },
       steerPilot: (epicId, taskId, revision, instruction) => api.steerPilot(epicId, taskId, revision, instruction),
       submitTaskForm: (id, data) => actions.submitTaskForm(id, data),
       submitSubtaskForm: (id, data) => actions.submitSubtaskForm(id, data),
@@ -660,6 +662,7 @@ export async function bootBoard(appElement) {
       changeEpicStatus: (epicId, status) => actions.changeEpicStatus(epicId, status),
       setBoardOption: (key, value) => actions.setBoardOption(key, value),
       toggleBoardGroup: (key) => actions.toggleBoardGroup(key),
+      jumpToAttention: () => workspace.jumpToAttention(model, actions),
       resetTaskFilter: () => actions.resetTaskFilter(),
       moveAction: kind => follow.handle(kind, actions),
       handleKeydown: (event) => { if (!slots.drawer.open) actions.handleKeydown(event); },

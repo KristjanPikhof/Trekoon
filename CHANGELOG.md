@@ -2,6 +2,28 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.2.0
+
+### Added
+
+- Drag the Epics sidebar divider to resize it. Hold the sidebar button or drag the repository name to switch sides. Your browser remembers both settings for each repository.
+- Search **Activity** by decision, task, finding or progress count. Open a revision and use Back to return to the same results.
+- Follow a returned or reopened submission to its accepted correction. **Copy reference** gives you the details to request missing or private evidence.
+- On a phone, use **Needs attention** to find reopened, returned or paused tasks that match your filters.
+
+### Changed
+
+- Task briefs show labels like `Verify:` as headings. Long review notes have paragraph breaks, and a divider separates each decision.
+- Select a prerequisite or subtask anywhere on its title row. **Pause task and send** now sits below the instruction field.
+
+### Fixed
+
+- Task navigation uses the latest search. Live updates preserve reading position, text selection, keyboard focus and drafts, including after a phone rotates.
+- **New updates** shows matching activity even when the last event in a batch falls outside the search.
+- Paused tasks keep open planning questions. Older reviews no longer hide newer instructions, and incomplete histories leave uncertain revisions unlinked.
+- Long paths and hyphenated text in review notes render without repeated scans.
+- Board responses mask sensitive check values and omit private criterion keys from proof and review data.
+
 ## 10.1.0
 
 ### Added

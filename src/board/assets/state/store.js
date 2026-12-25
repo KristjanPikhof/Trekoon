@@ -97,8 +97,10 @@ export function orderEpicsNewestFirst(epics) {
  * @property {boolean} taskModalOpen
  * @property {boolean} subtaskModalOpen
  * @property {string} search
+ * @property {string} activitySearch
  * @property {object[]} visibleTasks
  * @property {object[]} taskGroups
+ * @property {number} hiddenFinished
  */
 
 /**
@@ -168,7 +170,7 @@ function resolveSelection(state) {
 
 function deriveBoardState(state) {
   const selection = resolveSelection(state);
-  const taskGroups = groupTasks(state, selection.selectedEpic);
+  const { taskGroups, hiddenFinished } = groupTasks(state, selection.selectedEpic);
   return {
     ...selection,
     changedTaskIds: state.changedTaskIds,
@@ -178,7 +180,9 @@ function deriveBoardState(state) {
     visitTotal: state.visitTotal,
     view: state.view,
     search: state.search,
+    activitySearch: state.activitySearch,
     taskGroups,
+    hiddenFinished,
     visibleTasks: taskGroups.flatMap(group => group.collapsed ? [] : group.items.map(item => item.task)),
   };
 }
@@ -203,6 +207,7 @@ function reconcileBoardState(state) {
     selectedRevision: derived.selectedRevision,
     selectedEpicId: derived.selectedEpicId,
     search: state.search,
+    activitySearch: derived.screen === "tasks" ? state.activitySearch : "",
     view: VIEW_MODES.includes(state.view) ? state.view : "kanban",
     selectedTaskId: derived.selectedTaskId,
     selectedSubtaskId: derived.selectedSubtaskId,
@@ -232,6 +237,11 @@ export function createStore(initialSnapshot) {
   const snapshot = normalizeSnapshot(initialSnapshot);
   const storageKey = snapshot.repositoryId ? STATE_STORAGE_KEY + ":" + snapshot.repositoryId : STATE_STORAGE_KEY;
   const storedState = readStoredState(storageKey);
+  const savedSidebar = storedState?.sidebar;
+  const sidebar = {
+    side: savedSidebar?.side === "right" ? "right" : "left",
+    width: Number.isSafeInteger(savedSidebar?.width) && savedSidebar.width > 0 ? savedSidebar.width : null,
+  };
   const visits = createVisits(storedState?.visits);
   // syncUrlHash restores explicit links. Do not visit the default epic on the way there.
   const openingEpic = globalThis.window?.location?.hash?.length > 1 ? null
@@ -242,6 +252,7 @@ export function createStore(initialSnapshot) {
   function epicContext(id) {
     return contexts.get(id) ?? {
       search: "",
+      activitySearch: "",
       view: "kanban",
       boardOptions: boardOptions(preferences.get(id)?.boardOptions),
     };
@@ -291,7 +302,7 @@ export function createStore(initialSnapshot) {
         boardOptions: state.move?.prior?.boardOptions ?? state.boardOptions,
       });
     }
-    return writeStoredState({ byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
+    return writeStoredState({ sidebar, byEpic: Object.fromEntries(preferences), visits: visits.serialize() }, storageKey);
   }
 
   function syncState(patch = {}) {
@@ -303,7 +314,7 @@ export function createStore(initialSnapshot) {
     if (previousEpic !== nextEpic) {
       if (previousEpic) {
         const { search, view, boardOptions } = state.move?.prior ?? state;
-        contexts.set(previousEpic, { search, view, boardOptions });
+        contexts.set(previousEpic, { search, activitySearch: state.activitySearch, view, boardOptions });
       }
       reconciled.move = null;
       state.notesPanelOpen = false;
@@ -312,6 +323,7 @@ export function createStore(initialSnapshot) {
         // Explicit URL fields win over the context from a previous visit.
         const context = epicContext(nextEpic);
         reconciled.search = patch.search ?? context.search;
+        reconciled.activitySearch = patch.activitySearch ?? context.activitySearch;
         reconciled.view = patch.view === undefined ? context.view : reconciled.view;
         reconciled.boardOptions = context.boardOptions;
       }
@@ -344,6 +356,8 @@ export function createStore(initialSnapshot) {
   return {
     /** Live state used by rendering, URL history and the mutation queue. */
     store: state,
+    /** Layout belongs to this browser and repository, outside navigation history. */
+    sidebar,
 
     /**
      * Register a listener that fires on state changes.

@@ -1,19 +1,28 @@
 import { rememberControl } from "../runtime/control-focus.js";
 import { rememberParagraph } from "../runtime/reading.js";
 import { taskPosition } from "../state/task-groups.js";
-import { preserveFormState, preserveDetailsState } from "./Component.js";
+import { preserveFormState, preserveDetailsState, restoreSelection } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { renderTaskSurface, taskBadge } from "./Inspector.js";
 import { renderPilotTask } from "./PilotReview.js";
 import { createReviewReader } from "./ReviewedDetail.js";
 import { escapeHtml } from "./helpers.js";
 
-function toolbar(task, epic, index) {
-  function arrow(offset, label, icon) {
-    const id = epic.taskIds[index + offset];
-    return `<button type="button" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
+export function taskNavigation(task, visibleTasks) {
+  const index = visibleTasks.findIndex(item => item.id === task.id);
+  if (index < 0) return { position: "Outside current results" };
+  return {
+    position: `Task ${index + 1} of ${visibleTasks.length}`,
+    previous: visibleTasks[index - 1]?.id,
+    next: visibleTasks[index + 1]?.id,
+  };
+}
+
+function toolbar(task, epic, { previous, next }) {
+  function arrow(id, label, icon) {
+    return `<button type="button" id="task-${icon}" aria-label="${label} task" ${id ? `data-task-id="${escapeHtml(id)}"` : "disabled"}>${frameIcon(icon)}</button>`;
   }
-  return `${arrow(-1, "Previous", "previous")}${arrow(1, "Next", "next")}
+  return `${arrow(previous, "Previous", "previous")}${arrow(next, "Next", "next")}
     <span class="task-trail">${frameIcon("layers")}<strong>${escapeHtml(epic.title)}</strong><span>/</span>
       <span class="detail-title">${escapeHtml(task.title)}</span></span>`;
 }
@@ -31,7 +40,7 @@ function shell() {
         <button type="button" data-task-pane="activity" aria-pressed="false">Activity</button>
       </nav>
       <div class="task-split">
-        <section class="task-story" aria-label="Task details" data-scroll-surface="task-modal" data-board-scroll="task-story">
+        <section class="task-story" aria-label="Task details">
           <div class="task-content"></div>
         </section>
         <section class="task-conversation" aria-label="Task activity">
@@ -47,13 +56,26 @@ export function createTaskModal() {
   const reviews = createReviewReader(() => render(props));
   let container, story, body, props, markup, navigation, pendingJump, hiddenPlace;
 
-  function pane(name) {
-    if (name === "activity") hiddenPlace = rememberParagraph(story);
-    container.querySelector(".task-split").dataset.pane = name;
-    if (name === "detail") {
-      hiddenPlace?.();
+  // Rotating a phone can reveal both panes without a tab click.
+  const hiddenPane = new ResizeObserver(([entry]) => {
+    if (entry.contentRect.height) {
+      const restore = hiddenPlace;
       hiddenPlace = null;
+      hiddenPane.disconnect();
+      restore?.({ restoreSelection: false });
     }
+  });
+
+  function pane(name, reset = false) {
+    const split = container.querySelector(".task-split");
+    if (!reset && split.dataset.pane === name) return;
+    const outgoing = name === "activity" ? story : split.querySelector(".thread-feed");
+    const restore = hiddenPlace;
+    hiddenPlace = !reset && outgoing ? rememberParagraph(outgoing) : null;
+    hiddenPane.disconnect();
+    split.dataset.pane = name;
+    if (hiddenPlace) hiddenPane.observe(outgoing);
+    if (!reset) restore?.();
     for (const button of container.querySelectorAll("[data-task-pane]")) {
       button.setAttribute("aria-pressed", String(button.dataset.taskPane === name));
     }
@@ -65,6 +87,7 @@ export function createTaskModal() {
     if (!target) return;
     pendingJump = null;
     pane("detail");
+    story.style.paddingBottom = "";
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start", behavior: "instant" });
   }
@@ -75,7 +98,7 @@ export function createTaskModal() {
     if (!field.value.trim()) drafts.delete(props.task.id);
     else drafts.set(props.task.id, {
       text: field.value, revision: Number(field.form.dataset.draftRevision),
-      start: field.selectionStart, end: field.selectionEnd,
+      start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection,
     });
   }
 
@@ -90,8 +113,8 @@ export function createTaskModal() {
       body = container.querySelector(".task-content");
     }
     if (changed) {
-      hiddenPlace = null;
-      pane("detail");
+      pane("detail", true);
+      story.style.paddingBottom = "";
       story.scrollTop = 0;
       if (previous) container.querySelector("[data-overlay-initial-focus]").focus({ preventScroll: true });
     }
@@ -101,8 +124,8 @@ export function createTaskModal() {
     }
     props = next;
     const { status: state } = taskPosition(epic, task, review);
-    const index = epic.taskIds.indexOf(task.id);
-    const bar = toolbar(task, epic, index);
+    const neighbors = taskNavigation(task, next.visibleTasks);
+    const bar = toolbar(task, epic, neighbors);
     const active = document.activeElement;
     const restore = !changed && container.contains(active) && rememberControl(active);
     if (navigation !== bar) {
@@ -114,7 +137,7 @@ export function createTaskModal() {
 
     const draft = drafts.get(task.id);
     const result = reviews.read(next.api, epic.id, review);
-    const html = renderTaskSurface(next) + (review
+    const html = renderTaskSurface(next, neighbors.position) + (review
       ? renderPilotTask(review, epic.id, next.notice, draft?.revision, {
         ...result, tasks: epic.pilot.tasks, subtasks: task.subtasks, selectedSubtaskId, isMutating: next.isMutating,
       }) : "");
@@ -125,7 +148,7 @@ export function createTaskModal() {
         const field = body.querySelector("[data-pilot-steer] textarea");
         if (field && draft) {
           field.value = draft.text;
-          field.setSelectionRange(draft.start, draft.end);
+          restoreSelection(field, draft.start, draft.end, draft.direction);
         }
       } else {
         const { resetFormIds } = next;
@@ -148,6 +171,7 @@ export function createTaskModal() {
       else if (props) {
         saveDraft();
         reviews.reset();
+        hiddenPane.disconnect();
         container.replaceChildren();
         props = body = story = markup = navigation = pendingJump = hiddenPlace = null;
       }

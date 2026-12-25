@@ -27,7 +27,7 @@
   display: grid; place-items: center; width: 30px; min-height: 30px;
   padding: 0; border: 0; background: none;
 }
-.task-modal-toolbar button:disabled {opacity: .35; cursor: default}
+.reader-shell .task-modal-toolbar button:disabled {background: transparent; opacity: .35}
 .task-modal-toolbar button:hover:enabled {background: var(--hover); color: var(--text)}
 .board-task-modal .frame-icon {width: 16px; height: 16px; flex: none}
 .task-tabs {display: none}
@@ -58,7 +58,9 @@
 .detail-badge[data-state="review"] {--tone: var(--accent)}
 .detail-badge:is([data-state="done"],[data-state="accepted"],.pass), .proof-line.pass {--tone: var(--green)}
 .detail-badge:is([data-state="returned"],[data-state="reopened"],.issue), .proof-line.issue {--tone: var(--red)}
-.detail-brief p {font-size: 15px; line-height: 1.6; margin-bottom: 16px; white-space: pre-wrap}
+.detail-brief {display: grid; gap: 18px; font-size: 14.5px; line-height: 1.6}
+.detail-brief h3 {margin-bottom: 4px; font-size: 14px; font-weight: 630}
+.detail-brief p {white-space: pre-wrap; color: color-mix(in srgb, var(--text) 80%, var(--muted))}
 .task-content code {
   padding: 2px 4px; background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: color-mix(in srgb, var(--accent) 75%, var(--text)); border-radius: 4px;
@@ -70,7 +72,7 @@
 .task-row {flex-wrap: wrap; color: var(--text)}
 .task-row h4 {font-size: 15px; font-weight: 620; margin: 0}
 .task-byline {font-size: 12px; margin-block: 4px}
-.task-revision, .task-relative, .task-support, .task-criterion {border-top: 1px solid var(--line); padding-top: 15px; margin-top: 16px}
+.task-revision, .task-support, .task-criterion {border-top: 1px solid var(--line); padding-top: 15px; margin-top: 16px}
 .task-revision {scroll-margin-top: 18px}
 .task-revision:focus {outline: none}
 .task-revision:focus-visible > .task-row strong {outline: 2px solid var(--board-focus); outline-offset: 3px}
@@ -85,18 +87,27 @@
 .task-warning {color: var(--amber); margin-block: 12px}
 .task-review :is(.task-link, a) {min-height: 24px; padding: 0; color: var(--accent); font-size: 13px; font-weight: 510; text-align: left}
 .task-review .task-link:hover {text-decoration: underline}
-.task-review .task-relative .task-link {margin-right: 6px}
-.task-review [data-pilot-steer] {display: grid; justify-items: start; gap: 12px; margin-top: 24px; padding: 0}
-.task-review [data-pilot-steer] label, .task-review textarea {display: block; width: 100%}
-.task-review textarea {margin-top: 6px}
+.task-relative + .task-relative {border-top: 1px solid var(--line)}
+.task-relative button {
+  display: flex; align-items: center; gap: 10px; text-align: start; width: 100%; min-height: 46px;
+  padding: 10px 6px; border: 0; font-size: 13.5px; line-height: 1.45;
+}
+.task-relative button > span {flex: 1; min-width: 0; color: var(--text)}
+.task-relative small {display: block; font-size: 12px; font-weight: 450; color: var(--muted)}
+.task-relative [data-revision] > svg:first-child,
+.task-relative[data-state="done"] > button > svg:first-child {color: var(--green)}
+.task-relative [aria-expanded=true] > svg:last-child {transform: rotate(180deg)}
+.task-relative p {padding: 0 6px 10px 32px}
+.task-review [data-pilot-steer] {margin-top: 24px}
+[data-pilot-steer] label {display: block; padding-top: 6px; font-size: 13px; font-weight: 580; color: var(--text)}
+[data-pilot-steer] [data-pilot-focus="send"] {display: flex}
+[data-pilot-revision-alert] {margin-bottom: 10px}
 @media (max-width: 690px) {
   .reader-shell .board-task-modal {width: 100vw; height: 100dvh; border: 0; border-radius: 0}
   .task-modal-toolbar {padding-inline: 6px; gap: 3px}
   .task-trail {margin-inline: 2px; padding: 0; border: none}
   .task-trail :is(strong, .frame-icon, span:not(.detail-title)) {display: none}
   .task-tabs {display: flex; gap: 22px; border-bottom: 1px solid var(--line); padding-inline: 20px}
-  .task-tabs button {font-size: 13px; min-height: 42px; padding: 0 2px; border-radius: 0; color: var(--muted)}
-  .task-tabs [aria-pressed=true] {border-bottom: 2px solid var(--accent); color: var(--text)}
   .task-split {grid-template-columns: 100%}
   .task-split[data-pane="activity"] .task-story, .task-split[data-pane="detail"] .task-conversation {display: none}
   .task-content {padding: 20px 20px 38px}

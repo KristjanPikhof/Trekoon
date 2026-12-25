@@ -72,6 +72,7 @@ export function stateToHash(state) {
   if (state.search && state.search.trim().length > 0) {
     params.set("search", state.search);
   }
+  if (state.activitySearch?.trim()) params.set("activitySearch", state.activitySearch);
   if (state.screen !== "epics" && state.view && state.view !== DEFAULT_VIEW) {
     params.set("view", state.view);
   }
@@ -118,6 +119,7 @@ export function hashToState(hash) {
     taskModalOpen: Boolean(taskId || subtaskId),
     subtaskModalOpen: Boolean(subtaskId),
     search,
+    activitySearch: params.get("activitySearch") || "",
     view,
     screen,
   };

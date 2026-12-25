@@ -39,11 +39,23 @@ export function taskPosition(epic, task, work = epic.pilot?.tasks.find(item => i
   return { status, owner: progress ? progress.owner : pilot ? work?.worker : task.owner };
 }
 
+export function reopenedPrerequisite(title) {
+  return `“${title}” was reopened.`;
+}
+
+export function dependencyCauses(progress, label) {
+  const rechecks = new Set(progress?.recheckIds);
+  return {
+    rechecks: [...rechecks].map(id => reopenedPrerequisite(label(id))),
+    prerequisites: (progress?.unfinishedPrerequisiteIds ?? []).filter(id => !rechecks.has(id)).map(label),
+  };
+}
+
 function taskPresentation(store, epic, task, work, titles) {
   const { group, filter } = store.boardOptions;
   const query = store.searchQuery;
   const progress = epic.progress?.tasks?.[task.id];
-  const prerequisites = (progress?.unfinishedPrerequisiteIds ?? []).map(id => titles.get(id) ?? id);
+  const { prerequisites, rechecks } = dependencyCauses(progress, id => titles.get(id) ?? "Unavailable prerequisite");
   const { status, owner } = taskPosition(epic, task, work);
   const category = MEMBERS.todo.includes(status) ? "todo" : MEMBERS.needs.includes(status) ? "needs" : status;
   const changed = store.changedTaskIds.has(task.id);
@@ -52,13 +64,14 @@ function taskPresentation(store, epic, task, work, titles) {
   const reason = status === "review" ? reviewNext(work?.review)
     : status === "waiting" && prerequisites.length ? null : progress?.reason;
   const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
-    ...prerequisites, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
+    ...prerequisites, ...rechecks, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]
     .some(value => value?.toLowerCase().includes(query));
 
   const key = group === "assignee" ? owner || "" : group === "detailed" ? status : category;
   return {
     key, matches, found, complete,
-    item: { task, status, owner, reason, prerequisites, changed, updatedAt: progress?.updatedAt ?? task.updatedAt },
+    item: { task, status, owner, reason, prerequisites, rechecks, changed, needsAttention: category === "needs",
+      updatedAt: progress?.updatedAt ?? task.updatedAt },
   };
 }
 
@@ -85,7 +98,8 @@ export function revealTaskPatch(store, epic, task) {
 
 // Filtering, grouping and keyboard order use the same snapshot, including live workflow updates.
 export function groupTasks(store, epic) {
-  if (!epic) return [];
+  let hiddenFinished = 0;
+  if (!epic) return { taskGroups: [], hiddenFinished };
   const { group, sort, filter, hideAccepted, collapsed } = store.boardOptions;
   const { tasks } = store.snapshot;
   const pilot = epic.pilot;
@@ -102,7 +116,11 @@ export function groupTasks(store, epic) {
     if (task.epicId !== epic.id) continue;
     const work = plan.get(task.id)?.task;
     const { key, matches, found, complete, item } = taskPresentation(store, epic, task, work, titles);
-    if (!matches || !found || (hideAccepted && complete)) continue;
+    if (!matches || !found) continue;
+    if (hideAccepted && complete) {
+      hiddenFinished++;
+      continue;
+    }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }
@@ -123,5 +141,5 @@ export function groupTasks(store, epic) {
     });
   }
   if (group === "assignee") result.sort((a, b) => a.label.localeCompare(b.label));
-  return result;
+  return { taskGroups: result, hiddenFinished };
 }

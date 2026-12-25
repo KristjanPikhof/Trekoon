@@ -62,8 +62,8 @@ function at<T>(time: string, run: () => T): T {
   try { return run(); } finally { Date.now = now; }
 }
 
-export function openWorksheetFixture({ discussion = true } = {}) {
-  const f = at("09:00:00", () => openFixture(worksheetPlan, "Paper Studio"));
+export function openWorksheetFixture({ discussion = true, plan = worksheetPlan } = {}) {
+  const f = at("09:00:00", () => openFixture(plan, "Paper Studio"));
   mkdirSync(join(f.cwd, ".trekoon/evidence"));
   const mutations = new MutationService(f.db, f.cwd);
   const ordinary = at("08:00:00", () => {

@@ -1,4 +1,28 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
+import { escapeHtml } from "./helpers.js";
+
+export function copyProofButton(text, label, action = "Copy") {
+  return `<button type="button" class="task-link overview-link" data-copy-proof="${escapeHtml(text)}" aria-label="Copy ${escapeHtml(label)}">${escapeHtml(action)}</button> <small role="status"></small>`;
+}
+
+export function unavailableProof(status, contact, reference) {
+  const reason = status === "missing" ? "File missing or changed."
+    : status === "local-only" ? "Local file · unavailable on this board."
+    : "Evidence unavailable in this record.";
+  return `${reason} Ask ${escapeHtml(contact)} for a shareable copy.<br><small>${escapeHtml(reference)}</small> `
+    + copyProofButton(reference, `reference for ${reference}`, "Copy reference");
+}
+
+export function readableProof(value) {
+  const { status, label } = value ?? {};
+  if (!label || label === "[private URL]" || label === "[local file]" || label === "REDACTED") return null;
+  if (status === "note") return "text";
+  if (status !== "reference") return null;
+  if (/^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(label)) return "text";
+  const url = URL.canParse(label) && new URL(label);
+  return url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+    && !url.search && !url.hash && !label.includes("REDACTED") ? "url" : null;
+}
 
 export async function copyProof(button) {
   const feedback = button.nextElementSibling;

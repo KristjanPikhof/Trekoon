@@ -2,6 +2,52 @@ import { expect, test } from "bun:test";
 
 // @ts-expect-error Browser modules are plain JavaScript.
 import { createEpicSidebar, createEpicsOverview } from "../../src/board/assets/components/EpicsOverview.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { sidebarSize } from "../../src/board/assets/runtime/sidebar.js";
+
+test("sidebar styles support either DOM order, keyboard focus and dragging", async () => {
+  const css = await Bun.file(new URL("../../src/board/assets/styles/board.css", import.meta.url)).text();
+  expect(css).toContain("width: var(--sidebar-width, clamp(222px, 17vw, 256px))");
+  expect(css).toContain(".frame-body:has(> #epic-sidebar:not([hidden])) > .frame-divider");
+  expect(css).toContain(".frame-main:has(~ #epic-sidebar:not([hidden]))");
+  expect(css).not.toMatch(/(?:#epic-sidebar|\.frame-divider)\s*\{[^}]*\border:/);
+  expect(css).toContain(".frame-divider:is(:focus-visible, [data-resizing]) {z-index: 5}");
+  expect(css).toMatch(/#board-shell:has\(\[data-resizing\], \[data-moving\]\)\s*\{\s*-webkit-user-select: none; user-select: none/);
+  expect(css).toMatch(/\[data-slot="drawer"\]\s*\{[^}]*inset-inline: 5px auto/);
+  expect(css).toContain('[data-sidebar-side="right"] [data-slot="drawer"] {inset-inline: auto 5px}');
+});
+
+test("forced colors preserve divider, hold progress and composer focus indicators", async () => {
+  const forced = async (file: string) => {
+    const css = await Bun.file(new URL("../../src/board/assets/styles/" + file, import.meta.url)).text();
+    return css.split("@media (forced-colors: active) {")[1]?.split("\n}")[0];
+  };
+  const board = await forced("board.css");
+  expect(board).toContain(".frame-divider::before {forced-color-adjust: none; background: ButtonText");
+  expect(board).toContain("[data-toggle-sidebar]:active::after {forced-color-adjust: none; background: Highlight");
+  expect(await forced("conversation.css")).toContain(":has(textarea:focus-visible) {outline: 2px solid Highlight}");
+});
+
+test("the attention shortcut has hover, press and touch styles without an ID selector", async () => {
+  const css = await Bun.file(new URL("../../src/board/assets/styles/board.css", import.meta.url)).text();
+  expect(css).not.toContain("#board-shell [data-jump-attention]");
+  expect(css).toContain("[data-jump-attention]:hover");
+  expect(css).toContain("[data-jump-attention]:active");
+  expect(css).toMatch(/\(pointer: coarse\)\s*\{\s*\.board-workspace \[data-jump-attention\] \{min-height: 44px/);
+});
+
+test("the sidebar snaps to its responsive default only while dragging", () => {
+  expect(sidebarSize(1120, null).width).toBe(213);
+  expect(sidebarSize(1280, null).width).toBe(222);
+  expect(sidebarSize(1400, null).width).toBe(238);
+  expect(sidebarSize(1920, null).width).toBe(256);
+  expect(sidebarSize(1280, 228, true).width).toBe(222);
+  expect(sidebarSize(1280, 228).width).toBe(228);
+  expect(sidebarSize(1280, 350, true).width).toBe(350);
+  expect(sidebarSize(1280, -50, true).width).toBe(200);
+  expect(sidebarSize(1120, 640).width).toBe(492);
+  expect(sidebarSize(1920, 2000).width).toBe(640);
+});
 
 function overview(pane: string, searchQuery = "") {
   const epics = ["current", "planned", ...Array(6).fill("completed")].map((phase, index) => ({

@@ -2,6 +2,9 @@ import type { Database } from "bun:sqlite";
 
 import { publicPilotData } from "../io/public-text";
 import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS } from "../pilot/workflow";
+import { publicCheckReason } from "./public-text";
+
+const SUBMISSION_ACTIONS = new Set(["submit", "review", "accept", "return"]);
 
 export interface BoardStatusChange {
   readonly id: string;
@@ -12,6 +15,7 @@ export interface BoardStatusChange {
   readonly assignee?: string;
   readonly decision?: string;
   readonly criterion?: string;
+  readonly checks?: Readonly<Record<string, string>>;
   readonly reason: string | null;
   readonly relatedTaskId?: string;
   readonly submissionNumber?: number;
@@ -47,9 +51,16 @@ export function readConversationActivity(db: Database, epicId: string): BoardSta
 export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const { state, row, plan } = pilot;
   const changes: BoardStatusChange[] = [];
-  const submissions = new Map(Object.values(state.tasks).flatMap(work => work.submissions
-    .map((submission, index) => [submission.id, { number: index + 1, summary: submission.summary }] as const)));
-  const latest = new Map<string, number>();
+  const submissions = new Map(Object.entries(state.tasks).flatMap(([taskId, work]) => work.submissions
+    .map((submission, index) => [submission.id, { taskId, number: index + 1, summary: submission.summary }] as const)));
+  const verdicts = new Map(Object.values(state.tasks).flatMap(work => work.verdicts.map(v => [v.submissionId, v] as const)));
+  const firstSeen = new Map<string, number>();
+  for (const [index, event] of state.history.entries()) {
+    if (!SUBMISSION_ACTIONS.has(event.action)) continue;
+    const id = event.detail.split(" ", 1)[0]!;
+    if (submissions.get(id)?.taskId === event.task && !firstSeen.has(id)) firstSeen.set(id, index);
+  }
+  const latest = new Map<string, { number: number; action: string }>();
   const instructions = state.messages.filter(message => message.kind === "instruction" && message.sender === "board user" &&
     message.to === "lead" && message.from.startsWith("human/"));
   const accepted = new Set<string>();
@@ -74,20 +85,40 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     let reason: string | null = detail || null;
     let relatedTaskId = event.relatedTaskId;
     let assignee, decision, criterion, submissionNumber;
-    if (taskId && ["submit", "review", "accept", "return"].includes(action)) {
+    let checks: BoardStatusChange["checks"];
+    if (taskId && SUBMISSION_ACTIONS.has(action)) {
       // Only the recorded submission ID identifies a particular revision.
       const [id, ...parts] = detail.split(" ");
-      const submission = submissions.get(id!);
+      const candidate = submissions.get(id!);
+      const submission = candidate?.taskId === taskId ? candidate : undefined;
       submissionNumber = submission?.number;
-      if (submission) latest.set(taskId, submission.number);
+      if (submission) latest.set(taskId, { number: submission.number, action });
+      else latest.delete(taskId);
       if (action === "review" && ["approve", "request-changes"].includes(parts[0]!)) {
         decision = parts.shift();
         if (decision === "request-changes") criterion = parts.shift();
       }
       reason = action === "submit" ? submission?.summary ?? null : parts.join(" ") || null;
+      // Only split a recorded verdict. Free text can also contain lines that look like checks.
+      const verdict = submission && verdicts.get(id!);
+      if (verdict?.decision === action && verdict.reason === reason) {
+        // Return events carry no criterion label. Use the verdict before discarding that context.
+        reason = publicCheckReason(reason, verdict);
+        const rows = Object.entries(verdict.checks ?? {})
+          .filter(([, check]) => action === "accept" || "fix" in check)
+          .map(([key, check]) => [key, "fix" in check ? check.fix : check.pass]);
+        if (rows.length) checks = Object.fromEntries(rows);
+      }
       if (action === "accept") accepted.add(taskId);
     } else if (taskId && ["reopen", "criteria", "plan changed", "removed"].includes(action)) {
-      submissionNumber = latest.get(taskId);
+      // If the next submission disappeared from history, this reversal could belong
+      // to it. Require a later event for that submission in tracker order.
+      const prior = latest.get(taskId);
+      const next = prior && state.tasks[taskId]?.submissions[prior.number];
+      if (action !== "reopen" || (prior?.action === "accept" && (!next || (firstSeen.get(next.id) ?? -1) > index))) {
+        submissionNumber = prior?.number;
+      }
+      latest.delete(taskId);
       accepted.delete(taskId);
       suspended.delete(taskId);
     } else if (action === "paused") {
@@ -126,6 +157,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     }
     changes.push({
       id, taskId, status, actor, createdAt, reason,
+      ...(checks && { checks }),
       ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
       ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
       ...(complete && (before !== completed() || previousTotal !== total) && {

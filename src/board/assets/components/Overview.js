@@ -1,7 +1,8 @@
 import { rememberControl } from "../runtime/control-focus.js";
-import { STATUS, taskPosition } from "../state/task-groups.js";
+import { dependencyCauses, STATUS, taskPosition } from "../state/task-groups.js";
 import { preserveDetailsState } from "./Component.js";
 import { epicStatus } from "./EpicsOverview.js";
+import { readableProof, unavailableProof } from "./ReviewedDetail.js";
 import { escapeHtml as esc, renderReadingBrief } from "./helpers.js";
 
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
@@ -20,14 +21,25 @@ function section(title, rows) {
   return rows.length ? `<section><h3>${title}</h3><ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul></section>` : "";
 }
 
-function file(ref) {
-  if (!ref) return "Evidence unavailable";
-  if (ref.status === "available" && ref.href?.startsWith("/api/epics/")) {
+function downloadable(ref) {
+  return ref?.status === "available" && /^\/api\/epics\/[\w-]+\/closure\/\d+\/files\/\d+$/u.test(ref.href);
+}
+
+function file(ref, lead, reference) {
+  if (downloadable(ref)) {
     return `<a href="${esc(ref.href)}" download>Download ${esc(ref.label)}</a>`;
   }
-  if (ref.status === "missing") return "File missing or changed";
-  if (ref.status === "local-only") return "Local file · Cannot open on this board";
-  return esc(ref.label);
+  if (readableProof(ref)) return esc(ref.label);
+  return unavailableProof(ref?.status, lead, reference);
+}
+
+// Older snapshots have only the revision string. Apply the same rules as review-evidence.ts.
+function fallbackRevision(label) {
+  if (/^(?:file:|\/|\.\.?\/|\.trekoon\/)/u.test(label)) return { status: "local-only" };
+  if (/^https?:/iu.test(label) || /^(?:git:)?(?:[a-f\d]{40}|[a-f\d]{64})$/iu.test(label)) {
+    return { status: "reference", label };
+  }
+  return { status: "note", label: label?.replace(/^note:\s*/u, "") };
 }
 
 function conclusion(epic, tasks, detail) {
@@ -41,14 +53,24 @@ function conclusion(epic, tasks, detail) {
   const record = detail.closure || pilot.closure;
   let result = "";
   if (phase === "closed") {
-    const checks = pilot.criteria.map(c =>
-      `<strong>${esc(c.outcome)}</strong><div>${file(detail.closure?.proof?.[c.id])}</div>`);
-    result = record ? `<p>${esc(record.observed)}</p>
-      <p>Tested revision · <code>${esc(record.revision)}</code></p>
-      ${detail.closure ? section("Integrated checks", checks) : ""}` : "<p>Lead closure evidence unavailable for this archive.</p>";
+    const lead = record?.verifiedBy && record.verifiedBy !== "lead" ? record.verifiedBy : "the lead";
+    const revision = record?.revisionEvidence ?? fallbackRevision(record?.revision);
+    const readable = readableProof(revision);
+    const quote = readable || downloadable(revision) ? ` · Revision ${revision.label}` : "";
+    const tested = readable ? `<code>${esc(revision.label)}</code>`
+      : file(revision, lead, `${epic.title} · Tested revision`);
+    result = record ? `<p>${esc(record.observed)}</p><p>Tested revision · ${tested}</p>`
+      : "<p>Lead closure evidence unavailable for this archive.</p>";
+    if (detail.closure !== undefined || !record) {
+      result += section("Integrated checks", pilot.criteria.map(c => {
+        const reference = `${epic.title} · Check ${c.id}${quote}`;
+        const expected = !record && c.proof ? `<div>${esc(c.proof)}</div>` : "";
+        return `<strong>${esc(c.outcome)}</strong>${expected}<div>${file(detail.closure?.proof?.[c.id], lead, reference)}</div>`;
+      }));
+    }
   }
   return `<section class="overview-result" data-phase="${phase}">
-    <h3>${label}${record ? ` by ${esc(record.verifiedBy)} · ${time(record.at)}` : ""}</h3>
+    <h3>${label}${record?.verifiedBy ? ` by ${esc(record.verifiedBy)} · ${time(record.at)}` : ""}</h3>
     ${result}${finalTask}
     <button class="overview-link" data-pane="conversation">View full activity</button>
   </section>`;
@@ -89,14 +111,13 @@ function remaining(epic, tasks, nodes, messages) {
     } else if (["blocked", "paused", "reopened", "returned"].includes(p.state)) {
       const { status } = taskPosition(epic, task, pilot.get(task.id));
       const reasons = p.holds.length ? p.holds : p.reason && !p.unfinishedPrerequisiteIds.length ? [p.reason] : [];
-      const prerequisites = p.unfinishedPrerequisiteIds.map(id => {
+      const { prerequisites, rechecks } = dependencyCauses(p, id => {
         const node = nodes.get(id);
         const parent = node?.taskId ? nodes.get(node.taskId) : node;
         return parent ? link(parent, node.title) : "Unavailable prerequisite";
       });
       const group = status === "waiting" ? waiting : attention;
-      const cause = prerequisites.length && p.state === "paused" ? ["Recheck", ...prerequisites]
-        : [...reasons.map(esc), ...prerequisites];
+      const cause = [...reasons.map(esc), ...rechecks, ...prerequisites];
       group.push(`${row}<div>${STATUS[status]} · ${cause.join(" · ") || "Reason unavailable"}</div>`);
     } else if (p.state === "ready") ready.push(row);
     else active.push(`${row}<div>${{ assigned: "Assigned", draft: "Draft" }[p.state] || "In progress"}</div>`);
@@ -117,7 +138,7 @@ export function renderOverview(epic, snapshot, detail) {
     ${remaining(epic, tasks, nodes, detail.messages)}
     ${section("Agreed decisions", (pilot?.decisions ?? []).map(esc))}
     ${section("Brief", brief.map(esc))}
-    ${!pilot?.closure ? section("Acceptance criteria", (pilot?.criteria ?? []).map(c =>
+    ${!pilot?.closure && epic.progress.phase !== "completed" ? section("Acceptance criteria", (pilot?.criteria ?? []).map(c =>
       `<strong>${esc(c.outcome)}</strong><div>${esc(c.proof)}</div>`)) : ""}
 `;
 }

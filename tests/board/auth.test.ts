@@ -210,7 +210,9 @@ describe("board server auth", (): void => {
       expect(error).not.toMatch(/real-token|fake-cookie|snapshot|trekoon-board-bootstrap/);
       expect(body).not.toContain("trekoon-board-bootstrap");
       expect(body).toContain("trekoon board open");
+      for (const log of logs) expect(Bun.inspect(log.mock.calls)).not.toMatch(/real-token|fake-cookie/);
     } finally {
+      for (const log of logs) log.mockRestore();
       boardServer.stop();
     }
   });

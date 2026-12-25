@@ -159,6 +159,7 @@ export interface PilotOverview {
     updatedAt?: number;
     publicReplyCount?: number;
     reopenReason?: string;
+    recheckIds?: string[];
     criteria: readonly Criterion[];
     blockers: string[];
     holds: string[];
@@ -189,7 +190,7 @@ export function readPilotOverview(db: Database, epicId: string, includeHistory =
     const p = loadPilot(db, epicId);
     if (!p) return null;
     const overview = buildPilotOverview(p);
-    if (includeHistory) addPublicHistory(overview, p.state);
+    if (includeHistory) addPublicHistory(overview, p);
     return overview;
   })();
 }
@@ -200,9 +201,10 @@ export const PUBLIC_TASK_ACTIONS = new Set([
 ]);
 
 // Keep role messages and access receipts out of the board, including its change timestamps.
-function addPublicHistory(overview: PilotOverview, state: Workflow): void {
+function addPublicHistory(overview: PilotOverview, { plan, state }: Pilot): void {
   const tasks = new Map(overview.tasks.map(task => [task.id, task]));
-  for (const task of overview.tasks) {
+  for (const [key, spec] of Object.entries(plan.tasks)) {
+    const task = tasks.get(spec.id)!;
     // Historical findings belong to the selected task's review rounds only.
     task.feedbackHistory = [];
     task.feedback = [];
@@ -214,6 +216,16 @@ function addPublicHistory(overview: PilotOverview, state: Workflow): void {
       const label = (ref: string) => files.some(file => file.ref === ref) ? "[local file]" : ref;
       visible.artifact = label(visible.artifact);
       visible.evidence = Object.fromEntries(Object.entries(visible.evidence).map(([id, ref]) => [id, label(ref)]));
+    }
+    if (task.state === "paused") {
+      const { pause, rechecks } = state.tasks[task.id]!;
+      task.holds = pause ? [pause] : [];
+      task.recheckIds = [];
+      for (const [id, instruction] of Object.entries(rechecks ?? {})) {
+        if (task.dependencies.some(edge => edge.id === id)) task.recheckIds.push(id);
+        else task.holds.push(instruction);
+      }
+      task.holds.push(...overview.readiness.holds, ...overview.readiness.tasks[key] ?? []);
     }
     for (const edge of task.dependencies) {
       const delivery = state.tasks[edge.id]?.delivery;

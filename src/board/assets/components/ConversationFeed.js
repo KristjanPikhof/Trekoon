@@ -1,8 +1,10 @@
-import { STATUS } from "../state/task-groups.js";
-import { escapeHtml } from "./helpers.js";
+import { reopenedPrerequisite, STATUS } from "../state/task-groups.js";
+import { escapeHtml, prose } from "./helpers.js";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const TASK_UNAVAILABLE = "Task unavailable";
+const NO_INSTRUCTION = "No return instruction was recorded.";
 const ROUTINE = new Set(["assign", "self", "claim", "reviewer", "inherited assignment", "verified subtask", "delivered"]);
 const ACTIONS = {
   assign: "Assigned", self: "Self-assigned", claim: "Started work", reviewer: "Assigned reviewer",
@@ -19,14 +21,23 @@ function time(at) {
   return `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>`;
 }
 
-function taskLink(task, key, revision, inTask = false) {
-  const hasRevision = Number.isSafeInteger(revision) && revision > 0;
-  if (!task) return '<span class="thread-note">Task unavailable</span>';
-  const target = `type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}"`;
-  const title = inTask ? "" : `<button ${target} data-thread-link="${escapeHtml(key)}">${escapeHtml(task.title)} <span aria-hidden="true">↗</span></button>`;
-  if (!hasRevision) return title;
-  return title + `<button ${target} data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
-    aria-label="Revision ${revision} of ${escapeHtml(task.title)}"><code>Revision ${revision}</code> <span aria-hidden="true">↗</span></button>`;
+function taskLink(task, key, label = task?.title) {
+  if (!task) return `<span class="thread-note">${TASK_UNAVAILABLE}</span>`;
+  return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-thread-link="${escapeHtml(key)}">${escapeHtml(label)} <span aria-hidden="true">↗</span></button>`;
+}
+
+function revisionLink(task, key, revision) {
+  return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-revision="${revision}" data-thread-link="${escapeHtml(key)}-revision"
+    aria-label="Revision ${revision} of ${escapeHtml(task.title)}">Revision ${revision} <span aria-hidden="true">↗</span></button>`;
+}
+
+function entryText(entry, body, checks, result) {
+  if (result) {
+    return `<dl class="thread-checks">${checks.map(([id, text]) =>
+      `<dt>${escapeHtml(id)} <span class="thread-note">${result}</span></dt><dd class="thread-text" data-reading-key="${escapeHtml(entry.id)}:${escapeHtml(id)}">${prose(text)}</dd>`).join("")}</dl>`;
+  }
+  if (body) return `<p class="thread-text">${entry.kind ? escapeHtml(body) : prose(body)}</p>`;
+  return entry.status === "return" ? `<p class="thread-note">${NO_INSTRUCTION}</p>` : "";
 }
 
 function address(message, reply, scope) {
@@ -37,7 +48,7 @@ function address(message, reply, scope) {
     current?.kind !== "owner" || current.name !== message.recipient);
   const state = reply ? (fallback ? "Answered by the epic lead" : "Answered")
     : fallback ? "Awaiting the epic lead at check-in" : "Awaiting check-in";
-  return `${message.kind === "question" ? "Question" : "Pause instruction"} to ${escapeHtml(recipient)} · ${state}`;
+  return `${message.kind === "question" ? "Question" : "Pause instruction"} to ${recipient} · ${state}`;
 }
 
 function messageContext(message, messages, replies, scope) {
@@ -45,11 +56,11 @@ function messageContext(message, messages, replies, scope) {
   if (message.kind !== "reply") return "";
   const original = messages.get(message.replyTo);
   if (!original) return "Original message unavailable";
-  return `Reply to ${escapeHtml(original.author)} · ${escapeHtml(day.format(original.createdAt))} ${clock.format(original.createdAt)}`;
+  return `Reply to ${original.author} · ${day.format(original.createdAt)} ${clock.format(original.createdAt)}`;
 }
 
 function entryHtml(entry, context) {
-  const { scope, tasks, revisions, messages, replies, currentReturn, superseded } = context;
+  const { scope, tasks, revisions, messages, replies, superseded } = context;
   const { taskId, status, kind, createdAt, submissionNumber, progress } = entry;
   const action = kind || entry.decision || status;
   const actor = entry.author || entry.actor;
@@ -57,31 +68,51 @@ function entryHtml(entry, context) {
     ["accept", "return", "reopen", "continue", "paused", "close", "amend", "resolve"].includes(status) ? "Lead" :
     status === "submit" ? "Worker" : "";
   const name = role && actor?.toLowerCase() === role.toLowerCase() ? role : actor;
-  const note = kind ? messageContext(entry, messages, replies, scope) : entry.criterion && `Requirement · ${escapeHtml(entry.criterion)}`;
+  const note = kind ? messageContext(entry, messages, replies, scope) : entry.criterion && `Requirement · ${entry.criterion}`;
   const closure = scope.epic.pilot?.closure;
   const closed = status === "close" && closure?.at === createdAt;
-  // The open task already shows the current finding next to its evidence.
-  const reason = status === "return" && submissionNumber && submissionNumber === currentReturn ? "" : entry.reason;
-  const body = entry.text || reason || (closed && closure.observed);
+  const task = tasks.get(taskId);
+  const related = tasks.get(entry.relatedTaskId);
+  const pause = status === "paused" && related ? reopenedPrerequisite(related.title) : undefined;
+  const body = entry.text || pause || entry.reason || (closed && closure.observed);
+  const label = ACTIONS[action] || action;
+  const checks = entry.checks && Object.entries(entry.checks);
+  const result = checks?.length && (status === "accept" ? "Passed" : "Needs correction");
+  const hasRevision = task && Number.isSafeInteger(submissionNumber) && submissionNumber > 0;
+  const count = progress && `${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted`;
   const earlier = submissionNumber && (submissionNumber < revisions.get(taskId) ||
     (superseded.has(taskId) && ["submit", "review", "accept", "return"].includes(status)));
-  const links = taskId ? taskLink(tasks.get(taskId), entry.id, submissionNumber, scope.task)
-    : closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : "";
-  const related = entry.relatedTaskId ? `<span class="thread-note">Prerequisite</span> ${taskLink(tasks.get(entry.relatedTaskId), entry.id + "-related")}` : "";
+  if (context.query) {
+    // Match the visible check rows or pause link instead of the underlying event reason.
+    const fields = [name, role, label, entry.assignee, note, count, earlier && "Earlier revision",
+      hasRevision && `Revision ${submissionNumber}`, closed && "View closure evidence",
+      taskId ? task?.title ?? TASK_UNAVAILABLE : kind && "Epic"];
+    if (entry.relatedTaskId) fields.push("Prerequisite", pause ?? related?.title ?? TASK_UNAVAILABLE);
+    if (!pause && result) {
+      for (const [id, text] of checks) fields.push(`${id} ${result}`, text);
+    } else if (!pause) {
+      fields.push(body || (status === "return" && NO_INSTRUCTION));
+    }
+    if (!fields.some(field => field && field.toLowerCase().includes(context.query))) return "";
+  }
   return `<article class="thread-entry" data-${kind ? "message" : "event"}-id="${escapeHtml(entry.id)}" data-kind="${escapeHtml(action)}" tabindex="-1">
     <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(name || "")[0]?.toUpperCase() || "•")}</span>
-    <div class="thread-words"><div class="thread-by">
+    <div class="thread-words">
+      ${taskId && !scope.task ? taskLink(task, entry.id) : ""}
+      <div class="thread-by">
       ${name ? `<strong>${escapeHtml(name)}</strong>` : ""}
       ${role && name !== role ? `<span class="thread-note">${role}</span>` : ""}
-      <span class="thread-tag">${escapeHtml(ACTIONS[action] || action)}</span>
+      <span class="thread-tag">${escapeHtml(label)}</span>
+      ${hasRevision ? revisionLink(task, entry.id, submissionNumber) : ""}
       ${!taskId && kind ? '<span class="thread-note">Epic</span>' : ""}
       ${entry.assignee ? escapeHtml(entry.assignee) : ""}
-      ${progress ? `<span class="thread-count">${progress.before}/${progress.previousTotal ?? progress.total} → ${progress.after}/${progress.total} accepted</span>` : ""}
+      ${count ? `<span class="thread-count">${count}</span>` : ""}
       ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}
       ${time(createdAt)}</div>
-      ${note ? `<p class="thread-note">${note}</p>` : ""}
-      ${body ? `<p class="thread-text">${escapeHtml(body)}</p>` : ""}
-      ${links || related ? `<div class="thread-links">${links}${related}</div>` : ""}
+      ${note ? `<p class="thread-note">${escapeHtml(note)}</p>` : ""}
+      ${pause ? "" : entryText(entry, body, checks, result)}
+      ${entry.relatedTaskId ? `<div class="thread-links"><span class="thread-note">Prerequisite</span> ${taskLink(related, entry.id + "-related", pause)}</div>` : ""}
+      ${closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : ""}
     </div></article>`;
 }
 
@@ -123,9 +154,20 @@ function routineGroup(entries, context) {
     ${entries.map(entry => entryHtml(entry, context)).join("")}</details>`;
 }
 
+export function activityQuery(scope, state) {
+  return scope.task ? "" : state.activitySearch?.trim().toLowerCase() || "";
+}
+
 export function renderConversationFeed(scope, data, visit = {}) {
-  const tasks = new Map(scope.snapshot.tasks.filter(task => task.epicId === scope.epic.id).map(task => [task.id, task]));
-  const inScope = entry => !scope.task || entry.taskId === scope.task.id;
+  const tasks = new Map();
+  const outside = new Set();
+  for (const task of scope.snapshot.tasks) {
+    if (task.epicId === scope.epic.id) tasks.set(task.id, task);
+    else outside.add(task.id);
+  }
+  // An unavailable task can still have history. Exclude only known mismatches.
+  const inScope = entry => (!entry.epicId || entry.epicId === scope.epic.id) && !outside.has(entry.taskId)
+    && (!scope.task || entry.taskId === scope.task.id);
   const messages = new Map(data.messages.filter(inScope).map(message => [message.id, message]));
   const replies = new Map();
   const seen = new Set();
@@ -150,21 +192,25 @@ export function renderConversationFeed(scope, data, visit = {}) {
   }
   // The API keeps tracker order for simultaneous decisions. Never sort these by a generated ID.
   timeline.sort((a, b) => a.createdAt - b.createdAt);
-  const work = scope.task && pilotTasks.find(task => task.id === scope.task.id);
-  const currentReturn = work?.submissionVerdict?.decision === "return" ? work.submissionNumber : null;
-  const context = { scope, tasks, revisions, messages, replies, currentReturn, superseded };
-  let html = scope.task ? "" : recap(visit, timeline, tasks, scope.epic.progress);
+  const query = activityQuery(scope, visit);
+  const context = { scope, tasks, revisions, messages, replies, superseded, query };
+  let html = scope.task || query ? "" : recap(visit, timeline, tasks, scope.epic.progress);
   if (!scope.task) timeline.reverse();
   for (const [id, count] of revisions) {
     if ((!scope.task || scope.task.id === id) && count > (submissions.get(id) || 0)) incomplete = true;
   }
   if (incomplete) html += '<p class="thread-note">Some earlier history is unavailable. Only recorded counts and revisions are shown.</p>';
-  if (!timeline.length) html += `<p class="thread-empty">No public activity is available for this ${scope.task ? "task" : "epic"}.</p>`;
+  if (!query && !timeline.length) html += `<p class="thread-empty">No public activity is available for this ${scope.task ? "task" : "epic"}.</p>`;
   let previousDate = "";
   let pending = [];
+  let matches = 0;
   for (const entry of timeline) {
+    // Surface matching routine updates directly, even if their original group was collapsed.
+    const routine = !query && !entry.progress && ROUTINE.has(entry.status);
+    const rendered = routine ? "" : entryHtml(entry, context);
+    if (query && !rendered) continue;
+    matches++;
     const date = day.format(entry.createdAt);
-    const routine = !entry.progress && ROUTINE.has(entry.status);
     if (pending.length && (!routine || date !== previousDate)) {
       html += routineGroup(pending, context);
       pending = [];
@@ -172,9 +218,14 @@ export function renderConversationFeed(scope, data, visit = {}) {
     if (date !== previousDate) html += `<h3 class="thread-date"><span>${escapeHtml(date)}</span></h3>`;
     previousDate = date;
     if (routine) pending.push(entry);
-    else html += entryHtml(entry, context);
+    else html += rendered;
   }
   if (pending.length) html += routineGroup(pending, context);
+  if (query) {
+    const count = matches ? `${matches} matching update${matches === 1 ? "" : "s"}` : "No matching activity";
+    return `<div class="thread-by"><span class="thread-note" role="status">${count}</span>
+      <button type="button" class="thread-link" data-thread-link="clear-search" data-clear-activity-search>Clear search</button></div>` + html;
+  }
   if (!messages.size && timeline.length && scope.epic.progress?.phase === "completed") {
     html += '<p class="thread-note">No board messages are available alongside this history.</p>';
   }

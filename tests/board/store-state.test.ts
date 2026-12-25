@@ -50,6 +50,20 @@ afterEach(() => {
 });
 
 describe("board state store reconciliation", () => {
+  test("sidebar layout survives live updates and reloads in just this repository", () => {
+    globalThis.localStorage = createMockStorage() as Storage;
+    const snapshot = { repositoryId: "paper", epics: [], tasks: [], subtasks: [] };
+    const model = createStore(snapshot);
+    expect(model.sidebar).toEqual({ side: "left", width: null });
+    Object.assign(model.sidebar, { side: "right", width: 376 });
+    model.persist();
+    model.replaceSnapshot(snapshot);
+    expect(createStore(snapshot).sidebar).toEqual({ side: "right", width: 376 });
+    expect(createStore({ ...snapshot, repositoryId: "ink" }).sidebar).toEqual({ side: "left", width: null });
+    localStorage.setItem("trekoon-board-state:paper", JSON.stringify({ sidebar: { side: "top", width: "500px" } }));
+    expect(createStore(snapshot).sidebar).toEqual({ side: "left", width: null });
+  });
+
   test("a return finds a reversal, recovery and a reply even with no net progress change", () => {
     const f = openWorksheetFixture({ discussion: false });
     const storage = createMockStorage();
@@ -66,7 +80,9 @@ describe("board state store reconciliation", () => {
       const away = () => model.syncState({ selectedEpicId: f.ordinary.id });
       const back = () => model.syncState({ selectedEpicId: f.id });
       const refresh = () => model.applySnapshotDelta(buildBoardSnapshotDelta(domain, { epicIds: [f.id] }));
+      model.syncState({ pane: "conversation", search: "teacher", activitySearch: "Reopened" });
       away();
+      expect(model.store.activitySearch).toBe("");
       f.advanceTo("recovered");
       replyToConversation(f.db, f.cwd, { epicId: f.id, replyTo: question.id, text: "PUBLIC ANSWER", requestId: "r" },
         { kind: "owner", name: "Aya" });
@@ -74,9 +90,11 @@ describe("board state store reconciliation", () => {
       expect(model.store.changedTaskIds.size).toBe(0);
       const changes = f.db.query("SELECT total_changes()").get();
       const visit = back();
+      expect(visit).toMatchObject({ search: "teacher", activitySearch: "Reopened" });
       expect(visit.visitCompleted).toBe(6);
       expect(visit.selectedEpic.progress.completed).toBe(6);
       expect(visit.changedTaskIds).toEqual(new Set([f.ids.preview, f.ids.export, f.ids.save]));
+      expect(model.syncState({ activitySearch: "" }).changedTaskIds).toEqual(visit.changedTaskIds);
       away();
       expect(back().changedTaskIds.size).toBe(0);
       expect(f.db.query("SELECT total_changes()").get()).toEqual(changes);

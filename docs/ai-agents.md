@@ -4,7 +4,7 @@ The agent running the epic acts as lead. It owns the plan, assigns ready work, r
 
 ## Install the skill
 
-Use the skill bundled with Trekoon 10.1.0. If you’re [upgrading from 9.1.0](commands.md#upgrading-from-910), back up the shared tracker and upgrade every writer together.
+Use the skill bundled with Trekoon 10.2.0. If you’re [upgrading from 9.1.0](commands.md#upgrading-from-910), back up the shared tracker and upgrade every writer together.
 
 Run `trekoon skills install` in the project. It writes the instructions under `.agents/skills/trekoon/`. If your editor needs a link, choose its name, for example:
 
@@ -47,6 +47,8 @@ Once all tasks pass, the lead tests the whole feature and closes with fresh proo
 ## Answer a board question
 
 At check-in, read `data.boardInbox` from `pilot resume` or the task’s `pilot brief`. Use the supplied reply command and the question ID with the same role. Reuse the request ID if you retry. The answer appears under the question on the board.
+
+If someone sends a reference from **Copy reference**, find the named submission or closure and check the original proof. Share a safe copy or explain what changed. Leave the recorded file intact so its checksum still matches. Copying a reference on the board sends no message.
 
 ## Working in linked Git worktrees
 

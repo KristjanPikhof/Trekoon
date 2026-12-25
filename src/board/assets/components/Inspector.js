@@ -1,13 +1,14 @@
 import { STATUS, taskPosition } from "../state/task-groups.js";
 import { frameIcon } from "./FrameIcon.js";
-import { prose, timestamp } from "./PilotReview.js";
 import {
+  BRIEF_HEADING,
   buttonClasses,
   escapeHtml,
   fieldClasses,
   formatDate,
   lookupNode,
   neutralChipClasses,
+  prose,
   readNodeLabel,
   readStatusLabel,
   renderDescriptionPreview,
@@ -15,6 +16,7 @@ import {
   renderStatusSelect,
   secondaryPanelClasses,
   sectionLabelClasses,
+  timestamp,
 } from "./helpers.js";
 
 // ---------------------------------------------------------------------------
@@ -204,12 +206,34 @@ export function taskBadge(state) {
   return `<span class="detail-badge" data-state="${escapeHtml(state)}">${escapeHtml(STATUS[state] || state)}</span>`;
 }
 
-function introduction(task, epic, state, index, review) {
+function workBrief(description) {
+  const sections = [];
+  let current;
+  for (const line of description.trim().split(/\r?\n/u)) {
+    if (!line.trim()) {
+      current = null;
+      continue;
+    }
+    // A short label starts a section, even when the author used a single newline.
+    const label = line.match(BRIEF_HEADING);
+    if (label || !current) {
+      current = { title: label?.[1], text: label ? line.slice(label[0].length) : line };
+      sections.push(current);
+    } else {
+      current.text += (current.text ? "\n" : "") + line;
+    }
+  }
+  return sections.map(({ title, text }, i) => `<div data-reading-key="brief-${i}">
+    ${title ? `<h3>${escapeHtml(title)}</h3>` : ""}
+    ${text ? `<p>${prose(text)}</p>` : ""}</div>`).join("");
+}
+
+function introduction(task, epic, state, position, review) {
   const progress = epic.progress?.tasks[task.id];
   const owner = progress ? progress.owner : task.owner;
   const row = (icon, label, html) => `<div><dt>${frameIcon(icon)}${label}</dt><dd>${html}</dd></div>`;
   const description = task.description || review?.outcome;
-  return `<div class="task-index">${frameIcon("task")} Task ${index + 1} of ${epic.taskIds?.length || 1}</div>
+  return `<div class="task-index">${frameIcon("task")} ${escapeHtml(position)}</div>
     <h2 id="board-task-modal-title" tabindex="-1">${escapeHtml(task.title)}</h2>
     <dl class="task-meta">
       ${row("status", "Status", taskBadge(state))}
@@ -217,14 +241,13 @@ function introduction(task, epic, state, index, review) {
       ${row("clock", "Updated", timestamp(progress?.updatedAt || task.updatedAt))}
       ${review?.review?.reviewer ? row("person", "Reviewer", escapeHtml(review.review.reviewer)) : ""}
     </dl>
-    ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${description.trim().split(/\n\s*\n/u)
-      .map((paragraph, i) => `<p data-reading-key="brief-${i}">${prose(paragraph)}</p>`).join("")}</section>` : ""}`;
+    ${description?.trim() ? `<section class="detail-brief" aria-label="Work brief">${workBrief(description)}</section>` : ""}`;
 }
 
-export function renderTaskSurface(props) {
+export function renderTaskSurface(props, position = "Task") {
   const { task, epic, review, snapshot, isMutating = false } = props;
   const progress = epic.progress?.tasks[task.id];
-  const intro = introduction(task, epic, taskPosition(epic, task, review).status, epic.taskIds?.indexOf(task.id) ?? 0, review);
+  const intro = introduction(task, epic, taskPosition(epic, task, review).status, position, review);
   if (review) return intro;
   const waiting = progress?.unfinishedPrerequisiteIds ?? task.blockedBy.filter(id => lookupNode(snapshot, id)?.status !== "done");
   const holds = progress?.holds ?? [];

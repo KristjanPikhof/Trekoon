@@ -25,7 +25,7 @@ export function createDelegation(rootElement, actions) {
     // -- Destructive / mutation buttons (most specific first) -----------------
 
     if (target.closest("[data-toggle-sidebar]") || target.matches?.('[data-slot="drawer"]')) {
-      actions.toggleSidebar();
+      actions.sidebar.toggle(event);
       return;
     }
     if (target.closest("[data-skip-content]")) {
@@ -41,6 +41,7 @@ export function createDelegation(rootElement, actions) {
 
     const mode = target.closest("[data-conversation-mode]");
     if (mode) { actions.thread.mode(mode.dataset.conversationMode); return; }
+    if (target.closest("[data-clear-activity-search]")) { actions.clearActivitySearch(); return; }
     if (target.closest("[data-thread-latest]")) { actions.thread.showLatest(); return; }
     if (target.closest("[data-thread-reload]")) { actions.thread.refresh(); return; }
 
@@ -140,6 +141,10 @@ export function createDelegation(rootElement, actions) {
     const movement = target.closest("[data-move-action]");
     if (movement) {
       actions.moveAction(movement.dataset.moveAction);
+      return;
+    }
+    if (target.closest("[data-jump-attention]")) {
+      actions.jumpToAttention();
       return;
     }
     const group = target.closest("[data-board-toggle-group]");
@@ -310,7 +315,7 @@ export function createDelegation(rootElement, actions) {
   // Keyboard shortcuts (window-level)
   // ---------------------------------------------------------------------------
   function handleKeydown(event) {
-    if (event.defaultPrevented) {
+    if (event.defaultPrevented || actions.sidebar?.keydown(event)) {
       return;
     }
     actions.handleKeydown(event);
@@ -404,6 +409,10 @@ export function createDelegation(rootElement, actions) {
   // Attach
   // ---------------------------------------------------------------------------
   rootElement.addEventListener("click", handleClick);
+  if (actions.sidebar) {
+    rootElement.addEventListener("pointerdown", actions.sidebar.pointerDown);
+    rootElement.addEventListener("dblclick", actions.sidebar.doubleClick);
+  }
   rootElement.addEventListener("input", handleInput);
   rootElement.addEventListener("change", handleChange);
   rootElement.addEventListener("submit", handleSubmit);
@@ -419,6 +428,10 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   return function teardown() {
     rootElement.removeEventListener("click", handleClick);
+    if (actions.sidebar) {
+      rootElement.removeEventListener("pointerdown", actions.sidebar.pointerDown);
+      rootElement.removeEventListener("dblclick", actions.sidebar.doubleClick);
+    }
     rootElement.removeEventListener("input", handleInput);
     rootElement.removeEventListener("change", handleChange);
     rootElement.removeEventListener("submit", handleSubmit);

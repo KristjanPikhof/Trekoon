@@ -42,13 +42,21 @@ trekoon board open
 
 Check the epic name above the tabs. **Board** opens the most recently created active epic. Use the sidebar to switch epics. If none are active, start in **All epics**. A link to a specific item takes precedence. If the link no longer works, [reopen the board](commands.md#board-commands).
 
-Use **List** to scan owners and reasons for delays. **Activity** shows decisions even when nobody posted a comment. **Overview** shows the goal, open questions and what can start next.
+If long epic titles wrap, drag the divider to widen the sidebar. Double-click it to reset the width. To [switch sides](commands.md#adjust-the-epics-sidebar), hold the sidebar button beside **Trekoon** or drag the repository name across the board.
 
-Open a task to read its brief and conversation. On a phone, tap **List**, choose a task and switch between **Details** and **Activity**. Use **Ask a question** to request a reply at the recipient's next CLI check-in.
+Use **List** to scan owners and reasons for delays. On a phone, tap **Needs attention** on the board to jump to the first reopened, returned or paused task. If the board is empty because you hid accepted tasks, tap **Show Accepted tasks**.
+
+**Board** and **List** share your task search. Open a task and use the arrows to step through the visible results. On a phone, switch between **Details** and **Activity** inside the task. Use **Ask a question** to request a reply at the recipient's next CLI check-in.
+
+To find out why work paused, open the epic's **Activity** tab and search for `reopened`. You can find decisions even when nobody posted a comment. Open the paused task or its **Prerequisite** link, then use your browser's Back button to return to the same spot. Your task search stays separate.
+
+Try `Prerequisite` to find the tasks that held up other work. If a matching update arrives outside your view, choose **New updates** to jump to it.
 
 **Changed** marks tasks updated since you left the epic or during this visit, including new replies. Switching tabs, filtering or opening tasks keeps the marks. Leaving the epic clears them. If a task moves while you read it, close the window to see its new position. Choose **Restore filters** if the board temporarily changed your search or filters to show it.
 
-For reviewed work, compare **Worker evidence** with the lead's findings under **Requirements & evidence**. After the last acceptance, the epic can still say **Awaiting lead closure**. Once closed, find it under **Archived** or use **Search archive**. Open **Overview** for the lead's conclusion and **View full activity** for the history.
+For reviewed work, compare **Worker evidence** with the lead's findings under **Requirements & evidence**. Follow **Fixed in submission** to the accepted correction. If a file or private link is unavailable, choose **Copy reference** and ask the person named there for a shareable copy.
+
+**Overview** shows the goal, open questions and what can start next. After the last acceptance, the epic can still say **Awaiting lead closure**. Once closed, find it under **Archived** or use **Search archive**. Open **Overview** for the lead's conclusion and **View full activity** for the history.
 
 The board runs on `127.0.0.1` using assets from the installed CLI. All linked worktrees share the repository’s gitignored `.trekoon/trekoon.db`.
 

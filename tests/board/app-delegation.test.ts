@@ -6,6 +6,11 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createDelegation } from "../../src/board/assets/runtime/delegation.js";
 
+// @ts-expect-error Browser modules are plain JavaScript.
+import { createBoardActions } from "../../src/board/assets/state/actions.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { createStore } from "../../src/board/assets/state/store.js";
+
 const originalWindow = globalThis.window;
 
 afterEach(() => {
@@ -23,6 +28,12 @@ describe("board app delegated action wiring", () => {
 
     expect(appSource).toContain("setBoardOption: (key, value) => actions.setBoardOption(key, value)");
     expect(appSource).toContain("toggleBoardGroup: (key) => actions.toggleBoardGroup(key)");
+  });
+
+  test("closes confirmation before the delete can rerender the reading pane", () => {
+    const source = readFileSync(join(process.cwd(), "src/board/assets/app.js"), "utf8");
+    const confirm = source.slice(source.indexOf("confirmDelete:"), source.indexOf("cancelDelete:"));
+    expect(confirm).toMatch(/pendingConfirm = null;\s*confirmDialog\.update\(null\);\s*syncOverlayEnvironment\(\);\s*action\(\);/);
   });
 
   test("routes confirm dialog buttons before backdrop close handling", () => {
@@ -64,6 +75,21 @@ describe("board app delegated action wiring", () => {
     clickListener?.({ target: cancelButton } as unknown as Event);
 
     expect(cancelDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test("delegated Activity input and Clear search stay in Activity without changing task search", async () => {
+    const listeners = new Map<string, EventListener>();
+    const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
+    globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
+    const model = createStore({ epics: [{ id: "e" }], tasks: [], subtasks: [] });
+    model.syncState({ screen: "tasks", selectedEpicId: "e", pane: "conversation", search: "draft" });
+    const actions = createBoardActions({ model, rerender() {} });
+    createDelegation(root, { updateSearch: actions.updateSearch, clearActivitySearch: actions.clearSearch });
+    listeners.get("input")!({ target: { id: "board-search-input", value: "reopened" } } as unknown as Event);
+    await new Promise(resolve => setTimeout(resolve, 220));
+    expect(model.store).toMatchObject({ pane: "conversation", activitySearch: "reopened", search: "draft" });
+    listeners.get("click")!({ target: { closest: (s: string) => s === "[data-clear-activity-search]" } } as unknown as Event);
+    expect(model.store).toMatchObject({ pane: "conversation", activitySearch: "", search: "draft" });
   });
 
   test("routes the workspace view switch", () => {

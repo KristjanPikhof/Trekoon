@@ -50,7 +50,7 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 ### Upgrading from 9.1.0
 
-Pair the **10.1.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.1.0 for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
+Pair the **10.2.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.2.0 for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
 
 If you used either release candidate, update every writer even though the migration number stays at 16. Switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
 
@@ -166,6 +166,21 @@ starting with `#` from the old address to the end of the new board address,
 replacing its existing fragment. If you see **Link unavailable**, choose
 the epic in **All epics** and search for the task.
 
+### Adjust the Epics sidebar
+
+Click the sidebar button beside **Trekoon** to show or hide the list.
+Hold it for half a second to switch sides, or drag the repository name
+across the board. With the button focused, press Shift+Enter to switch sides.
+
+On a wide screen, drag the divider to resize the sidebar. It snaps to the
+default width and shows the width in pixels. Double-click to reset it.
+With the divider focused, use the left and right arrow keys to resize,
+hold Shift for one-pixel steps, or press Enter to reset. Escape cancels a drag.
+
+Your browser remembers the side and width for this repository. On narrow
+screens, the sidebar opens as a drawer on your chosen side. Your saved
+width applies again when the window is wide enough.
+
 ### Board access
 
 - Every `board open` session gets a unique token
@@ -180,32 +195,64 @@ the epic in **All epics** and search for the task.
 
 ### Follow and review work
 
-Use **Board** or **List** to open a task. On a phone, switch between
-**Details** and **Activity** inside the task. The [board walkthrough](quickstart.md#follow-along-on-the-board)
-explains **Changed**, moved tasks and **Restore filters**.
+**Board** and **List** share a task search. The **Previous task** and
+**Next task** arrows follow the visible order. The counter skips hidden
+tasks and collapsed groups too. A direct task or revision link can still
+open a hidden task. It shows **Outside current results** with both arrows disabled.
+
+On a phone, **Needs attention** counts reopened, returned and paused tasks
+that match your board filters. Tap it to expand their groups and focus the
+first match. If hiding finished tasks leaves **Board** or **List** empty,
+choose **Show Accepted tasks** (**Show Done tasks** for ordinary work).
+The [board walkthrough](quickstart.md#follow-along-on-the-board) explains
+**Changed**, moved tasks and **Restore filters**.
+
+**Search activity** matches text in the epic's messages and decisions.
+Try `reopened`, `Earlier revision`, an individual finding or a count like
+`4/7`. Matching routine updates appear individually. If a new match appears
+outside your view, choose **New updates** to jump to it.
+
+Open a task or revision, then use Back to return to the same search and
+position. The conversation inside the task stays unfiltered. A paused task
+can still have open planning questions alongside the pause instruction.
+
+For a heading in a task brief, start a line with a short label like
+`Acceptance:` or `Verify:`. Labels must start with a capital letter and
+contain no slashes.
+The board shows `output:` and `Docs/API:` as plain text.
+Under **Depends on**, select an accepted task to open the revision that
+met the dependency. Select a subtask to read its description and verification.
 
 **Post comment** adds a note. **Ask a question** shows who can reply at
-their next check-in. To stop work and tell the lead why, use **Pause task
-and send instruction** when available. Agents use the [CLI](#pilot) for assignments,
-submissions, reviews and closure.
+their next check-in. To pause work, write an **Instruction for the lead**
+and choose **Pause task and send**. Agents use the [CLI](#pilot) for
+assignments, submissions, reviews and closure.
 
-For a reviewed task, open **Requirements & evidence** to compare submissions,
-reviewer decisions and lead checks. **Fixed in submission** links a returned
-finding to its accepted correction. **Overview** shows the lead's conclusion
-and integrated checks after closure. **Activity** retains the recorded history.
+Under **Requirements & evidence**, compare the independent review with the
+lead's decision. For returned work, read **Reason for return** beside the
+affected check. **Accepted → Reopened** preserves the original checks and
+shows why the lead reopened the task. **Fixed in submission** links a return
+or reopening to the first accepted correction under the same requirements.
+If the history has gaps, the board leaves uncertain links out. The current
+instruction stays visible even if the lead reopened the task twice.
+After closure, **Overview** shows the lead's conclusion and integrated checks.
 
 Use **Download** for available evidence. The board only serves files recorded
 with a submission or closure under `.trekoon/evidence/` in this worktree.
 Use a relative path, for example `.trekoon/evidence/print/check.txt`.
 Choose a regular file of at most 16 MiB. Avoid hidden names, symbolic links
 and extra hard links. The board verifies the recorded checksum and withholds
-files that trigger its privacy checks. For a local file, ask the author for a shareable copy.
-**File missing or changed** means the board couldn't verify the recorded copy.
+files that trigger its privacy checks. **File missing or changed** means the
+board couldn't verify the recorded copy. If a file or private link is unavailable,
+use **Copy reference** and ask the named author or lead for a shareable copy.
+Copying the reference sends no message.
 
 ### Board API
 
 All endpoints require authentication. Use the returned `href` for available
 attachments. The server checks the recorded file again on each download.
+See [board history and proof](machine-contracts.md#board-history-and-proof)
+for the fields available to clients.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |

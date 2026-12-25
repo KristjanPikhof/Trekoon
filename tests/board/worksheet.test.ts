@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { expect, test } from "bun:test";
 
 import { readConversationActivity } from "../../src/board/conversation-activity";
@@ -8,6 +10,7 @@ import { listConversation, postConversation } from "../../src/domain/conversatio
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { steerPilot } from "../../src/pilot/messages";
+import { readRole } from "../../src/pilot/role";
 import type { Workflow } from "../../src/pilot/state";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { openWorksheetFixture, worksheetPlan } from "./worksheet-fixture";
@@ -81,6 +84,37 @@ test("review events have stable identities, original times, revision numbers and
     expect(all.at(-1)).toMatchObject({ status: "close", actor: "lead", createdAt: Date.parse("2026-12-23T18:48:18+02:00") });
     withPilotWrite(f.db, () => f.db.query("UPDATE pilot_epics SET workflow=json_remove(workflow, '$.history[0]') WHERE epic_id=?").run(f.id));
     expect(read().some(event => event.progress)).toBe(false);
+  } finally { f.close(); }
+});
+
+test("activity separates fixes from passes by submission and redacts the contents of each check", async () => {
+  const plan = structuredClone(worksheetPlan);
+  plan.pilot.tasks.source!.criteria.push({ id: "warning", outcome: "A warning appears.", proof: "Check the empty set." });
+  const f = openWorksheetFixture({ plan });
+  try {
+    const task = "source";
+    const worker = f.worker(task);
+    f.call(worker, "claim");
+    const submit = () => String(f.call(worker, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary: "Chose a set.",
+      evidence: { result: "note: Compared sets.", warning: "note: Checked the empty set." },
+    } }).submission);
+    const result = { pass: "Both sets match." };
+    const first = submit();
+    f.call(f.lead, "verify", { task, ref: first, input: { submissionId: first,
+      checks: { result, warning: { fix: "Warn on an empty set." } } } });
+    const next = submit();
+    f.call(f.lead, "verify", { task, ref: next, input: { submissionId: next,
+      checks: { result, warning: { pass: "Warning shown. See /tmp/PRIVATE-MARKER/log.txt and token=PRIVATE-MARKER" } } } });
+    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture" });
+    const response = await handle(new Request(`http://board.test/api/epics/${f.id}/conversation`,
+      { headers: { authorization: "Bearer fixture" } }));
+    const { activity } = (await response.json()).data;
+    expect(JSON.stringify(activity)).not.toContain("PRIVATE-MARKER");
+    expect(activity.filter((e: { checks?: unknown }) => e.checks)).toMatchObject([
+      { status: "return", submissionNumber: 1, checks: { warning: "Warn on an empty set." } },
+      { status: "accept", submissionNumber: 2, checks: { result: result.pass, warning: "Warning shown. See [local file] and token=REDACTED" } },
+    ]);
   } finally { f.close(); }
 });
 
@@ -162,8 +196,11 @@ test("the last of two rechecks restores an accepted task to the count", () => {
         input: { submissionId: ref, checks: { result: { pass: "The long sheet fits." } } } });
     }
     expect(count().completed).toBe(before + 2);
+    expect(count().tasks[f.ids.publish]).toMatchObject({
+      state: "paused", unfinishedPrerequisiteIds: [], recheckIds: [f.ids.save, f.ids.preview],
+    });
     f.call(f.lead, "continue", { task: "publish", ref: "save", text: "Saved draft matches." });
-    expect(count().tasks[f.ids.publish]?.state).toBe("paused");
+    expect(count().tasks[f.ids.publish]).toMatchObject({ state: "paused", recheckIds: [f.ids.preview] });
     f.call(f.lead, "continue", { task: "publish", ref: "preview", text: "Preview matches." });
     expect(count().completed).toBe(before + 3);
     expect(count().tasks[f.ids.publish]?.state).toBe("accepted");
@@ -190,5 +227,36 @@ test("retained pauses keep their public message IDs after earlier history is rem
     // Before steering persisted direct links, only a unique task and text match is safe.
     delete state.history[0]!.messageId;
     expect(read()).toMatchObject([{ id: message.id, status: "paused", taskId: f.ids.save }]);
+  } finally { f.close(); }
+});
+
+test("a rejected fix and an independent approval leave the reopened worksheet unresolved until lead acceptance", async () => {
+  const f = openWorksheetFixture();
+  try {
+    f.advanceTo("reopened");
+    const handle = createBoardApiHandler({ cwd: f.cwd, db: f.db, token: "fixture" });
+    const check = async (count: number, state: string, resolution: number | null) => {
+      const current = buildBoardSnapshot(new TrackerDomain(f.db)).epics.find(e => e.id === f.id)!;
+      expect(current.progress.completed).toBe(count);
+      expect(readConversationActivity(f.db, f.id).findLast(e => e.progress)?.progress?.after).toBe(count);
+      const response = await handle(new Request(`http://board.test/api/epics/${f.id}/tasks/${f.ids.export}/reviews`,
+        { headers: { authorization: "Bearer fixture" } }));
+      const data = (await response.json()).data;
+      expect(data.state).toBe(state);
+      expect(data.rounds[1].resolvedBy).toBe(resolution);
+      expect(data.rounds[2]).toMatchObject({ verdict: { decision: "return" }, reopenedBy: null, resolvedBy: resolution });
+    };
+    const task = "export";
+    const submit = (summary: string) => String(f.call(f.workers.export!, "submit", { input: {
+      criteriaRevision: 1, artifact: "Worksheet", summary, evidence: { result: "note: Compared both copies." },
+    } }).submission);
+    const rejected = submit("Moved the diagram.");
+    f.call(f.lead, "return", { task, ref: rejected, criterion: "result", text: "Still missing a page number." });
+    await check(5, "returned", null);
+    const ref = submit("Moved the page number too.");
+    f.call(readRole(join(f.cwd, "reviewer.role")), "review", { ref, decision: "approve", text: "Both fit." });
+    await check(5, "review", null);
+    f.call(f.lead, "verify", { task, ref, input: { submissionId: ref, checks: { result: { pass: "Both copies fit." } } } });
+    await check(6, "accepted", 4);
   } finally { f.close(); }
 });

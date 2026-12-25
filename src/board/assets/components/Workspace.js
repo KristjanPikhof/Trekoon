@@ -79,19 +79,34 @@ function renderGroup(group, { selectedEpic, selectedTask, store }) {
   </section>`;
 }
 
+function emptyMessage({ selectedEpic, hiddenFinished, store }) {
+  if (!selectedEpic.taskIds.length) return "No tasks in this epic.";
+  if (hiddenFinished) {
+    const label = selectedEpic.pilot ? "Accepted" : "Done";
+    const all = hiddenFinished > 1 && hiddenFinished === selectedEpic.taskIds.length;
+    return `${all ? "All " : ""}${hiddenFinished} ${selectedEpic.pilot ? "accepted" : "completed"} ${hiddenFinished === 1 ? "task is" : "tasks are"} hidden.
+      <button type="button" data-toggle-accepted>Show ${label} tasks</button>`;
+  }
+  const reason = store.searchQuery ? "No tasks match your search." : "No tasks match this filter.";
+  return `${reason}<button type="button" data-reset-task-filter>Show all tasks</button>`;
+}
+
 function render(props) {
   const { selectedEpic, taskGroups, store } = props;
   const list = store.view === "list";
   const count = taskGroups.reduce((total, group) => total + group.items.length, 0);
-  const filtered = store.searchQuery || store.boardOptions.filter !== "all" || store.boardOptions.hideAccepted;
+  const attention = list ? 0 : taskGroups.reduce((total, group) =>
+    total + group.items.filter(item => item.needsAttention).length, 0);
+  const jump = attention ? `<button type="button" data-jump-attention>
+    ${frameIcon("alert")}Needs attention (${attention})${frameIcon("next")}</button>` : "";
   const groups = taskGroups.map(group => renderGroup(group, props)).join("");
-  const content = !count && filtered
-    ? '<div class="task-empty">No tasks match this view.<button type="button" data-reset-task-filter>Show all tasks</button></div>'
-    : !groups ? '<div class="task-empty">No tasks in this epic.</div>'
+  // Ordinary boards can have empty columns that still accept drops.
+  const content = !count && (!groups || !selectedEpic.taskIds.length || props.hiddenFinished)
+    ? `<div class="task-empty">${emptyMessage(props)}</div>`
     : list ? `<div class="task-list" data-board-scroll="list"><div>
       <div class="task-list-title">${frameIcon("list")} ${count} task${count === 1 ? "" : "s"}</div>${groups}</div></div>`
     : `<div class="task-board" data-board-scroll="kanban">${groups}</div>`;
-  return `<section class="board-workspace" aria-label="Workspace">${toolbar(selectedEpic, store)}${content}</section>`;
+  return `<section class="board-workspace" aria-label="Workspace">${toolbar(selectedEpic, store)}${jump}${content}</section>`;
 }
 
 export function createWorkspace() {
@@ -104,6 +119,21 @@ export function createWorkspace() {
     mount(el) {
       container = el;
       return this;
+    },
+    jumpToAttention(model, actions) {
+      actions.flushSearch();
+      const needs = item => item.needsAttention;
+      const affected = model.getBoardState().taskGroups.filter(group => group.items.some(needs));
+      const first = affected[0]?.items.find(needs);
+      if (!first) return;
+      if (affected.some(group => group.collapsed)) {
+        const keys = new Set(affected.map(group => group.key));
+        actions.setBoardOption("collapsed", model.store.boardOptions.collapsed.filter(key => !keys.has(key)));
+      }
+      const card = container.querySelector(`[data-task-id="${CSS.escape(first.task.id)}"]`);
+      if (!card) return;
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
     },
     update(props) {
       if (!container) return;
