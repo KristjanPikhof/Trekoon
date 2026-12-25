@@ -1,4 +1,4 @@
-import { parsePilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
+import { parsePilotPlan, type IdeaSelection, type IdeaSource, type PilotPlanInput } from "../planning/pilot-plan";
 import { isValidCompactTempKey, parseCompactEntityRef } from "./arg-parser";
 
 import {
@@ -36,7 +36,9 @@ export type EpicFilePlanResult =
   | { readonly ok: true; readonly plan: EpicFilePlan }
   | { readonly ok: false; readonly issues: EpicFilePlanIssue[] };
 
-const TOP_LEVEL_KEYS = new Set(["title", "description", "status", "tasks", "subtasks", "deps", "pilot"]);
+const TOP_LEVEL_KEYS = new Set(["title", "description", "status", "tasks", "subtasks", "deps", "pilot", "ideas"]);
+const IDEA_KEYS = new Set(["selectedIds", "sources"]);
+const SOURCE_KEYS = new Set(["ideaId", "revision", "taskKeys"]);
 const TASK_KEYS = new Set(["key", "title", "description", "status", "owner"]);
 const SUBTASK_KEYS = new Set(["parent", "key", "title", "description", "status"]);
 const DEP_KEYS = new Set(["source", "dependsOn"]);
@@ -92,6 +94,46 @@ function readTempKey(record: Record<string, unknown>, key: string, path: string,
     });
   }
   return value;
+}
+
+function readIdeas(value: unknown, issues: EpicFilePlanIssue[]): IdeaSelection | undefined {
+  if (value === undefined) return undefined;
+  if (!isObjectRecord(value)) {
+    issues.push({ path: "$.ideas", message: "Supply an object with selectedIds and sources." });
+    return undefined;
+  }
+  issues.push(...unknownKeyIssues(value, IDEA_KEYS, "$.ideas"));
+  function strings(items: unknown, path: string): string[] {
+    if (!Array.isArray(items) || !items.length || items.some(item => typeof item !== "string" || !item.trim())) {
+      issues.push({ path, message: "Supply a non-empty array of non-blank strings." });
+      return [];
+    }
+    if (new Set(items).size !== items.length) issues.push({ path, message: "Remove duplicate entries." });
+    return items;
+  }
+  const selectedIds = strings(value.selectedIds, "$.ideas.selectedIds");
+  if (!Array.isArray(value.sources) || !value.sources.length) {
+    issues.push({ path: "$.ideas.sources", message: "Supply one source per selected idea." });
+    return undefined;
+  }
+  const sources: IdeaSource[] = [];
+  for (const [index, raw] of value.sources.entries()) {
+    const path = `$.ideas.sources[${index}]`;
+    if (!isObjectRecord(raw)) {
+      issues.push({ path, message: "Each source must be an object." });
+      continue;
+    }
+    issues.push(...unknownKeyIssues(raw, SOURCE_KEYS, path));
+    const ideaId = readRequiredString(raw, "ideaId", path, issues);
+    const taskKeys = strings(raw.taskKeys, `${path}.taskKeys`);
+    const revision = raw.revision;
+    if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+      issues.push({ path: `${path}.revision`, message: "Supply the positive integer revision read with the discussion." });
+      continue;
+    }
+    sources.push({ ideaId, revision, taskKeys });
+  }
+  return { selectedIds, sources };
 }
 
 export function parseEpicFilePlan(content: string): EpicFilePlanResult {
@@ -206,6 +248,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
   const pilot = parsePilotPlan(parsed.pilot, {
     description, status, taskSpecs, subtaskSpecs, dependencySpecs,
   }, issues);
+  const ideas = readIdeas(parsed.ideas, issues);
 
   if (issues.length > 0) {
     return { ok: false, issues };
@@ -216,7 +259,7 @@ export function parseEpicFilePlan(content: string): EpicFilePlanResult {
     plan: {
       title,
       description,
-      pilot,
+      pilot: ideas ? { ...pilot, ideas } : pilot,
       ...(status !== undefined ? { status } : {}),
       taskSpecs,
       subtaskSpecs,

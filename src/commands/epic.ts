@@ -14,7 +14,7 @@ import {
   readOption,
   readUnexpectedPositionals,
 } from "./arg-parser";
-import { pilotReadiness } from "../planning/pilot-plan";
+import { pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
@@ -46,6 +46,18 @@ import { resolveStoragePaths } from "../storage/path";
 
 function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
+}
+
+function planOutput(plan: PilotPlan, dryRun = false) {
+  const { ideas, ...pilot } = plan;
+  if (!ideas) return { pilot };
+  // Preview IDs are disposable. Only expose durable IDs alongside the reviewed task keys.
+  return { pilot, ideas: dryRun ? ideas : { ...ideas, sources: resolveIdeaSources(ideas, pilot.tasks) } };
+}
+
+function ideaLines(ideas?: IdeaSelection): string[] {
+  return ideas?.sources.map(({ ideaId, revision, taskKeys }) =>
+    `Idea ${ideaId} (revision ${revision}) → ${taskKeys.join(", ")}`) ?? [];
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
@@ -201,16 +213,21 @@ function formatPlanQualityHuman(report: PlanQualityReport): string {
   return `Plan quality (${report.mode}): ${errors} error(s), ${warnings} warning(s); ${readiness}.`;
 }
 
-function withPlanQualityFailure(result: CliResult, report: PlanQualityReport): CliResult {
+function failPlanImport(error: unknown, report: PlanQualityReport | undefined, ideas?: IdeaSelection): CliResult {
+  if (!ideas && !report) return failFromError(error, "epic");
+  const result = failFromError(error, "epic.create");
   const failureData = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data)
     ? result.data as Record<string, unknown>
     : { failureData: result.data };
+  const { ideaId } = failureData;
+  const human = typeof ideaId === "string" && !result.human.includes(ideaId)
+    ? `${result.human}\nSource idea: ${ideaId}` : result.human;
   return {
     ...result,
-    human: `${result.human}\n${formatPlanQualityHuman(report)}`,
+    human: `${human}\n${report && !ideas ? formatPlanQualityHuman(report) : "No changes written."}`,
     data: {
       ...failureData,
-      quality: report,
+      ...(report ? { quality: report } : {}),
     },
   };
 }
@@ -397,10 +414,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           try {
             validated = mutations.validateEpicGraph(planResult.plan);
           } catch (error: unknown) {
-            if (qualityReport === undefined) {
-              throw error;
-            }
-            return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
+            return failPlanImport(error, qualityReport, planResult.plan.pilot.ideas);
           }
           const humanLines: string[] = [
             `Dry run: would create epic "${validated.epic.title}" (${validated.epic.status}) with ${validated.tasks.length} task(s), ${validated.subtasks.length} subtask(s), and ${validated.dependencies.length} dependenc${validated.dependencies.length === 1 ? "y" : "ies"}.`,
@@ -413,6 +427,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             const mapping = validated.result.mappings.find((candidate) => candidate.kind === "subtask" && candidate.id === subtask.id);
             humanLines.push(`  subtask ${mapping?.tempKey ?? subtask.id} (parent ${subtask.taskId}) | ${subtask.title} | ${subtask.status} | desc=${subtask.description.length} chars`);
           }
+          humanLines.push(...ideaLines(validated.pilot?.ideas));
           if (qualityReport !== undefined) {
             humanLines.push(formatPlanQualityHuman(qualityReport));
           }
@@ -424,7 +439,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
             human: humanLines.join("\n"),
             data: {
               dryRun: true, fingerprint,
-              ...(validated.pilot ? { pilot: validated.pilot, readiness: pilotReadiness(validated.pilot) } : {}),
+              ...(validated.pilot ? { ...planOutput(validated.pilot, true), readiness: pilotReadiness(validated.pilot) } : {}),
               source: "file",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
@@ -462,12 +477,10 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
         try {
           created = mutations.createEpicGraph(planResult.plan);
         } catch (error: unknown) {
-          if (qualityReport === undefined) {
-            throw error;
-          }
-          return withPlanQualityFailure(failFromError(error, "epic.create"), qualityReport);
+          return failPlanImport(error, qualityReport, planResult.plan.pilot.ideas);
         }
 
+        const output = created.pilot ? planOutput(created.pilot) : undefined;
         if (summary) {
           const { id, version } = created.epic;
           const ready = pilotReadiness(planResult.plan.pilot);
@@ -476,9 +489,11 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           return okResult({
             command: "epic.create",
             human: [`Created ${id} · ${ready.status} · ${warnings} warnings`, "Fingerprint  " + fingerprint,
+              ...ideaLines(output?.ideas),
               ...ready.holds, ...Object.entries(tasks).map(([key, holds]) => key + " · " + holds.join(" / "))].join("\n"),
             data: {
               epic: { id, version }, fingerprint, counts: created.result.counts,
+              ...(output?.ideas ? { ideas: output.ideas } : {}),
               readiness: { ...ready, tasks }, warnings, errors: qualityReport?.summary.errors ?? 0,
               next: "trekoon --toon epic waves " + id + " --summary",
             },
@@ -489,11 +504,12 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           human: [
             ...(created.pilot ? ["Pilot plan: " + pilotReadiness(created.pilot).status] : []),
             `Created epic ${formatEpic(created.epic)} with ${created.tasks.length} task(s), ${created.subtasks.length} subtask(s), and ${created.dependencies.length} dependenc${created.dependencies.length === 1 ? "y" : "ies"}.`,
+            ...ideaLines(output?.ideas),
             ...(qualityReport !== undefined ? [formatPlanQualityHuman(qualityReport)] : []),
           ].join("\n"),
           data: {
             epic: created.epic, fingerprint,
-            ...(created.pilot ? { pilot: created.pilot, readiness: pilotReadiness(created.pilot) } : {}),
+            ...(created.pilot ? { ...output, readiness: pilotReadiness(created.pilot) } : {}),
             tasks: created.tasks,
             subtasks: created.subtasks,
             dependencies: created.dependencies,
@@ -634,12 +650,13 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
 
         const pilot = readPilotPlan(database.db, epicId);
         const overview = pilot ? domain.readPilotOverview(epicId) : null;
-        const pilotData = overview ? { pilot, readiness: overview.readiness } : {};
+        const pilotData = pilot && overview ? { ...planOutput(pilot), readiness: overview.readiness } : {};
+        const coverage = pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "";
         if (overview && view === undefined && !includeAll) {
           const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
           return okResult({
             command: "epic.show",
-            human: formatPilotOverview(overview) + "\n" + next,
+            human: formatPilotOverview(overview) + coverage + "\n" + next,
             data: {
               ...pilotData,epicId,version:overview.version,
               tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
@@ -654,7 +671,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
 
           return okResult({
             command: "epic.show",
-            human: formatEpic(epic),
+            human: formatEpic(epic) + coverage,
             data: { epic, ...pilotData },
           });
         }
@@ -664,7 +681,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
 
           return okResult({
             command: "epic.show",
-            human: formatEpicShowCompact(tree),
+            human: formatEpicShowCompact(tree) + coverage,
             data: { tree, ...pilotData },
           });
         }
@@ -673,7 +690,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
 
         return okResult({
           command: "epic.show",
-          human: effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree),
+          human: (effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree)) + coverage,
           data: { tree, ...pilotData },
         });
       }
