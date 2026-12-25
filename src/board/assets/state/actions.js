@@ -170,8 +170,11 @@ export function createBoardActions(options) {
     else commitSearch(pendingSearch.value, options);
   };
 
+  // Save the query in its original scope. The next transition persists and renders it.
+  const flushBeforeTransition = () => flushSearch({ persistState: false, rerenderBoard: false });
+
   const openEpic = (epicId) => {
-    flushSearch();
+    flushBeforeTransition();
     transition({
       screen: "tasks",
       selectedEpicId: epicId || null,
@@ -210,7 +213,7 @@ export function createBoardActions(options) {
     openEpic,
     selectEpic: openEpic,
     showEpics() {
-      flushSearch();
+      flushBeforeTransition();
       transition({
         screen: "epics",
         pane: "conversation",
@@ -221,11 +224,11 @@ export function createBoardActions(options) {
       });
     },
     setPane(pane, selection = {}) {
-      flushSearch();
+      flushBeforeTransition();
       transition({ pane, ...(pane === "archive" ? { screen: "epics" } : {}), ...selection });
     },
     setView(view) {
-      flushSearch();
+      flushBeforeTransition();
       transition({ view, pane: "tools" });
     },
     async copyEpicId(epicId) {
@@ -260,11 +263,11 @@ export function createBoardActions(options) {
       rerender();
     },
     selectTask(taskId, subtaskId = null, pane = store.pane, selectedRevision = null) {
-      flushSearch();
       const task = getTaskById(taskId);
       if (!task) {
         return;
       }
+      flushBeforeTransition();
       transition({
         screen: "tasks",
         selectedEpicId: task.epicId,
@@ -420,8 +423,7 @@ export function createBoardActions(options) {
       const { selectedEpic } = getBoardState();
       const task = getTaskById(id);
       if (!task || !selectedEpic || task.epicId !== selectedEpic.id) return;
-      // Live moves can be detected inside a render. Apply the query without re-entering it.
-      flushSearch({ rerenderBoard: false });
+      flushBeforeTransition();
       const { search, boardOptions, view } = store;
       const patch = locate ? revealTaskPatch(store, selectedEpic, task) : {};
       const next = patch.boardOptions;
@@ -434,7 +436,7 @@ export function createBoardActions(options) {
     finishMove(restore) {
       const prior = restore && store.move?.prior;
       if (prior && !searchContext(store).activity) cancelPendingSearch({ syncInput: false });
-      else flushSearch({ rerenderBoard: false });
+      else flushBeforeTransition();
       transition({ ...prior, move: null });
       syncSearchInputToState();
     },
@@ -501,13 +503,18 @@ export function createBoardActions(options) {
       // Let native controls handle Enter before a pending search can replace them.
       if (key === "enter" && activeElement?.closest?.("button, a[href], summary")) return;
 
-      flushSearch();
+      const hadSearch = pendingSearch !== null;
+      flushBeforeTransition();
       const { visibleTasks, selectedTaskId } = getBoardState();
-      if (!visibleTasks.length) return;
       const current = visibleTasks.findIndex(task => task.id === selectedTaskId);
-      event.preventDefault();
-      if (key === "enter" && current >= 0) {
-        focusTaskDetail?.();
+      if (visibleTasks.length) event.preventDefault();
+      if (!visibleTasks.length || (key === "enter" && current >= 0)) {
+        // No selectTask transition will render these results.
+        if (hadSearch) {
+          persist();
+          rerender();
+        }
+        if (visibleTasks.length) focusTaskDetail?.();
         return;
       }
       const previous = key === "k" || key === "arrowup";

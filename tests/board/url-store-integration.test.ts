@@ -165,6 +165,7 @@ function createSnapshot() {
 }
 
 function createActions(model: ReturnType<typeof createStore>, overrides: Partial<{
+  rerender: () => void;
   closeActiveOverlay: () => void;
   closeTopmostDisclosure: () => boolean;
   dismissSearch: () => boolean;
@@ -227,6 +228,31 @@ function createMockSearchInput() {
 }
 
 describe("board URL/store integration", () => {
+  test("flushing search before navigation persists and renders only the destination", () => {
+    const model = createStore(createSnapshot());
+    let renders = 0;
+    let writes = 0;
+    const actions = createBoardActions({
+      model: { ...model, persist() { writes++; } },
+      rerender() { renders++; },
+    });
+    const navigate = [
+      () => actions.openEpic("epic-1"),
+      () => actions.setPane("conversation"),
+      () => actions.setView("list"),
+      () => actions.selectTask("task-1"),
+      () => actions.showEpics(),
+    ];
+    for (const [i, go] of navigate.entries()) {
+      actions.updateSearch("draft " + i);
+      go();
+      expect(renders).toBe(i + 1);
+      expect(writes).toBe(i + 1);
+    }
+    actions.openEpic("epic-1");
+    expect(model.store).toMatchObject({ search: "draft 4", activitySearch: "draft 2" });
+  });
+
   test("All epics and archive share pending search while each epic keeps its own task query", () => {
     globalThis.localStorage = createMockStorage() as Storage;
     globalThis.window = createMockWindow().window as unknown as Window & typeof globalThis;
@@ -442,9 +468,14 @@ describe("board URL/store integration", () => {
     const snapshot = createSnapshot();
     snapshot.tasks[1]!.epicId = "epic-1";
     const model = createStore(snapshot);
-    const actions = createActions(model);
+    let renders = 0;
+    const actions = createActions(model, { rerender() { renders++; } });
     actions.openEpic("epic-1");
-    const press = (key: string) => actions.handleKeydown({ key, preventDefault() {} });
+    const press = (key: string) => {
+      renders = 0;
+      actions.handleKeydown({ key, preventDefault() {} });
+      expect(renders).toBe(1);
+    };
     for (const key of ["ArrowDown", "ArrowUp", "j", "k", "Enter"]) {
       actions.updateSearch("Task 2");
       press(key);
