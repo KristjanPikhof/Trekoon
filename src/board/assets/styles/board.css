@@ -720,16 +720,31 @@ textarea,
 #board-shell .frame-rail [aria-current="page"] {background: #51409a; color: white}
 .frame-rail hr {border: none; border-top: 1px solid var(--line); width: 55%; margin: 1px 0}
 #epic-sidebar {
-  width: clamp(222px,17vw,256px);
+  width: var(--sidebar-width);
   flex: none;
   padding: 10px 8px;
   background: var(--panel);
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 8px 0 0 8px;
-  margin-right: -7px;
+  border-right: 0;
 }
-#epic-sidebar:not([hidden]) + .frame-main {border-radius: 0 8px 8px 0}
+.frame-divider {display: none}
+#epic-sidebar:not([hidden]) + .frame-divider {
+  display: grid; place-items: center; position: relative; z-index: 1;
+  flex: none; width: 10px; margin-inline: -11px; cursor: col-resize;
+  touch-action: none; user-select: none;
+}
+.frame-divider::before {content: ""; width: 3px; height: 32px; border-radius: 3px; background: var(--board-border-strong); opacity: .5}
+.frame-divider:is(:hover, :focus-visible, [data-resizing])::before {background: var(--accent); height: 100%; opacity: 1}
+.frame-divider:is(:focus-visible, [data-resizing])::after {
+  content: attr(aria-valuetext); position: absolute; left: 16px;
+  top: clamp(24px, var(--grip-y, 50%), 100% - 24px); transform: translateY(-50%);
+  border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--text);
+  font-size: 12px; font-variant-numeric: tabular-nums; padding: 4px 8px;
+  white-space: nowrap; pointer-events: none; box-shadow: var(--board-shadow);
+}
+#epic-sidebar:not([hidden]) ~ .frame-main {border-radius: 0 8px 8px 0}
 .frame-repo {padding: 0 3px 12px 5px}
 .frame-repo .frame-logo {background: #96469e}
 .frame-repo strong, .frame-project span {overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
@@ -793,7 +808,7 @@ textarea,
   box-shadow: 5px 16px 42px #0008;
 }
 #board-shell [data-slot="drawer"]::backdrop {background: #0007}
-[data-slot="drawer"] #epic-sidebar {height: 100%; width: 100%; margin: 0; border-radius: inherit}
+[data-slot="drawer"] #epic-sidebar {height: 100%; width: 100%; border: 1px solid var(--line); border-radius: inherit}
 
 /* Shared heading and view navigation. */
 .frame-crumb {min-height: 44px; padding: 6px 14px; line-height: 1.35}
@@ -817,7 +832,6 @@ textarea,
 #board-shell .frame-tabs button[aria-current] {color: var(--text)}
 .frame-tabs [aria-current]::after {content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: currentColor}
 @media (max-width: 1190px) {
-  #epic-sidebar {width: 213px}
   #board-shell [data-slot="heading"] .frame-project, .frame-slash {display: none}
 }
 @media (max-width: 1080px) {

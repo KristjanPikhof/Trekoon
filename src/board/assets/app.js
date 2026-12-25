@@ -7,6 +7,7 @@ import { createBoardScroll } from "./runtime/board-scroll.js";
 import { createDelegation } from "./runtime/delegation.js";
 import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
+import { createSidebarDrawer } from "./runtime/sidebar.js";
 import { createTaskFollow } from "./runtime/task-follow.js";
 import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
@@ -17,7 +18,7 @@ import { createTaskModal } from "./components/TaskModal.js";
 import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
-import { createEpicSidebar, createEpicsOverview, createSidebarDrawer } from "./components/EpicsOverview.js";
+import { createEpicSidebar, createEpicsOverview } from "./components/EpicsOverview.js";
 import { frameIcon } from "./components/FrameIcon.js";
 import { panelClasses, sectionLabelClasses, escapeHtml, shouldUseTaskModal, shouldUseSubtaskModal } from "./components/helpers.js";
 
@@ -92,6 +93,9 @@ function createBoardShell(appElement) {
       <div class="frame-body">
         <nav data-slot="rail" class="frame-rail" aria-label="Workspace"></nav>
         <aside data-slot="sidebar" id="epic-sidebar" aria-label="Epics"></aside>
+        <div data-slot="divider" class="frame-divider" role="separator" aria-orientation="vertical"
+          aria-controls="epic-sidebar" aria-label="Epics sidebar width" tabindex="0"
+          title="Drag or use arrow keys to resize. Double-click or press Enter to reset."></div>
         <div data-slot="content" class="frame-main">
           <div data-slot="heading"></div>
           <div data-slot="movement" hidden>
@@ -122,6 +126,7 @@ function createBoardShell(appElement) {
     movement: slot("movement"),
     rail: slot("rail"),
     sidebar: slot("sidebar"),
+    divider: slot("divider"),
     drawer: slot("drawer"),
     content: slot("content"),
     epicsOverview: slot("epics-overview"),
@@ -169,7 +174,7 @@ export async function bootBoard(appElement) {
     const heading = createEpicHeader().mount(slots.heading);
     const rail = createRail().mount(slots.rail);
     const sidebar = createEpicSidebar().mount(slots.sidebar);
-    const drawer = createSidebarDrawer(slots);
+    const drawer = createSidebarDrawer(slots, model);
     const workspace = createWorkspace().mount(slots.workspace);
     const taskModal = createTaskModal().mount(slots.taskModal);
     const subtaskModal = createSubtaskModal().mount(slots.subtaskModal);
@@ -190,6 +195,7 @@ export async function bootBoard(appElement) {
       slots.topbar,
       slots.rail,
       slots.sidebar,
+      slots.divider,
       slots.content,
     ];
 
@@ -581,7 +587,7 @@ export async function bootBoard(appElement) {
         returningFrom = "task";
         actions.closeTask();
       },
-      toggleSidebar: drawer.toggle,
+      sidebar: drawer,
       showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1").focus(); },
       copyProof,
       taskPane: taskModal.pane,

@@ -2,6 +2,21 @@ import { expect, test } from "bun:test";
 
 // @ts-expect-error Browser modules are plain JavaScript.
 import { createEpicSidebar, createEpicsOverview } from "../../src/board/assets/components/EpicsOverview.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { sidebarSize } from "../../src/board/assets/runtime/sidebar.js";
+
+test("the sidebar snaps to its responsive default only while dragging", () => {
+  expect(sidebarSize(1120, null).width).toBe(213);
+  expect(sidebarSize(1280, null).width).toBe(222);
+  expect(sidebarSize(1400, null).width).toBe(238);
+  expect(sidebarSize(1920, null).width).toBe(256);
+  expect(sidebarSize(1280, 228, true).width).toBe(222);
+  expect(sidebarSize(1280, 228).width).toBe(228);
+  expect(sidebarSize(1280, 350, true).width).toBe(350);
+  expect(sidebarSize(1280, -50, true).width).toBe(200);
+  expect(sidebarSize(1120, 640).width).toBe(492);
+  expect(sidebarSize(1920, 2000).width).toBe(640);
+});
 
 function overview(pane: string, searchQuery = "") {
   const epics = ["current", "planned", ...Array(6).fill("completed")].map((phase, index) => ({
