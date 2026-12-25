@@ -48,16 +48,28 @@ function rememberSelection(view) {
 function visibleAnchors(view) {
   const bounds = view.getBoundingClientRect();
   const line = bounds.top + bounds.height / 2;
-  const hitAt = y => document.elementFromPoint(bounds.left + bounds.width / 2, y)?.closest(CONTEXT);
+  const hitAt = y => {
+    const item = document.elementFromPoint(bounds.left + bounds.width / 2, y)?.closest(CONTEXT);
+    return item && view.contains(item) ? item : null;
+  };
   let hit = hitAt(line);
   // A date or a gap can cover the midpoint. Probe within the viewport only.
   for (let gap = 16; !hit && gap < bounds.height / 2; gap += 16) {
     hit = hitAt(line - gap) || hitAt(line + gap);
   }
-  if (!hit) return [];
-  const items = [...view.querySelectorAll(CONTEXT)];
-  const center = items.indexOf(hit);
-  if (center < 0) return [];
+  // Closed history entries have zero rects, breaking the order of paragraph tops.
+  const items = view.querySelectorAll(`:is(${CONTEXT}):not(details:not([open]) *)`);
+  let center = hit ? Array.prototype.indexOf.call(items, hit) : -1;
+  if (center < 0) {
+    // An overlay can cover every probe. Find the first item below the midpoint.
+    let low = 0, high = items.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (items[mid].getBoundingClientRect().top <= line) low = mid + 1;
+      else high = mid;
+    }
+    center = low;
+  }
   // Measure outward from the center, stopping at the edges of a long history.
   const anchors = [];
   for (const step of [1, -1]) {
@@ -81,12 +93,16 @@ export function rememberParagraph(view) {
   if (!view.clientHeight) return;
   const selection = rememberSelection(view);
   const anchors = view.scrollTop ? visibleAnchors(view) : [];
-  return () => {
+  return ({ restoreSelection = true } = {}) => {
     view.style.paddingBottom = "";
     for (const { find, top } of anchors) {
       const after = find()?.getBoundingClientRect();
       if (!after?.height) continue;
-      const target = view.scrollTop + after.top - top;
+      // The old screen position can be outside the pane after a phone rotates.
+      const bounds = view.getBoundingClientRect();
+      const visible = top < bounds.bottom && top + after.height > bounds.top;
+      const position = visible ? top : bounds.top + Math.max(0, (bounds.height - after.height) / 2);
+      const target = view.scrollTop + after.top - position;
       // Acceptance removes the instruction form. Allow just enough room to
       // keep reading even when the new end would clamp the scroll position.
       const missing = Math.round(target) - (view.scrollHeight - view.clientHeight);
@@ -94,6 +110,6 @@ export function rememberParagraph(view) {
       view.scrollTop = target;
       break;
     }
-    selection?.();
+    if (restoreSelection) selection?.();
   };
 }

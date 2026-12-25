@@ -1,5 +1,6 @@
 import { rememberParagraph } from "../runtime/reading.js";
 import { BOARD_SESSION_HELP } from "../state/api.js";
+import { restoreSelection } from "./Component.js";
 import { activityQuery, renderConversationFeed } from "./ConversationFeed.js";
 
 const EPIC_LEAD = { kind: "lead", name: "lead" };
@@ -296,7 +297,7 @@ export function createConversationThread({ api, model }) {
         if (!drafts.has(key)) drafts.set(key, readDraft(key));
         const { text, caret } = drafts.get(key);
         editor.value = text;
-        if (caret) editor.setSelectionRange(...caret);
+        if (caret) restoreSelection(editor, ...caret);
         if (data) loadStatus.hidden = true;
       }
       scope = next;

@@ -81,25 +81,14 @@ function getControlIdentity(el, form, cache) {
   return `index:${index}:${el.tagName.toLowerCase()}`;
 }
 
-function captureSelection(el) {
-  if (typeof el.selectionStart !== "number") {
-    return { selectionStart: null, selectionEnd: null };
-  }
-
-  return {
-    selectionStart: el.selectionStart,
-    selectionEnd: el.selectionEnd,
-    selectionDirection: el.selectionDirection,
-  };
-}
-
-function restoreSelection(el, { selectionStart, selectionEnd, selectionDirection }) {
-  if (typeof selectionStart !== "number") {
-    return;
-  }
+export function restoreSelection(el, start, end, direction) {
+  if (typeof start !== "number") return;
+  // WebKit can focus a visible field when setting its range. Hidden drafts are safe.
+  const active = document.activeElement;
+  if (active && active !== el && active !== document.body && el.getClientRects().length) return;
 
   try {
-    el.setSelectionRange(selectionStart, selectionEnd ?? selectionStart, selectionDirection);
+    el.setSelectionRange(start, end ?? start, direction);
   } catch {
     // setSelectionRange is not supported on all controls
   }
@@ -145,7 +134,7 @@ export function preserveFormState(container, writeFn, options = {}) {
       identity,
       value: el.value,
       edited: pendingEdits.has(el) || el.value !== initialValue,
-      ...captureSelection(el),
+      selection: [el.selectionStart, el.selectionEnd, el.selectionDirection],
     };
   }).filter(s => s.identity);
 
@@ -170,8 +159,9 @@ export function preserveFormState(container, writeFn, options = {}) {
       if (restored.disabled) pendingEdits.add(restored);
       if (restored.value !== state.value) restored.value = state.value;
     }
-    // A draft in a hidden pane can have a selection while another control has focus.
-    if (restored && (state.edited || activeElement === container.ownerDocument?.body)) restoreSelection(restored, state);
+    if (restored && state.identity !== focusedIdentity && (state.edited || activeElement === document.body)) {
+      restoreSelection(restored, ...state.selection);
+    }
   }
 
   if (focusedIdentity) {
@@ -185,7 +175,7 @@ export function preserveFormState(container, writeFn, options = {}) {
       restored.focus({ preventScroll: true });
       const focusedState = savedStates.find((state) => state.identity?.formId === formId && state.identity?.controlId === controlId);
       if (focusedState) {
-        restoreSelection(restored, focusedState);
+        restoreSelection(restored, ...focusedState.selection);
       }
     }
   }

@@ -1,7 +1,7 @@
 import { rememberControl } from "../runtime/control-focus.js";
 import { rememberParagraph } from "../runtime/reading.js";
 import { taskPosition } from "../state/task-groups.js";
-import { preserveFormState, preserveDetailsState } from "./Component.js";
+import { preserveFormState, preserveDetailsState, restoreSelection } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { renderTaskSurface, taskBadge } from "./Inspector.js";
 import { renderPilotTask } from "./PilotReview.js";
@@ -59,8 +59,10 @@ export function createTaskModal() {
   // Rotating a phone can reveal both panes without a tab click.
   const hiddenPane = new ResizeObserver(([entry]) => {
     if (entry.contentRect.height) {
+      const restore = hiddenPlace;
       hiddenPlace = null;
       hiddenPane.disconnect();
+      restore?.({ restoreSelection: false });
     }
   });
 
@@ -146,7 +148,7 @@ export function createTaskModal() {
         const field = body.querySelector("[data-pilot-steer] textarea");
         if (field && draft) {
           field.value = draft.text;
-          field.setSelectionRange(draft.start, draft.end, draft.direction);
+          restoreSelection(field, draft.start, draft.end, draft.direction);
         }
       } else {
         const { resetFormIds } = next;

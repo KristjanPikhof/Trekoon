@@ -179,19 +179,37 @@ afterEach(() => {
 });
 
 describe("preserveFormState with cached getManagedControls", () => {
-  test("a hidden draft retains its range while a control in another pane has focus", () => {
-    const activeElement = {} as Element;
-    globalThis.document = { activeElement } as Document;
+  test.each(["visible", "hidden", "focused", "body"])("WebKit range restoration with %s focus or visibility", (mode) => {
+    const saved = mode === "body" ? "Keep both copies" : "";
     const form: FormSeed = {
-      identity: "pilot-steer:1", controls: [{ tagName: "TEXTAREA", name: "instruction", value: "" }],
+      identity: "pilot-steer:1", controls: [{ tagName: "TEXTAREA", name: "instruction", value: saved }],
     };
     const { container, getControl } = createMockContainer([form]);
     const draft = () => getControl(form.identity, "instruction");
-    Object.assign(draft(), { value: "Keep both copies", defaultValue: "", selectionStart: 5, selectionEnd: 9 });
-    preserveFormState(container, () => container.setForms([form]));
+    const activeElement = mode === "body" ? container.ownerDocument.body : mode === "focused" ? draft() : {};
+    const doc = { activeElement, body: container.ownerDocument.body };
+    globalThis.document = doc as Document;
+    Object.assign(draft(), { value: "Keep both copies", defaultValue: saved, selectionStart: 5, selectionEnd: 9 });
+    let restored = false;
+    preserveFormState(container, () => {
+      container.setForms([form]);
+      const field = draft();
+      const setRange = field.setSelectionRange.bind(field);
+      Object.assign(field, {
+        getClientRects: () => mode === "hidden" ? [] : [{}],
+        focus() { doc.activeElement = field; },
+        setSelectionRange(start: number, end: number) {
+          restored = true;
+          if (mode !== "hidden") field.focus();
+          setRange(start, end);
+        },
+      });
+    });
     expect(draft().value).toBe("Keep both copies");
-    expect([draft().selectionStart, draft().selectionEnd]).toEqual([5, 9]);
-    expect(document.activeElement).toBe(activeElement);
+    expect(restored).toBe(mode !== "visible");
+    if (restored) expect([draft().selectionStart, draft().selectionEnd]).toEqual([5, 9]);
+    if (mode === "visible" || mode === "hidden") expect(doc.activeElement).toBe(activeElement);
+    if (mode === "focused") expect(doc.activeElement).toBe(draft());
   });
 
   test("a pending edit survives rejection even when the optimistic value matched the draft", () => {

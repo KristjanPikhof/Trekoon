@@ -588,7 +588,7 @@ export async function bootBoard(appElement) {
         actions.closeTask();
       },
       sidebar: drawer,
-      showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1").focus(); },
+      showEpics: () => { drawer.close(); actions.showEpics(); slots.heading.querySelector("h1")?.focus(); },
       copyProof,
       taskPane: taskModal.pane,
       retryReview: taskModal.retry,
@@ -618,10 +618,11 @@ export async function bootBoard(appElement) {
       confirmDelete: () => {
         if (pendingConfirm) {
           returningFrom = "confirm";
-          pendingConfirm.action();
+          const { action } = pendingConfirm;
           pendingConfirm = null;
           confirmDialog.update(null);
           syncOverlayEnvironment();
+          action();
         }
       },
       cancelDelete: () => {
@@ -649,7 +650,7 @@ export async function bootBoard(appElement) {
         if (repeated && revision) taskModal.focusRevision(revision);
       },
       updateSearch: (value) => actions.updateSearch(value),
-      clearActivitySearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input").focus(); },
+      clearActivitySearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input")?.focus(); },
       steerPilot: (epicId, taskId, revision, instruction) => api.steerPilot(epicId, taskId, revision, instruction),
       submitTaskForm: (id, data) => actions.submitTaskForm(id, data),
       submitSubtaskForm: (id, data) => actions.submitSubtaskForm(id, data),

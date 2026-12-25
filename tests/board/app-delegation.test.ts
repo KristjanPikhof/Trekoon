@@ -30,6 +30,12 @@ describe("board app delegated action wiring", () => {
     expect(appSource).toContain("toggleBoardGroup: (key) => actions.toggleBoardGroup(key)");
   });
 
+  test("closes confirmation before the delete can rerender the reading pane", () => {
+    const source = readFileSync(join(process.cwd(), "src/board/assets/app.js"), "utf8");
+    const confirm = source.slice(source.indexOf("confirmDelete:"), source.indexOf("cancelDelete:"));
+    expect(confirm).toMatch(/pendingConfirm = null;\s*confirmDialog\.update\(null\);\s*syncOverlayEnvironment\(\);\s*action\(\);/);
+  });
+
   test("routes confirm dialog buttons before backdrop close handling", () => {
     const listeners = new Map<string, EventListener>();
     const root = {
