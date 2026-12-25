@@ -2,6 +2,7 @@ import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
 import { listConversation, postConversation } from "../domain/conversation";
+import { archiveIdea, createIdea, postIdeaComment, readIdeaThread, updateIdea } from "../domain/ideas";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
@@ -10,7 +11,7 @@ import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
 import { publicBoardField } from "./public-text";
 import { readReviewEvidence } from "./review-evidence";
-import { buildBoardSnapshot, buildBoardSnapshotDelta, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
+import { buildBoardSnapshot, buildBoardSnapshotDelta, ideaSummary, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
 
 interface BoardRouteContext {
   readonly db: Database;
@@ -613,6 +614,12 @@ function readIdempotencyKey(request: Request, body: Record<string, unknown>): st
   return null;
 }
 
+function requireRequestId(request: Request, body: Record<string, unknown>): string {
+  const requestId = readIdempotencyKey(request, body);
+  if (!requestId) throw new DomainError({ code: "invalid_input", message: "Supply an idempotency key." });
+  return requestId;
+}
+
 export function createBoardApiHandler(context: BoardRouteContext): (request: Request) => Promise<Response> {
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -680,6 +687,56 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
 
       if (request.method === "GET" && url.pathname === "/api/snapshot/stream") {
         return openSnapshotStream(request, domain, eventBus);
+      }
+
+      if (url.pathname === "/api/ideas") {
+        if (request.method === "GET") {
+          return jsonResponse(200, { ok: true, data: { repositoryId: domain.repositoryId(), ideas: domain.listIdeas().map(ideaSummary) } });
+        }
+        if (request.method === "POST") {
+          const body = await parseJsonBody(request);
+          const idea = createIdea(context.db, context.cwd, {
+            ...body, title: readRequiredString(body, "title"), requestId: requireRequestId(request, body),
+          });
+          return respondWithMutationDelta({ idea }, { ideaIds: [idea.id] }, 201);
+        }
+      }
+
+      const ideaMatch = url.pathname.match(/^\/api\/ideas\/([^/]+)$/u);
+      if (ideaMatch) {
+        const ideaId = ideaMatch[1]!;
+        if (request.method === "GET") {
+          const idea = readIdeaThread(context.db, ideaId);
+          return jsonResponse(200, { ok: true, data: { repositoryId: domain.repositoryId(), idea } });
+        }
+        if (request.method === "PATCH") {
+          const revision = parseIfMatchHeader(request);
+          if (revision === null) return preconditionRequiredResponse();
+          const body = await parseJsonBody(request);
+          const selection = { ideaIds: [ideaId] };
+          try {
+            const idea = body.status === "archived" && Object.keys(body).length === 1
+              ? archiveIdea(context.db, context.cwd, ideaId, revision)
+              : updateIdea(context.db, context.cwd, ideaId, body, revision);
+            return respondWithMutationDelta({ idea }, selection);
+          } catch (error) {
+            if (!(error instanceof DomainError) || error.code !== "precondition_failed") throw error;
+            return jsonResponse(409, { ok: false, error: {
+              code: error.code, message: error.message,
+              details: { ...error.details, entityKind: "idea", entityId: ideaId, snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
+            } });
+          }
+        }
+      }
+
+      const commentMatch = request.method === "POST" && url.pathname.match(/^\/api\/ideas\/([^/]+)\/comments$/u);
+      if (commentMatch) {
+        const ideaId = commentMatch[1]!;
+        const body = await parseJsonBody(request);
+        const comment = postIdeaComment(context.db, context.cwd, {
+          ideaId, text: readRequiredString(body, "text"), requestId: requireRequestId(request, body),
+        }, "board user");
+        return respondWithMutationDelta({ comment }, { ideaIds: [ideaId] }, 201);
       }
 
       if (request.method === "GET") {
