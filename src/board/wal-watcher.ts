@@ -43,7 +43,8 @@ function recordChangeKey(value: unknown): { version: number | null; updatedAt: n
   if (!value || typeof value !== "object") {
     return { version: null, updatedAt: null };
   }
-  const versionRaw = (value as { version?: unknown }).version;
+  const row = value as { version?: unknown; revision?: unknown };
+  const versionRaw = row.version ?? row.revision;
   const updatedAtRaw = (value as { updatedAt?: unknown }).updatedAt;
   return {
     version: typeof versionRaw === "number" ? versionRaw : null,
@@ -289,6 +290,7 @@ interface EventCursor {
 }
 
 interface EventCursorDelta {
+  readonly ideaIds: string[];
   readonly epicIds: string[];
   readonly taskIds: string[];
   readonly subtaskIds: string[];
@@ -367,6 +369,7 @@ function readEventsSinceCursor(db: Database, cursor: EventCursor): EventRow[] {
  * derived arrays on the endpoints' epic/task records stay in sync.
  */
 function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain): EventCursorDelta | null {
+  const ideaIds = new Set<string>();
   const epicIds = new Set<string>();
   const taskIds = new Set<string>();
   const subtaskIds = new Set<string>();
@@ -429,6 +432,12 @@ function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain)
     const fields = (parsedPayload as { fields?: Record<string, unknown> })?.fields ?? {};
 
     switch (event.entity_kind) {
+      case "idea": {
+        // Use event IDs only. Comment payloads never enter the board stream.
+        if (!["idea.created", "idea.updated", "idea.archived", "idea.commented", "idea.planned"].includes(event.operation)) return null;
+        ideaIds.add(event.entity_id);
+        break;
+      }
       case "conversation": {
         if (event.operation !== "conversation.created" || typeof fields.epicId !== "string") return null;
         epicIds.add(fields.epicId);
@@ -505,6 +514,7 @@ function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain)
   }
 
   return {
+    ideaIds: [...ideaIds],
     epicIds: [...epicIds],
     taskIds: [...taskIds],
     subtaskIds: [...subtaskIds],
@@ -535,6 +545,7 @@ function tryEventCursorReconcile(
       kind: "ok",
       newCursor: cursor,
       delta: {
+        ideaIds: [],
         epicIds: [],
         taskIds: [],
         subtaskIds: [],
@@ -666,6 +677,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
 
   function runFullSnapshotReconcile(shouldSuppressInProcessTick: boolean, inProcessWriteAt: number): void {
     const fresh = buildSnapshot(domain);
+    const ideasDiff = diffById(lastSnapshot.ideas, fresh.ideas, { isLeaf: true });
     const epicsDiff = diffById(lastSnapshot.epics, fresh.epics, { isLeaf: false });
     const tasksDiff = diffById(lastSnapshot.tasks, fresh.tasks, { isLeaf: false });
     const subtasksDiff = diffById(lastSnapshot.subtasks, fresh.subtasks, { isLeaf: true });
@@ -709,7 +721,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     const publishSubtasksDiff = shouldSuppressDiff?.subtasks ?? subtasksDiff;
     const publishDependenciesDiff = shouldSuppressDiff?.dependencies ?? dependenciesDiff;
 
-    const hasChanges = hasDiffChanges(publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff);
+    const hasChanges = hasDiffChanges(ideasDiff, publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff);
 
     lastSnapshot = fresh;
     // Reseat the cursor at the latest event so the next tick can attempt the
@@ -725,6 +737,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
       repositoryId: domain.repositoryId(),
       generatedAt: Date.now(),
       source: "wal-watcher",
+      ideas: ideasDiff.upserted,
       epics: publishEpicsDiff.upserted,
       tasks: publishTasksDiff.upserted,
       subtasks: publishSubtasksDiff.upserted,
@@ -743,6 +756,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
   ): void {
     const { newCursor, delta } = cursorResult;
     const noChanges =
+      delta.ideaIds.length === 0 &&
       delta.epicIds.length === 0 &&
       delta.taskIds.length === 0 &&
       delta.subtaskIds.length === 0 &&
@@ -762,16 +776,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
       return;
     }
 
-    const snapshotDelta = buildBoardSnapshotDelta(domain, {
-      epicIds: delta.epicIds,
-      taskIds: delta.taskIds,
-      subtaskIds: delta.subtaskIds,
-      dependencyIds: delta.dependencyIds,
-      deletedEpicIds: delta.deletedEpicIds,
-      deletedTaskIds: delta.deletedTaskIds,
-      deletedSubtaskIds: delta.deletedSubtaskIds,
-      deletedDependencyIds: delta.deletedDependencyIds,
-    });
+    const snapshotDelta = buildBoardSnapshotDelta(domain, delta);
 
     // Pack the targeted-read result into the same CollectionDiff shape the
     // suppression helper expects, then run the standard in-process duplicate
@@ -827,7 +832,8 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
     const publishSubtasksDiff = suppressed?.subtasks ?? subtasksDiff;
     const publishDependenciesDiff = suppressed?.dependencies ?? dependenciesDiff;
 
-    if (!hasDiffChanges(publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff)) {
+    const ideas = Array.isArray(snapshotDelta.ideas) ? snapshotDelta.ideas : [];
+    if (!ideas.length && !hasDiffChanges(publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff)) {
       // Nothing to publish (suppression filtered the in-process duplicate, or
       // the targeted snapshot read returned no rows for the touched IDs).
       // Advance cursor since the canonical events have been accounted for;
@@ -843,6 +849,7 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
       repositoryId: domain.repositoryId(),
       generatedAt: Date.now(),
       source: "wal-watcher",
+      ideas,
       epics: publishEpicsDiff.upserted,
       tasks: publishTasksDiff.upserted,
       subtasks: publishSubtasksDiff.upserted,
