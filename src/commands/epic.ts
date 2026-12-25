@@ -22,7 +22,8 @@ import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
 import { searchScope } from "./search";
 import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
-import { buildTaskReadiness, statusPriority } from "./task-readiness";
+import { listPage } from "./list";
+import { buildTaskReadiness } from "./task-readiness";
 
 import { MutationService } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
@@ -49,69 +50,12 @@ function formatEpic(epic: EpicRecord): string {
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
-const DEFAULT_LIST_LIMIT = 10;
-const DEFAULT_OPEN_STATUSES = ["in_progress", "todo"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
 const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
-
-function sortByStatusPriority(epics: readonly EpicRecord[]): EpicRecord[] {
-  return [...epics].sort((left, right) => {
-    const byStatus = statusPriority(left.status) - statusPriority(right.status);
-    if (byStatus !== 0) {
-      return byStatus;
-    }
-
-    const byCreatedAt = left.createdAt - right.createdAt;
-    if (byCreatedAt !== 0) {
-      return byCreatedAt;
-    }
-
-    return left.id.localeCompare(right.id);
-  });
-}
-
-interface PaginationMeta {
-  readonly hasMore: boolean;
-  readonly nextCursor: string | null;
-}
-
-function filterSortAndLimitEpics(epics: readonly EpicRecord[], options: {
-  includeAll: boolean;
-  statuses: readonly string[] | undefined;
-  limit: number | undefined;
-  cursor: number;
-}): { epics: EpicRecord[]; pagination: PaginationMeta } {
-  const { includeAll, statuses, limit, cursor } = options;
-  const selectedStatuses = includeAll ? undefined : (statuses ?? DEFAULT_OPEN_STATUSES);
-  const selectedEpics = selectedStatuses === undefined ? [...epics] : epics.filter((epic) => selectedStatuses.includes(epic.status));
-  const sortedEpics = sortByStatusPriority(selectedEpics);
-
-  if (includeAll) {
-    return {
-      epics: sortedEpics,
-      pagination: {
-        hasMore: false,
-        nextCursor: null,
-      },
-    };
-  }
-
-  const effectiveLimit = limit ?? DEFAULT_LIST_LIMIT;
-  const pagedEpics = sortedEpics.slice(cursor, cursor + effectiveLimit);
-  const nextIndex = cursor + pagedEpics.length;
-  const hasMore = nextIndex < sortedEpics.length;
-  return {
-    epics: pagedEpics,
-    pagination: {
-      hasMore,
-      nextCursor: hasMore ? `${nextIndex}` : null,
-    },
-  };
-}
 
 function invalidEpicListInput(human: string, message: string, data: Record<string, unknown>): CliResult {
   return failResult({
@@ -630,7 +574,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const cursor = parseStrictNonNegativeInt(rawCursor) ?? 0;
+        const cursor = parseStrictNonNegativeInt(rawCursor);
         if (Number.isNaN(cursor)) {
           return invalidEpicListInput("Invalid --cursor value. Use an integer >= 0.", "Invalid --cursor value", {
             code: "invalid_input",
@@ -645,13 +589,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const listed = filterSortAndLimitEpics(domain.listEpics(), {
-          includeAll,
-          statuses,
-          limit,
-          cursor,
-        });
-        const epics = listed.epics;
+        const { items: epics, meta } = listPage(domain.listEpics(), { includeAll, statuses, limit, cursor, view });
         const listView = view ?? "table";
         const human = epics.length === 0 ? "No epics found." : listView === "compact" ? epics.map(formatEpic).join("\n") : formatEpicListTable(epics);
 
@@ -659,28 +597,7 @@ export async function runEpic(context: CliContext): Promise<CliResult> {
           command: "epic.list",
           human,
           data: { epics },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  pagination: listed.pagination,
-                  defaults: {
-                    statuses: !includeAll && statuses === undefined ? [...DEFAULT_OPEN_STATUSES] : null,
-                    limit: !includeAll && limit === undefined ? DEFAULT_LIST_LIMIT : null,
-                    cursor: rawCursor === undefined ? 0 : null,
-                    view: view === undefined ? "table" : null,
-                  },
-                  filters: {
-                    statuses: includeAll ? null : (statuses ?? [...DEFAULT_OPEN_STATUSES]),
-                    includeAll,
-                  },
-                  truncation: {
-                    applied: listed.pagination.hasMore,
-                    returned: epics.length,
-                    limit: includeAll ? null : (limit ?? DEFAULT_LIST_LIMIT),
-                  },
-                },
-              }),
+          ...(context.mode === "human" ? {} : { meta }),
         });
       }
       case "show": {

@@ -16,10 +16,9 @@ import {
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { searchScope } from "./search";
 import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
+import { listPage } from "./list";
 import {
   buildTaskReadiness,
-  DEFAULT_OPEN_TASK_STATUSES,
-  statusPriority,
   type TaskReadinessResult,
   type TaskReadyCandidate,
 } from "./task-readiness";
@@ -42,7 +41,6 @@ function formatTask(task: Pick<TaskRecord, "id" | "epicId" | "title" | "status" 
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
-const DEFAULT_TASK_LIST_LIMIT = 10;
 const LIST_OPTIONS = ["epic", "e", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const BRIEF_OPTIONS = ["owner"] as const;
@@ -64,50 +62,6 @@ function formatTaskReadyHumanOutput(result: TaskReadinessResult): string {
     if (item.pilot) lines.push(`${item.task.title} | ${item.pilot.holds.join(", ")}`);
   }
   return lines.join("\n");
-}
-
-function filterSortAndLimitTasks(
-  tasks: readonly TaskRecord[],
-  statuses: readonly string[] | undefined,
-  limit: number | undefined,
-  cursor: number,
-): { tasks: TaskRecord[]; pagination: { hasMore: boolean; nextCursor: string | null } } {
-  const allowedStatuses = statuses === undefined ? undefined : new Set(statuses);
-  const filtered = allowedStatuses === undefined ? [...tasks] : tasks.filter((task) => allowedStatuses.has(task.status));
-  const sorted = [...filtered].sort((left, right) => {
-    const byStatus = statusPriority(left.status) - statusPriority(right.status);
-    if (byStatus !== 0) {
-      return byStatus;
-    }
-
-    const byCreatedAt = left.createdAt - right.createdAt;
-    if (byCreatedAt !== 0) {
-      return byCreatedAt;
-    }
-
-    return left.id.localeCompare(right.id);
-  });
-
-  if (limit === undefined) {
-    return {
-      tasks: sorted,
-      pagination: {
-        hasMore: false,
-        nextCursor: null,
-      },
-    };
-  }
-
-  const pagedTasks = sorted.slice(cursor, cursor + limit);
-  const nextIndex = cursor + pagedTasks.length;
-  const hasMore = nextIndex < sorted.length;
-  return {
-    tasks: pagedTasks,
-    pagination: {
-      hasMore,
-      nextCursor: hasMore ? `${nextIndex}` : null,
-    },
-  };
 }
 
 function formatTaskListTable(tasks: readonly TaskRecord[]): string {
@@ -374,14 +328,9 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         }
 
         const epicId: string | undefined = readOption(parsed.options, "epic", "e");
-        const selectedStatuses = includeAll
-          ? undefined
-          : statuses ?? [...DEFAULT_OPEN_TASK_STATUSES];
-        const selectedLimit = includeAll
-          ? undefined
-          : parsedLimit ?? DEFAULT_TASK_LIST_LIMIT;
-        const listed = filterSortAndLimitTasks(domain.listTasks(epicId), selectedStatuses, selectedLimit, parsedCursor ?? 0);
-        const tasks = listed.tasks;
+        const { items: tasks, meta } = listPage(domain.listTasks(epicId), {
+          includeAll, statuses, limit: parsedLimit, cursor: parsedCursor, view,
+        }, { epicId: epicId ?? null });
         const listView = view ?? "table";
         const human = tasks.length === 0 ? "No tasks found." : listView === "compact" ? tasks.map(formatTask).join("\n") : formatTaskListTable(tasks);
 
@@ -389,29 +338,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           command: "task.list",
           human,
           data: { tasks },
-          ...(context.mode === "human"
-            ? {}
-            : {
-                meta: {
-                  pagination: listed.pagination,
-                  defaults: {
-                    statuses: !includeAll && statuses === undefined ? [...DEFAULT_OPEN_TASK_STATUSES] : null,
-                    limit: !includeAll && parsedLimit === undefined ? DEFAULT_TASK_LIST_LIMIT : null,
-                    cursor: parsedCursor === undefined ? 0 : null,
-                    view: view === undefined ? "table" : null,
-                  },
-                  filters: {
-                    epicId: epicId ?? null,
-                    statuses: selectedStatuses ?? null,
-                    includeAll,
-                  },
-                  truncation: {
-                    applied: listed.pagination.hasMore,
-                    returned: tasks.length,
-                    limit: selectedLimit ?? null,
-                  },
-                },
-              }),
+          ...(context.mode === "human" ? {} : { meta }),
         });
       }
       case "show": {
