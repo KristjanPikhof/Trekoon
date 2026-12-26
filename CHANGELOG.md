@@ -2,6 +2,19 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.4.0
+
+### Added
+
+- Copy an epic ID from its row in **All epics** or from the open epic’s header.
+- Post an idea comment with **⌘+Enter** on Mac or **Ctrl+Enter** elsewhere. The shortcut appears beside **Post comment**. Enter starts a new line.
+
+### Changed
+
+- **All epics**, **Last opened epic**, **Ideas** and **Archive** keep their positions in the left navigation. Switch between epic views using the tabs.
+- Comment boxes in Ideas, tasks and epic Activity grow upward as you type. Once the box fills about half the discussion pane, the text scrolls inside it.
+- Small actions such as **Copy** and **Try again** now match the size of revision links.
+
 ## 10.3.0
 
 ### Added
