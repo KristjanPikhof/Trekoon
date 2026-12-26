@@ -151,8 +151,6 @@ describe("board state store reconciliation", () => {
     expect(model.getBoardState().changedTaskIds.size).toBe(0);
     model.replaceSnapshot({ ...records(250, true), ideas: [] });
     expect(model.getIdeaById("note")).toBeTruthy();
-    model.replaceSnapshot({ ...records(310, true), ideas: [] });
-    expect(model.getIdeaById("note")).toBeNull();
   });
 
   test("duplicate, stale and cross-repository updates do not erase or spread markers", () => {

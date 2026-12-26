@@ -13,7 +13,6 @@ export async function copyIdeaPrompt(button, store) {
   const feedback = button.parentElement.querySelector("[data-idea-copy-feedback]");
   const scope = button.dataset.copyIdeaPrompt;
   if (store.screen !== "ideas" || scope !== (store.ideaModalOpen ? "detail" : "selection")) return;
-  if (scope === "selection" && store.removedIdeaCount) return;
   // The pending save may change the title or eligibility of a selection.
   if (store.isMutating) {
     feedback.textContent = "Wait for changes to save, then try again.";

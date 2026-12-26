@@ -52,7 +52,6 @@ export function createDelegation(rootElement, actions) {
     const prompt = target.closest("[data-copy-idea-prompt]");
     if (prompt) { actions.copyIdeaPrompt(prompt); return; }
     if (target.closest("[data-clear-idea-selection]")) { actions.clearIdeaSelection(); return; }
-    if (target.closest("[data-confirm-idea-selection]")) { actions.confirmIdeaSelection(); return; }
     if (target.closest("[data-refresh-idea]")) { actions.refreshIdea(); return; }
     if (target.closest("[data-edit-idea], [data-rebase-idea]")) { actions.ideaModal.edit(); return; }
     if (target.closest("[data-cancel-idea-edit]")) { actions.ideaModal.cancel(); return; }

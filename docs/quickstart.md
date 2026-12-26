@@ -24,7 +24,7 @@ trekoon idea comment <idea-id> --text "Save filters per repository."
 trekoon idea show <idea-id>
 ```
 
-For one idea, send `/trekoon plan idea <idea-id>` in chat or choose **Copy epic prompt** inside the idea. To combine several ideas, check their rows in **Open** and choose **Copy epic prompt** below the list. The count includes selections hidden by search. If an idea leaves **Open**, review the remaining selection and choose **Confirm selection** before copying.
+For one idea, send `/trekoon plan idea <idea-id>` in chat or choose **Copy epic prompt** inside the idea. To combine several ideas, check their rows in **Open** and choose **Copy epic prompt** below the list. The count includes selections hidden by search. If an idea leaves **Open**, the board drops it from the selection and tells you.
 
 Paste the prompt into agent chat in the same repository. It contains the selected IDs, titles and instructions. The agent reads the latest comments, asks about conflicting decisions and saves one epic. It returns the epic ID and stops.
 

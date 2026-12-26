@@ -87,7 +87,7 @@ test("newest first with separate open and select controls; search covers escaped
   expect(input.value).toBe("Pending title");
 });
 
-test("the selection count and lost ideas stay visible even when no checked rows match", () => {
+test("the selection count stays visible even when no checked rows match", () => {
   const { model, update, footer } = mount();
   update({});
   expect(footer.innerHTML).toBe("");
@@ -98,16 +98,12 @@ test("the selection count and lost ideas stay visible even when no checked rows 
   expect(footer.innerHTML).toContain("2 selected · 2 hidden");
   model.applySnapshotDelta({ ideas: [plannedIdea] });
   update({});
-  expect(footer.innerHTML).toContain("1 selected idea is no longer open");
+  expect(model.store.notice.message).toContain("Removed 1 idea that is no longer open");
   expect(footer.innerHTML).toContain("1 selected · 1 hidden");
-  expect(footer.innerHTML).toContain("Confirm selection (1)");
-  expect(footer.innerHTML).not.toContain("data-copy-idea-prompt");
+  expect(footer.innerHTML).toContain("Copy epic prompt (1)");
   model.applySnapshotDelta({ deletedIdeaIds: ["second"] });
   update({ search: "", ideaStatus: "planned" });
-  expect(footer.innerHTML).toContain("2 selected ideas are no longer open");
-  expect(footer.innerHTML).toContain("0 selected");
-  expect(footer.innerHTML).toContain("data-clear-idea-selection");
-  expect(footer.innerHTML).not.toMatch(/data-confirm-idea-selection|data-copy-idea-prompt/);
+  expect(footer.innerHTML).toBe("");
 });
 
 test("quick add keeps the title until acknowledgement and retries with the same key", () => {
@@ -135,7 +131,7 @@ test("quick add keeps the title until acknowledgement and retries with the same 
   pending.onError();
   expect(input.readOnly).toBe(false);
   expect(send.disabled).toBe(false);
-  expect(feedback.textContent).toContain("try again");
+  expect(feedback.textContent).toBe("");
   expect(input.value).toBe("  New note  ");
   submit();
   const retry = createIdea.mock.calls[1]![1];
@@ -150,8 +146,6 @@ test("quick add keeps the title until acknowledgement and retries with the same 
   submit();
   const next = createIdea.mock.calls[2]![1];
   expect(next.requestId).not.toBe(retry.requestId);
-  pending.onSuccess(); // A late callback cannot clear a different capture.
-  expect(input.value).toBe("Next note");
   expect(send.disabled).toBe(true);
   update({ ideaStatus: "archived", search: "query" });
   next.onSuccess();

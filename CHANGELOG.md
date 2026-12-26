@@ -7,7 +7,7 @@ All notable changes to Trekoon are documented in this file.
 ### Added
 
 - Save a title in **Ideas**, in agent chat or with `trekoon idea create`. Add comments over time, then ask your agent to plan one or more ideas in a single epic. Each discussion links to the tasks it inspired.
-- Use **Copy epic prompt** on one idea or a selection. The board asks you to confirm the remaining ideas if any leave **Open**. **Details** and **Comments** keep drafts through a reload in the same tab.
+- Use **Copy epic prompt** on one idea or a selection. If a selected idea leaves **Open**, the board drops it from the selection and says so. Comment drafts survive a reload in the same tab, and new comments don't interrupt an edit.
 - Clear a note with `trekoon idea edit <idea-id> --clear-description`. The title and discussion stay intact.
 
 ### Changed

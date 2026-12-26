@@ -73,7 +73,7 @@ Choose **Add idea** to save a title to **Open**. Search matches the title, ID or
 
 ### Plan selected ideas
 
-Choose **Copy epic prompt** inside an open idea for that idea alone. For a group, check rows and use **Copy epic prompt** below the list. The count includes ideas hidden by a filter. If a selected idea is archived or planned, check the remaining count and choose **Confirm selection** before copying. **Clear** drops the selection.
+Choose **Copy epic prompt** inside an open idea for that idea alone. For a group, check rows and use **Copy epic prompt** below the list. The count includes ideas hidden by a filter. If a selected idea is archived or planned, the board removes it from the selection and tells you. **Clear** drops the selection.
 
 Paste the prompt into agent chat in the same repository. It includes IDs, titles and planning instructions. The agent reads the latest discussions, including comments posted after you copied it. Selection, copying and preview leave the ideas open.
 

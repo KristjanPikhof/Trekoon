@@ -42,7 +42,7 @@ const QUICKSTART_TEXT = [
   "Generate separate keys before creating and commenting. Keep each key and the same input for retries.",
   ...IDEAS,
   "In Ideas, open one idea or check several rows. Choose Copy epic prompt and paste it into agent chat.",
-  "If the selection changes because an idea closed, review it and choose Confirm selection before copying.",
+  "If an idea closes, the board drops it from the selection and tells you.",
   "Only a saved plan links the discussions to tasks. Planned and archived ideas are read-only.",
   "",
   "Plan from the CLI",

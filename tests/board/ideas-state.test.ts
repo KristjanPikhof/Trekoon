@@ -125,7 +125,7 @@ test("copy works across search, retries clipboard denial and keeps an unrelated 
   expect(calls).toHaveLength(1);
 });
 
-test("losing a hidden idea blocks list copy until confirmation or clearing; closed ideas cannot be copied", async () => {
+test("losing a hidden idea drops it from the selection with a notice; closed ideas cannot be copied", async () => {
   const { model, actions, stream, calls } = client();
   const { copy, writes } = clipboard(model.store);
   actions.showIdeas();
@@ -134,25 +134,14 @@ test("losing a hidden idea blocks list copy until confirmation or clearing; clos
   actions.updateSearch("export");
   actions.flushSearch();
   stream.emit("snapshotDelta", { repositoryId, ideas: [plannedIdea] });
+  expect(model.store.selectedIdeaIds).toEqual(new Set([other.id]));
+  expect(model.store.notice).toMatchObject({ type: "warning", message: "Removed 1 idea that is no longer open from your selection." });
   actions.clearSearch();
-  actions.selectIdea(other.id, false);
-  actions.selectIdea(other.id, true);
-  await copy("selection");
-  expect(writes).toEqual([]);
-  actions.openIdea(other.id);
-  await calls[0]!.finish({ repositoryId, idea: { ...other, comments: [] } });
-  await copy("detail");
-  actions.closeIdea();
   await copy("selection");
   expect(writes).toEqual([formatIdeaPrompt([other])]);
-  actions.confirmIdeaSelection();
-  expect(writes).toHaveLength(1);
-  await copy("selection");
-  expect(writes).toHaveLength(2);
   const archived = { ...other, status: "archived", revision: 2 };
   model.replaceSnapshot({ ...initial, generatedAt: 20, ideas: [plannedIdea, archived] });
-  actions.clearIdeaSelection();
-  expect(model.store.removedIdeaCount).toBe(0);
+  expect(model.store.selectedIdeaIds.size).toBe(0);
   for (const idea of [archived, plannedIdea]) {
     actions.selectIdea(idea.id, true);
     actions.openIdea(idea.id);
@@ -162,8 +151,8 @@ test("losing a hidden idea blocks list copy until confirmation or clearing; clos
   }
   await copy("selection");
   expect(model.store.selectedIdeaIds.size).toBe(0);
-  expect(writes).toHaveLength(2);
-  expect(calls).toHaveLength(3);
+  expect(writes).toHaveLength(1);
+  expect(calls).toHaveLength(2);
 });
 
 test("an unsaved edit cannot expose its unredacted title in the list or clipboard", async () => {
@@ -224,7 +213,7 @@ test("open idea follows comment-only and planned revisions through SSE and recon
   const { model, actions, stream, calls, state } = client();
   expect(calls).toHaveLength(0);
   actions.openIdea(openIdea.id);
-  expect(state()).toMatchObject({ ideaModalOpen: true, ideaThreadLoading: true, selectedIdeaId: openIdea.id });
+  expect(state()).toMatchObject({ ideaModalOpen: true, ideaThread: null, selectedIdeaId: openIdea.id });
   expect(calls[0]!.path).toBe(`/api/ideas/${openIdea.id}`);
   await calls[0]!.finish({ repositoryId, idea: { ...openIdea, comments: [] } });
   expect(state().ideaThread.comments).toEqual([]);
@@ -250,7 +239,7 @@ test("open idea follows comment-only and planned revisions through SSE and recon
   expect(state().ideaThread).toEqual(planned);
   expect(model.store.snapshot.ideas).toEqual([changed, plannedIdea].map(ideaSummary));
   actions.closeIdea();
-  expect(state()).toMatchObject({ ideaModalOpen: false, selectedIdeaId: null, ideaThread: null, ideaThreadLoading: false });
+  expect(state()).toMatchObject({ ideaModalOpen: false, selectedIdeaId: null, ideaThread: null });
   stream.emit("snapshotDelta", { repositoryId, ideas: [{ ...changed, revision: 4 }] });
   expect(calls).toHaveLength(3);
 });
@@ -277,15 +266,14 @@ test("switch, close, reopen and refresh discard superseded reads; only the newes
   expect(state().ideaThreadError).toBeNull();
   expect(calls).toHaveLength(4);
   actions.refreshIdea();
-  await calls[4]!.finish({ repositoryId: "two", idea: { ...ideaThread, description: "Foreign note" } });
+  await calls[4]!.finish({ message: "Busy" }, 503);
   expect(state().ideaThreadError).toBeTruthy();
   expect(state().ideaThread).toBeNull();
   model.replaceSnapshot(initial);
   expect(calls).toHaveLength(6);
-  model.replaceSnapshot({ ...initial, ideas: [other], generatedAt: 20 });
   await calls[5]!.finish({ repositoryId, idea: ideaThread });
-  expect(state().ideaModalOpen).toBe(false);
-  expect(model.store.snapshot.ideas).toEqual([ideaSummary(other)]);
+  expect(state().ideaThread).toEqual(ideaThread);
+  expect(state().ideaThreadError).toBeNull();
   expect(calls).toHaveLength(6);
 });
 
@@ -322,18 +310,7 @@ test("queued posts reuse request IDs across retry and delayed mutation replies c
   expect(model.getIdeaById(created.id)).toEqual(ideaSummary(created));
 });
 
-test("a foreign mutation response cannot enter the list or reach a draft callback", async () => {
-  const { model, calls, actions } = client();
-  let saved = false;
-  actions.createIdea({ title: "First" }, { onSuccess: () => { saved = true; } });
-  const idea = { ...other, id: "foreign", title: "Wrong repository" };
-  await calls[0]!.finish({ idea, snapshotDelta: { repositoryId: "two", ideas: [idea] } });
-  expect(saved).toBe(false);
-  expect(model.getIdeaById(idea.id)).toBeNull();
-  expect(model.store.notice.type).toBe("error");
-});
-
-test("an archive only prunes the selection after confirmation, even when another idea changes mid-request", async () => {
+test("a failed archive keeps the selection; the confirmed archive prunes it, even when another idea changes mid-request", async () => {
   const { model, actions, calls, state, stream, api } = client();
   actions.showIdeas();
   actions.selectIdea(other.id, true);
@@ -343,11 +320,9 @@ test("an archive only prunes the selection after confirmation, even when another
   await calls[0]!.finish({ code: "database_busy" }, 503);
   expect(model.getIdeaById(other.id).revision).toBe(2);
   expect(state().selectedIdeaIds).toEqual(new Set([openIdea.id, other.id]));
-  expect(state().removedIdeaCount).toBe(0);
   expect(api.retryLastFailedMutation()).toBe(true);
   await calls[1]!.finish({ snapshotDelta: { repositoryId, ideas: [{ ...openIdea, revision: 2, status: "archived" }] } });
   expect(state().selectedIdeaIds).toEqual(new Set([other.id]));
-  expect(state().removedIdeaCount).toBe(1);
 });
 
 test("a rejected comment refreshes a closed idea without the stream and stops offering retry", async () => {

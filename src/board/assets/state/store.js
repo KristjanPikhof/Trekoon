@@ -1,5 +1,5 @@
 import { boardOptions, groupTasks } from "./task-groups.js";
-import { applySnapshotDelta, IDEA_STATUSES, normalizeSnapshot, replaceIdeas, VIEW_MODES } from "./utils.js";
+import { applySnapshotDelta, IDEA_STATUSES, mergeRecordsById, normalizeSnapshot, VIEW_MODES } from "./utils.js";
 import { createVisits } from "./visits.js";
 
 export const THEME_STORAGE_KEY = "trekoon-board-theme";
@@ -90,12 +90,10 @@ export function orderEpicsNewestFirst(epics) {
  * @property {string|null} selectedIdeaId
  * @property {Set<string>} selectedIdeaIds
  * @property {object[]} visibleIdeas
- * @property {number} removedIdeaCount
  * @property {"open"|"planned"|"archived"} ideaStatus
  * @property {boolean} ideaModalOpen
  * @property {object|null} ideaThread
  * @property {string|null} ideaThreadError
- * @property {boolean} ideaThreadLoading
  * @property {Set<string>} changedTaskIds
  * @property {number|null} visitSince
  * @property {boolean} firstVisit
@@ -198,11 +196,9 @@ function deriveBoardState(state) {
     ideaStatus,
     visibleIdeas,
     searchQuery,
-    removedIdeaCount: state.removedIdeaCount,
     selectedIdeaIds: state.selectedIdeaIds,
     ideaThread: state.ideaThread,
     ideaThreadError: state.ideaThreadError,
-    ideaThreadLoading: selection.ideaModalOpen && !state.ideaThread && !state.ideaThreadError,
     changedTaskIds: state.changedTaskIds,
     visitSince: state.visitSince,
     firstVisit: state.firstVisit,
@@ -235,7 +231,6 @@ function reconcileBoardState(state) {
   return {
     ideaStatus: derived.screen === "ideas" && Object.hasOwn(IDEA_STATUSES, state.ideaStatus) ? state.ideaStatus : "open",
     selectedIdeaIds: state.selectedIdeaIds,
-    removedIdeaCount: derived.screen === "ideas" ? state.removedIdeaCount : 0,
     selectedIdeaId: derived.selectedIdeaId,
     ideaModalOpen: derived.ideaModalOpen,
     ideaThread: idea && state.ideaThread?.id === idea.id && state.ideaThread.revision === idea.revision ? state.ideaThread : null,
@@ -276,7 +271,6 @@ function reconcileBoardState(state) {
  */
 export function createStore(initialSnapshot) {
   const snapshot = normalizeSnapshot(initialSnapshot);
-  let latestFrame = snapshot.generatedAt ?? 0;
   const storageKey = snapshot.repositoryId ? STATE_STORAGE_KEY + ":" + snapshot.repositoryId : STATE_STORAGE_KEY;
   const storedState = readStoredState(storageKey);
   const savedSidebar = storedState?.sidebar;
@@ -312,7 +306,6 @@ export function createStore(initialSnapshot) {
     selectedRevision: null,
     ideaStatus: "open",
     selectedIdeaIds: new Set(),
-    removedIdeaCount: 0,
     selectedIdeaId: null,
     ideaModalOpen: false,
     ideaThread: null,
@@ -407,16 +400,15 @@ export function createStore(initialSnapshot) {
   syncState();
 
   function setSnapshot(next) {
-    // Reconnect membership needs the newest timestamp. Visits need the actual
-    // frame timestamp to distinguish delayed readiness updates.
-    latestFrame = Math.max(latestFrame, next.generatedAt ?? 0);
     state.snapshot = normalizeSnapshot({ ...next, repositoryId: snapshot.repositoryId }, state.snapshot);
     if (state.selectedIdeaIds.size) {
       const open = new Set(state.snapshot.ideas.filter(idea => idea.status === "open").map(idea => idea.id));
       const remaining = new Set([...state.selectedIdeaIds].filter(id => open.has(id)));
-      // Pruning a hidden row must not silently authorize a smaller planning request.
-      state.removedIdeaCount += state.selectedIdeaIds.size - remaining.size;
-      state.selectedIdeaIds = remaining;
+      const removed = state.selectedIdeaIds.size - remaining.size;
+      if (removed) {
+        state.selectedIdeaIds = remaining;
+        state.notice = { type: "warning", message: `Removed ${removed} idea${removed === 1 ? "" : "s"} that ${removed === 1 ? "is" : "are"} no longer open from your selection.` };
+      }
     }
     syncState();
     persist();
@@ -479,7 +471,9 @@ export function createStore(initialSnapshot) {
       if (nextRawSnapshot.repositoryId && nextRawSnapshot.repositoryId !== snapshot.repositoryId) return;
       // A reconnect is also a chance to retry a failed discussion read.
       state.ideaThreadError = null;
-      setSnapshot({ ...nextRawSnapshot, ideas: replaceIdeas(state.snapshot, nextRawSnapshot, latestFrame) });
+      // Ideas are never deleted, so merge them and let older rows lose to newer ones.
+      const ideas = Array.isArray(nextRawSnapshot.ideas) ? nextRawSnapshot.ideas : [];
+      setSnapshot({ ...nextRawSnapshot, ideas: mergeRecordsById(state.snapshot.ideas, ideas) });
     },
 
     applySnapshotDelta(delta) {

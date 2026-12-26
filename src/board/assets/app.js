@@ -628,7 +628,6 @@ export async function bootBoard(appElement) {
       submitIdea: () => ideasList.submit(actions),
       selectIdea: (id, checked) => actions.selectIdea(id, checked),
       clearIdeaSelection: actions.clearIdeaSelection,
-      confirmIdeaSelection: actions.confirmIdeaSelection,
       copyIdeaPrompt: button => copyIdeaPrompt(button, model.store),
       openIdea: (id, opener) => {
         if (!model.store.ideaModalOpen) setOverlayOpener("idea", opener);

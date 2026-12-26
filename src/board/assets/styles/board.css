@@ -1087,7 +1087,6 @@ textarea,
 .idea-selection:empty {min-height: 0; padding: 0}
 .idea-selection:not(:empty) {border-top: 1px solid var(--line); font-size: 13px}
 .idea-selection > div {margin-inline-end: auto}
-.idea-selection .task-warning {display: block; margin: 0}
 [data-idea-copy-feedback] {display: block; flex-basis: 100%; color: var(--muted); font-size: 13px}
 [data-idea-copy-feedback]:empty {display: none}
 .idea-list ul {padding: 0; margin: 0; list-style: none}

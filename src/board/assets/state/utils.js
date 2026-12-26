@@ -329,7 +329,7 @@ function isOlderRecord(current, incoming) {
   return Object.entries(incoming.progress.tasks).some(([id, next]) => tasks[id]?.activityVersion > next.activityVersion);
 }
 
-function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
+export function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
   if (!incomingRecords.length && !deletedIds.length) return existingRecords;
   const deletedIdSet = new Set(deletedIds);
   const nextRecords = existingRecords.filter((record) => !deletedIdSet.has(record.id));
@@ -352,16 +352,6 @@ function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
   }
 
   return nextRecords;
-}
-
-// A reconnect can deliver a snapshot captured before a mutation reply. Keep
-// newer rows individually so unrelated changes in that frame still land.
-export function replaceIdeas(snapshot, incoming, latestFrame) {
-  if (!Array.isArray(incoming.ideas)) return snapshot.ideas;
-  const ids = new Set(incoming.ideas.map(getId));
-  const olderOrTied = incoming.generatedAt != null && incoming.generatedAt <= latestFrame;
-  const previous = olderOrTied ? snapshot.ideas : snapshot.ideas.filter(idea => ids.has(idea.id));
-  return mergeRecordsById(previous, incoming.ideas);
 }
 
 export function applySnapshotDelta(snapshot, delta) {

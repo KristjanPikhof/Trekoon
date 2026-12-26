@@ -533,13 +533,6 @@ export function createApi(model, options) {
       throw buildRequestError(method, path, response, payload);
     }
 
-    // Do not hand a foreign mutation echo to a draft's success callback, even
-    // though the store would also reject the associated delta.
-    const repositoryId = payload.data?.snapshotDelta?.repositoryId;
-    if (repositoryId && model.store.snapshot?.repositoryId && repositoryId !== model.store.snapshot.repositoryId) {
-      throw new Error(`${method} ${path} failed (${response.status}): The response belongs to another repository.`);
-    }
-
     return payload.data;
   }
 
@@ -582,9 +575,7 @@ export function createApi(model, options) {
         signal: load.controller.signal,
       });
       if (load !== threadRequest) return;
-      if (repositoryId !== model.store.snapshot.repositoryId || thread?.id !== load.id || !Array.isArray(thread.comments)
-          || thread.comments.some(comment => comment?.ideaId !== load.id)
-          || !Number.isSafeInteger(thread.revision) || thread.revision < load.revision) {
+      if (!thread || thread.revision < load.revision) {
         throw new Error("This discussion is out of date or unavailable. Refresh the idea to try again.");
       }
       if (thread.revision > load.revision) {

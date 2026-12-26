@@ -26,16 +26,12 @@ function renderRow(idea, selected) {
   </li>`;
 }
 
-function renderSelection({ count, hidden, removed }) {
-  if (!count && !removed) return "";
-  const warning = removed ? `<span class="task-warning">${removed} selected idea${removed === 1 ? " is" : "s are"} no longer open.</span> ` : "";
-  const action = removed
-    ? `<button type="button" class="task-tool task-tool--primary" data-confirm-idea-selection>${frameIcon("checked")}Confirm selection (${count})</button>`
-    : `<button type="button" class="task-tool task-tool--primary" data-copy-idea-prompt="selection">${renderCopyIcon()}Copy epic prompt (${count})</button>`;
-  return `<div tabindex="-1">${warning}${count} selected${hidden ? ` · ${hidden} hidden` : ""}
+function renderSelection({ count, hidden }) {
+  if (!count) return "";
+  return `<div tabindex="-1">${count} selected${hidden ? ` · ${hidden} hidden` : ""}
       <span data-idea-copy-feedback></span></div>
     <button type="button" class="task-tool" data-clear-idea-selection aria-label="Clear selection">${frameIcon("close")}Clear</button>
-    ${count ? action : ""}`;
+    <button type="button" class="task-tool task-tool--primary" data-copy-idea-prompt="selection">${renderCopyIcon()}Copy epic prompt (${count})</button>`;
 }
 
 function renderRows({ ideas, searchQuery, ideaStatus, selectedIdeaIds }) {
@@ -92,17 +88,15 @@ export function createIdeasList() {
         input.focus();
         return;
       }
-      // Keep this draft in the input until acknowledged. A second capture
-      // cannot hide a failure or displace its retry key.
+      // Keep this draft and its idempotency key until the save is confirmed.
+      // Failures surface in the board notice, which offers the retry.
       requestId ??= crypto.randomUUID();
-      const submitted = requestId;
       input.focus();
       input.readOnly = send.disabled = true;
       feedback.textContent = "Saving…";
       actions.createIdea({ title }, {
         requestId,
         onSuccess() {
-          if (submitted !== requestId) return;
           input.readOnly = send.disabled = false;
           input.form.reset();
           edit();
@@ -110,13 +104,12 @@ export function createIdeasList() {
           else results.scrollTop = 0;
         },
         onError() {
-          if (submitted !== requestId) return;
           input.readOnly = send.disabled = false;
-          feedback.textContent = "Couldn’t confirm the save. Check the title and try again.";
+          feedback.textContent = "";
         },
       });
     },
-    update({ visibleIdeas: ideas, ideaStatus, searchQuery, selectedIdeaIds, removedIdeaCount, ideaModalOpen }) {
+    update({ visibleIdeas: ideas, ideaStatus, searchQuery, selectedIdeaIds, ideaModalOpen }) {
       const count = selectedIdeaIds.size;
       const hidden = count ? count - ideas.filter(idea => selectedIdeaIds.has(idea.id)).length : 0;
       const focused = host.ownerDocument.activeElement;
@@ -127,11 +120,10 @@ export function createIdeasList() {
       lastStatus = ideaStatus;
       lastQuery = searchQuery;
       rows.update({ ideas, ideaStatus, searchQuery, selectedIdeaIds });
-      selection.update({ count, hidden, removed: removedIdeaCount });
+      selection.update({ count, hidden });
       if (ideaModalOpen && count) footer.querySelector("[data-idea-copy-feedback]").textContent = "";
       const target = restore?.();
       if (target) target.focus({ preventScroll: true });
-      else if (removedIdeaCount && inList) footer.firstElementChild.focus();
       else if (inFooter) {
         (footer.querySelector("[data-copy-idea-prompt]") || results.querySelector("[data-select-idea]") || input).focus();
       } else if (inList) (results.querySelector("[data-open-idea]") || input).focus();

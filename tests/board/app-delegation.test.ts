@@ -38,7 +38,7 @@ describe("board app delegated action wiring", () => {
   test("Ideas routes row activation and selection independently, including while another write is queued", () => {
     const actions = {
       isMutating: () => true, openIdea: mock(), selectIdea: mock(), submitIdea: mock(), showIdeas: mock(),
-      copyIdeaPrompt: mock(), confirmIdeaSelection: mock(), clearIdeaSelection: mock(),
+      copyIdeaPrompt: mock(), clearIdeaSelection: mock(),
     };
     const dispatch = delegate(actions);
     const emit = (event: string, selector: string, dataset: object) => {
@@ -54,11 +54,9 @@ describe("board app delegated action wiring", () => {
     const button = emit("click", "[data-open-idea]", { openIdea: "b" });
     expect(actions.openIdea).toHaveBeenCalledWith("b", button);
     const prompt = emit("click", "[data-copy-idea-prompt]", { copyIdeaPrompt: "detail" });
-    emit("click", "[data-confirm-idea-selection]", {});
     emit("click", "[data-clear-idea-selection]", {});
     expect(actions.copyIdeaPrompt).toHaveBeenCalledTimes(1);
     expect(actions.copyIdeaPrompt).toHaveBeenCalledWith(prompt);
-    expect(actions.confirmIdeaSelection).toHaveBeenCalledTimes(1);
     expect(actions.clearIdeaSelection).toHaveBeenCalledTimes(1);
     expect(actions.openIdea).toHaveBeenCalledTimes(1);
     expect(actions.selectIdea).toHaveBeenCalledTimes(1);
