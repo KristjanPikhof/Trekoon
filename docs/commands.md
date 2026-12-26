@@ -61,7 +61,7 @@ Save ideas in **Ideas** on the board, in chat with `/trekoon create idea <title>
 | `trekoon idea edit <idea-id> --clear-description --revision <n>` | Removes the description and keeps the discussion. You can also change the title. Omit `--description` when clearing. |
 | `trekoon idea archive <idea-id> --revision <n>` | Sets aside an open idea and keeps its discussion. |
 
-With `--json` or `--toon`, read `data.idea.id` after create and `data.comment.id` after a comment. Changes and comments advance the discussion revision. Use the latest `data.idea.revision` from `show` for the optional `--revision` check on edit or archive. For a retryable create or comment, generate a unique `--request-id <key>` before the first attempt. Reuse it only for identical input. See [idea responses](machine-contracts.md#ideas).
+With `--json` or `--toon`, read `data.idea.id` after create and `data.comment.id` after a comment. Changes and comments advance the discussion revision. Use the latest `data.idea.revision` from `show` for the optional `--revision` check on edit or archive. For a create or comment that a script may repeat, pass the same `--request-id <key>` on each attempt. Reuse it only for identical input. See [idea responses](machine-contracts.md#ideas).
 
 Planned and archived ideas are read-only. With `TREKOON_ROLE_FILE` set, only `idea list` and `idea show` are allowed for ideas. Scoped roles cannot run `epic create`, even with `--dry-run`.
 
@@ -69,7 +69,7 @@ Planned and archived ideas are read-only. With `TREKOON_ROLE_FILE` set, only `id
 
 Choose **Add idea** to save a title to **Open**. Search matches the title, ID or description preview. Open a row to read the full discussion. **Previous idea** and **Next idea** follow the filtered list. The URL keeps the current idea, status and search. Checkboxes clear when you leave Ideas or reload.
 
-**Edit details** and **Comments** keep drafts for this repository and idea in the tab's session storage when available. If the discussion changes, compare your draft with the latest details and comments. Choose **Use latest revision** to keep your changes, then **Save changes**. If the idea closes, you can still copy your draft. The board keeps fields with hidden text read-only. Use the CLI to replace or clear an entire field only when you intend to discard its previous contents.
+**Comments** keeps a draft for this repository and idea in the tab's session storage when available. **Edit details** keeps its draft while the board is open. New comments don't interrupt an edit. If someone changes the title or description, compare your draft with the latest details. Choose **Use latest revision** to keep your changes, then **Save changes**. If the idea closes, you can still copy your draft. The board keeps fields with hidden text read-only. Use the CLI to replace or clear an entire field only when you intend to discard its previous contents.
 
 ### Plan selected ideas
 

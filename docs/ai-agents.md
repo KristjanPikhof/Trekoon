@@ -31,7 +31,7 @@ If the plan requires an independent review, say so during planning. The reviewer
 
 ## Work with ideas
 
-The requests above go in chat. In a terminal, use `trekoon --toon idea create "Remember board filters" --request-id <key>`. A title is enough. Add a comment with `trekoon --toon idea comment <idea-id> --text "Save filters per repository." --request-id <another-key>`. Generate a distinct key before each first attempt. Keep the key and input together for retries.
+The requests above go in chat. In a terminal, use `trekoon --toon idea create "Remember board filters"`. A title is enough. Add a comment with `trekoon --toon idea comment <idea-id> --text "Save filters per repository."`. Scripts that may repeat a command can pass the same `--request-id <key>` to avoid duplicates.
 
 With `TREKOON_ROLE_FILE` set, agents can list and show ideas only. Leave the role in place and ask the repository operator to handle writes and plan imports. When editing, pass the revision from `idea show` and only the fields the user wants changed. Never write masked text back as the original value. Use `--clear-description` only for an explicit request to remove the note.
 

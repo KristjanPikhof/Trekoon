@@ -3,9 +3,9 @@ import { type CliContext, type CliResult } from "../runtime/command-types";
 
 const BOOTSTRAP = ["trekoon --toon init", "trekoon --toon skills install"];
 const IDEAS = [
-  'trekoon --toon idea create "Remember board filters" --request-id <capture-key>',
+  'trekoon --toon idea create "Remember board filters"',
   "trekoon --toon idea list",
-  'trekoon --toon idea comment <idea-id> --text "Save filters per repository." --request-id <comment-key>',
+  'trekoon --toon idea comment <idea-id> --text "Save filters per repository."',
   "trekoon --toon idea show <idea-id>",
 ];
 const PLAN = [

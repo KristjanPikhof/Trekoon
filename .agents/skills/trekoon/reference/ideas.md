@@ -6,23 +6,21 @@ With `TREKOON_ROLE_FILE` set, you can only list and show ideas. Keep the role in
 
 ## Save now
 
-For "trekoon create idea Remember board filters", generate a key before the first attempt. Keep it with the original input. For example, in a shell with Bun:
+For "trekoon create idea Remember board filters":
 
 ```sh
-capture_key=$(bun -e 'console.log(crypto.randomUUID())')
-trekoon --toon idea create "Remember board filters" --request-id "$capture_key"
+trekoon --toon idea create "Remember board filters"
 ```
 
 For "save what we discussed as an idea", use a short title and `--description` with only the motivation, constraints, decisions and open questions you know. Skip missing details. Ask only if you can't tell what to save. Keep secrets out. Return `data.idea.id` and the title, then stop.
 
-To revisit an idea, use `trekoon --toon idea list` to find its ID and `trekoon --toon idea show <idea-id>` to read it. Ask if the match is ambiguous. For a requested comment, generate a separate key:
+To revisit an idea, use `trekoon --toon idea list` to find its ID and `trekoon --toon idea show <idea-id>` to read it. Ask if the match is ambiguous. To add a requested comment:
 
 ```sh
-comment_key=$(bun -e 'console.log(crypto.randomUUID())')
-trekoon --toon idea comment <idea-id> --text "Save filters per repository." --request-id "$comment_key"
+trekoon --toon idea comment <idea-id> --text "Save filters per repository."
 ```
 
-If delivery is uncertain, repeat only the `trekoon` command with the original key and input. A comment returns `data.comment.id`. Read `idea show` again for the updated revision.
+A comment returns `data.comment.id`. Read `idea show` again for the updated revision.
 
 ## Brainstorm only when asked
 

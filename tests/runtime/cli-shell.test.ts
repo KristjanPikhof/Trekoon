@@ -125,7 +125,6 @@ describe("cli shell dispatch", (): void => {
     for (const action of ["create", "list", "comment", "show"]) {
       const example = machineExamples.find(line => line.startsWith(`trekoon --toon idea ${action}`));
       expect(example).toBeDefined();
-      if (action === "create" || action === "comment") expect(example).toContain("--request-id");
       expect(result.human).toContain(example!);
       expect(powerUserCommands).toContain(example!);
     }

@@ -131,8 +131,8 @@ const IDEA_HELP = [
   "or supply idea sources to epic create --from-file (see trekoon epic --help).",
   "",
   "Examples:",
-  '  trekoon idea create "Remember board filters" --request-id <capture-key>',
-  '  trekoon idea comment <idea-id> --text "Save filters per repository." --request-id <comment-key>',
+  '  trekoon idea create "Remember board filters"',
+  '  trekoon idea comment <idea-id> --text "Save filters per repository."',
   "  trekoon --toon idea show <idea-id>",
 ].join("\n");
 

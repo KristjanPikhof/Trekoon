@@ -48,11 +48,11 @@ Omit `--verbose` for the default envelope. The CLI rejects the retired global `-
 | `idea.show` | `data.idea` with `comments[]` in chronological order |
 | `idea.comment` | `data.comment` with `id`, `ideaId`, `author`, `text` and `createdAt` |
 
-An idea has `id`, `title`, `description`, `status`, `createdAt`, `updatedAt`, `revision`, `commentCount`, `epicId` and `taskIds`. Times are Unix milliseconds. `epicId` is null and `taskIds` is empty until planning. Only `open` ideas accept changes. `--clear-description` sets `description` to `""`. The CLI masks sensitive text and local paths in discussions and import errors.
+An idea has `id`, `title`, `description`, `status`, `createdAt`, `updatedAt`, `revision`, `commentCount`, `epicId` and `taskIds`. Times are Unix milliseconds. `epicId` is null and `taskIds` is empty until planning. Only `open` ideas accept changes. `--clear-description` sets `description` to `""`. Idea commands mask credentials and private links but keep local paths, so planners can see the files people mention. Import errors also mask local paths.
 
 The revision starts at 1. Each edit that changes a field, new comment, archive or successful planning import increments it. Read `idea.show` after commenting to get the current revision. A stale `--revision` on edit or archive of an open idea returns `precondition_failed`. A closed idea returns `invalid_state` with its status and links.
 
-For retryable writes, generate a unique `--request-id` before each new create or comment. Retrying the same input returns the existing idea or comment without another event. Create keys belong to the repository. Comment keys belong to an idea and author. Reusing a key for different input returns `invalid_input`.
+To make a create or comment safe to repeat, pass a `--request-id`. Retrying the same input returns the existing idea or comment without another event. Create keys belong to the repository. Comment keys belong to an idea and author. Reusing a key for different input returns `invalid_input`.
 
 ## Lead-reviewed pilot epics
 
