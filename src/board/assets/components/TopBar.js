@@ -1,7 +1,7 @@
 import { IDEA_STATUSES, searchContext } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
-import { epicStatus, progressText } from "./EpicsOverview.js";
+import { epicCopyButton, epicStatus, progressText } from "./EpicsOverview.js";
 import { escapeHtml } from "./helpers.js";
 
 const TABS = [
@@ -57,6 +57,7 @@ function renderHeading({ state, workspaceName }) {
     <span class="frame-slash">/</span>
     <span class="frame-symbol">${frameIcon(epic ? "layers" : ideas ? "idea" : "grid")}</span>
     <h1 tabindex="-1" title="${title}">${title}</h1>
+    ${epic ? epicCopyButton(epic) : ""}
     ${epic ? '<div class="frame-progress" role="status" aria-atomic="true"><span class="frame-state"></span><span></span></div>' : ""}
   </div>
   ${ideas ? `<nav class="frame-tabs" aria-label="Idea status">${Object.entries(IDEA_STATUSES).map(([key, label]) =>

@@ -18,7 +18,7 @@ import { createTaskModal } from "./components/TaskModal.js";
 import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
-import { createEpicSidebar, createEpicsOverview } from "./components/EpicsOverview.js";
+import { createEpicSidebar, createEpicsOverview, updateEpicCopyFeedback } from "./components/EpicsOverview.js";
 import { createIdeasList } from "./components/IdeasList.js";
 import { createIdeaModal } from "./components/IdeaModal.js";
 import { copyIdeaPrompt } from "./components/IdeaPrompt.js";
@@ -501,6 +501,7 @@ export async function bootBoard(appElement) {
       } else {
         epicsOverview.update({ store });
       }
+      updateEpicCopyFeedback(showTasks ? slots.heading : slots.epicsOverview, store.copyFeedback);
 
       // Keep one composer and move its host between Activity and the task window.
       const parent = taskModal.threadParent || activity;

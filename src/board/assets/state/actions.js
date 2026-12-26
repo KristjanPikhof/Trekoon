@@ -278,8 +278,9 @@ export function createBoardActions(options) {
         clearCopyFeedback({ rerenderBoard: false });
         store.notice = {
           type: "error",
+          code: "copy_failed",
           title: "Copy failed",
-          message: "Epic UUID is unavailable.",
+          message: "Epic ID is unavailable.",
         };
         rerender();
         return;
@@ -287,6 +288,7 @@ export function createBoardActions(options) {
 
       try {
         await copyTextToClipboard(normalizedEpicId);
+        if (store.notice?.code === "copy_failed") store.notice = null;
         store.copyFeedback = {
           epicId: normalizedEpicId,
         };
@@ -295,8 +297,9 @@ export function createBoardActions(options) {
         clearCopyFeedback({ rerenderBoard: false });
         store.notice = {
           type: "error",
+          code: "copy_failed",
           title: "Copy failed",
-          message: "Could not copy the epic UUID.",
+          message: "Could not copy the epic ID. Allow clipboard access and try again.",
         };
       }
 

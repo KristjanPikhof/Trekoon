@@ -2,7 +2,7 @@ import { rememberControl } from "../runtime/control-focus.js";
 import { orderEpicsNewestFirst } from "../state/store.js";
 import { createSimpleComponent, preserveDetailsState } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
-import { escapeHtml } from "./helpers.js";
+import { escapeHtml, renderCheckIcon, renderCopyIcon } from "./helpers.js";
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -40,6 +40,31 @@ function summary(epic) {
     waiting && `${waiting} waiting`,
     attention && `<span class="frame-alert">${attention} need${attention === 1 ? "s" : ""} attention</span>`,
   ].filter(Boolean).join(" · ") || label;
+}
+
+export function epicCopyButton(epic) {
+  return `<button type="button" class="frame-action frame-copy" data-copy-epic-id="${escapeHtml(epic.id)}"
+    title="Copy epic ID" aria-label="Copy epic ID for ${escapeHtml(epic.title)}">${renderCopyIcon()}</button>
+    <span class="sr-only" aria-live="polite"></span>`;
+}
+
+// Keep the focused button and the progress live region mounted during feedback.
+export function updateEpicCopyFeedback(container, feedback) {
+  const previous = container.querySelector(".frame-copy.is-copied");
+  const next = feedback && container.querySelector(`.frame-copy[data-copy-epic-id="${CSS.escape(feedback.epicId)}"]`);
+  if (previous === next) return;
+  if (previous) {
+    previous.classList.remove("is-copied");
+    previous.title = "Copy epic ID";
+    previous.innerHTML = renderCopyIcon();
+    previous.nextElementSibling.textContent = "";
+  }
+  if (next) {
+    next.classList.add("is-copied");
+    next.title = "Copied";
+    next.innerHTML = renderCheckIcon();
+    next.nextElementSibling.textContent = "Epic ID copied.";
+  }
 }
 
 function epicRow(epic, selected = false) {
@@ -114,16 +139,18 @@ export function createEpicSidebar() {
   };
 }
 
-function renderGroup(title, epics) {
+function renderGroup(title, epics, archive = false) {
+  const row = epic => archive ? epicRow(epic)
+    : `<div class="frame-epic-row">${epicRow(epic)}${epicCopyButton(epic)}</div>`;
   return epics.length
-    ? `<section><h2>${title}</h2>${epics.map(epic => epicRow(epic)).join("")}</section>`
+    ? `<section><h2>${title}</h2>${epics.map(row).join("")}</section>`
     : "";
 }
 
 function render({ store }) {
   const archive = store.pane === "archive";
   const { active, planned, archived } = grouped(store.snapshot.epics.filter(epic => !store.searchQuery || epic.searchText.includes(store.searchQuery)));
-  const groups = archive ? renderGroup("Completed", archived) : [
+  const groups = archive ? renderGroup("Completed", archived, true) : [
     renderGroup("Active epics", active), renderGroup("Planned", planned), renderGroup("Recently completed", archived.slice(0, 4)),
   ].join("");
   return `<section class="frame-directory">

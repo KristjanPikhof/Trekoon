@@ -128,12 +128,17 @@ test("keeps one live count and one selected tab as progress, total and closure c
     ["plan", "kanban", "Overview", 13, 13, "Closed"],
   ] as const) {
     const progress = { phase: status === "Closed" ? "completed" : "current", completed, total, unit: "accepted" };
-    const state = { screen: "tasks", selectedEpic: { title, progress }, pane, view };
+    const id = "9c2621eb-90ad-4b3b-b082-b98869a8b390";
+    const state = { screen: "tasks", selectedEpic: { id, title, progress }, pane, view };
     heading.update({ state, workspaceName: "Paper Studio" });
     const markup = target.innerHTML;
     expect(markup).toContain("Paper Studio");
     expect(markup).toContain("&lt;shared&gt; changes &amp; details");
     expect(markup.match(/<h1 /g)).toHaveLength(1);
+    expect(markup.match(/data-copy-epic-id=/g)).toHaveLength(1);
+    expect(markup).toContain(`data-copy-epic-id="${id}"`);
+    expect(markup).toContain('aria-label="Copy epic ID for A long epic title with &lt;shared&gt;');
+    expect(markup.indexOf("data-copy-epic-id")).toBeLessThan(markup.indexOf("frame-progress"));
     expect(markup.match(/role="status"/g)).toHaveLength(1);
     expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
     expect(phase.textContent).toBe(status);

@@ -65,12 +65,27 @@ test("the chooser shows each current and planned epic and the four most recent c
   expect(html.indexOf("Active epics")).toBeLessThan(html.indexOf("Planned"));
   expect(html.indexOf("Planned")).toBeLessThan(html.indexOf("Recently completed"));
   expect(html.match(/data-open-epic=/g)).toHaveLength(6);
+  const rows = [...html.matchAll(/<div class="frame-epic-row">([\s\S]*?)<\/div>/g)];
+  expect(rows).toHaveLength(6);
+  for (const [, row] of rows) {
+    const buttons = row?.match(/<button[^>]*>[^]*?<\/button>/g) ?? [];
+    expect(buttons).toHaveLength(2);
+    const id = buttons[0]?.match(/data-open-epic="(\d+)"/)?.[1];
+    expect(id).toBeDefined();
+    expect(buttons[0]).toContain("frame-count");
+    expect(buttons[0]).not.toContain("data-copy-epic-id");
+    expect(buttons[1]).toContain('type="button"');
+    expect(buttons[1]).toContain(`data-copy-epic-id="${id}"`);
+    expect(buttons[1]).toContain(`aria-label="Copy epic ID for Epic ${id}"`);
+    expect(buttons[1]).not.toContain("data-open-epic");
+  }
   expect(html).not.toContain("Epic 2");
   expect(html).toContain('data-pane="archive"');
 });
 
 test("a searchable archive includes older completions and excludes ongoing work", () => {
   expect(overview("archive").match(/data-open-epic=/g)).toHaveLength(6);
+  expect(overview("archive")).not.toContain("data-copy-epic-id");
   expect(overview("archive", "epic 2")).toContain("Epic 2");
   expect(overview("archive", "epic 1")).toContain("No matching epics.");
 });
@@ -102,6 +117,8 @@ test("the sidebar and directory compare the same epics and disclose dated closur
   const main = { innerHTML: "" };
   createEpicsOverview().mount(main).update({ store });
   const html = sidebar("active");
+  expect(html).not.toContain("data-copy-epic-id");
+  expect(main.innerHTML).toContain('aria-label="Copy epic ID for Reading lists &lt;shared&gt;"');
   for (const rendered of [html, main.innerHTML]) {
     expect(rendered.match(/data-open-epic=/g)).toHaveLength(6);
     expect(rendered).toContain("Reading lists &lt;shared&gt;");

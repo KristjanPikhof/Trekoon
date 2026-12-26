@@ -20,15 +20,15 @@ export async function copyTextToClipboard(value) {
   textarea.style.opacity = "0";
   textarea.style.pointerEvents = "none";
 
+  const active = document.activeElement;
   document.body.append(textarea);
-  textarea.focus({ preventScroll: true });
-  textarea.select();
-  textarea.setSelectionRange(0, text.length);
-
-  const didCopy = document.execCommand("copy");
-  textarea.remove();
-
-  if (!didCopy) {
-    throw new Error("Clipboard API unavailable.");
+  try {
+    textarea.focus({ preventScroll: true });
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    if (!document.execCommand("copy")) throw new Error("Clipboard API unavailable.");
+  } finally {
+    textarea.remove();
+    active?.focus?.({ preventScroll: true });
   }
 }
