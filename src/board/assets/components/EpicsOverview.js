@@ -43,7 +43,7 @@ function summary(epic) {
 }
 
 export function epicCopyButton(epic) {
-  return `<button type="button" class="frame-action frame-copy" data-copy-epic-id="${escapeHtml(epic.id)}"
+  return `<button type="button" class="frame-copy" data-copy-epic-id="${escapeHtml(epic.id)}"
     title="Copy epic ID" aria-label="Copy epic ID for ${escapeHtml(epic.title)}">${renderCopyIcon()}</button>
     <span class="sr-only" aria-live="polite"></span>`;
 }
