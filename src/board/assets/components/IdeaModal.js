@@ -35,7 +35,7 @@ export function renderIdeaShell(platform = navigator.userAgentData?.platform || 
   return `<div class="board-task-modal-backdrop" data-close-idea>
     <section class="board-task-modal idea-modal" role="dialog" aria-modal="true" aria-labelledby="idea-heading" data-overlay-root tabindex="-1">
       ${detailToolbar("idea")}
-      <p class="thread-load" role="status"><span></span> <button type="button" data-refresh-idea hidden>Try again</button></p>
+      <p class="thread-load" role="status"><span></span> <button type="button" class="board-inline-action" data-refresh-idea hidden>Try again</button></p>
       <span class="sr-only" role="status" data-idea-announcement></span>
       <div class="task-split" data-pane="detail">
         <section class="task-story" aria-label="Idea details"><div class="task-content">

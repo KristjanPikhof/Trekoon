@@ -24,8 +24,8 @@ export function renderTaskReadingSummary(epic, task, nodes) {
     <small>${escapeHtml(STATUS[status])} · ${ownerLabel(owner)}</small>
     ${renderReadingBrief(pilot?.outcome || task.description, "Full task brief")}
     ${reason ? `<p class="reader-reason">${escapeHtml(reason)}</p>` : ""}
-    <button class="reader-link" data-task-id="${escapeHtml(task.id)}">Task details${!pilot && task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button>
-    ${pilot && task.subtasks.length ? `<button class="reader-link" data-review-subtasks="${escapeHtml(task.id)}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</button>` : ""}</section>`;
+    <button class="board-inline-action" data-task-id="${escapeHtml(task.id)}">Task details${!pilot && task.subtasks.length ? ` · ${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}` : ""}</button>
+    ${pilot && task.subtasks.length ? `<button class="board-inline-action" data-review-subtasks="${escapeHtml(task.id)}">${task.subtasks.length} subtask${task.subtasks.length === 1 ? "" : "s"}</button>` : ""}</section>`;
 }
 
 function replaceMarkup(el, html) {

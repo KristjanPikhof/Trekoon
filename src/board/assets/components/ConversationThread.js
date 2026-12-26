@@ -243,7 +243,7 @@ export function createConversationThread({ api, model }) {
       host.innerHTML = `<p class="thread-connection" role="status" hidden></p>
         <span class="sr-only" data-thread-announcement role="status"></span>
         <div class="thread-new"><button type="button" data-thread-latest hidden>New updates</button></div>
-        <p class="thread-load" role="status"><span>Loading conversation…</span> <button data-thread-reload hidden type="button">Try again</button></p>
+        <p class="thread-load" role="status"><span>Loading conversation…</span> <button class="board-inline-action" data-thread-reload hidden type="button">Try again</button></p>
         <section class="thread-feed" aria-label="Conversation and decisions"></section>
         <form class="thread-compose" data-conversation-form aria-label="Compose a message">
           <div class="thread-mode" role="group" aria-label="Message type">

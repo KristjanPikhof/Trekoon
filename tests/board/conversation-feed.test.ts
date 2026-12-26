@@ -100,6 +100,7 @@ test("Activity matches displayed links, revision labels and progress without ind
   const find = (activitySearch: string): string =>
     renderConversationFeed({ epic, snapshot }, { messages: [], activity }, { activitySearch });
   expect(find("Prerequisite")).toContain('data-event-id="pause"');
+  expect(find("Revision 1")).toMatch(/class="board-inline-action"[^>]*data-revision="1"/);
   for (const query of ["Earlier revision", "Revision 1", "3/6 → 4/7 accepted", "print Passed", "fits a4"]) {
     expect(find(query)).toContain('data-event-id="first"');
   }

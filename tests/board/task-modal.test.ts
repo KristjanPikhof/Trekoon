@@ -357,7 +357,8 @@ describe("task detail review surface", () => {
     expect(html).toMatch(/<button[^>]+class="board-button board-button--primary"[^>]*>Add subtask<\/button>/);
     expect(html).toContain("board-related-actions");
     expect(html).toContain("board-related-status");
-    expect(html).toContain("board-detail-action--danger");
+    expect(html).toContain('class="board-inline-action" data-open-subtask');
+    expect(html).toContain('class="board-inline-action board-detail-action--danger" data-delete-subtask');
   });
 
   test("keeps related rows softly framed in modal detail", () => {

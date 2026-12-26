@@ -49,7 +49,7 @@ function renderDependencyItems(task, snapshot, isMutating, dependencyIds) {
         </div>
         <div class="board-related-actions">
           <span class="board-related-status">${renderStatusBadge(dep?.status ?? "todo", readStatusLabel(dep?.status ?? "Unknown"))}</span>
-          <button type="button" class="${buttonClasses()} board-detail-action--danger" data-remove-dependency-source="${escapeHtml(task.id)}" data-remove-dependency-target="${escapeHtml(depId)}" ${isMutating ? "disabled" : ""} aria-label="Remove dependency ${escapeHtml(dep?.title ?? depId)}">Remove</button>
+          <button type="button" class="board-inline-action board-detail-action--danger" data-remove-dependency-source="${escapeHtml(task.id)}" data-remove-dependency-target="${escapeHtml(depId)}" ${isMutating ? "disabled" : ""} aria-label="Remove dependency ${escapeHtml(dep?.title ?? depId)}">Remove</button>
         </div>
       </article>
     `;
@@ -109,8 +109,8 @@ function renderSubtaskItems(subtasks) {
           </div>
           <div class="board-related-actions">
             <span class="board-related-status">${renderStatusBadge(subtask.status)}</span>
-            <button type="button" class="${buttonClasses()}" data-open-subtask="${escapeHtml(subtask.id)}" aria-label="Open subtask ${escapeHtml(subtask.title)}">Open</button>
-            <button type="button" class="${buttonClasses()} board-detail-action--danger" data-delete-subtask="${escapeHtml(subtask.id)}" aria-label="Remove subtask ${escapeHtml(subtask.title)}">Remove</button>
+            <button type="button" class="board-inline-action" data-open-subtask="${escapeHtml(subtask.id)}" aria-label="Open subtask ${escapeHtml(subtask.title)}">Open</button>
+            <button type="button" class="board-inline-action board-detail-action--danger" data-delete-subtask="${escapeHtml(subtask.id)}" aria-label="Remove subtask ${escapeHtml(subtask.title)}">Remove</button>
           </div>
         </article>
       `).join("")}

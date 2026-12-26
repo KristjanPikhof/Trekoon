@@ -168,6 +168,8 @@ test("independent findings belong to the failed criterion, with two-way links to
   expect(html).toContain("Independent review · Changes requested · Sam");
   expect(html.indexOf("Two requests &lt;observed&gt;")).toBeGreaterThan(html.lastIndexOf("Show sign-in"));
   expect(html.match(/Send just one request\./gu)).toHaveLength(1);
+  expect(html).toMatch(/class="board-inline-action"[^>]*data-copy-proof=/);
+  expect(html).toMatch(/class="board-inline-action"[^>]*data-revision="2"/);
   expect(html).toContain('data-revision="2">Fixed in submission 2');
   expect(html).toContain('data-revision="1">See finding in submission 1');
 });
