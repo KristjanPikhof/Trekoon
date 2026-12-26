@@ -61,6 +61,25 @@ export function composerSubmitLabel(draft, person) {
   return draft.mode === "question" ? `Ask ${person}` : "Post comment";
 }
 
+// Older browsers need to measure wrapped lines after edits and when a hidden pane opens.
+export function watchDraftSize(editor) {
+  if (globalThis.CSS?.supports?.("field-sizing: content") || !globalThis.ResizeObserver) return;
+  let width, text;
+  function fit() {
+    const nextWidth = editor.clientWidth;
+    if (!nextWidth || (width === nextWidth && text === editor.value)) return;
+    width = nextWidth;
+    text = editor.value;
+    const top = editor.scrollTop;
+    editor.style.height = "auto";
+    editor.style.height = editor.scrollHeight + "px";
+    editor.scrollTop = top;
+  }
+  const observer = new ResizeObserver(fit);
+  observer.observe(editor.closest(".thread-panel"));
+  return { fit, disconnect: () => observer.disconnect() };
+}
+
 export function createConversationThread({ api, model }) {
   let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
   let scope = null;
@@ -72,6 +91,7 @@ export function createConversationThread({ api, model }) {
   let query = "";
   let newestSelector = "";
   let positionObserver;
+  let draftSize;
   let lastConnection = "";
   const drafts = new Map();
 
@@ -100,6 +120,7 @@ export function createConversationThread({ api, model }) {
     send.disabled = draft.sending || !draft.text.trim();
     feedback.textContent = draft.feedback;
     form.hidden = scope.epic.progress?.phase === "completed";
+    draftSize?.fit();
   }
 
   function paintFeed() {
@@ -256,6 +277,7 @@ export function createConversationThread({ api, model }) {
       feed = host.querySelector(".thread-feed");
       form = host.querySelector("form");
       editor = form.querySelector("textarea");
+      draftSize = watchDraftSize(editor);
       latest = host.querySelector("[data-thread-latest]");
       announcement = host.querySelector("[data-thread-announcement]");
       loadStatus = host.querySelector(".thread-load");
@@ -335,6 +357,7 @@ export function createConversationThread({ api, model }) {
     },
     unmount() {
       ++request;
+      draftSize?.disconnect();
       positionObserver?.disconnect();
       window.removeEventListener("online", updateConnection);
       window.removeEventListener("offline", updateConnection);

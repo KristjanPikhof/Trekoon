@@ -2,7 +2,7 @@ import { stateToHash } from "../state/url.js";
 import { ideaChanges, IDEA_STATUSES, textareaValue } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { renderIdeaComments } from "./ConversationFeed.js";
-import { composerSubmitLabel, readDraft, saveDraft } from "./ConversationThread.js";
+import { composerSubmitLabel, readDraft, saveDraft, watchDraftSize } from "./ConversationThread.js";
 import { detailToolbar, showDetailPane, updateDetailToolbar } from "./DetailToolbar.js";
 import { frameIcon } from "./FrameIcon.js";
 import { detailRow, taskBadge, workBrief } from "./Inspector.js";
@@ -139,7 +139,7 @@ export function sendIdeaComment(actions, id, draft) {
 export function createIdeaModal(actions) {
   const drafts = new Map();
   const details = createSimpleComponent(renderIdeaDetails);
-  let host, form, composer, feed, draft, idea, thread, followLatest;
+  let host, form, composer, feed, draft, idea, thread, followLatest, draftSize;
   const find = selector => host.querySelector(selector);
 
   function paintEditor() {
@@ -184,6 +184,7 @@ export function createIdeaModal(actions) {
     send.disabled = !open || draft.sending || !draft.text.trim();
     send.textContent = composerSubmitLabel(draft);
     find(".thread-feedback").textContent = open ? draft.feedback : READ_ONLY;
+    draftSize?.fit();
   }
 
   function scrollToLatest() {
@@ -200,8 +201,9 @@ export function createIdeaModal(actions) {
       if (idea && next?.id !== idea.id) {
         if (!draft.edit && !draft.text && !draft.sending) drafts.delete(draft.key);
         details.unmount();
+        draftSize?.disconnect();
         host.replaceChildren();
-        idea = thread = draft = form = composer = feed = null;
+        idea = thread = draft = form = composer = feed = draftSize = null;
       }
       if (!next) return;
       if (next.id !== idea?.id) {
@@ -209,6 +211,7 @@ export function createIdeaModal(actions) {
         details.mount(find("[data-idea-details]"));
         form = find('[data-idea-form="edit"]');
         composer = find('[data-idea-form="comment"]');
+        draftSize = watchDraftSize(composer.elements.comment);
         feed = find(".thread-feed");
         followLatest = true;
         draft = readIdeaDraft(snapshot.repositoryId, next.id, drafts);

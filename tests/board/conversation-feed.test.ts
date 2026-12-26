@@ -47,6 +47,17 @@ test("drafts and retries are scoped by repository, epic and task across reloads"
   expect(threadKey({ ...first, task })).not.toBe(threadKey({ ...other, task }));
 });
 
+test("idea, task and epic drafts share the same growing field and half-pane limit", async () => {
+  const css = await Bun.file(new URL("../../src/board/assets/styles/conversation.css", import.meta.url)).text();
+  const form = css.match(/^\.thread-compose \{([^}]+)\}/m)?.[1];
+  const field = css.match(/^\.reader-shell \.thread-compose textarea \{([^}]+)\}/m)?.[1];
+  expect(form).toContain("flex-direction: column");
+  expect(form).toContain("max-height: max(50%,");
+  expect(field).toContain("field-sizing: content");
+  expect(field).toContain("overflow-y: auto");
+  expect(field).toContain("resize: none");
+});
+
 test("the composer names the action and recipient and preserves delivery and retry feedback", () => {
   expect(composerSubmitLabel({ mode: "comment" }, null)).toBe("Post comment");
   expect(composerSubmitLabel({ mode: "question" }, "Leo")).toBe("Ask Leo");

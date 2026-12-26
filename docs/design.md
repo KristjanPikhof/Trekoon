@@ -39,6 +39,14 @@ The shared size and theme colors live in [board.css](../src/board/assets/styles/
 padding and touch targets. Change the shared rules when the same adjustment
 applies across views. Use the existing theme colors for hover, focus and errors.
 
+## Comment boxes
+
+Use the shared `.thread-compose` styles in [conversation.css](../src/board/assets/styles/conversation.css)
+for Ideas, tasks and epic Activity. Start with two lines. As text wraps or
+the writer presses Enter, grow upward one line at a time. Keep **Post comment**
+in place. Once the box fills half the discussion pane, scroll the text inside
+it. On short screens, allow extra room for the posting controls.
+
 ## Checking a change
 
 - Compare the control with its peers in light and dark themes. Check hover, keyboard focus, disabled and success states where applicable.
