@@ -82,19 +82,21 @@ export function ideaEdit({ id, revision, title, description, maskedFields = [] }
   return { original, title: textareaValue(title), description: textareaValue(description), ...changes };
 }
 
+// Comment drafts survive a reload like epic conversations. Edits stay in memory.
 export function readIdeaDraft(repositoryId, id, drafts) {
   const key = "trekoon-idea:" + JSON.stringify([repositoryId, id]);
   if (drafts?.has(key)) return drafts.get(key);
-  const draft = { key, ...readDraft(key) };
-  const { edit } = draft;
-  // A reload cannot resume a request. Restore the editor at the revision it
-  // started from, so intervening changes still require explicit review.
-  const original = edit?.original;
-  draft.edit = original?.id === id && Number.isSafeInteger(original.revision) &&
-    Array.isArray(original.maskedFields) && [original.title, original.description, edit.title, edit.description].every(v => typeof v === "string")
-    ? { original, title: edit.title, description: edit.description } : null;
+  const draft = { key, ...readDraft(key), edit: null };
   drafts?.set(key, draft);
   return draft;
+}
+
+// Comments advance the revision too. Follow it while the editable text is unchanged.
+export function followCommentRevision(edit, thread) {
+  if (!edit || edit.saving || thread.revision <= edit.original.revision) return false;
+  if (thread.title !== edit.original.title || thread.description !== edit.original.description) return false;
+  edit.original = { ...edit.original, revision: thread.revision };
+  return true;
 }
 
 const READ_ONLY = "This idea is read-only. You can still copy your draft.";
@@ -227,6 +229,7 @@ export function createIdeaModal(actions) {
         }
         if (feed.clientHeight) followLatest = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 4;
         thread = state.ideaThread;
+        followCommentRevision(draft.edit, thread);
         feed.innerHTML = renderIdeaComments(thread.comments);
         for (const count of host.querySelectorAll(".thread-count")) count.textContent = thread.comments.length;
       }
@@ -246,13 +249,11 @@ export function createIdeaModal(actions) {
     edit() {
       if (!thread || thread.revision !== idea.revision || idea.status !== "open") return;
       draft.edit = ideaEdit(thread, draft.edit);
-      saveDraft(draft.key, draft);
       paintEditor();
       (form.querySelector("textarea:not([readonly])") || form.elements.title).focus();
     },
     cancel() {
       draft.edit = null;
-      saveDraft(draft.key, draft);
       paintEditor();
       const edit = find("[data-edit-idea]");
       (idea.status === "open" && !edit.disabled ? edit : find("[data-overlay-initial-focus]")).focus();
@@ -266,7 +267,6 @@ export function createIdeaModal(actions) {
         paintComposer();
       } else {
         draft.edit[field.name] = field.value;
-        saveDraft(draft.key, draft);
         paintEditor();
       }
     },
@@ -290,7 +290,6 @@ export function createIdeaModal(actions) {
           // A retry from the board notice may finish after the user kept typing.
           if (current.edit === edit && edit.title === title && edit.description === description) {
             current.edit = null;
-            saveDraft(current.key, current);
           }
         },
         onError() { edit.saving = false; },

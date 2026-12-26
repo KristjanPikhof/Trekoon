@@ -17,16 +17,16 @@ export function readDraft(key) {
   const mode = saved?.mode === "question" ? "question" : "comment";
   const attempt = saved?.attempt?.post?.text === text.trim() && saved.attempt.post.kind === mode ? saved.attempt : null;
   return {
-    text, mode, attempt, edit: saved?.edit,
+    text, mode, attempt,
     feedback: attempt ? "Delivery unconfirmed. Retry to check or send this message." : "",
     sending: false,
   };
 }
 
-export function saveDraft(key, { text, mode, attempt, edit }) {
+export function saveDraft(key, { text, mode, attempt }) {
   try {
-    if (!text && mode === "comment" && !attempt && !edit) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, JSON.stringify({ text, mode, attempt, edit }));
+    if (!text && mode === "comment" && !attempt) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify({ text, mode, attempt }));
   } catch { /* The in-memory draft remains available. */ }
 }
 
