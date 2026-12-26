@@ -2,6 +2,8 @@
 
 Trekoon uses one repo DB: `<sharedStorageRoot>/.trekoon/trekoon.db`; linked worktrees share it. `git checkout`/`switch` won't roll back tracker state. Sync imports cross-branch events before merge; same-branch no-ops. Never copy/commit DB.
 
+[Ideas](ideas.md), comments and task links are already shared. A pull skips their recorded event IDs. It quarantines unrecognized idea events as invalid `__apply__` conflicts. Replaying a rejected event does not create another conflict. Check the original discussion with `trekoon --toon idea show <idea-id>`.
+
 ## Before Merge
 
 ```bash

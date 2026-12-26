@@ -12,6 +12,24 @@ trekoon skills install
 
 After upgrading the CLI, run `trekoon skills update` to refresh the installed instructions. For editor-specific setup, see the [agent guide](ai-agents.md#install-the-skill).
 
+## Save an idea for later
+
+Run `trekoon board open`, choose **Ideas**, type a title and press Enter or **Add idea**. You can do this before you have an epic. Open the row to **Edit details** or **Post comment**. On a phone, switch between **Details** and **Comments**. In agent chat, try `/trekoon create idea Remember board filters` or ask the agent to save what you discussed as an idea.
+
+To do the same in a terminal, replace `<idea-id>` with the ID from the first command:
+
+```sh
+trekoon idea create "Remember board filters"
+trekoon idea comment <idea-id> --text "Save filters per repository."
+trekoon idea show <idea-id>
+```
+
+For one idea, send `/trekoon plan idea <idea-id>` in chat or choose **Copy epic prompt** inside the idea. To combine several ideas, check their rows in **Open** and choose **Copy epic prompt** below the list. The count includes selections hidden by search. If an idea leaves **Open**, the board drops it from the selection and tells you.
+
+Paste the prompt into agent chat in the same repository. It contains the selected IDs, titles and instructions. The agent reads the latest comments, asks about conflicting decisions and saves one epic. It returns the epic ID and stops.
+
+Copying and previewing leave the ideas open. Saving the plan moves them to **Planned** with links to their tasks. Archive an open idea to set it aside. Planned and archived ideas are read-only. You can still [read their discussions](commands.md#ideas).
+
 ## Plan a feature in chat
 
 ```text
@@ -63,6 +81,8 @@ The board runs on `127.0.0.1` using assets from the installed CLI. All linked wo
 ## Run the same workflow from a terminal
 
 Copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. Create the directory first with `mkdir -p .trekoon/plans`. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
+
+If you're planning saved ideas, include their [IDs, revisions and task keys](commands.md#plan-selected-ideas) in the file. Check the selection and resolve all holds before saving.
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run

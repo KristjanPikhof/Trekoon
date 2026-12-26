@@ -96,6 +96,42 @@ describe("cli shell dispatch", (): void => {
     expect(data.text).toContain(`Version: ${CLI_VERSION}`);
   });
 
+  test("advertises idea actions and routes both forms of idea help without creating storage", async () => {
+    const cwd = createWorkspace();
+    const root = await executeShell(parseInvocation(["--help"]), cwd);
+    expect(root.human).toContain("  idea ");
+    const help = await executeShell(parseInvocation(["idea", "--help"]), cwd);
+    expect(help).toEqual(await executeShell(parseInvocation(["help", "idea"]), cwd));
+    expect(help.data).toMatchObject({ topic: "idea", text: help.human });
+    for (const action of ["create", "list", "show", "edit", "comment", "archive"]) {
+      expect(help.human).toContain(`trekoon idea ${action}`);
+    }
+    expect(help.human).toContain("--request-id");
+    expect(help.human).toContain("--clear-description");
+    expect(help.human).toContain("--status open|planned|archived");
+    const invalid = await executeShell(parseInvocation(["idea", "plan"]), cwd);
+    expect(invalid.error?.code).toBe("invalid_subcommand");
+    expect(invalid.human).toBe(help.human.split("\n")[0]!);
+    expect(existsSync(join(cwd, ".trekoon"))).toBeFalse();
+  });
+
+  test("quickstart separates idea chat requests from terminal examples and links to import help", async () => {
+    const cwd = createWorkspace();
+    const result = await executeShell(parseInvocation(["quickstart"]), cwd);
+    expect(result.human).toContain("/trekoon create idea");
+    expect(result.human).toContain("/trekoon plan idea");
+    expect(result.human).toContain("Copy epic prompt");
+    const { machineExamples, powerUserCommands } = result.data as { machineExamples: string[]; powerUserCommands: string[] };
+    for (const action of ["create", "list", "comment", "show"]) {
+      const example = machineExamples.find(line => line.startsWith(`trekoon --toon idea ${action}`));
+      expect(example).toBeDefined();
+      expect(result.human).toContain(example!);
+      expect(powerUserCommands).toContain(example!);
+    }
+    const help = await executeShell(parseInvocation(["epic", "--help"]), cwd);
+    for (const field of ["selectedIds", "sources", "ideaId", "revision", "taskKeys"]) expect(help.human).toContain(field);
+  });
+
   test("reports package version for --version", async (): Promise<void> => {
     const workspace = createWorkspace();
     const parsed = parseInvocation(["--version"], { stdoutIsTTY: false });

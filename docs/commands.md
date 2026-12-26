@@ -9,6 +9,7 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon board <open>`
 - `trekoon help [command]`
 - `trekoon quickstart`
+- `trekoon idea <create|list|show|edit|comment|archive>` (see [Ideas](#ideas))
 - `trekoon epic <create|list|show|search|waves|export|reply>`
 - `trekoon --toon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
 - `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
@@ -46,13 +47,55 @@ Trekoon uses long-form flags for commands and subcommands. Root help and version
 also accept `-h` and `-v`. Use canonical long option names such as
 `--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
 
+## Ideas
+
+Save ideas in **Ideas** on the board, in chat with `/trekoon create idea <title>`, or in a terminal with `trekoon idea create`. A title is enough. Ideas belong to the repository. They do not affect task readiness, assignments, progress or epic counts.
+
+| Terminal command | Result |
+| --- | --- |
+| `trekoon idea create "Remember board filters"` | Returns an open idea. Use `--title` in place of the positional title and `--description <text>` for optional notes. |
+| `trekoon idea list` | Open ideas, newest first. Use `--status open`, `--status planned` or `--status archived` for a specific list. |
+| `trekoon idea show <idea-id>` | Title, notes, all comments in order, current revision and any links to an epic and tasks. |
+| `trekoon idea comment <idea-id> --text "Save filters per repository."` | Appends a comment to the discussion, just like commenting on the board. |
+| `trekoon idea edit <idea-id> --title "Restore board filters" --revision <n>` | Changes the title, `--description <text>` or both. |
+| `trekoon idea edit <idea-id> --clear-description --revision <n>` | Removes the description and keeps the discussion. You can also change the title. Omit `--description` when clearing. |
+| `trekoon idea archive <idea-id> --revision <n>` | Sets aside an open idea and keeps its discussion. |
+
+With `--json` or `--toon`, read `data.idea.id` after create and `data.comment.id` after a comment. Changes and comments advance the discussion revision. Use the latest `data.idea.revision` from `show` for the optional `--revision` check on edit or archive. For a create or comment that a script may repeat, pass the same `--request-id <key>` on each attempt. Reuse it only for identical input. See [idea responses](machine-contracts.md#ideas).
+
+Planned and archived ideas are read-only. With `TREKOON_ROLE_FILE` set, only `idea list` and `idea show` are allowed for ideas. Scoped roles cannot run `epic create`, even with `--dry-run`.
+
+### Ideas on the board
+
+Choose **Add idea** to save a title to **Open**. Search matches the title, ID or description preview. Open a row to read the full discussion. **Previous idea** and **Next idea** follow the filtered list. The URL keeps the current idea, status and search. Checkboxes clear when you leave Ideas or reload.
+
+**Comments** keeps a draft for this repository and idea in the tab's session storage when available. **Edit details** keeps its draft while the board is open. New comments don't interrupt an edit. If someone changes the title or description, compare your draft with the latest details. Choose **Use latest revision** to keep your changes, then **Save changes**. If the idea closes, you can still copy your draft. The board keeps fields with hidden text read-only. Use the CLI to replace or clear an entire field only when you intend to discard its previous contents.
+
+### Plan selected ideas
+
+Choose **Copy epic prompt** inside an open idea for that idea alone. For a group, check rows and use **Copy epic prompt** below the list. The count includes ideas hidden by a filter. If a selected idea is archived or planned, the board removes it from the selection and tells you. **Clear** drops the selection.
+
+Paste the prompt into agent chat in the same repository. It includes IDs, titles and planning instructions. The agent reads the latest discussions, including comments posted after you copied it. Selection, copying and preview leave the ideas open.
+
+For a terminal import, run `trekoon --toon idea show <idea-id>` for each selection and resolve conflicting decisions. Add `ideas` beside `pilot` in the [plan file](#epic-create). For a single idea, merge this field into the `ui` example, replacing `A` and `1` with its ID and revision:
+
+```json
+{"ideas":{"selectedIds":["A"],"sources":[{"ideaId":"A","revision":1,"taskKeys":["ui"]}]}}
+```
+
+Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/ideas.md) can share a task, and one idea can cover several tasks.
+
+Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. Import the unchanged file. On `precondition_failed`, reread the discussions, account for changes and repeat the preview. If an idea is missing, archived or already planned, the whole import fails. Check existing links before retrying. A successful import saves one epic, marks the selected ideas planned and keeps their discussions. Compare the fingerprints and check `data.ideas.sources[].taskIds` in the result or `epic show`. Execution is a separate step.
+
 ## Pilot
 
 ### Upgrading from 9.1.0
 
-Pair the **10.2.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.2.0 for every writer, run `trekoon skills update` and check `trekoon --version`. Opening the tracker for normal work applies migration 16, which blocks 9.1.0 writers.
+Pair the **10.3.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.3.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
 
-If you used either release candidate, update every writer even though the migration number stays at 16. Switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
+Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17. See [rollback limits](#migrate-rollback).
+
+If you used either release candidate, switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
 
 Use `pilot resume` with the saved role. A pending text-only review still needs an explicit verdict on that submission. Historical closures keep their original proof. Reopened work must satisfy current checks. Older epics remain readable.
 
@@ -147,7 +190,7 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
+The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit `ideas` and keep every task linked to a planned idea. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
 
 ## Board commands
 
@@ -256,8 +299,13 @@ for the fields available to clients.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/snapshot` | Full board state (epics, tasks, subtasks, deps, counts) |
+| `GET` | `/api/snapshot` | Repository ID, idea summaries, epics, tasks, subtasks, dependencies and counts |
 | `GET` | `/api/snapshot/stream` | Server-sent events stream of `snapshot` and `snapshotDelta` events for live updates |
+| `GET` | `/api/ideas` | Read summaries across all statuses |
+| `POST` | `/api/ideas` | Save a `title` and optional `description` |
+| `GET` | `/api/ideas/{id}` | Read the description, comments, revision and any links |
+| `PATCH` | `/api/ideas/{id}` | Send changed `title` or `description` fields, or just `{"status":"archived"}`. Use the idea revision in `If-Match`. |
+| `POST` | `/api/ideas/{id}/comments` | Append a comment with `text` |
 | `GET` | `/api/epics/{id}/conversation` | Read board-visible messages and recorded status changes |
 | `POST` | `/api/epics/{id}/conversation` | Add a comment or ask a question about the epic or one of its tasks |
 | `GET` | `/api/epics/{id}/tasks/{taskId}/reviews` | Read submitted revisions, criteria, evidence and decisions for a reviewed task |
@@ -272,7 +320,11 @@ for the fields available to clients.
 | `POST` | `/api/dependencies` | Add dependency edge (sourceId, dependsOnId) |
 | `DELETE` | `/api/dependencies?sourceId=...&dependsOnId=...` | Remove dependency |
 
-To post, send `kind` (either `comment` or `question`), `text`, and an
+After loading the snapshot, send its `repositoryId` as `x-trekoon-repository-id` on subsequent requests. A mismatch returns `409 repository_mismatch` before a write. Reopen the original repository's board.
+
+Both idea POST routes require a unique key in the `x-trekoon-idempotency-key` header or the `clientRequestId` body field. Keep it for retries of that request. See [board idea responses](machine-contracts.md#ideas-on-the-board).
+
+To post to an epic conversation, send `kind` (either `comment` or `question`), `text`, and an
 optional `taskId`. Use the same `x-trekoon-idempotency-key` when retrying
 a post. For a question, send the displayed `expectedRecipient`, for
 example `{"kind":"owner","name":"Mira"}`. If the owner changes before the
@@ -346,7 +398,7 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Incomplete plans can be saved with holds. Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
+Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Plans with holds can be saved only if they have no [idea sources](#plan-selected-ideas). Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
 
 Compare `data.fingerprint` from the full preview and short confirmation. Inspect the saved epic before execution on mismatch. Omit `--summary` to keep the full import reply.
 
@@ -561,11 +613,11 @@ Reports `currentVersion`, `latestVersion`, and pending migration count.
 trekoon --toon migrate rollback [--to-version <n>]
 ```
 
-Rolls back schema migrations one version (default) or down to `--to-version`.
-Migrations 0004, 0005, and 0006 are irreversible (ALTER TABLE plus dependency
-data cleanup). Rolling back below those versions errors with code
-`migration_down_unsupported`. Take a backup first; restore by copying the
-backup over `.trekoon/trekoon.db`.
+Rolls back one version by default or down to `--to-version`. [Back up first](#migrate-backup). If a step would remove protected data or its safeguards, the entire rollback fails with `migration_down_unsupported`.
+
+- Migration 18 requires that no reviewed plan has idea sources. Migration 17 requires an empty Ideas list across all statuses, including archived ideas.
+- Migrations 14 and 16 require no reviewed epics. Migration 15 requires no epic conversation messages.
+- Migrations 4, 5 and 6 are irreversible. For recovery, follow the [backup restoration instructions](#upgrading-from-910).
 
 ### `migrate backup`
 

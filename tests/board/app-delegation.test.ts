@@ -13,6 +13,18 @@ import { createStore } from "../../src/board/assets/state/store.js";
 
 const originalWindow = globalThis.window;
 
+function delegate(actions: object) {
+  const listeners = new Map<string, EventListener>();
+  const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
+  globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
+  createDelegation(root, actions);
+  return (event: string, target: object) => {
+    const preventDefault = mock();
+    listeners.get(event)!({ target, preventDefault } as unknown as Event);
+    return preventDefault;
+  };
+}
+
 afterEach(() => {
   if (originalWindow === undefined) {
     Reflect.deleteProperty(globalThis, "window");
@@ -23,6 +35,65 @@ afterEach(() => {
 });
 
 describe("board app delegated action wiring", () => {
+  test("Ideas routes row activation and selection independently, including while another write is queued", () => {
+    const actions = {
+      isMutating: () => true, openIdea: mock(), selectIdea: mock(), submitIdea: mock(), showIdeas: mock(),
+      copyIdeaPrompt: mock(), clearIdeaSelection: mock(),
+    };
+    const dispatch = delegate(actions);
+    const emit = (event: string, selector: string, dataset: object) => {
+      const target = { closest: (key: string) => key === selector ? target : null, dataset, checked: true };
+      dispatch(event, target);
+      return target;
+    };
+    emit("click", "[data-nav]", { nav: "ideas" });
+    expect(actions.showIdeas).toHaveBeenCalledTimes(1);
+    emit("change", "[data-select-idea]", { selectIdea: "a" });
+    expect(actions.openIdea).not.toHaveBeenCalled();
+    expect(actions.selectIdea).toHaveBeenCalledWith("a", true);
+    const button = emit("click", "[data-open-idea]", { openIdea: "b" });
+    expect(actions.openIdea).toHaveBeenCalledWith("b", button);
+    const prompt = emit("click", "[data-copy-idea-prompt]", { copyIdeaPrompt: "detail" });
+    emit("click", "[data-clear-idea-selection]", {});
+    expect(actions.copyIdeaPrompt).toHaveBeenCalledTimes(1);
+    expect(actions.copyIdeaPrompt).toHaveBeenCalledWith(prompt);
+    expect(actions.clearIdeaSelection).toHaveBeenCalledTimes(1);
+    expect(actions.openIdea).toHaveBeenCalledTimes(1);
+    expect(actions.selectIdea).toHaveBeenCalledTimes(1);
+    emit("submit", "[data-create-idea]", {});
+    expect(actions.submitIdea).toHaveBeenCalledTimes(1);
+  });
+
+  test("idea dialog panes, mutations and dismissal use delegation without invoking task actions", () => {
+    const ideaModal = { pane: mock(), input: mock(), submit: mock(), edit: mock(), cancel: mock() };
+    const actions = { ideaModal, closeIdea: mock(), archiveIdea: mock(), refreshIdea: mock(), isMutating: () => true };
+    const emit = delegate(actions);
+    const click = (match: string, dataset = {}) => {
+      const button = { dataset, closest: (selector: string) => selector === match ? button : null };
+      emit("click", button);
+      return button;
+    };
+    click("[data-idea-pane]", { ideaPane: "activity" });
+    expect(ideaModal.pane).toHaveBeenCalledWith("activity");
+    for (const ideaForm of ["edit", "comment"]) {
+      const form = { dataset: { ideaForm }, closest: () => null };
+      const field = { form };
+      emit("input", field);
+      expect(ideaModal.input).toHaveBeenLastCalledWith(field);
+      expect(emit("submit", form)).toHaveBeenCalledTimes(1);
+      expect(ideaModal.submit).toHaveBeenLastCalledWith(ideaForm);
+    }
+    const archive = click("[data-archive-idea]");
+    expect(actions.archiveIdea).toHaveBeenCalledWith(archive);
+    click("[data-refresh-idea]");
+    expect(actions.refreshIdea).toHaveBeenCalledTimes(1);
+    const backdrop = { classList: { contains: () => true }, closest: (s: string) => s === "[data-close-idea]" ? backdrop : null };
+    emit("click", { closest: backdrop.closest });
+    expect(actions.closeIdea).not.toHaveBeenCalled();
+    emit("click", backdrop);
+    expect(actions.closeIdea).toHaveBeenCalledTimes(1);
+  });
+
   test("forwards shared workspace actions to delegation", () => {
     const appSource = readFileSync(join(process.cwd(), "src/board/assets/app.js"), "utf8");
 
@@ -37,28 +108,8 @@ describe("board app delegated action wiring", () => {
   });
 
   test("routes confirm dialog buttons before backdrop close handling", () => {
-    const listeners = new Map<string, EventListener>();
-    const root = {
-      addEventListener(type: string, listener: EventListener) {
-        listeners.set(type, listener);
-      },
-      removeEventListener() {},
-    } as unknown as HTMLElement;
-
     const cancelDelete = mock(() => {});
-    globalThis.window = {
-      addEventListener() {},
-      removeEventListener() {},
-    } as unknown as Window & typeof globalThis;
-
-    const actions = {
-      isMutating: () => false,
-      cancelDelete,
-    };
-
-    createDelegation(root, actions);
-    const clickListener = listeners.get("click");
-    expect(clickListener).toBeDefined();
+    const emit = delegate({ isMutating: () => false, cancelDelete });
 
     const backdrop = {
       classList: { contains: (className: string) => className === "board-confirm-backdrop" },
@@ -72,45 +123,26 @@ describe("board app delegated action wiring", () => {
       },
     };
 
-    clickListener?.({ target: cancelButton } as unknown as Event);
+    emit("click", cancelButton);
 
     expect(cancelDelete).toHaveBeenCalledTimes(1);
   });
 
   test("delegated Activity input and Clear search stay in Activity without changing task search", async () => {
-    const listeners = new Map<string, EventListener>();
-    const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
-    globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
     const model = createStore({ epics: [{ id: "e" }], tasks: [], subtasks: [] });
     model.syncState({ screen: "tasks", selectedEpicId: "e", pane: "conversation", search: "draft" });
     const actions = createBoardActions({ model, rerender() {} });
-    createDelegation(root, { updateSearch: actions.updateSearch, clearActivitySearch: actions.clearSearch });
-    listeners.get("input")!({ target: { id: "board-search-input", value: "reopened" } } as unknown as Event);
+    const emit = delegate({ updateSearch: actions.updateSearch, clearActivitySearch: actions.clearSearch });
+    emit("input", { id: "board-search-input", value: "reopened" });
     await new Promise(resolve => setTimeout(resolve, 220));
     expect(model.store).toMatchObject({ pane: "conversation", activitySearch: "reopened", search: "draft" });
-    listeners.get("click")!({ target: { closest: (s: string) => s === "[data-clear-activity-search]" } } as unknown as Event);
+    emit("click", { closest: (s: string) => s === "[data-clear-activity-search]" });
     expect(model.store).toMatchObject({ pane: "conversation", activitySearch: "", search: "draft" });
   });
 
   test("routes the workspace view switch", () => {
-    const listeners = new Map<string, EventListener>();
-    const root = {
-      addEventListener(type: string, listener: EventListener) {
-        listeners.set(type, listener);
-      },
-      removeEventListener() {},
-    } as unknown as HTMLElement;
-
-    globalThis.window = {
-      addEventListener() {},
-      removeEventListener() {},
-    } as unknown as Window & typeof globalThis;
-
     const setView = mock(() => {});
-    createDelegation(root, {
-      isMutating: () => false,
-      setView,
-    });
+    const emit = delegate({ isMutating: () => false, setView });
 
     const rowsButton = {
       dataset: { view: "list" },
@@ -119,7 +151,7 @@ describe("board app delegated action wiring", () => {
       },
     };
 
-    listeners.get("click")?.({ target: rowsButton } as unknown as Event);
+    emit("click", rowsButton);
 
     expect(setView).toHaveBeenCalledWith("list");
   });

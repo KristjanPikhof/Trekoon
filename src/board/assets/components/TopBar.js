@@ -1,4 +1,4 @@
-import { searchContext } from "../state/utils.js";
+import { IDEA_STATUSES, searchContext } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
 import { epicStatus, progressText } from "./EpicsOverview.js";
@@ -10,13 +10,19 @@ const TABS = [
   ["Board", "board", "kanban"],
   ["Activity", "activity", "conversation"],
 ];
+const IDEA_ICONS = { open: "idea", planned: "layers", archived: "archive" };
 
-function render({ theme }) {
+function tabLabel(icon, label) {
+  return `<span class="frame-symbol symbol-${icon}">${frameIcon(icon)}</span>${label}`;
+}
+
+function render({ theme, screen }) {
   const appearance = theme === "dark" ? "light" : "dark";
   return `<a href="#board-runtime-root" class="reader-skip" data-skip-content>Skip to content</a>
     <header class="frame-top">
       <div>
         <button class="frame-brand" data-nav="epics" aria-label="Trekoon, all epics" title="All epics"><span class="frame-logo">T</span><span>Trekoon</span></button>
+        <button class="frame-action" data-nav="ideas" aria-label="Ideas" title="Ideas" ${screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
         <button class="frame-action" data-toggle-sidebar aria-controls="epic-sidebar" aria-label="Toggle epic sidebar"
           aria-keyshortcuts="Shift+Enter" aria-description="Hold or press Shift+Enter to switch sides.">${frameIcon("sidebar")}</button>
       </div>
@@ -29,7 +35,7 @@ function renderTabs(state, rail = false) {
   const current = state.pane === "tools" ? state.view : state.pane;
   return TABS.map(([label, icon, key]) => {
     const action = ["list", "kanban"].includes(key) ? "data-view" : "data-pane";
-    const glyph = rail ? frameIcon(icon) : `<span class="frame-symbol symbol-${icon}">${frameIcon(icon)}</span>${label}`;
+    const glyph = rail ? frameIcon(icon) : tabLabel(icon, label);
     return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}
       ${rail ? `aria-label="Open ${label}" title="${label}"` : ""}>${glyph}</button>`;
   }).join("");
@@ -38,20 +44,24 @@ function renderTabs(state, rail = false) {
 export function createRail() {
   return createSimpleComponent(state => `
     <button data-nav="epics" aria-label="All epics" title="All epics" ${state.screen === "epics" && state.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
+    <button data-nav="ideas" aria-label="Ideas" title="Ideas" ${state.screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
     ${state.screen === "tasks" ? renderTabs(state, true) : ""}
     <hr><button data-pane="archive" aria-label="Archived epics" title="Archived epics" ${state.pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
 }
 
 function renderHeading({ state, workspaceName }) {
   const epic = state.screen === "tasks" && state.selectedEpic;
-  const title = escapeHtml(epic ? epic.title : state.pane === "archive" ? "Archived epics" : "All epics");
+  const ideas = state.screen === "ideas";
+  const title = escapeHtml(epic ? epic.title : ideas ? "Ideas" : state.pane === "archive" ? "Archived epics" : "All epics");
   return `<div class="frame-crumb">
     <button data-nav="epics" class="frame-project" title="All epics">${frameIcon("folder")}<span>${escapeHtml(workspaceName)}</span></button>
     <span class="frame-slash">/</span>
-    <span class="frame-symbol">${frameIcon(epic ? "layers" : "grid")}</span>
+    <span class="frame-symbol">${frameIcon(epic ? "layers" : ideas ? "idea" : "grid")}</span>
     <h1 tabindex="-1" title="${title}">${title}</h1>
     ${epic ? '<div class="frame-progress" role="status" aria-atomic="true"><span class="frame-state"></span><span></span></div>' : ""}
   </div>
+  ${ideas ? `<nav class="frame-tabs" aria-label="Idea status">${Object.entries(IDEA_STATUSES).map(([key, label]) =>
+    `<button data-idea-status="${key}" ${state.ideaStatus === key ? 'aria-current="page"' : ""}>${tabLabel(IDEA_ICONS[key], label)}</button>`).join("")}</nav>` : ""}
   ${epic ? `<nav class="frame-tabs" aria-label="Epic views">${renderTabs(state)}</nav>` : ""}`;
 }
 
@@ -97,7 +107,7 @@ export function createBoardSearch() {
     get focused() { return document.activeElement === input; },
     update(host, state, wasFocused) {
       const { activity, scope, value } = searchContext(state);
-      const label = activity ? "Search activity" : state.screen === "tasks" ? "Search tasks in this epic"
+      const label = state.screen === "ideas" ? "Search ideas" : activity ? "Search activity" : state.screen === "tasks" ? "Search tasks in this epic"
         : state.pane === "archive" ? "Search completed epics" : "Search epics";
       const sameScope = scope === lastScope;
       if (!host) {

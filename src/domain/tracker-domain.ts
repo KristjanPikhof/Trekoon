@@ -32,6 +32,7 @@ import {
   type ValidStatus,
 } from "./types";
 import { conversationActivity } from "./conversation";
+import { listIdeas, type IdeaRecord } from "./ideas";
 import { assertNonEmpty, normalizeOwner } from "./validation";
 import { searchNodes, type SearchResult } from "./search";
 import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
@@ -258,6 +259,11 @@ export class TrackerDomain {
     this.#db = db;
   }
 
+  /** Keep related reads on one SQLite snapshot while another connection writes. */
+  readTransaction<T>(read: () => T): T {
+    return this.#db.transaction(read)();
+  }
+
   repositoryId(): string {
     // Worktrees share this file. Never send its local path to a browser.
     return createHash("sha256").update(this.#db.filename).digest("hex");
@@ -265,6 +271,10 @@ export class TrackerDomain {
 
   conversationActivity(): ReturnType<typeof conversationActivity> {
     return conversationActivity(this.#db);
+  }
+
+  listIdeas(ids?: readonly string[]): IdeaRecord[] {
+    return listIdeas(this.#db, ids ? { ids } : {});
   }
 
   readPilotOverview(epicId: string, includeHistory = false): PilotOverview | null {
@@ -576,6 +586,9 @@ export class TrackerDomain {
     this.#assertInTransaction("deleteTask");
     const normalizedTaskId: string = assertNonEmpty("id", id);
     this.getTaskOrThrow(normalizedTaskId);
+    if (this.#db.query("SELECT 1 FROM idea_tasks WHERE task_id = ? LIMIT 1").get(normalizedTaskId)) {
+      throw new DomainError({ code: "invalid_state", message: "Cannot delete a task linked to a planned idea." });
+    }
 
     const plan = this.planTaskDeletion(normalizedTaskId);
     for (const dependencyIdChunk of chunkValues(

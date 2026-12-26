@@ -2,6 +2,23 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.3.0
+
+### Added
+
+- Save a title in **Ideas**, in agent chat or with `trekoon idea create`. Add comments over time, then ask your agent to plan one or more ideas in a single epic. Each discussion links to the tasks it inspired.
+- Use **Copy epic prompt** on one idea or a selection. If a selected idea leaves **Open**, the board drops it from the selection and says so. Comment drafts survive a reload in the same tab, and new comments don't interrupt an edit.
+- Clear a note with `trekoon idea edit <idea-id> --clear-description`. The title and discussion stay intact.
+
+### Changed
+
+- [Back up the tracker and update all writers](docs/commands.md#upgrading-from-910). Migration 17 stores ideas and discussions. Migration 18 protects the original task links when someone amends a plan with an older CLI.
+
+### Fixed
+
+- The board rejects requests from a tab bound to a different repository. A failed live update can retry on the next refresh.
+- Failed plan imports mask sensitive IDs, keys and local paths in terminal and machine output. Replaying a sync conflict no longer counts it twice.
+
 ## 10.2.0
 
 ### Added

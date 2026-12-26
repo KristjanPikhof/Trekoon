@@ -8,6 +8,7 @@ import { createStore } from "../../src/board/assets/state/store.js";
 import { syncUrlHash } from "../../src/board/assets/state/url.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createBoardScroll } from "../../src/board/assets/runtime/board-scroll.js";
+import { openIdea, plannedIdea } from "../fixtures/ideas";
 
 type StorageShape = {
   getItem: (key: string) => string | null;
@@ -228,6 +229,111 @@ function createMockSearchInput() {
 }
 
 describe("board URL/store integration", () => {
+  test("idea links open a separate dialog entry and Back restores the list, checked rows and prior task", () => {
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    const snapshot = { ...createSnapshot(), ideas: [openIdea, { ...plannedIdea, id: "planned" }] };
+    const model = createStore(snapshot);
+    const actions = createActions(model);
+    const stop = syncUrlHash(model);
+    const restore = (hash: string) => {
+      window.location.hash = hash;
+      browser.emit("popstate");
+    };
+    actions.selectTask("task-1");
+    const task = window.location.hash;
+    actions.showIdeas();
+    actions.selectIdea(openIdea.id, true);
+    actions.updateSearch("filters");
+    actions.setIdeaStatus("planned");
+    const list = window.location.hash;
+    actions.openIdea("planned");
+    const dialog = "#screen=ideas&idea=planned&status=planned&search=filters";
+    expect(browser.calls.at(-1)).toEqual({ mode: "push", url: `/board${dialog}` });
+    expect(model.store).toMatchObject({ ideaModalOpen: true, taskModalOpen: false, selectedTaskId: null });
+    restore(list);
+    expect(model.store).toMatchObject({ ideaModalOpen: false, selectedIdeaId: null, ideaStatus: "planned", search: "filters" });
+    restore(dialog);
+    expect(model.store).toMatchObject({ ideaModalOpen: true, selectedIdeaId: "planned" });
+    actions.closeIdea();
+    expect(window.location.hash).toBe(list);
+    expect(model.store.selectedIdeaIds).toEqual(new Set([openIdea.id]));
+    restore(task);
+    expect(model.store).toMatchObject({ ideaModalOpen: false, taskModalOpen: true, selectedTaskId: "task-1" });
+    restore(`#screen=ideas&idea=${openIdea.id}`);
+    expect(model.store).toMatchObject({ screen: "ideas", ideaModalOpen: true, taskModalOpen: false, selectedIdeaId: openIdea.id });
+    restore("#screen=ideas&idea=planned");
+    expect(window.location.hash).toBe("#screen=ideas&idea=planned&status=planned");
+    restore("#screen=ideas&idea=missing&search=keep");
+    expect(model.store).toMatchObject({ ideaModalOpen: false, notice: { code: "invalid_link" } });
+    expect(window.location.hash).toBe("#screen=ideas&search=keep");
+    stop();
+    window.location.hash = dialog;
+    const reload = createStore(snapshot);
+    const cleanup = syncUrlHash(reload);
+    expect(reload.store).toMatchObject({ screen: "ideas", ideaModalOpen: true, selectedIdeaId: "planned", search: "filters" });
+    cleanup();
+  });
+
+  test("Ideas needs no epic, isolates pending search from All epics and normalizes mixed links", () => {
+    const browser = createMockWindow();
+    globalThis.window = browser.window as unknown as Window & typeof globalThis;
+    const model = createStore({ epics: [], tasks: [] });
+    const actions = createActions(model);
+    const cleanup = syncUrlHash(model);
+    actions.updateSearch("directory");
+    actions.showIdeas();
+    expect(browser.calls.at(-2)?.url).toBe("/board#screen=epics&search=directory");
+    expect(browser.calls.at(-1)).toEqual({ mode: "push", url: "/board#screen=ideas" });
+    expect(model.store).toMatchObject({ screen: "ideas", ideaStatus: "open", search: "", selectedEpicId: null });
+    actions.updateSearch("filter");
+    actions.setPane("archive");
+    expect(model.store).toMatchObject({ screen: "epics", pane: "archive", search: "" });
+    window.location.hash = "#screen=ideas&epic=absent&task=no&status=unknown&pane=archive";
+    browser.emit("popstate");
+    expect(window.location.hash).toBe("#screen=ideas");
+    expect(model.store).toMatchObject({ screen: "ideas", ideaStatus: "open", taskModalOpen: false, notice: null });
+    cleanup();
+  });
+
+  test("Ideas reloads status and query in one history entry; Back restores each epic pane and query", () => {
+    for (const [pane, view] of [["tools", "list"], ["tools", "kanban"], ["conversation", "list"], ["plan", "kanban"]]) {
+      const browser = createMockWindow();
+      globalThis.window = browser.window as unknown as Window & typeof globalThis;
+      globalThis.localStorage = createMockStorage() as Storage;
+      const data = createSnapshot();
+      const model = createStore(data);
+      const actions = createActions(model);
+      const cleanup = syncUrlHash(model);
+      actions.openEpic("epic-2");
+      actions.setView(view);
+      actions.updateSearch("task");
+      actions.setPane(pane);
+      if (pane === "conversation") actions.updateSearch("comment");
+      actions.showIdeas();
+      const previous = browser.calls.at(-2)!.url;
+      expect(browser.calls.at(-1)).toEqual({ mode: "push", url: "/board#screen=ideas" });
+      expect(model.getBoardState()).toMatchObject({ screen: "ideas", selectedEpicId: "epic-2", visibleTasks: [], selectedTaskId: null });
+      actions.updateSearch("notes & draft");
+      actions.setIdeaStatus("planned");
+      actions.setIdeaStatus("archived");
+      expect(browser.calls.slice(-3).map(call => call.mode)).toEqual(["replace", "replace", "replace"]);
+      expect(window.location.hash).toBe("#screen=ideas&status=archived&search=notes+%26+draft");
+      cleanup();
+      const reload = createStore(data);
+      const nav = createActions(reload);
+      const stop = syncUrlHash(reload, { beforeRestore: nav.cancelPendingSearch });
+      expect(reload.store).toMatchObject({ screen: "ideas", ideaStatus: "archived", search: "notes & draft" });
+      nav.updateSearch("stale");
+      window.location.hash = previous.slice(previous.indexOf("#"));
+      browser.emit("popstate");
+      nav.flushSearch();
+      expect(reload.store).toMatchObject({ screen: "tasks", selectedEpicId: "epic-2", pane, view, search: "task",
+        selectedTaskId: null, activitySearch: pane === "conversation" ? "comment" : "" });
+      stop();
+    }
+  });
+
   test("flushing search before navigation persists and renders only the destination", () => {
     const model = createStore(createSnapshot());
     let renders = 0;

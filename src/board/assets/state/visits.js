@@ -35,7 +35,7 @@ export function createVisits(saved) {
   }
 
   function update(state, next) {
-    if (current === next && previousSnapshot === state.snapshot) return;
+    if (current === next && previousSnapshot?.tasks === state.snapshot.tasks) return;
     if (current && current !== next) {
       const visit = visits.get(current);
       const progress = previousSnapshot.epics.find(item => item.id === current)?.progress;

@@ -26,6 +26,9 @@ export interface BoardEventBus {
 
 export function createBoardEventBus(): BoardEventBus {
   const listeners = new Set<BoardEventListener>();
+  // A retry or WAL tick can echo several board writes, even after the last
+  // in-process delta has changed. Each idea revision covers its whole thread.
+  const ideaRevisions = new Map<string, number>();
   let nextId = 1;
   let closed = false;
   let lastInProcessWriteAt = 0;
@@ -33,13 +36,26 @@ export function createBoardEventBus(): BoardEventBus {
 
   return {
     publishSnapshotDelta(snapshotDelta: Record<string, unknown>): BoardDeltaEvent {
+      const ideas = snapshotDelta.ideas;
+      let duplicate = false;
+      if (!closed && Array.isArray(ideas) && ideas.length) {
+        const changed = ideas.filter(({ id, revision }) => {
+          if (revision <= (ideaRevisions.get(id) ?? 0)) return false;
+          ideaRevisions.set(id, revision);
+          return true;
+        });
+        if (changed.length !== ideas.length) {
+          snapshotDelta = { ...snapshotDelta, ideas: changed };
+          duplicate = !Object.values(snapshotDelta).some(value => Array.isArray(value) && value.length);
+        }
+      }
       const event: BoardDeltaEvent = {
         type: "snapshotDelta",
         id: nextId++,
         snapshotDelta,
       };
 
-      if (closed) {
+      if (closed || duplicate) {
         return event;
       }
 
@@ -80,6 +96,7 @@ export function createBoardEventBus(): BoardEventBus {
     close(): void {
       closed = true;
       listeners.clear();
+      ideaRevisions.clear();
     },
   };
 }

@@ -15,6 +15,15 @@ export function publicBoardText(text: string): string {
     .replace(LOCAL_FILE, "[local file]");
 }
 
+/** Redact a JSON view before formatting it for human or machine output. */
+export function publicBoardData<T>(data: T): T {
+  return JSON.parse(JSON.stringify(data, function (key, value: unknown) {
+    // Readiness maps use caller-supplied task keys. Omit private names to avoid collisions.
+    if (publicBoardText(key) !== key) return undefined;
+    return publicBoardField.call(this, key, value);
+  }));
+}
+
 // The replacer visits each criterion again by ID, which can itself be "checks", "evidence" or "proof".
 const criterionMaps = new WeakSet<object>();
 

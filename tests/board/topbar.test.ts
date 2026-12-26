@@ -15,6 +15,7 @@ describe("board navigation and scoped search", () => {
     const container = { innerHTML: "" };
     createTopBar().mount(container).update({ theme: "light", workspaceName: "Editorial" });
     expect(container.innerHTML).toContain('data-nav="epics"');
+    expect(container.innerHTML).toContain('data-nav="ideas"');
     expect(container.innerHTML).toContain('data-action="toggle-theme"');
     expect(container.innerHTML).toContain("data-skip-content");
     expect(container.innerHTML).not.toContain("board-search-input");
@@ -58,6 +59,12 @@ describe("board navigation and scoped search", () => {
     search.update(next, { screen: "epics", pane: "archive", search: "" }, false);
     expect(input.value).toBe("");
     expect(caption.textContent).toBe("Search completed epics");
+    search.update(next, { screen: "ideas", search: "" }, false);
+    expect(caption.textContent).toBe("Search ideas");
+    input.value = "pending";
+    search.update(next, { screen: "ideas", search: "", ideaStatus: "planned" }, true);
+    expect(input.value).toBe("pending");
+    expect(doc.activeElement).toBe(input);
   });
 });
 

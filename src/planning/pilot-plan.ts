@@ -1,4 +1,4 @@
-import type { CompactDependencySpec, CompactSubtaskSpec, CompactTaskSpec } from "../domain/types";
+import { type CompactDependencySpec, type CompactSubtaskSpec, type CompactTaskSpec, DomainError } from "../domain/types";
 
 export const proofKinds = ["file", "git", "external", "note"] as const;
 export type ProofKind = typeof proofKinds[number];
@@ -27,7 +27,20 @@ export interface PilotTaskPlan {
   readonly independentReview: boolean;
 }
 
+export interface IdeaSource {
+  readonly ideaId: string;
+  readonly revision: number;
+  readonly taskKeys: readonly string[];
+}
+
+export interface IdeaSelection {
+  readonly selectedIds: readonly string[];
+  readonly sources: readonly IdeaSource[];
+}
+
 export interface PilotPlan {
+  /** Original discussion revisions and task keys, preserved across amendments. */
+  readonly ideas?: IdeaSelection;
   readonly presentBehavior: string;
   readonly outcome: string;
   readonly constraints: readonly string[];
@@ -42,9 +55,39 @@ export interface PilotPlanInput extends Omit<PilotPlan, "tasks"> {
   readonly tasks: Readonly<Record<string, Omit<PilotTaskPlan, "id">>>;
 }
 
+/** Use only the enrolled task map: no subtask, existing UUID or inherited key can be a target. */
+export function resolveIdeaSources(ideas: IdeaSelection, tasks: PilotPlan["tasks"]): (IdeaSource & { taskIds: string[] })[] {
+  const missing = new Set(ideas.selectedIds);
+  if (!missing.size || missing.size !== ideas.selectedIds.length) {
+    throw new DomainError({ code: "invalid_input", message: "Select one or more distinct ideas." });
+  }
+  const sources = ideas.sources.map(source => {
+    const { ideaId } = source;
+    if (!missing.delete(ideaId)) {
+      throw new DomainError({ code: "invalid_input", message: `Duplicate or unselected idea source: ${ideaId}.`, details: { ideaId } });
+    }
+    const taskIds = source.taskKeys.map(key => {
+      if (!Object.hasOwn(tasks, key)) {
+        throw new DomainError({ code: "invalid_input", message: `Unknown task key '${key}' for idea ${ideaId}.`, details: { ideaId, key } });
+      }
+      return tasks[key]!.id;
+    });
+    return { ...source, taskIds };
+  });
+  if (missing.size) {
+    throw new DomainError({ code: "invalid_input", message: `Missing idea sources: ${[...missing].join(", ")}.`, details: { missingIdeaIds: [...missing] } });
+  }
+  return sources;
+}
+
 interface Issue {
   path: string;
   message: string;
+}
+
+// Quote unexpected field names so a pasted path or credential remains a separate value in diagnostics.
+export function planFieldPath(path: string, key: string): string {
+  return /^[\w.-]+$/u.test(key) ? `${path}.${key}` : `${path}['${key}']`;
 }
 
 interface PilotGraph {
@@ -67,7 +110,7 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
     }
     if (keys) {
       for (const key of Object.keys(value)) {
-        if (!keys.includes(key)) issue(path + "." + key, "Unknown field.");
+        if (!keys.includes(key)) issue(planFieldPath(path, key), "Unknown field.");
       }
     }
     return value as Record<string, unknown>;
@@ -116,7 +159,7 @@ export function parsePilotPlan(value: unknown, graph: PilotGraph, issues: Issue[
   const taskKeys = new Set(graph.taskSpecs.map(task => task.tempKey));
   const taskPlans = object(plan.tasks === undefined ? {} : plan.tasks, "$.pilot.tasks", [...taskKeys]);
   const tasks = Object.fromEntries(graph.taskSpecs.map(task => {
-    const path = "$.pilot.tasks." + task.tempKey;
+    const path = planFieldPath("$.pilot.tasks", task.tempKey);
     const spec = object(Object.hasOwn(taskPlans, task.tempKey) ? taskPlans[task.tempKey] : {}, path, ["outcome", "criteria", "independentReview"]);
     if (spec.independentReview !== undefined && typeof spec.independentReview !== "boolean") {
       issue(path + ".independentReview", "Expected a boolean.");

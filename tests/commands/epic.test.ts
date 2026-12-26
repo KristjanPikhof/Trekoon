@@ -248,12 +248,15 @@ describe("epic command", (): void => {
 
   test("create --from-file rejects invalid JSON with invalid_input", async (): Promise<void> => {
     const cwd = createWorkspace();
-    writeFileSync(join(cwd, "plan.json"), "{ not json");
+    writeFileSync(join(cwd, "plan.json"), '{"ideas":{"selectedIds":[syntheticPrivateValue]}}');
 
-    const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json"] });
-    expect(result.ok).toBeFalse();
-    expect(result.error?.code).toBe("invalid_input");
-    expect(result.human).toContain("Invalid JSON");
+    for (const flags of [["--dry-run"], []]) {
+      const result = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", "plan.json", ...flags] });
+      expect(result.ok).toBeFalse();
+      expect(result.error?.code).toBe("invalid_input");
+      expect(result.human).toContain("Invalid JSON");
+      for (const mode of ["human", "json", "toon"] as const) expect(renderResult(result, mode)).not.toContain("syntheticPrivateValue");
+    }
   });
 
   test("create --from-file rejects unknown keys and missing fields", async (): Promise<void> => {

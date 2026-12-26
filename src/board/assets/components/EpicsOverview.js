@@ -81,6 +81,7 @@ function sidebarHTML({ store, workspaceName = "Repository" }) {
       <button data-toggle-sidebar class="frame-action" aria-label="Hide sidebar" title="Hide sidebar">${frameIcon("hide")}</button>
     </div>
     <button data-nav="epics" class="frame-all" ${store.screen === "epics" && store.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("grid")}All epics</button>
+    <button data-nav="ideas" class="frame-all" ${store.screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}Ideas</button>
     ${active.length ? group("active", "Active epics", active) : ""}
     ${planned.length ? group("planned", "Planned", planned) : ""}
     ${group("archived", "Archived", archived)}`;

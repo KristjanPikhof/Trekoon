@@ -1,4 +1,6 @@
 const paths = {
+  plus: "M5 12h14M12 5v14",
+  edit: "M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4",
   sort: "M8 3v18m-5-5 5 5 5-5M16 21V3m-5 5 5-5 5 5",
   filter: "M3 5h18M3 12h12M3 19h6",
   chevron: "m6 9 6 6 6-6",
@@ -20,6 +22,7 @@ const paths = {
   status: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   chat: "M4 3h16v14H9l-5 4z",
   house: "M3 10 12 3l9 7v11h-7v-7h-4v7H3z",
+  idea: "M9 17c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8H9zm1 4h4",
   sidebar: "M3 4h18v16H3zM9 4v16",
   hide: "m11 7-5 5 5 5m7-10-5 5 5 5",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",

@@ -9,6 +9,8 @@
 const DEFAULT_VIEW = "kanban";
 
 function toHistoryState(state) {
+  // The list has one history entry, independent of any previous epic still in memory.
+  if (state.screen === "ideas") return { screen: "ideas", idea: state.selectedIdeaId };
   return {
     task: state.selectedTaskId || null,
     subtask: state.selectedSubtaskId || null,
@@ -27,6 +29,7 @@ function shouldPushHistoryEntry(previousState, nextState) {
   }
 
   return previousState.selectedEpicId !== nextState.selectedEpicId
+    || previousState.idea !== nextState.idea
     || previousState.task !== nextState.task
     || previousState.subtask !== nextState.subtask
     || previousState.revision !== nextState.revision
@@ -50,6 +53,14 @@ function shouldPushHistoryEntry(previousState, nextState) {
  */
 export function stateToHash(state) {
   const params = new URLSearchParams();
+
+  if (state.screen === "ideas") {
+    params.set("screen", "ideas");
+    if (state.ideaModalOpen && state.selectedIdeaId) params.set("idea", state.selectedIdeaId);
+    if (state.ideaStatus && state.ideaStatus !== "open") params.set("status", state.ideaStatus);
+    if (state.search?.trim()) params.set("search", state.search);
+    return params.toString();
+  }
 
   if (state.selectedEpicId) {
     params.set("epic", state.selectedEpicId);
@@ -95,6 +106,14 @@ export function hashToState(hash) {
   const subtaskId = params.get("subtask") || null;
   const screenParam = params.get("screen");
   const search = params.get("search") || "";
+  const ideaId = params.get("idea") || null;
+  if (screenParam === "ideas") {
+    return {
+      screen: "ideas", ideaStatus: params.get("status") || "open", search,
+      selectedTaskId: null, selectedSubtaskId: null, focusTaskId: null, selectedRevision: null,
+      selectedIdeaId: ideaId, ideaModalOpen: Boolean(ideaId),
+    };
+  }
   const view = params.get("view") || DEFAULT_VIEW;
   const focusTaskId = params.get("focus") || null;
   const requestedPane = params.get("pane");
@@ -172,6 +191,9 @@ export function syncUrlHash(store, options = {}) {
     beforeRestore?.();
     isApplyingLocation = true;
     const urlState = hashToState(window.location.hash);
+    if (urlState.selectedIdeaId && urlState.ideaStatus === "open") {
+      urlState.ideaStatus = store.getIdeaById?.(urlState.selectedIdeaId)?.status || "open";
+    }
     const restoredState = store.syncState(urlState);
     store.persist();
     const restoredHash = stateToHash({ ...store.store, ...restoredState });

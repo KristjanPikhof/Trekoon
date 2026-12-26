@@ -1,11 +1,12 @@
 import { type Database } from "bun:sqlite";
 
-import type { PilotPlan, PilotPlanInput } from "../planning/pilot-plan";
+import { pilotReadiness, resolveIdeaSources, type PilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
 import { withPilotWrite } from "../storage/pilot-guards";
 import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
+import { linkIdeasToEpic } from "./ideas";
 import { ENTITY_OPERATIONS } from "./mutation-operations";
 import { TrackerDomain, validateStatusTransition } from "./tracker-domain";
 import {
@@ -218,52 +219,63 @@ export class MutationService {
     return this.createEpicGraph({ ...input, taskSpecs: [], subtaskSpecs: [], dependencySpecs: [] }).epic;
   }
 
-  #writeEpicGraph(input: EpicGraphInput, write: () => CreatedEpicGraph): CreatedEpicGraph {
-    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
-      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
-    }
-    return this.#writeTransaction(() => input.pilot ? withPilotWrite(this.#db, write) : write());
-  }
-
   createEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
-    return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
-      const createdGraph = this.#createEpicGraphInCurrentTransaction(input);
-      const { epic, tasks, subtasks, dependencies } = createdGraph;
-
-      this.#emitEpicCreated(epic);
-
-      for (const task of tasks) {
-        this.#emitTaskCreated(task);
-      }
-
-      for (const subtask of subtasks) {
-        this.#emitSubtaskCreated(subtask);
-      }
-
-      for (const dependency of dependencies) {
-        this.#appendEntityEvent(
-          "dependency",
-          this.#dependencyEventEntityId(dependency),
-          ENTITY_OPERATIONS.dependency.added,
-          this.#dependencyEventFields({
-            dependencyId: dependency.id,
-            sourceId: dependency.sourceId,
-            sourceKind: dependency.sourceKind,
-            dependsOnId: dependency.dependsOnId,
-            dependsOnKind: dependency.dependsOnKind,
-          }),
-        );
-      }
-
-      return createdGraph;
-    });
+    return this.#writeEpicGraph(input, false);
   }
 
   validateEpicGraph(input: EpicGraphInput): CreatedEpicGraph {
-    return this.#writeEpicGraph(input, (): CreatedEpicGraph => {
-      const result = this.#createEpicGraphInCurrentTransaction(input);
-      throw new DryRunRollback(result);
-    });
+    return this.#writeEpicGraph(input, true);
+  }
+
+  #writeEpicGraph(input: EpicGraphInput, dryRun: boolean): CreatedEpicGraph {
+    if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
+      throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
+    }
+    const write = (): CreatedEpicGraph => {
+      const graph = this.#createEpicGraphInCurrentTransaction(input);
+      const { pilot } = graph;
+      // Link events refer to the graph, so preview the same event sequence before rolling it back.
+      if (!dryRun || pilot?.ideas) this.#emitEpicGraphCreated(graph);
+      if (pilot?.ideas) {
+        const readiness = pilotReadiness(pilot);
+        if (readiness.status !== "ready") {
+          throw new DomainError({
+            code: "invalid_input", message: "Complete the pilot plan and resolve open questions before planning ideas.",
+            details: { readiness },
+          });
+        }
+        const sources = resolveIdeaSources(pilot.ideas, pilot.tasks);
+        linkIdeasToEpic(this.#db, this.#cwd, graph.epic.id, sources);
+        // Only a committed graph can expose durable task IDs alongside the reviewed keys.
+        if (!dryRun) {
+          const ideas = { ...pilot.ideas, sources };
+          return { ...graph, pilot: { ...pilot, ideas } };
+        }
+      }
+      if (dryRun) throw new DryRunRollback(graph);
+      return graph;
+    };
+    return this.#writeTransaction(() => input.pilot ? withPilotWrite(this.#db, write) : write());
+  }
+
+  #emitEpicGraphCreated({ epic, tasks, subtasks, dependencies }: CreatedEpicGraph): void {
+    this.#emitEpicCreated(epic);
+    for (const task of tasks) this.#emitTaskCreated(task);
+    for (const subtask of subtasks) this.#emitSubtaskCreated(subtask);
+    for (const dependency of dependencies) {
+      this.#appendEntityEvent(
+        "dependency",
+        this.#dependencyEventEntityId(dependency),
+        ENTITY_OPERATIONS.dependency.added,
+        this.#dependencyEventFields({
+          dependencyId: dependency.id,
+          sourceId: dependency.sourceId,
+          sourceKind: dependency.sourceKind,
+          dependsOnId: dependency.dependsOnId,
+          dependsOnKind: dependency.dependsOnKind,
+        }),
+      );
+    }
   }
 
   #createEpicGraphInCurrentTransaction(input: EpicGraphInput): CreatedEpicGraph {

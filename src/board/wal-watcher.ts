@@ -43,7 +43,8 @@ function recordChangeKey(value: unknown): { version: number | null; updatedAt: n
   if (!value || typeof value !== "object") {
     return { version: null, updatedAt: null };
   }
-  const versionRaw = (value as { version?: unknown }).version;
+  const row = value as { version?: unknown; revision?: unknown };
+  const versionRaw = row.version ?? row.revision;
   const updatedAtRaw = (value as { updatedAt?: unknown }).updatedAt;
   return {
     version: typeof versionRaw === "number" ? versionRaw : null,
@@ -119,29 +120,6 @@ function derivedRecordFingerprint(value: unknown): string {
   return JSON.stringify(record);
 }
 
-function recordMatchesPublishedDelta(
-  record: unknown,
-  publishedRecord: unknown,
-  options: { readonly isLeaf: boolean },
-): boolean {
-  const recordKey = recordChangeKey(record);
-  const publishedKey = recordChangeKey(publishedRecord);
-  if (!changeKeyEqual(recordKey, publishedKey)) {
-    return false;
-  }
-
-  // Leaf entities (subtask, dependency) have no derived-field fan-in beyond
-  // dependency rows themselves, and dependency rows always ship as their own
-  // collection delta. A matching (version, updatedAt) tuple is therefore
-  // sufficient to confirm the leaf record has not diverged from what the
-  // route handler already published — no JSON.stringify needed.
-  if (options.isLeaf) {
-    return true;
-  }
-
-  return derivedRecordFingerprint(record) === derivedRecordFingerprint(publishedRecord);
-}
-
 function recordChanged(
   previousRecord: unknown,
   currentRecord: unknown,
@@ -151,7 +129,7 @@ function recordChanged(
     return true;
   }
 
-  // Leaf entities (subtask, dependency) carry only fields that are mutated
+  // Leaf entities (idea, subtask, dependency) carry only fields that are mutated
   // through their own row writes — and those writes bump (version, updatedAt)
   // in lockstep. Matching tuples therefore mean the leaf row is genuinely
   // unchanged; we can short-circuit without paying the JSON.stringify cost.
@@ -176,14 +154,7 @@ function diffById(
   current: readonly unknown[] | undefined,
   options: { readonly isLeaf: boolean },
 ): CollectionDiff {
-  const previousIndex = new Map<string, unknown>();
-  for (const record of previous ?? []) {
-    const id = readRecordId(record);
-    if (id !== null) {
-      previousIndex.set(id, record);
-    }
-  }
-
+  const previousIndex = recordsById(previous);
   const upserted: unknown[] = [];
   const seen = new Set<string>();
   for (const record of current ?? []) {
@@ -194,11 +165,7 @@ function diffById(
 
     seen.add(id);
     const previousRecord = previousIndex.get(id);
-    if (!previousRecord) {
-      upserted.push(record);
-      continue;
-    }
-    if (recordChanged(previousRecord, record, options)) {
+    if (!previousRecord || recordChanged(previousRecord, record, options)) {
       upserted.push(record);
     }
   }
@@ -213,8 +180,7 @@ function diffById(
   return { upserted, deletedIds };
 }
 
-function recordsByIdFromDelta(delta: Record<string, unknown> | null, key: string): Map<string, unknown> {
-  const records = delta?.[key];
+function recordsById(records: unknown): Map<string, unknown> {
   const index = new Map<string, unknown>();
   if (!Array.isArray(records)) {
     return index;
@@ -230,21 +196,17 @@ function recordsByIdFromDelta(delta: Record<string, unknown> | null, key: string
   return index;
 }
 
-function deletedIdsFromDelta(delta: Record<string, unknown> | null, key: string): Set<string> {
-  const ids = delta?.[key];
-  if (!Array.isArray(ids)) {
-    return new Set();
-  }
-
-  return new Set(ids.filter((id): id is string => typeof id === "string" && id.length > 0));
-}
-
 function suppressAlreadyPublishedDiff(
   diff: CollectionDiff,
-  publishedRecords: Map<string, unknown>,
-  publishedDeletedIds: Set<string>,
-  options: { readonly isLeaf: boolean },
+  published: Record<string, unknown> | null,
+  key: "epics" | "tasks" | "subtasks" | "dependencies",
+  deletedKey: string,
 ): CollectionDiff {
+  if (!published) return diff;
+  const publishedRecords = recordsById(published[key]);
+  const ids = published[deletedKey];
+  const publishedDeletedIds = new Set(Array.isArray(ids) ? ids : []);
+  const options = { isLeaf: key === "subtasks" || key === "dependencies" };
   return {
     upserted: diff.upserted.filter((record) => {
       const id = readRecordId(record);
@@ -253,7 +215,7 @@ function suppressAlreadyPublishedDiff(
       }
 
       const publishedRecord = publishedRecords.get(id);
-      return publishedRecord === undefined || !recordMatchesPublishedDelta(record, publishedRecord, options);
+      return publishedRecord === undefined || recordChanged(publishedRecord, record, options);
     }),
     deletedIds: diff.deletedIds.filter((id) => !publishedDeletedIds.has(id)),
   };
@@ -289,6 +251,7 @@ interface EventCursor {
 }
 
 interface EventCursorDelta {
+  readonly ideaIds: string[];
   readonly epicIds: string[];
   readonly taskIds: string[];
   readonly subtaskIds: string[];
@@ -367,6 +330,7 @@ function readEventsSinceCursor(db: Database, cursor: EventCursor): EventRow[] {
  * derived arrays on the endpoints' epic/task records stay in sync.
  */
 function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain): EventCursorDelta | null {
+  const ideaIds = new Set<string>();
   const epicIds = new Set<string>();
   const taskIds = new Set<string>();
   const subtaskIds = new Set<string>();
@@ -429,6 +393,12 @@ function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain)
     const fields = (parsedPayload as { fields?: Record<string, unknown> })?.fields ?? {};
 
     switch (event.entity_kind) {
+      case "idea": {
+        // Use event IDs only. Comment payloads never enter the board stream.
+        if (!["idea.created", "idea.updated", "idea.archived", "idea.commented", "idea.planned"].includes(event.operation)) return null;
+        ideaIds.add(event.entity_id);
+        break;
+      }
       case "conversation": {
         if (event.operation !== "conversation.created" || typeof fields.epicId !== "string") return null;
         epicIds.add(fields.epicId);
@@ -505,6 +475,7 @@ function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain)
   }
 
   return {
+    ideaIds: [...ideaIds],
     epicIds: [...epicIds],
     taskIds: [...taskIds],
     subtaskIds: [...subtaskIds],
@@ -535,6 +506,7 @@ function tryEventCursorReconcile(
       kind: "ok",
       newCursor: cursor,
       delta: {
+        ideaIds: [],
         epicIds: [],
         taskIds: [],
         subtaskIds: [],
@@ -650,8 +622,10 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
   const domain = new TrackerDomain(options.db);
   const buildSnapshot = options.buildSnapshot ?? buildBoardSnapshot;
 
-  let lastSnapshot = buildSnapshot(domain);
+  // Read the cursor first so a peer committing during the snapshot is still
+  // visible on the next tick. The same ordering matters after event pruning.
   let lastEventCursor: EventCursor | null = readLatestEventCursor(options.db);
+  let lastSnapshot = buildSnapshot(domain);
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
@@ -664,200 +638,69 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
   // failure logged yet" — the first failure of any kind will surface.
   let lastLoggedFailureMessage = "";
 
-  function runFullSnapshotReconcile(shouldSuppressInProcessTick: boolean, inProcessWriteAt: number): void {
-    const fresh = buildSnapshot(domain);
-    const epicsDiff = diffById(lastSnapshot.epics, fresh.epics, { isLeaf: false });
-    const tasksDiff = diffById(lastSnapshot.tasks, fresh.tasks, { isLeaf: false });
-    const subtasksDiff = diffById(lastSnapshot.subtasks, fresh.subtasks, { isLeaf: true });
-    const dependenciesDiff = diffById(lastSnapshot.dependencies, fresh.dependencies, { isLeaf: true });
-
-    const shouldSuppressDiff = shouldSuppressInProcessTick
-      ? {
-          epics: suppressAlreadyPublishedDiff(
-            epicsDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "epics"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedEpicIds"),
-            { isLeaf: false },
-          ),
-          tasks: suppressAlreadyPublishedDiff(
-            tasksDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "tasks"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedTaskIds"),
-            { isLeaf: false },
-          ),
-          subtasks: suppressAlreadyPublishedDiff(
-            subtasksDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "subtasks"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedSubtaskIds"),
-            { isLeaf: true },
-          ),
-          dependencies: suppressAlreadyPublishedDiff(
-            dependenciesDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "dependencies"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedDependencyIds"),
-            { isLeaf: true },
-          ),
-        }
-      : null;
-
-    if (shouldSuppressInProcessTick) {
-      lastSuppressedInProcessWriteAt = inProcessWriteAt;
-    }
-
-    const publishEpicsDiff = shouldSuppressDiff?.epics ?? epicsDiff;
-    const publishTasksDiff = shouldSuppressDiff?.tasks ?? tasksDiff;
-    const publishSubtasksDiff = shouldSuppressDiff?.subtasks ?? subtasksDiff;
-    const publishDependenciesDiff = shouldSuppressDiff?.dependencies ?? dependenciesDiff;
-
-    const hasChanges = hasDiffChanges(publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff);
-
-    lastSnapshot = fresh;
-    // Reseat the cursor at the latest event so the next tick can attempt the
-    // optimized path again. Without this, every subsequent tick would also
-    // see "cursor stale" on a freshly-recovered watcher.
-    lastEventCursor = readLatestEventCursor(options.db);
-
-    if (!hasChanges) {
-      return;
-    }
-
+  function publishChanges(changes: {
+    ideas: readonly unknown[];
+    epics: CollectionDiff;
+    tasks: CollectionDiff;
+    subtasks: CollectionDiff;
+    dependencies: CollectionDiff;
+  }, published: Record<string, unknown> | null): void {
+    // The bus deduplicates idea revisions across *all* previous writes.
+    const epics = suppressAlreadyPublishedDiff(changes.epics, published, "epics", "deletedEpicIds");
+    const tasks = suppressAlreadyPublishedDiff(changes.tasks, published, "tasks", "deletedTaskIds");
+    const subtasks = suppressAlreadyPublishedDiff(changes.subtasks, published, "subtasks", "deletedSubtaskIds");
+    const dependencies = suppressAlreadyPublishedDiff(changes.dependencies, published, "dependencies", "deletedDependencyIds");
+    if (!changes.ideas.length && !hasDiffChanges(epics, tasks, subtasks, dependencies)) return;
     options.eventBus.publishSnapshotDelta({
       repositoryId: domain.repositoryId(),
       generatedAt: Date.now(),
       source: "wal-watcher",
-      epics: publishEpicsDiff.upserted,
-      tasks: publishTasksDiff.upserted,
-      subtasks: publishSubtasksDiff.upserted,
-      dependencies: publishDependenciesDiff.upserted,
-      deletedEpicIds: publishEpicsDiff.deletedIds,
-      deletedTaskIds: publishTasksDiff.deletedIds,
-      deletedSubtaskIds: publishSubtasksDiff.deletedIds,
-      deletedDependencyIds: publishDependenciesDiff.deletedIds,
+      ideas: changes.ideas,
+      epics: epics.upserted,
+      tasks: tasks.upserted,
+      subtasks: subtasks.upserted,
+      dependencies: dependencies.upserted,
+      deletedEpicIds: epics.deletedIds,
+      deletedTaskIds: tasks.deletedIds,
+      deletedSubtaskIds: subtasks.deletedIds,
+      deletedDependencyIds: dependencies.deletedIds,
     });
   }
 
-  function runEventCursorReconcile(
-    cursorResult: Extract<EventCursorReconcileResult, { kind: "ok" }>,
-    shouldSuppressInProcessTick: boolean,
-    inProcessWriteAt: number,
-  ): void {
-    const { newCursor, delta } = cursorResult;
-    const noChanges =
-      delta.epicIds.length === 0 &&
-      delta.taskIds.length === 0 &&
-      delta.subtaskIds.length === 0 &&
-      delta.dependencyIds.length === 0 &&
-      delta.deletedEpicIds.length === 0 &&
-      delta.deletedTaskIds.length === 0 &&
-      delta.deletedSubtaskIds.length === 0 &&
-      delta.deletedDependencyIds.length === 0;
-
-    if (noChanges) {
-      // No events to process means the cursor itself did not move (see
-      // tryEventCursorReconcile). The stored cursor still matches.
-      lastEventCursor = newCursor;
-      if (shouldSuppressInProcessTick) {
-        lastSuppressedInProcessWriteAt = inProcessWriteAt;
+  function reconcileChanges(published: Record<string, unknown> | null): void {
+    const result = options.forceFullSnapshotReconcile
+      ? { kind: "fallback", reason: "forced" } as const
+      : tryEventCursorReconcile(options.db, domain, lastEventCursor);
+    // Advance the cursor and baseline only after publication succeeds, so a
+    // failed tick can retry the same changes on either path.
+    if (result.kind === "ok") {
+      options.onReconcile?.({ path: "event-cursor" });
+      if (Object.values(result.delta).some(ids => ids.length)) {
+        const delta = buildBoardSnapshotDelta(domain, result.delta);
+        publishChanges({
+          ideas: delta.ideas,
+          epics: { upserted: delta.epics, deletedIds: delta.deletedEpicIds },
+          tasks: { upserted: delta.tasks, deletedIds: delta.deletedTaskIds },
+          subtasks: { upserted: delta.subtasks, deletedIds: delta.deletedSubtaskIds },
+          dependencies: { upserted: delta.dependencies, deletedIds: delta.deletedDependencyIds },
+        }, published);
       }
+      lastEventCursor = result.newCursor;
       return;
     }
 
-    const snapshotDelta = buildBoardSnapshotDelta(domain, {
-      epicIds: delta.epicIds,
-      taskIds: delta.taskIds,
-      subtaskIds: delta.subtaskIds,
-      dependencyIds: delta.dependencyIds,
-      deletedEpicIds: delta.deletedEpicIds,
-      deletedTaskIds: delta.deletedTaskIds,
-      deletedSubtaskIds: delta.deletedSubtaskIds,
-      deletedDependencyIds: delta.deletedDependencyIds,
-    });
-
-    // Pack the targeted-read result into the same CollectionDiff shape the
-    // suppression helper expects, then run the standard in-process duplicate
-    // filter against the route handler's last published delta.
-    const epicsDiff: CollectionDiff = {
-      upserted: Array.isArray(snapshotDelta.epics) ? (snapshotDelta.epics as unknown[]) : [],
-      deletedIds: [...delta.deletedEpicIds],
-    };
-    const tasksDiff: CollectionDiff = {
-      upserted: Array.isArray(snapshotDelta.tasks) ? (snapshotDelta.tasks as unknown[]) : [],
-      deletedIds: [...delta.deletedTaskIds],
-    };
-    const subtasksDiff: CollectionDiff = {
-      upserted: Array.isArray(snapshotDelta.subtasks) ? (snapshotDelta.subtasks as unknown[]) : [],
-      deletedIds: [...delta.deletedSubtaskIds],
-    };
-    const dependenciesDiff: CollectionDiff = {
-      upserted: Array.isArray(snapshotDelta.dependencies) ? (snapshotDelta.dependencies as unknown[]) : [],
-      deletedIds: [...delta.deletedDependencyIds],
-    };
-
-    const suppressed = shouldSuppressInProcessTick
-      ? {
-          epics: suppressAlreadyPublishedDiff(
-            epicsDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "epics"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedEpicIds"),
-            { isLeaf: false },
-          ),
-          tasks: suppressAlreadyPublishedDiff(
-            tasksDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "tasks"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedTaskIds"),
-            { isLeaf: false },
-          ),
-          subtasks: suppressAlreadyPublishedDiff(
-            subtasksDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "subtasks"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedSubtaskIds"),
-            { isLeaf: true },
-          ),
-          dependencies: suppressAlreadyPublishedDiff(
-            dependenciesDiff,
-            recordsByIdFromDelta(options.eventBus.lastInProcessSnapshotDelta, "dependencies"),
-            deletedIdsFromDelta(options.eventBus.lastInProcessSnapshotDelta, "deletedDependencyIds"),
-            { isLeaf: true },
-          ),
-        }
-      : null;
-
-    const publishEpicsDiff = suppressed?.epics ?? epicsDiff;
-    const publishTasksDiff = suppressed?.tasks ?? tasksDiff;
-    const publishSubtasksDiff = suppressed?.subtasks ?? subtasksDiff;
-    const publishDependenciesDiff = suppressed?.dependencies ?? dependenciesDiff;
-
-    if (!hasDiffChanges(publishEpicsDiff, publishTasksDiff, publishSubtasksDiff, publishDependenciesDiff)) {
-      // Nothing to publish (suppression filtered the in-process duplicate, or
-      // the targeted snapshot read returned no rows for the touched IDs).
-      // Advance cursor since the canonical events have been accounted for;
-      // replaying them would not produce a different result.
-      lastEventCursor = newCursor;
-      if (shouldSuppressInProcessTick) {
-        lastSuppressedInProcessWriteAt = inProcessWriteAt;
-      }
-      return;
-    }
-
-    options.eventBus.publishSnapshotDelta({
-      repositoryId: domain.repositoryId(),
-      generatedAt: Date.now(),
-      source: "wal-watcher",
-      epics: publishEpicsDiff.upserted,
-      tasks: publishTasksDiff.upserted,
-      subtasks: publishSubtasksDiff.upserted,
-      dependencies: publishDependenciesDiff.upserted,
-      deletedEpicIds: publishEpicsDiff.deletedIds,
-      deletedTaskIds: publishTasksDiff.deletedIds,
-      deletedSubtaskIds: publishSubtasksDiff.deletedIds,
-      deletedDependencyIds: publishDependenciesDiff.deletedIds,
-    });
-
-    // Advance only after publishing so a failed tick can retry the same delta.
-    lastEventCursor = newCursor;
-    if (shouldSuppressInProcessTick) {
-      lastSuppressedInProcessWriteAt = inProcessWriteAt;
-    }
+    options.onReconcile?.({ path: "full-snapshot", reason: result.reason });
+    const cursor = readLatestEventCursor(options.db);
+    const fresh = buildSnapshot(domain);
+    publishChanges({
+      ideas: diffById(lastSnapshot.ideas, fresh.ideas, { isLeaf: true }).upserted,
+      epics: diffById(lastSnapshot.epics, fresh.epics, { isLeaf: false }),
+      tasks: diffById(lastSnapshot.tasks, fresh.tasks, { isLeaf: false }),
+      subtasks: diffById(lastSnapshot.subtasks, fresh.subtasks, { isLeaf: true }),
+      dependencies: diffById(lastSnapshot.dependencies, fresh.dependencies, { isLeaf: true }),
+    }, published);
+    lastSnapshot = fresh;
+    lastEventCursor = cursor;
   }
 
   function reconcile(): void {
@@ -871,18 +714,8 @@ export function startWalWatcher(options: WalWatcherOptions): WalWatcher {
       Date.now() - inProcessWriteAt <= IN_PROCESS_WAL_SUPPRESS_MS;
 
     try {
-      if (!options.forceFullSnapshotReconcile) {
-        const cursorResult = tryEventCursorReconcile(options.db, domain, lastEventCursor);
-        if (cursorResult.kind === "ok") {
-          options.onReconcile?.({ path: "event-cursor" });
-          runEventCursorReconcile(cursorResult, shouldSuppressInProcessTick, inProcessWriteAt);
-          return;
-        }
-        options.onReconcile?.({ path: "full-snapshot", reason: cursorResult.reason });
-      } else {
-        options.onReconcile?.({ path: "full-snapshot", reason: "forced" });
-      }
-      runFullSnapshotReconcile(shouldSuppressInProcessTick, inProcessWriteAt);
+      reconcileChanges(shouldSuppressInProcessTick ? options.eventBus.lastInProcessSnapshotDelta : null);
+      if (shouldSuppressInProcessTick) lastSuppressedInProcessWriteAt = inProcessWriteAt;
     } catch (error) {
       // Reconciliation must never crash the server. Errors here usually mean
       // the database is mid-write or a downstream snapshot builder threw; the

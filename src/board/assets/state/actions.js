@@ -1,6 +1,6 @@
 import { copyTextToClipboard } from "../runtime/clipboard.js";
 import { boardOptions, revealTaskPatch } from "./task-groups.js";
-import { isValidTransition, searchContext } from "./utils.js";
+import { ideaChanges, isValidTransition, searchContext, textareaValue } from "./utils.js";
 
 // The mutation queue supplies a clone of the normalized board snapshot.
 function updateInSnapshot(snapshot, collection, id, updates, normalizeSnapshot) {
@@ -84,7 +84,7 @@ export function createBoardActions(options) {
     if (!form.get("__form_id")?.startsWith("task-status:")) {
       for (const key of ["title", "description"]) {
         const value = form.get(key)?.trim();
-        if (value !== undefined && value !== item[key].trim().replaceAll("\r\n", "\n")) updates[key] = value;
+        if (value !== undefined && value !== textareaValue(item[key].trim())) updates[key] = value;
       }
     }
     const status = normalizeStatus(form.get("status"));
@@ -210,6 +210,46 @@ export function createBoardActions(options) {
     },
     cancelPendingSearch,
     flushSearch,
+    showIdeas() {
+      flushBeforeTransition();
+      transition({ screen: "ideas", focusTaskId: null, selectedTaskId: null, selectedSubtaskId: null });
+    },
+    setIdeaStatus(ideaStatus) {
+      flushBeforeTransition();
+      transition({ ideaStatus });
+    },
+    selectIdea(id, checked) {
+      if (store.screen !== "ideas" || model.getIdeaById(id)?.status !== "open") return;
+      const selectedIdeaIds = new Set(store.selectedIdeaIds);
+      if (checked) selectedIdeaIds.add(id);
+      else selectedIdeaIds.delete(id);
+      transition({ selectedIdeaIds }, { persistState: false });
+    },
+    clearIdeaSelection() {
+      transition({ selectedIdeaIds: new Set() }, { persistState: false });
+    },
+    openIdea(ideaId) {
+      if (!model.getIdeaById(ideaId)) return;
+      flushBeforeTransition();
+      transition({ selectedIdeaId: ideaId, ideaModalOpen: true });
+    },
+    closeIdea() {
+      transition({ selectedIdeaId: null, ideaModalOpen: false });
+    },
+    refreshIdea() {
+      const pending = api.refreshIdea();
+      rerender();
+      return pending;
+    },
+    createIdea: api?.createIdea,
+    postIdeaComment: api?.postIdeaComment,
+    editIdea(original, changes, options) {
+      const updates = ideaChanges(original, changes);
+      if (Object.keys(updates).length) api.patchIdea(original.id, original.revision, updates, options);
+    },
+    archiveIdea(idea, options) {
+      api.patchIdea(idea.id, idea.revision, { status: "archived" }, options);
+    },
     openEpic,
     selectEpic: openEpic,
     showEpics() {

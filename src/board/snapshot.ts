@@ -1,3 +1,4 @@
+import type { IdeaRecord } from "../domain/ideas";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
 
@@ -81,9 +82,26 @@ interface BoardSnapshotEpic {
   readonly searchText: string;
 }
 
+export type BoardIdeaSummary = Omit<IdeaRecord, "description"> & { readonly descriptionPreview?: string };
+
+// Redact before taking the first line: truncating a path or credential can mask it from the redactor.
+export function ideaPreview(description: string): string {
+  const text = publicBoardText(description).trim();
+  const first = text.match(/^.{0,159}/u)![0];
+  return first === text ? first : first.trimEnd().replace(/\.+$/u, "") + "…";
+}
+
+export function ideaSummary(idea: IdeaRecord): BoardIdeaSummary {
+  const { id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds } = idea;
+  const descriptionPreview = ideaPreview(idea.description);
+  return { id, title: publicBoardText(title), status, createdAt, updatedAt, revision, commentCount, epicId, taskIds,
+    ...(descriptionPreview ? { descriptionPreview } : {}) };
+}
+
 export interface BoardSnapshot {
   readonly repositoryId: string;
   readonly generatedAt: number;
+  readonly ideas: readonly BoardIdeaSummary[];
   readonly epics: readonly BoardSnapshotEpic[];
   readonly tasks: readonly BoardSnapshotTask[];
   readonly subtasks: readonly BoardSnapshotSubtask[];
@@ -105,6 +123,7 @@ export function readRecordId(value: unknown): string | null {
 }
 
 export interface SnapshotDeltaSelection {
+  readonly ideaIds?: readonly string[];
   readonly epicIds?: readonly string[];
   readonly taskIds?: readonly string[];
   readonly subtaskIds?: readonly string[];
@@ -253,7 +272,11 @@ function mapSnapshotEpic(
   };
 }
 
-export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): Record<string, unknown> {
+export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection): ReturnType<typeof readSnapshotDelta> {
+  return domain.readTransaction(() => readSnapshotDelta(domain, selection));
+}
+
+function readSnapshotDelta(domain: TrackerDomain, selection: SnapshotDeltaSelection) {
   const requestedTaskIds = new Set(selection.taskIds ?? []);
   const requestedSubtaskIds = new Set(selection.subtaskIds ?? []);
   const requestedDependencyIds = new Set(selection.dependencyIds ?? []);
@@ -274,10 +297,13 @@ export function buildBoardSnapshotDelta(domain: TrackerDomain, selection: Snapsh
   // publishes only the one changed task. Other epics need no snapshot read.
   const tasks = epics.flatMap(epic => domain.listTasks(epic.id));
   const subtasks = [...domain.listSubtasksByTaskIds(tasks.map(task => task.id)).values()].flat();
-  const records = mapSnapshotRecords(domain, epics, tasks, subtasks);
+  // An idea-only change needs no epic conversation or progress queries.
+  const records = epics.length ? mapSnapshotRecords(domain, epics, tasks, subtasks)
+    : { epics: [], tasks: [], subtasks: [], dependencies: [] };
   return {
     repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
+    ideas: domain.listIdeas(selection.ideaIds ?? []).map(ideaSummary),
     epics: records.epics,
     tasks: records.tasks.filter(task => requestedTaskIds.has(task.id)),
     subtasks: records.subtasks.filter(subtask => requestedSubtaskIds.has(subtask.id)),
@@ -329,6 +355,10 @@ function mapSnapshotRecords(
 }
 
 export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
+  return domain.readTransaction(() => readSnapshot(domain));
+}
+
+function readSnapshot(domain: TrackerDomain): BoardSnapshot {
   const epics = domain.listEpics();
   const tasks = domain.listTasks();
   const subtasks = domain.listSubtasks();
@@ -336,6 +366,7 @@ export function buildBoardSnapshot(domain: TrackerDomain): BoardSnapshot {
   return {
     repositoryId: domain.repositoryId(),
     generatedAt: Date.now(),
+    ideas: domain.listIdeas().map(ideaSummary),
     ...records,
     counts: {
       epics: countStatuses(epics),

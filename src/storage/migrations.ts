@@ -368,6 +368,8 @@ function migrateBoardIdempotencyState(db: Database): void {
 interface Migration {
   readonly version: number;
   readonly name: string;
+  /** A row means rolling back would discard data or remove a required guard. */
+  readonly rollbackBlockedBy?: string;
   up(db: Database): void;
   down(db: Database): void;
 }
@@ -397,6 +399,8 @@ export interface RollbackSummary {
   readonly rolledBack: number;
   readonly rolledBackMigrations: readonly string[];
 }
+
+const HAS_PILOT_EPICS = "SELECT 1 FROM pilot_epics LIMIT 1";
 
 const MIGRATIONS: readonly Migration[] = [
   {
@@ -617,10 +621,8 @@ const MIGRATIONS: readonly Migration[] = [
         for (const statement of PILOT_GUARD_STATEMENTS) db.exec(statement);
       }
     },
+    rollbackBlockedBy: HAS_PILOT_EPICS,
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
-        throw migrationDownUnsupported("0014_pilot_epics", 14);
-      }
       for (const statement of PILOT_GUARD_DOWN_STATEMENTS) db.exec(statement);
       db.exec("DROP TABLE pilot_epics;");
     },
@@ -650,10 +652,8 @@ const MIGRATIONS: readonly Migration[] = [
         event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
       );`);
     },
+    rollbackBlockedBy: "SELECT 1 FROM conversation_messages LIMIT 1",
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM conversation_messages LIMIT 1").get()) {
-        throw migrationDownUnsupported("0015_epic_conversation", 15);
-      }
       db.exec("DROP TABLE conversation_applied_events; DROP TABLE conversation_messages;");
     },
   },
@@ -670,11 +670,74 @@ const MIGRATIONS: readonly Migration[] = [
         WHEN NEW.protocol IS NOT 2
         BEGIN SELECT RAISE(ABORT, 'Upgrade the Trekoon CLI and skill for explicit review decisions.'); END;`);
     },
+    rollbackBlockedBy: HAS_PILOT_EPICS,
     down(db: Database): void {
-      if (db.query("SELECT 1 FROM pilot_epics LIMIT 1").get()) {
-        throw migrationDownUnsupported("0016_explicit_review_writer", 16);
-      }
       db.exec("DROP TRIGGER require_explicit_review_writer; ALTER TABLE pilot_write_scope DROP COLUMN protocol;");
+    },
+  },
+  {
+    version: 17,
+    name: "0017_repository_ideas",
+    up(db: Database): void {
+      // Both sides of a coverage link must keep the same epic, even when
+      // a legacy writer or sync attempts to move or delete a linked task.
+      db.exec(`CREATE TABLE IF NOT EXISTS ideas (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','archived','planned')),
+        epic_id TEXT REFERENCES epics(id),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        request_id TEXT UNIQUE,
+        request_fingerprint TEXT,
+        CHECK((status = 'planned') = (epic_id IS NOT NULL)),
+        UNIQUE(id, epic_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_ideas_epic ON ideas(epic_id);
+      CREATE TABLE IF NOT EXISTS idea_comments (
+        id TEXT PRIMARY KEY,
+        idea_id TEXT NOT NULL REFERENCES ideas(id),
+        author TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        request_id TEXT NOT NULL,
+        UNIQUE(idea_id, author, request_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_idea_comments_time ON idea_comments(idea_id, created_at, id);
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_id_epic ON tasks(id, epic_id);
+      CREATE TABLE IF NOT EXISTS idea_tasks (
+        idea_id TEXT NOT NULL,
+        epic_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        PRIMARY KEY(idea_id, task_id),
+        FOREIGN KEY(idea_id, epic_id) REFERENCES ideas(id, epic_id),
+        FOREIGN KEY(task_id, epic_id) REFERENCES tasks(id, epic_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_idea_tasks_task ON idea_tasks(task_id);
+      CREATE TABLE IF NOT EXISTS idea_applied_events (
+        event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
+      );`);
+    },
+    rollbackBlockedBy: "SELECT 1 FROM ideas LIMIT 1",
+    down(db: Database): void {
+      db.exec(`DROP TABLE idea_applied_events; DROP TABLE idea_tasks;
+        DROP INDEX uniq_tasks_id_epic; DROP TABLE idea_comments; DROP TABLE ideas;`);
+    },
+  },
+  {
+    version: 18,
+    name: "0018_preserve_plan_ideas",
+    up(db: Database): void {
+      // Older protocol 2 writers reconstruct the plan without its idea sources.
+      db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_plan_ideas BEFORE UPDATE OF plan ON pilot_epics
+        WHEN (OLD.plan -> '$.ideas') IS NOT NULL AND (NEW.plan -> '$.ideas') IS NOT (OLD.plan -> '$.ideas')
+        BEGIN SELECT RAISE(ABORT, 'Upgrade Trekoon to preserve the original idea sources when amending this plan.'); END;`);
+    },
+    rollbackBlockedBy: "SELECT 1 FROM pilot_epics WHERE (plan -> '$.ideas') IS NOT NULL LIMIT 1",
+    down(db: Database): void {
+      db.exec("DROP TRIGGER preserve_plan_ideas;");
     },
   },
 ];
@@ -1216,6 +1279,9 @@ export function rollbackDatabase(db: Database, targetVersion: number): RollbackS
 
     for (const row of appliedDescending) {
       const migration: Migration = migrationForVersion(row.version);
+      if (migration.rollbackBlockedBy && db.query(migration.rollbackBlockedBy).get()) {
+        throw migrationDownUnsupported(migration.name, migration.version);
+      }
       migration.down(db);
       db.query("DELETE FROM schema_migrations WHERE version = ?;").run(row.version);
       rolledBackMigrations.push(migration.name);

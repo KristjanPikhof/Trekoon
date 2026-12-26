@@ -274,6 +274,11 @@ function getCurrentVersion(storeState, kind, id) {
   return typeof record?.version === "number" ? record.version : undefined;
 }
 
+function needsNewInput(error) {
+  return error?.code === "precondition_failed" || error?.code === "repository_mismatch" ||
+    (error?.code === "invalid_state" && error.details?.snapshotDelta?.ideas?.length > 0);
+}
+
 /**
  * Create a serial mutation queue.
  *
@@ -366,8 +371,6 @@ export function createMutationQueue(model, rerender) {
           ? { type: "success", message: mutation.successMessage }
           : null;
       } catch (error) {
-        const isStaleVersion = error?.code === "precondition_failed";
-
         // Revert only the entities this mutation touched, but ALSO drop any
         // entity whose live store version has already advanced past the
         // optimistic version we sent: that means an SSE delta (or another
@@ -382,7 +385,7 @@ export function createMutationQueue(model, rerender) {
           model.applySnapshotDelta(adjustedInverseDelta);
         }
 
-        if (isStaleVersion) {
+        if (error?.code === "precondition_failed") {
           // Typed `stale_version` notice — no retry button because replaying
           // the optimistic payload against the post-advance state would 409
           // again. The user needs to refresh to compose against latest.
@@ -392,6 +395,9 @@ export function createMutationQueue(model, rerender) {
             title: "Stale update",
             message: "Updated by another session — refresh to load the latest version.",
           };
+        } else if (needsNewInput(error)) {
+          if (error.details?.snapshotDelta) model.applySnapshotDelta(error.details.snapshotDelta);
+          model.store.notice = { type: "warning", code: error.code, message: error.message };
         } else {
           const blockedIds = error?.code === "dependency_blocked" && error.details?.unresolvedDependencyIds;
           const blockers = Array.isArray(blockedIds) ? blockedIds.map(id =>
@@ -473,12 +479,7 @@ export function createApi(model, options) {
         }
       },
       onError(error) {
-        // Stale-version 409s are NOT retryable — the captured optimistic
-        // payload was composed against pre-advance state and replaying it
-        // would 409 again. Skip lastFailedMutation so the retry path can't
-        // even be invoked, and surface the typed stale_version notice (which
-        // does not carry a retry button) so the UI stays consistent.
-        if (error?.code === "precondition_failed") {
+        if (needsNewInput(error)) {
           if (lastFailedMutation?.mutationId === mutationId) {
             lastFailedMutation = null;
           }
@@ -495,6 +496,7 @@ export function createApi(model, options) {
   async function request(path, requestOptions = {}) {
     const method = typeof requestOptions.method === "string" ? requestOptions.method.toUpperCase() : "GET";
     const headers = new Headers(requestOptions.headers || {});
+    if (model.store.snapshot?.repositoryId) headers.set("x-trekoon-repository-id", model.store.snapshot.repositoryId);
     const timeoutMs = Number.isFinite(requestOptions.timeoutMs) && requestOptions.timeoutMs > 0
       ? requestOptions.timeoutMs
       : requestTimeoutMs;
@@ -509,7 +511,8 @@ export function createApi(model, options) {
     }, timeoutMs);
 
     try {
-      response = await fetch(path, { ...requestOptions, headers, signal: controller.signal });
+      const signal = requestOptions.signal ? AbortSignal.any([controller.signal, requestOptions.signal]) : controller.signal;
+      response = await fetch(path, { ...requestOptions, headers, signal });
     } catch (error) {
       if (controller.signal.aborted) {
         throw controller.signal.reason instanceof Error
@@ -552,6 +555,53 @@ export function createApi(model, options) {
 
   const queue = createMutationQueue(model, rerender);
 
+  // Follow just the visible discussion. Identity also distinguishes two reads
+  // of the same revision across a refresh or a close followed by a reopen.
+  let threadRequest = null;
+  async function syncIdeaThread(force = false) {
+    if (!threadRequest && !model.store.ideaModalOpen) return;
+    const { selectedIdea: idea, ideaThreadError } = model.getBoardState();
+    if (!force && idea?.id === threadRequest?.id && idea?.revision === threadRequest?.revision
+        && (!threadRequest?.failed || ideaThreadError)) return;
+    threadRequest?.controller.abort();
+    threadRequest = null;
+    if (!idea) return;
+
+    const load = { id: idea.id, revision: idea.revision, controller: new AbortController() };
+    threadRequest = load;
+    model.syncState({ ideaThread: null, ideaThreadError: null });
+    try {
+      const { repositoryId, idea: thread, descriptionPreview } = await request(`/api/ideas/${encodeURIComponent(idea.id)}`, {
+        signal: load.controller.signal,
+      });
+      if (load !== threadRequest) return;
+      if (!thread || thread.revision < load.revision) {
+        throw new Error("This discussion is out of date or unavailable. Refresh the idea to try again.");
+      }
+      if (thread.revision > load.revision) {
+        load.revision = thread.revision;
+        model.applySnapshotDelta({ repositoryId, ideas: [{ ...thread, descriptionPreview }] });
+      }
+      model.syncState({ ideaThread: thread });
+    } catch (error) {
+      if (load !== threadRequest) return;
+      load.failed = true;
+      model.syncState({ ideaThreadError: error.message });
+    }
+    rerender();
+  }
+
+  model.subscribe?.(() => syncIdeaThread());
+  if (model.store.ideaModalOpen) syncIdeaThread();
+
+  function postIdea(path, input, { requestId = createClientRequestId(), formId, onSuccess, onError } = {}) {
+    const body = JSON.stringify(input);
+    enqueueMutation({
+      mutationId: requestId, formId, onSuccess, onError,
+      request: () => request(path, { method: "POST", headers: { "x-trekoon-idempotency-key": requestId }, body }),
+    });
+  }
+
   return {
     retryLastFailedMutation() {
       if (!lastFailedMutation) {
@@ -559,6 +609,37 @@ export function createApi(model, options) {
       }
       enqueueMutation(lastFailedMutation);
       return true;
+    },
+
+    refreshIdea() {
+      return syncIdeaThread(true);
+    },
+
+    createIdea(input, options) {
+      postIdea("/api/ideas", input, options);
+    },
+
+    postIdeaComment(ideaId, text, options) {
+      postIdea(`/api/ideas/${encodeURIComponent(ideaId)}/comments`, { text }, options);
+    },
+
+    patchIdea(ideaId, revision, updates, { formId, onSuccess, onError } = {}) {
+      // Pin the displayed revision across queue delays and retries. Only a
+      // server response or stream event may publish a title or prune selection.
+      const body = JSON.stringify(updates);
+      enqueueMutation({
+        formId, onSuccess,
+        request: () => request(`/api/ideas/${encodeURIComponent(ideaId)}`, {
+          method: "PATCH", headers: { "if-match": String(revision) }, body,
+        }),
+        onError(error) {
+          if (error.code === "precondition_failed" && error.details?.snapshotDelta) {
+            model.applySnapshotDelta(error.details.snapshotDelta);
+            model.store.notice.message = "The idea changed. Review the latest discussion before saving again.";
+          }
+          onError?.(error);
+        },
+      });
     },
 
     readClosure(epicId) {

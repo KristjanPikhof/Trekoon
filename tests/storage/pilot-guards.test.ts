@@ -7,9 +7,10 @@ import { afterEach, expect, test } from "bun:test";
 
 import { createBoardApiHandler } from "../../src/board/routes";
 import { runTask } from "../../src/commands/task";
+import { createIdea, getIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { openTrekoonDatabase, type TrekoonDatabase, writeTransaction } from "../../src/storage/database";
-import { rollbackDatabase } from "../../src/storage/migrations";
+import { migrateDatabase, rollbackDatabase } from "../../src/storage/migrations";
 import { withPilotWrite } from "../../src/storage/pilot-guards";
 import { syncPull } from "../../src/sync/service";
 
@@ -150,4 +151,32 @@ test("a legacy pilot writer cannot bypass an explicit review or roll back its gu
     expect(db.query("SELECT protocol FROM pilot_write_scope").get()).toEqual({ protocol: 2 });
   }));
   expect(db.query("SELECT * FROM pilot_write_scope").all()).toEqual([]);
+});
+
+test("migration 18 protects existing idea sources even from a protocol 2 amendment", () => {
+  const { db, cwd, epic, task } = fixture();
+  rollbackDatabase(db, 17);
+  const idea = createIdea(db, cwd, { title: "Reuse an existing plan" });
+  const source = { ideaId: idea.id, revision: idea.revision, taskKeys: ["deliver"] };
+  const ideas = { selectedIds: [idea.id], sources: [source] };
+  const update = db.query("UPDATE pilot_epics SET plan = ? WHERE epic_id = ?");
+  withPilotWrite(db, () => {
+    update.run(JSON.stringify({ ideas }), epic.id);
+    linkIdeasToEpic(db, cwd, epic.id, [{ ...source, taskIds: [task.id] }]);
+  });
+
+  migrateDatabase(db);
+  const changed = { ...ideas, sources: [{ ...source, revision: 2 }] };
+  for (const replacement of [{}, { ideas: null }, { ideas: JSON.stringify(ideas) }, { ideas: changed }]) {
+    expect(() => withPilotWrite(db, () => {
+      db.query("UPDATE tasks SET title = 'Discarded' WHERE id = ?").run(task.id);
+      update.run(JSON.stringify(replacement), epic.id);
+    })).toThrow("idea sources");
+  }
+  expect(() => rollbackDatabase(db, 17)).toThrow("0018_preserve_plan_ideas");
+  expect(db.query("SELECT title FROM tasks WHERE id = ?").get(task.id)).toEqual({ title: task.title });
+  expect(getIdea(db, idea.id)).toMatchObject({ status: "planned", epicId: epic.id, taskIds: [task.id] });
+  const amended = JSON.stringify({ intent: "Clarify delivery", ideas });
+  withPilotWrite(db, () => update.run(amended, epic.id));
+  expect(db.query("SELECT plan FROM pilot_epics WHERE epic_id = ?").get(epic.id)).toEqual({ plan: amended });
 });

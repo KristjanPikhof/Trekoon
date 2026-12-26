@@ -4,6 +4,22 @@ export const STATUS_ORDER = ["todo", "blocked", "in_progress", "done"];
 /** @type {readonly string[]} */
 export const VIEW_MODES = ["kanban", "list"];
 
+export const IDEA_STATUSES = { open: "Open", planned: "Planned", archived: "Archived" };
+
+export function textareaValue(text) {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+export function ideaChanges(original, changes) {
+  const updates = {};
+  for (const field of ["title", "description"]) {
+    const value = changes[field];
+    if (value === undefined || original.maskedFields?.includes(field)) continue;
+    if (value !== textareaValue(original[field])) updates[field] = value;
+  }
+  return updates;
+}
+
 const VALID_STATUSES = new Set(STATUS_ORDER);
 
 /**
@@ -47,6 +63,7 @@ function normalizeOwner(value) {
 }
 
 export function searchContext(state) {
+  if (state.screen === "ideas") return { scope: "ideas", activity: false, value: state.search };
   const tasks = state.screen === "tasks";
   const activity = tasks && state.pane === "conversation";
   const scope = activity ? "activity:" + state.selectedEpicId : tasks ? state.selectedEpicId : state.pane;
@@ -72,6 +89,17 @@ function normalizeVersion(value) {
   return value;
 }
 
+// Only keep list fields, including when a thread read is ahead of the stream.
+function normalizeIdeas(ideas) {
+  return normalizeArray(ideas).filter(idea => getId(idea) && Number.isSafeInteger(idea.revision) && idea.revision > 0)
+    .map(({ id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds, descriptionPreview }) => ({
+      id, title, status, createdAt, updatedAt, revision, commentCount, epicId, taskIds: normalizeArray(taskIds),
+      ...(typeof descriptionPreview === "string" && descriptionPreview.trim()
+        ? { descriptionPreview: descriptionPreview.trim().match(/^.{0,160}/u)[0] } : {}),
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+}
+
 /**
  * @param {any[]} tasks
  * @returns {Record<string, number>}
@@ -87,9 +115,14 @@ function deriveCounts(tasks) {
  * Normalize a raw board snapshot into the canonical shape with search text,
  * dependency cross-references, and epic counts.
  * @param {object} rawSnapshot
+ * @param {object} [previous] Last normalized snapshot when merging a delta.
  * @returns {object}
  */
-export function normalizeSnapshot(rawSnapshot) {
+export function normalizeSnapshot(rawSnapshot, previous) {
+  // An idea-only delta leaves the normalized work graph intact.
+  if (previous && ["epics", "tasks", "subtasks", "dependencies"].every(key => rawSnapshot[key] === previous[key])) {
+    return { ...previous, generatedAt: rawSnapshot.generatedAt, ideas: normalizeIdeas(rawSnapshot.ideas) };
+  }
   const rawEpics = normalizeArray(rawSnapshot?.epics);
   const rawTasks = normalizeArray(rawSnapshot?.tasks);
   const rawSubtasks = normalizeArray(rawSnapshot?.subtasks);
@@ -269,6 +302,7 @@ export function normalizeSnapshot(rawSnapshot) {
   return {
     repositoryId: rawSnapshot?.repositoryId ?? null,
     generatedAt: rawSnapshot?.generatedAt ?? null,
+    ideas: normalizeIdeas(rawSnapshot?.ideas),
     epics: epics.map((epic) => ({
       ...epic,
       searchText: normalizeSearchText([
@@ -287,6 +321,7 @@ export function normalizeSnapshot(rawSnapshot) {
 // A queued response may arrive after a newer stream event. Task activity can
 // advance an epic's progress without changing the epic row itself.
 function isOlderRecord(current, incoming) {
+  if (current.revision != null && (!Number.isSafeInteger(incoming.revision) || current.revision > incoming.revision)) return true;
   if (current.version > incoming.version || current.pilot?.version > incoming.pilot?.version ||
       current.conversationVersion > incoming.conversationVersion) return true;
   const tasks = current.progress?.tasks;
@@ -294,7 +329,8 @@ function isOlderRecord(current, incoming) {
   return Object.entries(incoming.progress.tasks).some(([id, next]) => tasks[id]?.activityVersion > next.activityVersion);
 }
 
-function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
+export function mergeRecordsById(existingRecords, incomingRecords, deletedIds = []) {
+  if (!incomingRecords.length && !deletedIds.length) return existingRecords;
   const deletedIdSet = new Set(deletedIds);
   const nextRecords = existingRecords.filter((record) => !deletedIdSet.has(record.id));
   const indexById = new Map(nextRecords.map((record, index) => [record.id, index]));
@@ -330,6 +366,7 @@ export function applySnapshotDelta(snapshot, delta) {
   return {
     repositoryId: baseSnapshot.repositoryId,
     generatedAt: delta.generatedAt ?? baseSnapshot.generatedAt ?? null,
+    ideas: mergeRecordsById(baseSnapshot.ideas ?? [], normalizeArray(delta.ideas), normalizeArray(delta.deletedIdeaIds)),
     epics: mergeRecordsById(baseSnapshot.epics ?? [], normalizeArray(delta.epics), normalizeArray(delta.deletedEpicIds)),
     tasks: mergeRecordsById(baseSnapshot.tasks ?? [], normalizeArray(delta.tasks), normalizeArray(delta.deletedTaskIds)),
     subtasks: mergeRecordsById(baseSnapshot.subtasks ?? [], normalizeArray(delta.subtasks), normalizeArray(delta.deletedSubtaskIds)),

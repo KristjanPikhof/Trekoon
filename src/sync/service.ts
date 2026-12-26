@@ -762,7 +762,8 @@ function entityFieldConflictHistoryWalk(
   }
 }
 
-function createConflict(
+/** Return the number of new rows. Replaying a conflict may refresh its values. */
+function recordConflict(
   db: Database,
   event: StoredEvent,
   fieldName: string,
@@ -770,7 +771,7 @@ function createConflict(
   theirsValue: string | null,
   scope: ConflictScope,
   resolution: string = "pending",
-): void {
+): number {
   const now: number = Date.now();
   const existing = db
     .query(
@@ -802,7 +803,7 @@ function createConflict(
       existing.resolution === nextResolution;
 
     if (unchanged) {
-      return;
+      return 0;
     }
 
     db.query(
@@ -816,10 +817,10 @@ function createConflict(
       WHERE id = ?;
       `,
     ).run(oursValue, theirsValue, nextResolution, now, existing.id);
-    return;
+    return 0;
   }
 
-  db.query(
+  return db.query(
     `
     INSERT INTO sync_conflicts (
       id,
@@ -850,7 +851,7 @@ function createConflict(
     now,
     scope.worktreePath,
     scope.currentBranch,
-  );
+  ).changes;
 }
 
 function findConflictForResolutionEvent(
@@ -1752,7 +1753,24 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         let token: string | null = lastToken;
         let eventAt: number | null = lastEventAt;
 
+        function rejectEvent(incoming: StoredEvent): void {
+          applyRejectedDelta += 1;
+          quarantinedDelta += 1;
+          createdConflictsDelta += recordConflict(storage.db, incoming, "__apply__", null,
+            `Rejected event ${incoming.operation} for ${incoming.entity_kind}`, conflictScope, "invalid");
+        }
+
         for (const incoming of incomingEvents) {
+          // Idea rows, comments and coverage are already shared. Never merge
+          // an unrecognized event into an authored discussion or a plan.
+          if (incoming.entity_kind === "idea") {
+            if (!storage.db.query("SELECT 1 FROM idea_applied_events WHERE event_id = ?").get(incoming.id)) {
+              rejectEvent(incoming);
+            }
+            token = cursorTokenFromEvent(incoming);
+            eventAt = incoming.created_at;
+            continue;
+          }
           // Immutable authored messages already committed in the shared repository database.
           // Accept only their original event IDs. Unrecognized imports cannot invent authors.
           const sharedMessage = incoming.entity_kind === "conversation" &&
@@ -1779,7 +1797,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
           if (!payloadValidation.ok) {
             malformedPayloadDelta += 1;
             quarantinedDelta += 1;
-            createConflict(
+            createdConflictsDelta += recordConflict(
               storage.db,
               incoming,
               "__payload__",
@@ -1788,7 +1806,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
               conflictScope,
               "invalid",
             );
-            createdConflictsDelta += 1;
             storeEvent(storage.db, incoming);
             token = cursorTokenFromEvent(incoming);
             eventAt = incoming.created_at;
@@ -1808,8 +1825,8 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
             (incoming.operation.endsWith(".deleted") && hasLocalDeleteCascadeEdits(storage.db, incoming, git.branchName)) ||
             (incoming.operation === "dependency.removed" && hasLocalDependencyDeleteConflict(storage.db, incoming, git.branchName));
           if (isDeleteWithLocalEdits) {
-            createConflict(storage.db, incoming, "__delete__", null, "Entity deleted on source branch", conflictScope);
-            createdConflictsDelta += 1;
+            createdConflictsDelta += recordConflict(storage.db, incoming, "__delete__", null,
+              "Entity deleted on source branch", conflictScope);
             conflictEventsDelta += 1;
             storeEvent(storage.db, incoming);
             token = cursorTokenFromEvent(incoming);
@@ -1838,7 +1855,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
             if (conflict) {
               withheldConflictCount += 1;
               conflictEventsDelta += 1;
-              createConflict(
+              createdConflictsDelta += recordConflict(
                 storage.db,
                 incoming,
                 fieldName,
@@ -1846,7 +1863,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
                 conflict.theirsValue,
                 conflictScope,
               );
-              createdConflictsDelta += 1;
               continue;
             }
 
@@ -1858,18 +1874,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
           } else if (applyReplayedCreateWithConflicts(storage.db, incoming, fieldsToApply, withheldConflictCount)) {
             appliedDelta += 1;
           } else {
-            applyRejectedDelta += 1;
-            quarantinedDelta += 1;
-            createConflict(
-              storage.db,
-              incoming,
-              "__apply__",
-              null,
-              `Rejected event ${incoming.operation} for ${incoming.entity_kind}`,
-              conflictScope,
-              "invalid",
-            );
-            createdConflictsDelta += 1;
+            rejectEvent(incoming);
           }
 
           storeEvent(storage.db, incoming);

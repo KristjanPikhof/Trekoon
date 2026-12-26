@@ -4,10 +4,13 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { buildBoardSnapshot } from "../../src/board/snapshot";
 import { runEpic } from "../../src/commands/epic";
 import { runInit } from "../../src/commands/init";
 import { runSync } from "../../src/commands/sync";
 import { runWipe } from "../../src/commands/wipe";
+import { createIdea, listIdeas, postIdeaComment, readIdeaThread } from "../../src/domain/ideas";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { createMigrationBackup } from "../../src/storage/backup";
 import { pruneEvents } from "../../src/storage/events-retention";
 import { openTrekoonDatabase } from "../../src/storage/database";
@@ -66,6 +69,42 @@ afterEach((): void => {
 });
 
 describe("integration worktree shared state", (): void => {
+  test("a title and its comments follow the repository across worktrees without adding work", () => {
+    const cwd = createWorkspace();
+    const other = createWorkspace();
+    seedRepository(cwd);
+    seedRepository(other);
+    const peer = createBranchWorktree(cwd, "discuss");
+    const main = openTrekoonDatabase(cwd);
+    const before = buildBoardSnapshot(new TrackerDomain(main.db)).counts;
+    expect(before).toMatchObject({ epics: { total: 0 }, tasks: { total: 0 }, subtasks: { total: 0 }, dependencies: 0 });
+    const idea = createIdea(main.db, cwd, { title: "Remember board filters" });
+    main.close();
+
+    const sibling = openTrekoonDatabase(peer);
+    expect(listIdeas(sibling.db)).toEqual([idea]);
+    const comment = postIdeaComment(sibling.db, peer, {
+      ideaId: idea.id, text: "Per repository", requestId: "reply",
+    }, "board user");
+    sibling.close();
+
+    const reopened = openTrekoonDatabase(cwd);
+    const separate = openTrekoonDatabase(other);
+    try {
+      expect(readIdeaThread(reopened.db, idea.id)).toEqual({
+        ...idea, revision: 2, updatedAt: comment.createdAt, commentCount: 1, comments: [comment],
+      });
+      expect(buildBoardSnapshot(new TrackerDomain(reopened.db)).counts).toEqual(before);
+      expect(reopened.db.query("SELECT git_branch FROM events ORDER BY created_at").all())
+        .toEqual([{ git_branch: "main" }, { git_branch: "discuss" }]);
+      expect(listIdeas(separate.db)).toEqual([]);
+      expect(() => readIdeaThread(separate.db, idea.id)).toThrow("Idea not found");
+    } finally {
+      reopened.close();
+      separate.close();
+    }
+  });
+
   test("reuses one shared database across popup-fresh and sidepanel worktrees", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     seedRepository(workspace);

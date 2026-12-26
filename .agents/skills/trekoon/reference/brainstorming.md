@@ -2,6 +2,8 @@
 
 Use only for explicit Trekoon brainstorm requests like `trekoon brainstorm: <topic>`.
 
+For `trekoon brainstorm idea`, follow the [idea guide](ideas.md). Use steps 1 through 5 below, then return to the idea for approval instead of step 6. Agreeing on a design does not authorize an epic for an idea.
+
 Goal: turn a rough topic into an accepted lean design before any Trekoon planning entities are created.
 
 ## Flow

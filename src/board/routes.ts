@@ -2,15 +2,16 @@ import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
 import { listConversation, postConversation } from "../domain/conversation";
+import { archiveIdea, createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea, type IdeaRecord } from "../domain/ideas";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
 import { PilotConflict, steerPilot } from "../pilot/messages";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
-import { publicBoardField } from "./public-text";
+import { publicBoardField, publicBoardText } from "./public-text";
 import { readReviewEvidence } from "./review-evidence";
-import { buildBoardSnapshot, buildBoardSnapshotDelta, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
+import { buildBoardSnapshot, buildBoardSnapshotDelta, ideaPreview, ideaSummary, readRecordId, type SnapshotDeltaSelection } from "./snapshot";
 
 interface BoardRouteContext {
   readonly db: Database;
@@ -613,6 +614,16 @@ function readIdempotencyKey(request: Request, body: Record<string, unknown>): st
   return null;
 }
 
+function requireRequestId(request: Request, body: Record<string, unknown>): string {
+  const requestId = readIdempotencyKey(request, body);
+  if (!requestId) throw new DomainError({ code: "invalid_input", message: "Supply an idempotency key." });
+  return requestId;
+}
+
+function maskedIdeaFields(idea: IdeaRecord): string[] {
+  return (["title", "description"] as const).filter(field => publicBoardText(idea[field]) !== idea[field]);
+}
+
 export function createBoardApiHandler(context: BoardRouteContext): (request: Request) => Promise<Response> {
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -669,6 +680,14 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
     };
 
     try {
+      // Another authenticated project may have reused this tab's local port.
+      const expectedRepository = request.headers.get("x-trekoon-repository-id");
+      if (expectedRepository !== null && expectedRepository !== domain.repositoryId()) {
+        return jsonResponse(409, { ok: false, error: {
+          code: "repository_mismatch", message: "This tab belongs to another repository. Reopen the board in the original project.",
+        } });
+      }
+
       if (request.method === "GET" && url.pathname === "/api/snapshot") {
         return jsonResponse(200, {
           ok: true,
@@ -680,6 +699,82 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
 
       if (request.method === "GET" && url.pathname === "/api/snapshot/stream") {
         return openSnapshotStream(request, domain, eventBus);
+      }
+
+      if (url.pathname === "/api/ideas") {
+        if (request.method === "GET") {
+          return jsonResponse(200, { ok: true, data: { repositoryId: domain.repositoryId(), ideas: domain.listIdeas().map(ideaSummary) } });
+        }
+        if (request.method === "POST") {
+          const body = await parseJsonBody(request);
+          const idea = createIdea(context.db, context.cwd, {
+            ...body, title: readRequiredString(body, "title"), requestId: requireRequestId(request, body),
+          });
+          return respondWithMutationDelta({ idea }, { ideaIds: [idea.id] }, 201);
+        }
+      }
+
+      const ideaMatch = url.pathname.match(/^\/api\/ideas\/([^/]+)$/u);
+      if (ideaMatch) {
+        const ideaId = ideaMatch[1]!;
+        if (request.method === "GET") {
+          const idea = readIdeaThread(context.db, ideaId);
+          const maskedFields = maskedIdeaFields(idea);
+          // A discussion can arrive before its summary on the live stream.
+          return jsonResponse(200, { ok: true, data: { repositoryId: domain.repositoryId(),
+            idea: maskedFields.length ? { ...idea, maskedFields } : idea,
+            descriptionPreview: ideaPreview(idea.description) || undefined } });
+        }
+        if (request.method === "PATCH") {
+          const revision = parseIfMatchHeader(request);
+          if (revision === null) return preconditionRequiredResponse();
+          const body = await parseJsonBody(request);
+          const selection = { ideaIds: [ideaId] };
+          // A board editor cannot reconstruct hidden text. A concurrent edit
+          // after this read still fails the revision check inside updateIdea.
+          if ("title" in body || "description" in body) {
+            const current = getIdea(context.db, ideaId);
+            if (current.revision === revision && maskedIdeaFields(current).some(field => field in body)) {
+              throw new DomainError({ code: "invalid_input", message: "Only the CLI can replace a field containing hidden text." });
+            }
+          }
+          try {
+            const idea = body.status === "archived" && Object.keys(body).length === 1
+              ? archiveIdea(context.db, context.cwd, ideaId, revision)
+              : updateIdea(context.db, context.cwd, ideaId, body, revision);
+            return respondWithMutationDelta({ idea }, selection);
+          } catch (error) {
+            // Planning or archiving also advances the revision. The domain
+            // reports a closed idea first, even if this draft is stale too.
+            if (!(error instanceof DomainError) || !["precondition_failed", "invalid_state"].includes(error.code)) throw error;
+            const snapshotDelta = buildBoardSnapshotDelta(domain, selection);
+            const currentVersion = snapshotDelta.ideas[0]?.revision;
+            if (currentVersion === undefined || currentVersion === revision) throw error;
+            return jsonResponse(409, { ok: false, error: {
+              code: "precondition_failed", message: error.message,
+              details: { entityKind: "idea", entityId: ideaId, currentVersion, providedVersion: revision, snapshotDelta },
+            } });
+          }
+        }
+      }
+
+      const commentMatch = request.method === "POST" && url.pathname.match(/^\/api\/ideas\/([^/]+)\/comments$/u);
+      if (commentMatch) {
+        const ideaId = commentMatch[1]!;
+        const body = await parseJsonBody(request);
+        const selection = { ideaIds: [ideaId] };
+        try {
+          const comment = postIdeaComment(context.db, context.cwd, {
+            ideaId, text: readRequiredString(body, "text"), requestId: requireRequestId(request, body),
+          }, "board user");
+          return respondWithMutationDelta({ comment }, selection, 201);
+        } catch (error) {
+          if (!(error instanceof DomainError) || error.code !== "invalid_state") throw error;
+          return jsonResponse(400, { ok: false, error: {
+            code: error.code, message: error.message,
+            details: { ...error.details, snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
+          } });
+        }
       }
 
       if (request.method === "GET") {

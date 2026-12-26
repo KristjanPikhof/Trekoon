@@ -21,6 +21,40 @@ function time(at) {
   return `<time datetime="${new Date(at).toISOString()}">${escapeHtml(clock.format(at))}</time>`;
 }
 
+function dateSeparator(date) {
+  return `<h3 class="thread-date"><span>${escapeHtml(date)}</span></h3>`;
+}
+
+function threadEntry({ id, action, name, createdAt, message, link = "", byline, content }) {
+  return `<article class="thread-entry" data-${message ? "message" : "event"}-id="${escapeHtml(id)}" data-kind="${escapeHtml(action)}" tabindex="-1">
+    <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(name || "")[0]?.toUpperCase() || "•")}</span>
+    <div class="thread-words">
+      ${link}
+      <div class="thread-by">
+        ${name ? `<strong>${escapeHtml(name)}</strong>` : ""}
+        ${byline}
+        ${time(createdAt)}</div>
+      ${content}
+    </div></article>`;
+}
+
+export function renderIdeaComments(comments) {
+  if (!comments.length) return '<p class="thread-empty">No comments yet.</p>';
+  let previousDate = "";
+  let html = "";
+  for (const { id, author, createdAt, text } of comments) {
+    const date = day.format(createdAt);
+    if (date !== previousDate) html += dateSeparator(date);
+    previousDate = date;
+    html += threadEntry({
+      id, action: "comment", name: author, createdAt, message: true,
+      byline: `<span class="thread-tag">${ACTIONS.comment}</span>`,
+      content: `<p class="thread-text">${escapeHtml(text)}</p>`,
+    });
+  }
+  return html;
+}
+
 function taskLink(task, key, label = task?.title) {
   if (!task) return `<span class="thread-note">${TASK_UNAVAILABLE}</span>`;
   return `<button type="button" class="thread-link" data-task-id="${escapeHtml(task.id)}" data-thread-link="${escapeHtml(key)}">${escapeHtml(label)} <span aria-hidden="true">↗</span></button>`;
@@ -95,25 +129,23 @@ function entryHtml(entry, context) {
     }
     if (!fields.some(field => field && field.toLowerCase().includes(context.query))) return "";
   }
-  return `<article class="thread-entry" data-${kind ? "message" : "event"}-id="${escapeHtml(entry.id)}" data-kind="${escapeHtml(action)}" tabindex="-1">
-    <span aria-hidden="true" class="thread-avatar">${escapeHtml(Array.from(name || "")[0]?.toUpperCase() || "•")}</span>
-    <div class="thread-words">
-      ${taskId && !scope.task ? taskLink(task, entry.id) : ""}
-      <div class="thread-by">
-      ${name ? `<strong>${escapeHtml(name)}</strong>` : ""}
+  return threadEntry({
+    id: entry.id, action, name, createdAt, message: Boolean(kind),
+    link: taskId && !scope.task ? taskLink(task, entry.id) : "",
+    byline: `
       ${role && name !== role ? `<span class="thread-note">${role}</span>` : ""}
       <span class="thread-tag">${escapeHtml(label)}</span>
       ${hasRevision ? revisionLink(task, entry.id, submissionNumber) : ""}
       ${!taskId && kind ? '<span class="thread-note">Epic</span>' : ""}
       ${entry.assignee ? escapeHtml(entry.assignee) : ""}
       ${count ? `<span class="thread-count">${count}</span>` : ""}
-      ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}
-      ${time(createdAt)}</div>
+      ${earlier ? '<span class="thread-note">Earlier revision</span>' : ""}`,
+    content: `
       ${note ? `<p class="thread-note">${escapeHtml(note)}</p>` : ""}
       ${pause ? "" : entryText(entry, body, checks, result)}
       ${entry.relatedTaskId ? `<div class="thread-links"><span class="thread-note">Prerequisite</span> ${taskLink(related, entry.id + "-related", pause)}</div>` : ""}
-      ${closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : ""}
-    </div></article>`;
+      ${closed ? '<button class="thread-link" type="button" data-pane="plan" data-thread-link="closure">View closure evidence ↗</button>' : ""}`,
+  });
 }
 
 function recap(visit, timeline, tasks, progress) {
@@ -215,7 +247,7 @@ export function renderConversationFeed(scope, data, visit = {}) {
       html += routineGroup(pending, context);
       pending = [];
     }
-    if (date !== previousDate) html += `<h3 class="thread-date"><span>${escapeHtml(date)}</span></h3>`;
+    if (date !== previousDate) html += dateSeparator(date);
     previousDate = date;
     if (routine) pending.push(entry);
     else html += rendered;
