@@ -30,7 +30,8 @@ export function renderIdeaDetails({ idea, snapshot, position = "Idea", descripti
     ${description?.trim() ? `<section class="detail-brief" aria-label="Description">${workBrief(description)}</section>` : ""}`;
 }
 
-function shell() {
+export function renderIdeaShell(platform = navigator.userAgentData?.platform || navigator.platform) {
+  const mac = /^mac/i.test(platform);
   return `<div class="board-task-modal-backdrop" data-close-idea>
     <section class="board-task-modal idea-modal" role="dialog" aria-modal="true" aria-labelledby="idea-heading" data-overlay-root tabindex="-1">
       ${detailToolbar("idea")}
@@ -64,7 +65,9 @@ function shell() {
               <div class="thread-mode"><label for="idea-comment">Comment</label></div>
               <textarea id="idea-comment" name="comment" aria-label="Comment on idea" aria-describedby="idea-route" rows="2" placeholder="Write a comment…"></textarea>
               <div class="thread-foot"><p class="thread-route" id="idea-route"></p>
-                <button type="submit" class="thread-send">Post comment</button></div>
+                <span class="idea-post"><kbd id="idea-shortcut">${mac ? "⌘" : "Ctrl"}+Enter</kbd>
+                  <button type="submit" class="thread-send" aria-keyshortcuts="${mac ? "Meta" : "Control"}+Enter">Post comment</button>
+                </span></div>
               <p class="thread-feedback" role="status"></p>
             </form>
           </div>
@@ -110,7 +113,8 @@ function editWarning(open, stale, newlyMasked, masked) {
 }
 
 export function sendIdeaComment(actions, id, draft) {
-  const text = draft.text.trim();
+  const submitted = draft.text;
+  const text = submitted.trim();
   if (!text || draft.sending) return;
   const attempt = draft.attempt ??= { id: crypto.randomUUID(), post: { kind: "comment", text } };
   draft.sending = true;
@@ -121,7 +125,7 @@ export function sendIdeaComment(actions, id, draft) {
     if (draft.attempt === attempt) {
       draft.feedback = success ? "Comment saved." : "Couldn’t confirm delivery. Your draft is here.";
       if (success) {
-        draft.text = "";
+        if (draft.text === submitted) draft.text = "";
         draft.attempt = null;
       }
     }
@@ -174,9 +178,10 @@ export function createIdeaModal(actions) {
     if (editor.value !== draft.text) editor.value = draft.text;
     composer.hidden = !thread || (!open && !draft.text);
     editor.readOnly = !open;
+    editor.setAttribute("aria-describedby", open ? "idea-route idea-shortcut" : "idea-route");
     const send = find(".thread-send");
-    send.hidden = !open;
-    send.disabled = draft.sending || !draft.text.trim();
+    find(".idea-post").hidden = !open;
+    send.disabled = !open || draft.sending || !draft.text.trim();
     send.textContent = composerSubmitLabel(draft);
     find(".thread-feedback").textContent = open ? draft.feedback : READ_ONLY;
   }
@@ -200,7 +205,7 @@ export function createIdeaModal(actions) {
       }
       if (!next) return;
       if (next.id !== idea?.id) {
-        host.innerHTML = shell();
+        host.innerHTML = renderIdeaShell();
         details.mount(find("[data-idea-details]"));
         form = find('[data-idea-form="edit"]');
         composer = find('[data-idea-form="comment"]');

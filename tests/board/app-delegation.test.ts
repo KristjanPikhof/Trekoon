@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
+// @ts-expect-error Browser modules are plain JavaScript.
+import { renderIdeaShell } from "../../src/board/assets/components/IdeaModal.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createDelegation } from "../../src/board/assets/runtime/delegation.js";
 
@@ -16,11 +18,11 @@ const originalWindow = globalThis.window;
 function delegate(actions: object) {
   const listeners = new Map<string, EventListener>();
   const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
-  globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
+  globalThis.window = root as unknown as Window & typeof globalThis;
   createDelegation(root, actions);
-  return (event: string, target: object) => {
+  return (event: string, target: object, init: object = {}) => {
     const preventDefault = mock();
-    listeners.get(event)!({ target, preventDefault } as unknown as Event);
+    listeners.get(event)!({ target, preventDefault, ...init } as unknown as Event);
     return preventDefault;
   };
 }
@@ -92,6 +94,46 @@ describe("board app delegated action wiring", () => {
     expect(actions.closeIdea).not.toHaveBeenCalled();
     emit("click", backdrop);
     expect(actions.closeIdea).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["MacIntel", "⌘+Enter", "Meta+Enter"],
+    ["macOS", "⌘+Enter", "Meta+Enter"],
+    ["Win32", "Ctrl+Enter", "Control+Enter"],
+    ["Linux x86_64", "Ctrl+Enter", "Control+Enter"],
+  ])("only the shown %s shortcut submits the idea comment form once", (platform, hint, shortcut) => {
+    const shell = renderIdeaShell(platform);
+    expect(shell).toContain(`<kbd id="idea-shortcut">${hint}</kbd>`);
+    const keys = shell.match(/aria-keyshortcuts="([^"]+)"/)?.[1];
+    expect(keys).toBe(shortcut);
+    const submit = mock();
+    const emit = delegate({ ideaModal: { submit }, handleKeydown: mock() });
+    const send = { disabled: false, getAttribute: (name: string) => name === "aria-keyshortcuts" ? keys : null };
+    const form = {
+      dataset: { ideaForm: "comment" }, closest: () => null, querySelector: () => send,
+      requestSubmit(button: object) { expect(button).toBe(send); emit("submit", form); },
+    };
+    const field = { form, name: "comment" };
+    const mac = shortcut === "Meta+Enter";
+    const press = (changes = {}, target: object = field) => emit("keydown", target, {
+      key: "Enter", metaKey: mac, ctrlKey: !mac, ...changes,
+    });
+    expect(press({ metaKey: false, ctrlKey: false })).not.toHaveBeenCalled();
+    for (const changes of [
+      { metaKey: !mac, ctrlKey: mac }, { metaKey: true, ctrlKey: true }, { shiftKey: true }, { altKey: true },
+      { key: "a" }, { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true },
+    ]) expect(press(changes)).not.toHaveBeenCalled();
+    press({}, { form, name: "title" });
+    press({}, { ...field, form: { dataset: { ideaForm: "edit" } } });
+    press({}, { ...field, readOnly: true });
+    send.disabled = true;
+    press();
+    expect(submit).not.toHaveBeenCalled();
+    send.disabled = false;
+    expect(press()).toHaveBeenCalledTimes(1);
+    expect(press({ repeat: true })).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledWith("comment");
   });
 
   test("forwards shared workspace actions to delegation", () => {

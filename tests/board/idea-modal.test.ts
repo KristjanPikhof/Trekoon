@@ -1,7 +1,7 @@
 import { expect, mock, test } from "bun:test";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { followCommentRevision, ideaEdit, readIdeaDraft, renderIdeaComments, renderIdeaDetails, sendIdeaComment } from "../../src/board/assets/components/IdeaModal.js";
+import { createIdeaModal, followCommentRevision, ideaEdit, readIdeaDraft, renderIdeaComments, renderIdeaDetails, sendIdeaComment } from "../../src/board/assets/components/IdeaModal.js";
 // @ts-expect-error Browser modules are plain JavaScript.
 import { saveDraft } from "../../src/board/assets/components/ConversationThread.js";
 // @ts-expect-error Browser modules are plain JavaScript.
@@ -114,6 +114,66 @@ test("reload restores only the comment draft for its own repository and idea", (
     if (original) Object.defineProperty(globalThis, "sessionStorage", original);
     else Reflect.deleteProperty(globalThis, "sessionStorage");
   }
+});
+
+test("the composer keeps a failed multiline draft for retry and clears it only after delivery", () => {
+  const editor = { name: "comment", value: "", focus: mock(), setAttribute: mock() };
+  const send = { disabled: false, textContent: "" };
+  const count = { textContent: "" };
+  const controls = new Map<string, object>([
+    ['[data-idea-form="comment"]', { elements: { comment: editor } }], [".thread-send", send],
+    [".thread-load", { querySelector: () => ({}) }],
+  ]);
+  const host = {
+    innerHTML: "", ownerDocument: { activeElement: null }, contains: () => false,
+    querySelector: (key: string) => controls.get(key) ?? { dataset: {} },
+    querySelectorAll: (key: string) => key === ".thread-count" ? [count] : [],
+  };
+  type Options = { requestId: string; onSuccess(): void; onError(): void };
+  const postIdeaComment = mock((_id: string, _text: string, _options: Options) => {});
+  const modal = createIdeaModal({ postIdeaComment }).mount(host);
+  const update = (thread: typeof ideaThread = { ...openIdea, comments: [] }) => modal.update({
+    ideaModalOpen: true, selectedIdea: thread, visibleIdeas: [thread], ideaThread: thread,
+  }, { repositoryId: "test" });
+  const input = (value: string) => {
+    editor.value = value;
+    modal.input(editor);
+  };
+  update();
+  expect(host.innerHTML).toMatch(/id="idea-comment"[^>]*rows="2"/);
+  input(" \n ");
+  expect(send.disabled).toBe(true);
+  modal.submit("comment");
+  expect(postIdeaComment).not.toHaveBeenCalled();
+  input(ideaComment.text);
+  modal.submit("comment");
+  expect(send.disabled).toBe(true);
+  const [id, text, attempt] = postIdeaComment.mock.calls[0]!;
+  expect([id, text]).toEqual([openIdea.id, ideaComment.text]);
+  attempt.onError();
+  update();
+  expect(editor.value).toBe(ideaComment.text);
+  expect(send).toMatchObject({ disabled: false, textContent: "Retry" });
+  modal.submit("comment");
+  const retry = postIdeaComment.mock.calls[1]![2];
+  expect(retry.requestId).toBe(attempt.requestId);
+  retry.onSuccess();
+  update(ideaThread);
+  expect(editor.value).toBe("");
+  expect(send.disabled).toBe(true);
+  expect(Number(count.textContent)).toBe(1);
+  input("Another reply");
+  modal.submit("comment");
+  input("Another reply\n\n");
+  postIdeaComment.mock.calls[2]![2].onSuccess();
+  update(ideaThread);
+  expect(editor.value).toBe("Another reply\n\n");
+  expect(send.textContent).toBe("Post comment");
+  update({ ...ideaThread, status: "archived" });
+  expect(send.disabled).toBe(true);
+  expect(editor).toMatchObject({ value: "Another reply\n\n", readOnly: true });
+  modal.submit("comment");
+  expect(postIdeaComment).toHaveBeenCalledTimes(3);
 });
 
 test("comment double submit, failed send and retry share one key and an old success leaves later typing intact", () => {

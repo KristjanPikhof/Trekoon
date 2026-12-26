@@ -79,6 +79,14 @@
 .thread-panel .thread-new button {padding: 4px 8px; min-height: 28px; font-size: 12px; border-radius: 6px}
 .thread-route {flex: 1 1 11rem; line-height: 1.35}
 .thread-feedback:not(:empty) {margin-top: 7px}
+/* Keep the feed and posting controls visible as the idea draft grows. */
+.idea-modal .thread-compose {display: flex; flex-direction: column; max-height: max(47%, min(220px, 100% - 60px))}
+.idea-modal .thread-compose textarea {
+  field-sizing: content; min-height: calc(2lh + 4px); resize: none; overflow-y: auto; overscroll-behavior: contain;
+}
+.idea-modal .thread-route {flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.idea-post {display: flex; gap: 8px; align-items: center}
+.idea-post kbd {font: inherit; font-size: 12px; color: var(--muted); white-space: nowrap}
 .thread-new {position: absolute; top: 8px; z-index: 1; align-self: center}
 .task-conversation .thread-new {top: -38px; inset-inline-end: 12px}
 .task-conversation:has([data-thread-latest]:not([hidden])) > h3 {padding-inline-end: 116px}
