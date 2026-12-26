@@ -31,22 +31,21 @@ function render({ theme, screen }) {
     </header>`;
 }
 
-function renderTabs(state, rail = false) {
+function renderTabs(state) {
   const current = state.pane === "tools" ? state.view : state.pane;
   return TABS.map(([label, icon, key]) => {
     const action = ["list", "kanban"].includes(key) ? "data-view" : "data-pane";
-    const glyph = rail ? frameIcon(icon) : tabLabel(icon, label);
-    return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}
-      ${rail ? `aria-label="Open ${label}" title="${label}"` : ""}>${glyph}</button>`;
+    return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}>${tabLabel(icon, label)}</button>`;
   }).join("");
 }
 
 export function createRail() {
-  return createSimpleComponent(state => `
-    <button data-nav="epics" aria-label="All epics" title="All epics" ${state.screen === "epics" && state.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
-    <button data-nav="ideas" aria-label="Ideas" title="Ideas" ${state.screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
-    ${state.screen === "tasks" ? renderTabs(state, true) : ""}
-    <hr><button data-pane="archive" aria-label="Archived epics" title="Archived epics" ${state.pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
+  return createSimpleComponent(({ screen, pane, selectedEpic }) => `
+    <button data-nav="epics" aria-label="All epics" title="All epics" ${screen === "epics" && pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
+    <button ${selectedEpic ? `data-open-epic="${escapeHtml(selectedEpic.id)}"` : "disabled"}
+      aria-label="Last opened epic" title="Last opened epic" ${screen === "tasks" ? 'aria-current="page"' : ""}>${frameIcon("layers")}</button>
+    <button data-nav="ideas" aria-label="Ideas" title="Ideas" ${screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
+    <hr><button data-pane="archive" aria-label="Archive" title="Archive" ${screen === "epics" && pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
 }
 
 function renderHeading({ state, workspaceName }) {

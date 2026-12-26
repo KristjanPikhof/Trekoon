@@ -718,6 +718,7 @@ textarea,
   overflow-y: auto;
 }
 #board-shell .frame-rail button {width: 34px; height: 34px; flex: none; border-radius: 9px}
+#board-shell .frame-rail button:disabled {background: transparent; opacity: .4}
 .frame-rail .frame-icon {width: 18px; height: 18px}
 #board-shell .frame-rail [aria-current="page"] {background: #51409a; color: white}
 .frame-rail hr {border: none; border-top: 1px solid var(--line); width: 55%; margin: 1px 0}

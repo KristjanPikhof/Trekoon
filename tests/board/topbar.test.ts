@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 // @ts-expect-error Browser assets are plain JavaScript.
 import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "../../src/board/assets/components/TopBar.js";
+// @ts-expect-error Browser assets are plain JavaScript.
+import { createBoardActions } from "../../src/board/assets/state/actions.js";
+// @ts-expect-error Browser assets are plain JavaScript.
+import { createStore } from "../../src/board/assets/state/store.js";
 
 const originalDocument = globalThis.document;
 
@@ -11,6 +15,48 @@ afterEach(() => {
 });
 
 describe("board navigation and scoped search", () => {
+  test("keeps the same four shortcuts and only offers the last epic while it exists", () => {
+    const epics = ["a", "b"].map(id => ({ id, title: id, progress: { phase: "planned" } }));
+    const model = createStore({ epics });
+    const actions = createBoardActions({ model, rerender() {} });
+    const container = { innerHTML: "" };
+    const rail = createRail().mount(container);
+    function checkRail(active: string, lastEpic: string | null) {
+      rail.update(model.getBoardState());
+      const buttons = container.innerHTML.match(/<button[^>]*>/g) ?? [];
+      const label = (button: string) => button.match(/aria-label="([^"]+)"/)?.[1];
+      expect(buttons.map(label)).toEqual(["All epics", "Last opened epic", "Ideas", "Archive"]);
+      expect(buttons.filter(button => button.includes('aria-current="page"')).map(label)).toEqual([active]);
+      const shortcut = buttons[1] ?? "";
+      expect(shortcut.includes("disabled")).toBe(lastEpic === null);
+      const target = shortcut.match(/data-open-epic="([^"]+)"/)?.[1] ?? null;
+      expect(target).toBe(lastEpic);
+      return target;
+    }
+
+    checkRail("All epics", null);
+    actions.openEpic("a");
+    checkRail("Last opened epic", "a");
+    actions.openEpic("b");
+    for (const change of [() => actions.setPane("plan"), () => actions.setView("list"),
+      () => actions.setView("kanban"), () => actions.setPane("conversation")]) {
+      change();
+      checkRail("Last opened epic", "b");
+    }
+    actions.showIdeas();
+    checkRail("Ideas", "b");
+    actions.setPane("archive");
+    checkRail("Archive", "b");
+    actions.showEpics();
+    actions.openEpic(checkRail("All epics", "b"));
+    expect(model.getBoardState()).toMatchObject({ screen: "tasks", selectedEpicId: "b" });
+    actions.showIdeas();
+    model.replaceSnapshot({ epics: epics.slice(0, 1) });
+    checkRail("Ideas", null);
+    actions.showEpics();
+    checkRail("All epics", null);
+  });
+
   test("keeps navigation and theme available independently of search", () => {
     const container = { innerHTML: "" };
     createTopBar().mount(container).update({ theme: "light", workspaceName: "Editorial" });
@@ -94,8 +140,7 @@ test("keeps one live count and one selected tab as progress, total and closure c
     expect(count.textContent).toBe(`${completed}/${total} accepted`);
     expect(markup).not.toContain("frame-meter");
     expect(markup).toMatch(new RegExp(`aria-current="page"[^]*?</svg></span>${tab}</button>`));
-    const rail = { innerHTML: "" };
-    createRail().mount(rail).update(state);
-    expect(rail.innerHTML).toMatch(new RegExp(`aria-current="page"[^>]+aria-label="Open ${tab}"`));
+    expect([...markup.matchAll(/<\/svg><\/span>(\w+)<\/button>/g)].map(match => match[1]))
+      .toEqual(["Overview", "List", "Board", "Activity"]);
   }
 });
