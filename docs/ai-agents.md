@@ -4,7 +4,7 @@ The agent running the epic acts as lead. It owns the plan, assigns ready work, r
 
 ## Install the skill
 
-Use the skill bundled with Trekoon 10.2.0. Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shared database and upgrade every writer together. Migration 18 protects the original idea sources during plan amendments.
+Use the skill bundled with Trekoon 10.3.0. Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shared database and upgrade every writer together. Migration 18 protects the original idea sources during plan amendments.
 
 Run `trekoon skills install` in the project. It writes the instructions under `.agents/skills/trekoon/`. If your editor needs a link, choose its name, for example:
 

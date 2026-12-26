@@ -91,7 +91,7 @@ Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. 
 
 ### Upgrading from 9.1.0
 
-Pair the **10.2.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.2.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
+Pair the **10.3.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.3.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
 
 Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17. See [rollback limits](#migrate-rollback).
 

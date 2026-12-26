@@ -2,13 +2,27 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## 10.2.0
+## 10.3.0
 
 ### Added
 
 - Save a title in **Ideas**, in agent chat or with `trekoon idea create`. Add comments over time, then ask your agent to plan one or more ideas in a single epic. Each discussion links to the tasks it inspired.
 - Use **Copy epic prompt** on one idea or a selection. The board asks you to confirm the remaining ideas if any leave **Open**. **Details** and **Comments** keep drafts through a reload in the same tab.
 - Clear a note with `trekoon idea edit <idea-id> --clear-description`. The title and discussion stay intact.
+
+### Changed
+
+- [Back up the tracker and update all writers](docs/commands.md#upgrading-from-910). Migration 17 stores ideas and discussions. Migration 18 protects the original task links when someone amends a plan with an older CLI.
+
+### Fixed
+
+- The board rejects requests from a tab bound to a different repository. A failed live update can retry on the next refresh.
+- Failed plan imports mask sensitive IDs, keys and local paths in terminal and machine output. Replaying a sync conflict no longer counts it twice.
+
+## 10.2.0
+
+### Added
+
 - Drag the Epics sidebar divider to resize it. Hold the sidebar button or drag the repository name to switch sides. Your browser remembers both settings for each repository.
 - Search **Activity** by decision, task, finding or progress count. Open a revision and use Back to return to the same results.
 - Follow a returned or reopened submission to its accepted correction. **Copy reference** gives you the details to request missing or private evidence.
@@ -16,14 +30,11 @@ All notable changes to Trekoon are documented in this file.
 
 ### Changed
 
-- [Back up the tracker and update all writers](docs/commands.md#upgrading-from-910). Migration 17 stores ideas and discussions. Migration 18 protects the original task links when someone amends a plan with an older CLI.
 - Task briefs show labels like `Verify:` as headings. Long review notes have paragraph breaks, and a divider separates each decision.
 - Select a prerequisite or subtask anywhere on its title row. **Pause task and send** now sits below the instruction field.
 
 ### Fixed
 
-- The board rejects requests from a tab bound to a different repository. A failed live update can retry on the next refresh.
-- Failed plan imports mask sensitive IDs, keys and local paths in terminal and machine output. Replaying a sync conflict no longer counts it twice.
 - Task navigation uses the latest search. Live updates preserve reading position, text selection, keyboard focus and drafts, including after a phone rotates.
 - **New updates** shows matching activity even when the last event in a batch falls outside the search.
 - Paused tasks keep open planning questions. Older reviews no longer hide newer instructions, and incomplete histories leave uncertain revisions unlinked.
