@@ -929,8 +929,9 @@ textarea,
 #board-shell .task-tool, #board-shell .task-empty button {
   position: relative; display: inline-flex; gap: 5px; align-items: center; justify-content: center;
   font: 520 12px/1.2 var(--font); padding: 0 9px; min-width: 26px; min-height: 26px;
-  color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 20px;
+  color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px;
 }
+#board-shell :is(label.task-tool, .task-tool[data-toggle-accepted]) {border-radius: 20px}
 #board-shell .task-tool:hover, #board-shell .task-empty button:hover {background: var(--hover); color: var(--text)}
 #board-shell .task-tool.is-active {color: var(--accent); background: var(--picked); border-color: color-mix(in srgb, currentColor 36%, transparent)}
 #board-shell .task-tool::before {display: none}
@@ -938,7 +939,7 @@ textarea,
 .task-tool select {position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer}
 .task-tool:focus-within {outline: 2px solid var(--board-focus); outline-offset: 2px}
 .task-tool[data-toggle-accepted] {margin-left: auto}
-#board-shell :is(summary.task-tool, .task-tool[data-pane], .task-tool--primary, .task-tool--secondary) {border-radius: 6px; color: var(--text)}
+#board-shell :is(summary.task-tool, .task-tool--secondary) {color: var(--text)}
 #board-shell :is(.task-tool[data-pane], .task-tool--primary) {background: var(--text); color: var(--base)}
 #board-shell .task-tool:disabled {background: var(--line); color: var(--muted)}
 .task-toolbar details {display: flex}
