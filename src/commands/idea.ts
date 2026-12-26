@@ -7,10 +7,11 @@ import {
 } from "../domain/ideas";
 import { formatHumanTable } from "../io/human-table";
 import { failResult, okResult } from "../io/output";
+import { publicText } from "../io/public-text";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import { findUnknownOption, hasFlag, parseArgs, parseStrictPositiveInt, readOption } from "./arg-parser";
-import { failMissingOptionValue, unexpectedFailureResult, unknownOption } from "./error-utils";
+import { failMissingOptionValue, redactSensitive, unexpectedFailureResult, unknownOption } from "./error-utils";
 
 const OPTIONS = new Map<string, readonly string[]>([
   ["create", ["title", "description", "request-id"]],
@@ -21,8 +22,14 @@ const OPTIONS = new Map<string, readonly string[]>([
   ["archive", ["revision"]],
 ]);
 
+// Hide credentials and private links, but keep local paths: planners need the files people mention.
+function cliData<T>(data: T): T {
+  return JSON.parse(JSON.stringify(data, (_key, value: unknown) =>
+    typeof value === "string" ? redactSensitive(publicText(value), "prose") : value));
+}
+
 function saved(command: string, record: IdeaRecord): CliResult {
-  const idea = publicBoardData(record);
+  const idea = cliData(record);
   return okResult({
     command, data: { idea },
     human: `Saved idea ${idea.id} | ${idea.title} | ${idea.status} | revision ${idea.revision}`,
@@ -85,7 +92,7 @@ export async function runIdea({ args, cwd }: CliContext): Promise<CliResult> {
         if (status !== "open" && status !== "planned" && status !== "archived") {
           return invalid("Use --status open, planned or archived.");
         }
-        const ideas = publicBoardData(listIdeas(open(), { status }));
+        const ideas = cliData(listIdeas(open(), { status }));
         const human = ideas.length ? formatHumanTable(
           ["ID", "TITLE", "STATUS", "COMMENTS"],
           ideas.map(idea => [idea.id, idea.title, idea.status, String(idea.commentCount)]), { wrapColumns: [1] },
@@ -93,7 +100,7 @@ export async function runIdea({ args, cwd }: CliContext): Promise<CliResult> {
         return okResult({ command, data: { ideas }, human });
       }
       case "show": {
-        const idea = publicBoardData(readIdeaThread(open(), target));
+        const idea = cliData(readIdeaThread(open(), target));
         return okResult({ command, data: { idea }, human: formatThread(idea) });
       }
       case "edit":
@@ -104,7 +111,7 @@ export async function runIdea({ args, cwd }: CliContext): Promise<CliResult> {
       case "comment": {
         const text = readOption(parsed.options, "text");
         if (!text?.trim()) return invalid("Supply a non-empty comment with --text.");
-        const comment = publicBoardData(postIdeaComment(open(), cwd, {
+        const comment = cliData(postIdeaComment(open(), cwd, {
           ideaId: target, text, requestId: requestId ?? randomUUID(),
         }, "CLI user"));
         return okResult({ command, data: { comment }, human: `Saved comment ${comment.id} on idea ${comment.ideaId}.` });

@@ -177,13 +177,14 @@ test("scoped CLI roles can read discussions and cannot write ideas", async () =>
   expect((await idea("list")).data).toMatchObject({ ideas: [{ id, revision: 1 }] });
 });
 
-test("idea output redacts credentials, private links and local paths in writes, reads and errors", async () => {
+test("idea output redacts credentials and private links but keeps local paths for planners", async () => {
   const { idea } = fixture();
   const secret = "never-print-this";
   const created = await idea("create", `token=${secret}`, "--description", `https://example.org/doc?key=${secret}`);
   const { id } = (created.data as { idea: IdeaRecord }).idea;
-  const posted = await idea("comment", id, "--text", `Basic filters\nBearer ${secret}\n/tmp/${secret}`);
-  expect(posted.data).toMatchObject({ comment: { text: "Basic filters\nBearer REDACTED\n[local file]" } });
+  const posted = await idea("comment", id, "--text", `Basic filters\nBearer ${secret}\n/Users/me/app/src/board.ts`);
+  expect(posted.data).toMatchObject({ comment: { text: "Basic filters\nBearer REDACTED\n/Users/me/app/src/board.ts" } });
+  expect((await idea("show", id)).human).toContain("/Users/me/app/src/board.ts");
   for (const result of [created, posted, await idea("list"), await idea("show", id),
     await idea("show", `token=${secret}`), await idea("create", `--token=${secret}`)]) {
     for (const mode of ["human", "json", "toon"] as const) expect(renderShellResult(result, mode)).not.toContain(secret);
