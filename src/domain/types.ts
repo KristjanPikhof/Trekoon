@@ -305,6 +305,7 @@ export const ERROR_CODES = {
   PLAN_VERIFICATION_NOT_RUNNABLE: "plan_verification_not_runnable",
   PRECONDITION_FAILED: "precondition_failed",
   PRECONDITION_REQUIRED: "precondition_required",
+  REPOSITORY_MISMATCH: "repository_mismatch",
   ROW_NOT_FOUND: "row_not_found",
   STATUS_TRANSITION_INVALID: "status_transition_invalid",
   STREAM_UNAVAILABLE: "stream_unavailable",
