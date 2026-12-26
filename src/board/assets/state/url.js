@@ -107,7 +107,7 @@ export function hashToState(hash) {
   const screenParam = params.get("screen");
   const search = params.get("search") || "";
   const ideaId = params.get("idea") || null;
-  if (screenParam === "ideas" || (ideaId && !screenParam && !epicId && !taskId && !subtaskId)) {
+  if (screenParam === "ideas") {
     return {
       screen: "ideas", ideaStatus: params.get("status") || "open", search,
       selectedTaskId: null, selectedSubtaskId: null, focusTaskId: null, selectedRevision: null,
