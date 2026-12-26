@@ -828,7 +828,7 @@ textarea,
 .frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
 .frame-directory .frame-epic .frame-count {font-size: 13px}
 .frame-epic-row {position: relative; --copy-size: 36px}
-.frame-epic-row .frame-epic {min-height: calc(36px + var(--copy-size))}
+#board-shell .frame-epic-row .frame-epic {min-height: calc(36px + var(--copy-size))}
 .frame-epic-row .frame-count {min-width: var(--copy-size); text-align: center}
 #board-shell .frame-epic-row .frame-copy {position: absolute; top: 32px; right: 8px; width: var(--copy-size)}
 #board-shell .frame-copy.is-copied {color: var(--green)}
