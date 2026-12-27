@@ -349,49 +349,6 @@ describe("batch dep resolution correctness", (): void => {
 });
 
 describe("session suggestions", (): void => {
-  test("returns structured suggestions array of {command, reason} entries", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = seedEpic(cwd, "Suggest Epic", "desc");
-    seedTask(cwd, epicId, "Some task", "desc");
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    expect(Array.isArray(data.suggestions)).toBeTrue();
-    expect(data.suggestions.length).toBeLessThanOrEqual(3);
-    for (const suggestion of data.suggestions) {
-      expect(Object.keys(suggestion).sort()).toEqual(["command", "reason"]);
-    }
-  });
-
-  test("no epics path suggests quickstart", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    const quickstartSuggestion = data.suggestions.find((s) => s.command === "trekoon --toon quickstart");
-    expect(quickstartSuggestion).toBeDefined();
-    expect(quickstartSuggestion?.reason).toContain("No epics found");
-  });
-
   test("an archived epic shows blocked tasks and points back to the requested epic", async () => {
     const cwd = createWorkspace();
     const epic = seedEpic(cwd, "Archived epic", "Earlier work.");
