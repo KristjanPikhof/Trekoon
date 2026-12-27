@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { runGit } from "../fixtures/git";
+
 import { runWipe } from "../../src/commands/wipe";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { resolveStoragePaths } from "../../src/storage/path";
@@ -14,24 +16,6 @@ function createWorkspace(): string {
   const workspace: string = mkdtempSync(join(tmpdir(), "trekoon-wipe-command-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): string {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const stdout: string = new TextDecoder().decode(command.stdout).trim();
-  const stderr: string = new TextDecoder().decode(command.stderr).trim();
-
-  if (command.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-
-  return stdout;
 }
 
 function initializeRepository(workspace: string): void {

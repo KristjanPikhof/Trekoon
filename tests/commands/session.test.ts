@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { initializeRepository } from "../fixtures/git";
+
 import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
 import { resolveGitContext } from "../../src/sync/git-context";
@@ -17,30 +19,6 @@ function createWorkspace(): string {
   const workspace = mkdtempSync(join(tmpdir(), "trekoon-session-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): void {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  if (command.exitCode !== 0) {
-    const stderr = new TextDecoder().decode(command.stderr).trim();
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-}
-
-function initializeRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# test repo\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "init repository"]);
 }
 
 afterEach((): void => {

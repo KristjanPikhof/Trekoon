@@ -6,6 +6,8 @@ import { Readable } from "node:stream";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { initializeRepository, runGit } from "../fixtures/git";
+
 import { runSync } from "../../src/commands/sync";
 import {
   MutationService,
@@ -34,34 +36,6 @@ function createWorkspace(): string {
   const workspace: string = mkdtempSync(join(tmpdir(), "trekoon-sync-command-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): string {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const stdout: string = new TextDecoder().decode(command.stdout).trim();
-  const stderr: string = new TextDecoder().decode(command.stderr).trim();
-
-  if (command.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-
-  return stdout;
-}
-
-function initializeRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# test repo\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "init repository"]);
 }
 
 function createBranchWorktree(workspace: string, branch: string): string {
