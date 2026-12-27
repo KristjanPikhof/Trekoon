@@ -102,7 +102,7 @@ The board runs on `127.0.0.1` using assets from the installed CLI. All linked wo
 
 ## Run the same workflow from a terminal
 
-Copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. Create the directory first with `mkdir -p .trekoon/plans`. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
+Run `mkdir -p .trekoon/plans`, then copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. The installed guide is at `~/.agents/skills/trekoon/reference/planning.md` for global installs or `.agents/skills/trekoon/reference/planning.md` for a project install. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
 
 For saved ideas, add their [IDs, revisions, and task keys](commands.md#plan-selected-ideas) to the file, resolve all holds first, and pass `--expect-ideas A,B` on **both** commands below (even for a single idea).
 
