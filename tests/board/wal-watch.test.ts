@@ -109,6 +109,16 @@ afterEach((): void => {
   }
 });
 
+function collectDeltas(eventBus: ReturnType<typeof createBoardEventBus>) {
+  const deltas: unknown[] = [];
+  eventBus.subscribe((event) => {
+    if (event.type === "snapshotDelta") {
+      deltas.push(event.snapshotDelta);
+    }
+  });
+  return deltas;
+}
+
 describe("WAL watcher unit", (): void => {
   test("publishes a delta when a separate database connection mutates the WAL", async (): Promise<void> => {
     const workspace: string = createWorkspace();
@@ -251,12 +261,7 @@ describe("WAL watcher diff and resilience", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const watcher = startWalWatcher({
       db: watcherDb.db,
       databaseFile: watcherDb.paths.databaseFile,
@@ -308,12 +313,7 @@ describe("WAL watcher diff and resilience", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const watcher = startWalWatcher({
       db: watcherDb.db,
       databaseFile: watcherDb.paths.databaseFile,
@@ -364,12 +364,7 @@ describe("WAL watcher diff and resilience", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const watcher = startWalWatcher({
       db: watcherDb.db,
       databaseFile: watcherDb.paths.databaseFile,
@@ -492,12 +487,7 @@ describe("WAL watcher diff and resilience", (): void => {
     const task = mutations.createTask({ epicId: epic.id, title: "Before", description: "Task" });
 
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const watcher = startWalWatcher({
       db: storage.db,
       databaseFile: storage.paths.databaseFile,
@@ -695,12 +685,7 @@ describe("WAL watcher mtime gate", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
 
     // Use a short debounce so the staleEnough check fires quickly.
     const debounceMs = 10;
@@ -759,12 +744,7 @@ describe("WAL watcher event-cursor reconciliation", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const paths: Array<{ path: string; reason?: string | undefined }> = [];
     const watcher = startWalWatcher({
       db: watcherDb.db,
@@ -840,12 +820,7 @@ describe("WAL watcher event-cursor reconciliation", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const paths: Array<{ path: string; reason?: string | undefined }> = [];
     const watcher = startWalWatcher({
       db: watcherDb.db,
@@ -915,12 +890,7 @@ describe("WAL watcher event-cursor reconciliation", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const paths: Array<{ path: string; reason?: string | undefined }> = [];
     const watcher = startWalWatcher({
       db: watcherDb.db,
@@ -1313,12 +1283,7 @@ describe("WAL watcher leaf fingerprint short-circuit", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const watcher = startWalWatcher({
       db: watcherDb.db,
       databaseFile: watcherDb.paths.databaseFile,
@@ -1509,12 +1474,7 @@ describe("WAL watcher event-cursor skips full buildSnapshot", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
 
     let buildSnapshotCalls = 0;
     const paths: Array<{ path: string; reason?: string | undefined }> = [];
@@ -1583,12 +1543,7 @@ describe("WAL watcher event-cursor skips full buildSnapshot", (): void => {
 
     const watcherDb: TrekoonDatabase = openTrekoonDatabase(workspace);
     const eventBus = createBoardEventBus();
-    const deltas: unknown[] = [];
-    eventBus.subscribe((event) => {
-      if (event.type === "snapshotDelta") {
-        deltas.push(event.snapshotDelta);
-      }
-    });
+    const deltas = collectDeltas(eventBus);
     const paths: Array<{ path: string; reason?: string | undefined }> = [];
     const watcher = startWalWatcher({
       db: watcherDb.db,
