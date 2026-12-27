@@ -1,6 +1,6 @@
 # Sync Reference
 
-Trekoon uses one repo DB: `<sharedStorageRoot>/.trekoon/trekoon.db`; linked worktrees share it. `git checkout`/`switch` won't roll back tracker state. Sync imports cross-branch events before merge; same-branch no-ops. Never copy/commit DB.
+Linked worktrees share `<sharedStorageRoot>/.trekoon/trekoon.db`. Switching branches leaves tracker state intact. Pull imports cross-branch events. On the same branch it only advances the cursor through existing events. Never copy or commit the live database.
 
 [Ideas](ideas.md), comments and task links are already shared. A pull skips their recorded event IDs. It quarantines unrecognized idea events as invalid `__apply__` conflicts. Replaying a rejected event does not create another conflict. Check the original discussion with `trekoon --toon idea show <idea-id>`.
 
@@ -21,7 +21,7 @@ Conflicts are field-level. Always inspect with `sync conflicts show`; `theirs` c
 
 - `--use ours`: keep the current DB value and mark the conflict resolved.
 - `--use theirs`: apply the source-branch value and mark it resolved.
-- `--dry-run`: preview (`oursValue`, `theirsValue`, `wouldWrite`, `dryRun: true`).
+- Pass `--dry-run` without a value to preview one conflict. Inspect `oursValue`, `theirsValue`, `wouldWrite` and `dryRun: true`.
 
 For a preview, report `wouldWrite` and stop (use `--use ours` to preview keeping local work, and ask if the choice is unclear). To apply an approved preview, rerun the exact same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged, then verify the saved value.
 
@@ -41,4 +41,4 @@ If `recoveryRequired` is true, stop writing, read `operatorAction`, and report t
 
 Detached-HEAD worktrees write branchless events invisible to `sync status`/`sync pull` counts and conflict detection; check out a branch in worktrees whose work must sync.
 
-`sharedStorageRoot` is source of truth. If user explicitly requests `trekoon wipe --yes --toon`, warn it deletes shared storage for repo/linked worktrees. Wipe is destructive recovery only; never for DB/gitignore mistakes.
+`sharedStorageRoot` is source of truth. If user explicitly requests `trekoon wipe --yes --toon`, warn it deletes shared storage for repo/linked worktrees. Wipe has no preview. Use it only for requested destructive recovery. Fix tracking or ignore rules without wiping data.
