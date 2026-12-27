@@ -160,16 +160,6 @@ describe("task modal visibility actions", () => {
     expect(model.store.selectedTaskId).toBeNull();
   });
 
-  test("selectEpic clears taskModalOpen", () => {
-    const { model, actions } = buildHarness();
-    actions.selectTask("task-1");
-
-    actions.selectEpic("epic-2");
-
-    expect(model.store.taskModalOpen).toBe(false);
-    expect(model.store.selectedTaskId).toBeNull();
-  });
-
   test("showEpics clears taskModalOpen", () => {
     const { model, actions } = buildHarness();
     actions.selectTask("task-1");

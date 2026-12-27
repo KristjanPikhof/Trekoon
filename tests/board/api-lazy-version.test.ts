@@ -189,7 +189,7 @@ describe("lazy If-Match resolution via normalized store", () => {
     actions.toggleNotesPanel();
     expect(model.store.notesPanelOpen).toBe(true);
 
-    actions.selectEpic("epic-2");
+    actions.openEpic("epic-2");
 
     expect(model.store.selectedEpicId).toBe("epic-2");
     expect(model.store.notesPanelOpen).toBe(false);

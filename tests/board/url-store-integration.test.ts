@@ -883,7 +883,7 @@ describe("board URL/store integration", () => {
     actions.updateSearch("first");
     top = 180;
     lane.scrollTop = 320;
-    actions.selectEpic("epic-2");
+    actions.openEpic("epic-2");
     expect(lane.scrollTop).toBe(0);
     expect(model.store).toMatchObject({ view: "kanban", search: "", boardOptions: { filter: "all" } });
     lane.scrollTop = 110;
