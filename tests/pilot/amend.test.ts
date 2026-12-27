@@ -9,6 +9,23 @@ import fixture from "../fixtures/pilot/session-renewal.json";
 import { readPilotOverview } from "../../src/pilot/workflow";
 import { approval, openFixture } from "./fixture";
 
+test("epic show retains revised criteria when the lead adds work", async () => {
+  const f = openFixture();
+  try {
+    const criteria = [{ id: "guide", outcome: "Explain the sign-in flow.", proof: "Show both outcomes." }];
+    f.call(f.lead, "criteria", { task: "docs", input: criteria, text: "Clarify the sign-in guide." });
+    const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id] });
+    expect(show.data).toMatchObject({ pilot: { tasks: { docs: { criteria, revision: 2 } } } });
+    const plan = structuredClone(fixture);
+    plan.pilot.tasks.docs.criteria = criteria;
+    plan.tasks.push({ key: "more", title: "Verify renewal", description: "Test a third case." });
+    Object.assign(plan.pilot.tasks, { more: plan.pilot.tasks.api });
+    const args = { input: plan, ref: String((show.data as { version: number }).version), text: "Include the third case." };
+    expect(f.call(f.lead, "amend", args).changedTasks).toEqual([]);
+    expect(readPilotOverview(f.db, f.id)!.tasks[2]).toMatchObject({ criteria, criteriaRevision: 2 });
+  } finally { f.close(); }
+});
+
 test("reopening keeps closure proof in lead history, clears an explicit archive on request and preserves accepted work", async () => {
   const plan = {
     ...fixture, tasks: [fixture.tasks[2]!], deps: [],

@@ -19,6 +19,7 @@ import {
 import { matchesIdeaSelection, pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
+import type { PilotOverview } from "../pilot/workflow";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
@@ -50,9 +51,17 @@ function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
 }
 
-function planOutput({ ideas, ...pilot }: PilotPlan, origin: "import" | "storage") {
+function planOutput({ ideas, ...pilot }: PilotPlan, overview?: PilotOverview) {
+  // pilot criteria can revise a task between amendments. Show the version a lead should retain.
+  if (overview) {
+    const current = new Map(overview.tasks.map(task => [task.id, task]));
+    pilot.tasks = Object.fromEntries(Object.entries(pilot.tasks).map(([key, spec]) => {
+      const task = current.get(spec.id)!;
+      return [key, { ...spec, criteria: task.criteria, revision: task.criteriaRevision }];
+    }));
+  }
   if (!ideas) return { pilot };
-  if (origin === "import") return { pilot, ideas };
+  if (!overview) return { pilot, ideas };
   // Stored plans contain only the original discussion revisions and task keys.
   return { pilot, ideas: { ...ideas, sources: resolveIdeaSources(ideas, pilot.tasks) } };
 }
@@ -455,7 +464,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             human: humanLines.join("\n"),
             data: {
               dryRun: true, fingerprint,
-              ...(validated.pilot ? { ...planOutput(validated.pilot, "import"), readiness: pilotReadiness(validated.pilot) } : {}),
+              ...(validated.pilot ? { ...planOutput(validated.pilot), readiness: pilotReadiness(validated.pilot) } : {}),
               source: "file",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
@@ -496,7 +505,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           return failPlanImport(error, qualityReport, planResult.plan.pilot.ideas);
         }
 
-        const output = created.pilot ? planOutput(created.pilot, "import") : undefined;
+        const output = created.pilot ? planOutput(created.pilot) : undefined;
         if (summary) {
           const { id, version } = created.epic;
           const ready = pilotReadiness(planResult.plan.pilot);
@@ -664,10 +673,15 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
-        const pilot = readPilotPlan(database.db, epicId);
-        const overview = pilot ? domain.readPilotOverview(epicId) : null;
-        const archived = !!database.db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(epicId);
-        const pilotData = { archived, ...(pilot && overview ? { ...planOutput(pilot, "storage"), readiness: overview.readiness } : {}) };
+        // Keep the plan and the version a lead will pass to amend on the same snapshot.
+        const { db } = database;
+        const { pilot, overview, archived } = db.transaction(() => {
+          const pilot = readPilotPlan(db, epicId);
+          const overview = pilot ? domain.readPilotOverview(epicId) : null;
+          const archived = !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(epicId);
+          return { pilot, overview, archived };
+        })();
+        const pilotData = { archived, ...(pilot && overview ? { ...planOutput(pilot, overview), readiness: overview.readiness } : {}) };
         const coverage = (archived ? "\nArchived on the board." : "") + (pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "");
         if (overview && view === undefined && !includeAll) {
           const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
