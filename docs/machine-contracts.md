@@ -39,6 +39,29 @@ metadata:
 
 Omit `--verbose` for the default envelope. The CLI rejects the retired global `--compact` option.
 
+## Skills
+
+`quickstart` lists one-time global skill installation, repository initialization and status in `data.bootstrapChecklist`. Both `machineExamples` and `powerUserCommands` include alternative install and update commands. The `alignedSkill` path is relative to the home directory or project root.
+
+`skills.status` is read-only. Its `data` contains `cliVersion`, the bundled skill's `sourceDir`, `detectedAgents[]` and `entries[]`. A successful inspection can include conflicts or broken links. Check each entry separately.
+
+| Entry fields | Meaning |
+| --- | --- |
+| `scope`, `label`, `path` | `global` or `local`, the shared directory (`anchor`) or an [agent name](commands.md#skills), and its absolute path. Legacy paths can repeat a label. |
+| `kind`, `currentTarget` | `directory`, `link`, `other` or `missing`. The immediate link target is an absolute path, otherwise `null`. |
+| `manager` | `trekoon`, `skills.sh`, `user` or `null` if no owner is known. |
+| `status` | `ok`, `missing`, `broken`, `stale` or `conflict`. |
+| `inSync`, `modified` | Does the full directory match the bundle? Has the project copy changed since Trekoon installed it? Each is a boolean or `null` if unavailable. |
+| `version`, `cliMajor` | Skill version and supported CLI major from `SKILL.md`, each a string or `null`. |
+| `compatibility` | `unknown` for missing or invalid metadata, `incompatible` for an unsupported CLI major. With a supported major, matching versions are `current` and different versions are `compatible`. |
+| `older`, `fixes[]` | The older component (`cli` or `skill`), or `null` for equal or unknown versions. Suggested commands account for scope and manager. An empty list means no automatic suggestion. |
+
+`skills.install` returns `sourcePath`, `selectedAgents[]` and `editorLinks[]`. Each link reports `editor`, `linkPath`, `linkTarget` and `action` (`created`, `refreshed` or `already_ok`). Agents that read the shared directory directly may have no link. Global installs include `global: true`, `sourceDir`, `globalAnchorPath` and `globalAnchorAction`. Project installs include `installedDir`, `installedPath`, `linked`, the first `linkPath` and `linkTarget` (or `null`), `outsideRepoLink`, `outsideRepoOverrideUsed` and `outsideRepoOverrideFlag`.
+
+`skills.update` (also `trekoon update`) returns `sourceDir` and `entries[]`. Each entry includes `scope`, `label`, `path`, `manager`, `currentTarget`, `expectedTarget`, the pre-update `status` (including `not_installed` or `legacy`) and `action` (`ok`, `created`, `repointed`, `migrated` or `skipped`). With `--local`, entries cover the project only.
+
+On `skill_conflict`, check `error.message` and any `data.path`, `kind`, `manager`, `modified` and `currentTarget` before retrying. For `outside_home_target` or `outside_repo_target`, inspect `linkRoot`, `effectiveTargetRoot`, `repoRoot` and `overrideFlag`. Only a project editor link can have a non-null override.
+
 ## Ideas
 
 | Command | Success payload |
@@ -549,6 +572,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `disallowed_field` | Sync resolve attempted to write a field that is not on the allow-list. |
 | `external_dependencies` | Graph warning: dependency edges reach outside the epic; excluded from wave layering. |
 | `events_failed` | Event log query or export failed. |
+| `inspection_failed` | Trekoon couldn't inspect a skill, receipt or installer lock. |
 | `install_failed` | Skill installation failed (file copy or permission error). |
 | `internal_error` | Unexpected internal error; inspect server logs for details. |
 | `invalid_args` | Required positional arguments are missing or malformed. |
@@ -564,7 +588,8 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `no_matching_conflicts` | `sync resolve --all` filters matched zero pending conflicts. |
 | `not_found` | Requested entity (idea, epic, task, subtask, dependency) does not exist. |
 | `orphaned_external_node` | Dependency graph contains a node that belongs to a different epic. |
-| `outside_repo_target` | Skill install target path is outside the repository root. |
+| `outside_home_target` | A global skill destination resolves outside the home directory. |
+| `outside_repo_target` | A project skill destination resolves outside the repository. |
 | `permission_denied` | The scoped role cannot perform the requested action, or file-system access was denied. |
 | `plan_decision_unresolved` | Plan quality: an implementation task leaves a choice unresolved instead of resolving it or creating a blocking decision task. |
 | `plan_epic_contract_missing` | Plan quality: the epic lacks a required outcome or proof. |
@@ -577,6 +602,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `precondition_required` | `If-Match` header is required on a PATCH route but was omitted. |
 | `repository_mismatch` | The board request names another repository. Reopen the original project's board. |
 | `row_not_found` | Sync resolve target row no longer exists in the database. |
+| `skill_conflict` | Skill setup would overwrite protected files or links, or destinations overlap. |
 | `status_transition_invalid` | Requested status transition is not permitted by the status machine. |
 | `stream_unavailable` | SSE snapshot stream is not available (board not initialised or shutting down). |
 | `sync_failed` | Sync pull or push operation failed. |
@@ -586,7 +612,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `unknown_command` | Top-level command token is not recognised. |
 | `unknown_option` | An option flag passed to the command is not recognised. |
 | `unsupported_entity_kind` | Sync resolve encountered an entity kind that the writer does not handle. |
-| `update_failed` | Skill update failed (download, copy, or permission error). |
+| `update_failed` | Trekoon couldn't read, copy or relink the skill during an update. |
 | `wrong_entity_type` | Operation requires a specific entity kind but a different kind was supplied. |
 
 ## Related docs
