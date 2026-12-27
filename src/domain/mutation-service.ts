@@ -184,45 +184,21 @@ export class MutationService {
     }
   }
 
-  #dependencyEventEntityId(input: {
-    sourceId: string;
-    sourceKind: string;
-    dependsOnId: string;
-    dependsOnKind: string;
-  }): string {
-    return `${input.sourceKind}:${input.sourceId}->${input.dependsOnKind}:${input.dependsOnId}`;
-  }
-
-  #dependencyEventFields(input: {
-    dependencyId?: string | undefined;
-    sourceId: string;
-    sourceKind?: string | undefined;
-    dependsOnId: string;
-    dependsOnKind?: string | undefined;
-    sourceEventId?: string | undefined;
-  }): Record<string, string> {
-    const fields: Record<string, string> = {
-      source_id: input.sourceId,
-      depends_on_id: input.dependsOnId,
-    };
-
-    if (input.dependencyId) {
-      fields.dependency_id = input.dependencyId;
-    }
-
-    if (input.sourceKind) {
-      fields.source_kind = input.sourceKind;
-    }
-
-    if (input.dependsOnKind) {
-      fields.depends_on_kind = input.dependsOnKind;
-    }
-
-    if (input.sourceEventId) {
-      fields.source_event_id = input.sourceEventId;
-    }
-
-    return fields;
+  #emitDependency(
+    action: "added" | "removed",
+    edge: Pick<DependencyRecord, "sourceId" | "dependsOnId"> & Partial<DependencyRecord>,
+    sourceEventId?: string,
+  ): void {
+    const { id, sourceId, sourceKind, dependsOnId, dependsOnKind } = edge;
+    const entityId = `${sourceKind ?? "task"}:${sourceId}->${dependsOnKind ?? "task"}:${dependsOnId}`;
+    this.#appendEntityEvent("dependency", entityId, ENTITY_OPERATIONS.dependency[action], {
+      source_id: sourceId,
+      depends_on_id: dependsOnId,
+      ...(id && { dependency_id: id }),
+      ...(sourceKind && { source_kind: sourceKind }),
+      ...(dependsOnKind && { depends_on_kind: dependsOnKind }),
+      ...(sourceEventId && { source_event_id: sourceEventId }),
+    });
   }
 
   createEpic(input: { title: string; description: string; status?: string | undefined }): EpicRecord {
@@ -278,18 +254,7 @@ export class MutationService {
     for (const task of tasks) this.#emitTaskCreated(task);
     for (const subtask of subtasks) this.#emitSubtaskCreated(subtask);
     for (const dependency of dependencies) {
-      this.#appendEntityEvent(
-        "dependency",
-        this.#dependencyEventEntityId(dependency),
-        ENTITY_OPERATIONS.dependency.added,
-        this.#dependencyEventFields({
-          dependencyId: dependency.id,
-          sourceId: dependency.sourceId,
-          sourceKind: dependency.sourceKind,
-          dependsOnId: dependency.dependsOnId,
-          dependsOnKind: dependency.dependsOnKind,
-        }),
-      );
+      this.#emitDependency("added", dependency);
     }
   }
 
@@ -620,29 +585,15 @@ export class MutationService {
 
   deleteTask(id: string): { deletedSubtaskIds: string[]; deletedDependencyIds: string[] } {
     return this.#writeTransaction((): { deletedSubtaskIds: string[]; deletedDependencyIds: string[] } => {
-      const plan = this.#domain.planTaskDeletion(id);
-      const { epicId } = this.#domain.getTaskOrThrow(id);
-      this.#domain.deleteTask(id);
-      const taskDeleteEventId = this.#appendEntityEvent("task", id, ENTITY_OPERATIONS.task.deleted, { epic_id: epicId });
+      const plan = this.#domain.deleteTask(id);
+      const taskDeleteEventId = this.#appendEntityEvent("task", id, ENTITY_OPERATIONS.task.deleted, { epic_id: plan.epicId });
 
       for (const subtaskId of plan.subtaskIds) {
         this.#emitSubtaskDeleted(subtaskId, { taskId: id, sourceEventId: taskDeleteEventId });
       }
 
       for (const dependency of plan.touchingDependencies) {
-          this.#appendEntityEvent(
-            "dependency",
-            this.#dependencyEventEntityId(dependency),
-            ENTITY_OPERATIONS.dependency.removed,
-            this.#dependencyEventFields({
-              dependencyId: dependency.id,
-              sourceId: dependency.sourceId,
-              sourceKind: dependency.sourceKind,
-              dependsOnId: dependency.dependsOnId,
-              dependsOnKind: dependency.dependsOnKind,
-              sourceEventId: taskDeleteEventId,
-            }),
-          );
+        this.#emitDependency("removed", dependency, taskDeleteEventId);
       }
 
       return {
@@ -772,19 +723,7 @@ export class MutationService {
       this.#domain.deleteSubtask(id);
       const subtaskDeleteEventId = this.#emitSubtaskDeleted(id, { taskId: parentTaskId });
       for (const dependency of touchingDependencies) {
-        this.#appendEntityEvent(
-          "dependency",
-          this.#dependencyEventEntityId(dependency),
-          ENTITY_OPERATIONS.dependency.removed,
-          this.#dependencyEventFields({
-            dependencyId: dependency.id,
-            sourceId: dependency.sourceId,
-            sourceKind: dependency.sourceKind,
-            dependsOnId: dependency.dependsOnId,
-            dependsOnKind: dependency.dependsOnKind,
-            sourceEventId: subtaskDeleteEventId,
-          }),
-        );
+        this.#emitDependency("removed", dependency, subtaskDeleteEventId);
       }
       return {
         deletedDependencyIds: touchingDependencies.map((dependency) => dependency.id),
@@ -814,19 +753,7 @@ export class MutationService {
       // the cascade path's emitter call, minus source_event_id.
       const subtaskDeleteEventId = this.#emitSubtaskDeleted(input.id, { taskId: existingSubtask.taskId });
       for (const dependency of touchingDependencies) {
-        this.#appendEntityEvent(
-          "dependency",
-          this.#dependencyEventEntityId(dependency),
-          ENTITY_OPERATIONS.dependency.removed,
-          this.#dependencyEventFields({
-            dependencyId: dependency.id,
-            sourceId: dependency.sourceId,
-            sourceKind: dependency.sourceKind,
-            dependsOnId: dependency.dependsOnId,
-            dependsOnKind: dependency.dependsOnKind,
-            sourceEventId: subtaskDeleteEventId,
-          }),
-        );
+        this.#emitDependency("removed", dependency, subtaskDeleteEventId);
       }
 
       return {
@@ -846,18 +773,7 @@ export class MutationService {
   addDependency(sourceId: string, dependsOnId: string): DependencyRecord {
     return this.#writeTransaction((): DependencyRecord => {
       const dependency = this.#domain.addDependency(sourceId, dependsOnId);
-      this.#appendEntityEvent(
-        "dependency",
-        this.#dependencyEventEntityId(dependency),
-        ENTITY_OPERATIONS.dependency.added,
-        this.#dependencyEventFields({
-          dependencyId: dependency.id,
-          sourceId: dependency.sourceId,
-          sourceKind: dependency.sourceKind,
-          dependsOnId: dependency.dependsOnId,
-          dependsOnKind: dependency.dependsOnKind,
-        }),
-      );
+      this.#emitDependency("added", dependency);
       return dependency;
     });
   }
@@ -870,18 +786,7 @@ export class MutationService {
   }): AtomicIdempotentMutationResult {
     return this.#completeAtomicIdempotentMutation(input.claim, (): AtomicIdempotencyCompletedResult => {
       const dependency = this.#domain.addDependency(input.sourceId, input.dependsOnId);
-      this.#appendEntityEvent(
-        "dependency",
-        this.#dependencyEventEntityId(dependency),
-        ENTITY_OPERATIONS.dependency.added,
-        this.#dependencyEventFields({
-          dependencyId: dependency.id,
-          sourceId: dependency.sourceId,
-          sourceKind: dependency.sourceKind,
-          dependsOnId: dependency.dependsOnId,
-          dependsOnKind: dependency.dependsOnKind,
-        }),
-      );
+      this.#emitDependency("added", dependency);
       return {
         state: "completed",
         status: 201,
@@ -890,27 +795,15 @@ export class MutationService {
     });
   }
 
+  #removeDependency(sourceId: string, dependsOnId: string) {
+    const edges = this.#domain.listDependencies(sourceId).filter(edge => edge.dependsOnId === dependsOnId);
+    const removed = this.#domain.removeDependency(sourceId, dependsOnId);
+    if (removed) this.#emitDependency("removed", { ...edges[0], sourceId, dependsOnId });
+    return { removed, existingDependencyIds: edges.map(edge => edge.id) };
+  }
+
   removeDependency(sourceId: string, dependsOnId: string): number {
-    return this.#writeTransaction((): number => {
-      const existingDependency = this.#domain.listDependencies(sourceId)
-        .find((dependency) => dependency.dependsOnId === dependsOnId);
-      const removed = this.#domain.removeDependency(sourceId, dependsOnId);
-      if (removed > 0) {
-        this.#appendEntityEvent("dependency", this.#dependencyEventEntityId({
-          sourceId,
-          sourceKind: existingDependency?.sourceKind ?? "task",
-          dependsOnId,
-          dependsOnKind: existingDependency?.dependsOnKind ?? "task",
-        }), ENTITY_OPERATIONS.dependency.removed, this.#dependencyEventFields({
-          dependencyId: existingDependency?.id,
-          sourceId,
-          sourceKind: existingDependency?.sourceKind,
-          dependsOnId,
-          dependsOnKind: existingDependency?.dependsOnKind,
-        }));
-      }
-      return removed;
-    });
+    return this.#writeTransaction(() => this.#removeDependency(sourceId, dependsOnId).removed);
   }
 
   removeDependencyAtomicallyWithIdempotency(input: {
@@ -926,11 +819,7 @@ export class MutationService {
     }) => Record<string, unknown>;
   }): AtomicIdempotentMutationResult {
     return this.#completeAtomicIdempotentMutation(input.claim, (): AtomicIdempotencyCompletedResult => {
-      const existingDependencies = this.#domain.listDependencies(input.sourceId)
-        .filter((dependency) => dependency.dependsOnId === input.dependsOnId);
-      const existingDependencyIds = existingDependencies.map((dependency) => dependency.id);
-      const existingDependency = existingDependencies[0];
-      const removed = this.#domain.removeDependency(input.sourceId, input.dependsOnId);
+      const { removed, existingDependencyIds } = this.#removeDependency(input.sourceId, input.dependsOnId);
       if (removed === 0) {
         throw new DomainError({
           code: "not_found",
@@ -941,18 +830,6 @@ export class MutationService {
           },
         });
       }
-      this.#appendEntityEvent("dependency", this.#dependencyEventEntityId({
-        sourceId: input.sourceId,
-        sourceKind: existingDependency?.sourceKind ?? "task",
-        dependsOnId: input.dependsOnId,
-        dependsOnKind: existingDependency?.dependsOnKind ?? "task",
-      }), ENTITY_OPERATIONS.dependency.removed, this.#dependencyEventFields({
-        dependencyId: existingDependency?.id,
-        sourceId: input.sourceId,
-        sourceKind: existingDependency?.sourceKind,
-        dependsOnId: input.dependsOnId,
-        dependsOnKind: existingDependency?.dependsOnKind,
-      }));
       return {
         state: "completed",
         status: 200,
