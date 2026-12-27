@@ -7,9 +7,6 @@ import {
   findUnknownOption,
   hasFlag,
   parseArgs,
-  parseCsvOption,
-  parseStrictNonNegativeInt,
-  parseStrictPositiveInt,
   type ParsedArgs,
   readEnumOption,
   readMissingOptionValue,
@@ -68,10 +65,8 @@ function ideaLines(ideas?: IdeaSelection): string[] {
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
-const LIST_VIEW_MODES = ["table", "compact"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
 const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary", "expect-ideas"] as const;
-const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
@@ -694,9 +689,38 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             .filter((task) => (blockedByIds.get(task.id) ?? []).every((prerequisiteId) => assigned.has(prerequisiteId)))
             .map((task) => task.id);
         }
+        const readiness = buildTaskReadiness(domain, epicId);
+        let doneCount = 0;
+        let blockedStatusCount = 0;
+        for (const task of tasks) {
+          if (task.status === "done") doneCount += 1;
+          else if (task.status === "blocked") blockedStatusCount += 1;
+        }
+
+        if (summaryOnly) {
+          return okResult({
+            command: "epic.waves",
+            human: [
+              `Epic: ${epic.title}`,
+              `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, blocked=${readiness.summary.blockedCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
+            ].join("\n"),
+            data: {
+              epicId: epic.id,
+              title: epic.title,
+              waveCount: waveNumber,
+              summary: {
+                taskCount: tasks.length,
+                readyCount: readiness.summary.readyCount,
+                blockedCount: readiness.summary.blockedCount,
+                doneCount,
+                blockedStatusCount,
+              },
+            },
+          });
+        }
+
         const cycleTaskIds = tasks.filter((task) => !waveByTaskId.has(task.id)).map((task) => task.id);
 
-        const readiness = buildTaskReadiness(domain, epicId);
         const pilotTasks = new Map([...readiness.candidates, ...readiness.blocked, ...(readiness.inFlight ?? [])]
           .filter(item => item.pilot).map(item => [item.task.id, item.pilot!]));
         const readyIds = new Set(readiness.candidates.filter((candidate) => candidate.readiness.isReady).map((candidate) => candidate.task.id));
@@ -755,35 +779,6 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             code: "external_dependencies",
             message: "Task dependencies cross epic boundaries; they are excluded from wave layering.",
             ids: [...new Set(externalEdges.flatMap((edge) => [edge.sourceId, edge.dependsOnId]))],
-          });
-        }
-
-        let doneCount = 0;
-        let blockedStatusCount = 0;
-        for (const task of tasks) {
-          if (task.status === "done") doneCount += 1;
-          else if (task.status === "blocked") blockedStatusCount += 1;
-        }
-
-        if (summaryOnly) {
-          return okResult({
-            command: "epic.waves",
-            human: [
-              `Epic: ${epic.title}`,
-              `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, blocked=${readiness.summary.blockedCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
-            ].join("\n"),
-            data: {
-              epicId: epic.id,
-              title: epic.title,
-              waveCount: waveNumber,
-              summary: {
-                taskCount: tasks.length,
-                readyCount: readiness.summary.readyCount,
-                blockedCount: readiness.summary.blockedCount,
-                doneCount,
-                blockedStatusCount,
-              },
-            },
           });
         }
 
