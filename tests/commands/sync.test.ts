@@ -3343,6 +3343,15 @@ describe("sync command", (): void => {
     }
   }
 
+  test("rejects malformed previews before resolving a pending conflict", async () => {
+    const { workspace: cwd, conflictId } = await setupConflictWorkspace("feature/bad-preview");
+    const args = ["resolve", conflictId, "--use", "ours"];
+    for (const extra of [["--dry-run", "true"], ["--all", "false"], ["--use", "theirs"], ["junk"]]) {
+      expect((await runSync({ args: [...args, ...extra], cwd, mode: "json" })).ok).toBeFalse();
+    }
+    expect((await runSync({ args: [...args, "--dry-run"], cwd, mode: "json" })).ok).toBeTrue();
+  });
+
   test("sync resolve --dry-run returns preview without mutating", async (): Promise<void> => {
     const { workspace, epicId, conflictId } = await setupConflictWorkspace("feature/dry-run");
 

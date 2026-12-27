@@ -1,11 +1,12 @@
-import { hasFlag, parseArgs, parseStrictPositiveInt, readMissingOptionValue, readOption } from "./arg-parser";
-import { safeErrorMessage, sqliteBusyFailure } from "./error-utils";
+import { findUnknownOption, hasDuplicateOption, hasFlag, parseArgs, parseStrictPositiveInt, readMissingOptionValue, readOption } from "./arg-parser";
+import { safeErrorMessage, sqliteBusyFailure, unknownOption } from "./error-utils";
 
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import { DEFAULT_EVENT_RETENTION_DAYS, pruneEvents } from "../storage/events-retention";
 
+const PRUNE_OPTIONS = ["retention-days", "dry-run", "archive"] as const;
 const EVENTS_USAGE = "Usage: trekoon events prune [--dry-run] [--archive] [--retention-days <n>]";
 
 function usage(message: string): CliResult {
@@ -48,6 +49,13 @@ export async function runEvents(context: CliContext): Promise<CliResult> {
 
   if (parsed.positional.length > 1) {
     return usage("Unexpected positional arguments for events prune.");
+  }
+
+  const unknown = findUnknownOption(parsed, PRUNE_OPTIONS);
+  if (unknown !== undefined) return unknownOption("events.prune", unknown, PRUNE_OPTIONS);
+  if (hasDuplicateOption(parsed)) return usage("Supply each prune option once.");
+  for (const flag of ["dry-run", "archive"]) {
+    if (parsed.options.has(flag)) return invalidInput("events.prune", `--${flag} takes no value.`, flag);
   }
 
   const missingOption: string | undefined = readMissingOptionValue(parsed.missingOptionValues, "retention-days");

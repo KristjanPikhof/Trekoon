@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -60,6 +60,15 @@ afterEach((): void => {
 });
 
 describe("wipe command", (): void => {
+  test("a malformed confirmation never removes the tracker", async () => {
+    const cwd = createWorkspace();
+    openTrekoonDatabase(cwd).close();
+    for (const extra of ["--dry-run", "false", "--yes", "unexpected"]) {
+      expect((await runWipe({ args: ["--yes", extra], cwd, mode: "json" })).ok).toBeFalse();
+      expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeTrue();
+    }
+  });
+
   test("reports repo-wide wipe scope from the primary worktree", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     initializeRepository(workspace);

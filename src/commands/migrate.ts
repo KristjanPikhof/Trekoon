@@ -1,4 +1,4 @@
-import { findUnknownOption, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
+import { findUnknownOption, hasDuplicateOption, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
 import { safeErrorMessage, sqliteBusyFailure } from "./error-utils";
 
 import { DomainError } from "../domain/types";
@@ -59,6 +59,13 @@ export async function runMigrate(context: CliContext): Promise<CliResult> {
     return usage("Missing migrate subcommand.");
   }
 
+  if (subcommand === "rollback" || subcommand === "backup") {
+    const unknown = findUnknownOption(parsed, subcommand === "rollback" ? ROLLBACK_OPTIONS : BACKUP_OPTIONS);
+    if (unknown !== undefined) return unknownOptionResult(`migrate.${subcommand}`, unknown);
+    if (hasDuplicateOption(parsed)) return usage("Supply each migration option once.");
+    if (parsed.positional.length > 1) return usage(`Unexpected arguments for migrate ${subcommand}.`);
+  }
+
   for (const optionName of ["to-version", "retain"] as const) {
     const missingOption = readMissingOptionValue(parsed.missingOptionValues, optionName);
     if (missingOption !== undefined) {
@@ -80,11 +87,6 @@ export async function runMigrate(context: CliContext): Promise<CliResult> {
   // openTrekoonDatabase pathway: backups must work even when the DB is
   // in a partially-migrated or otherwise diagnostic-blocked state.
   if (subcommand === "backup") {
-    const unknown = findUnknownOption(parsed, BACKUP_OPTIONS);
-    if (unknown !== undefined) {
-      return unknownOptionResult("migrate.backup", unknown);
-    }
-
     const retainRaw: string | undefined = readOption(parsed.options, "retain");
     let retain: number = DEFAULT_BACKUP_RETENTION;
     if (retainRaw !== undefined) {
@@ -162,6 +164,22 @@ export async function runMigrate(context: CliContext): Promise<CliResult> {
     }
   }
 
+  const parsedVersion = subcommand === "rollback" ? parseVersion(readOption(parsed.options, "to-version")) : null;
+
+  if (Number.isNaN(parsedVersion)) {
+    return failResult({
+      command: "migrate.rollback",
+      human: "--to-version must be a non-negative integer.",
+      data: {
+        option: "to-version",
+      },
+      error: {
+        code: "invalid_input",
+        message: "--to-version must be a non-negative integer.",
+      },
+    });
+  }
+
   let storage: TrekoonDatabase | undefined;
 
   try {
@@ -186,28 +204,7 @@ export async function runMigrate(context: CliContext): Promise<CliResult> {
     }
 
     if (subcommand === "rollback") {
-      const unknown = findUnknownOption(parsed, ROLLBACK_OPTIONS);
-      if (unknown !== undefined) {
-        return unknownOptionResult("migrate.rollback", unknown);
-      }
-
       const status = describeMigrations(storage.db);
-      const parsedVersion: number | null = parseVersion(readOption(parsed.options, "to-version"));
-
-      if (Number.isNaN(parsedVersion)) {
-        return failResult({
-          command: "migrate.rollback",
-          human: "--to-version must be a non-negative integer.",
-          data: {
-            option: "to-version",
-          },
-          error: {
-            code: "invalid_input",
-            message: "--to-version must be a non-negative integer.",
-          },
-        });
-      }
-
       const targetVersion: number = parsedVersion ?? Math.max(0, status.currentVersion - 1);
       try {
         const summary = rollbackDatabase(storage.db, targetVersion);

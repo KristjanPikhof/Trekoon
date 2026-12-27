@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 
-import { findUnknownOption, hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
+import { findUnknownOption, hasDuplicateOption, hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
 import { safeErrorMessage, sqliteBusyFailure, unknownOption } from "./error-utils";
 
 import { DomainError } from "../domain/types";
@@ -141,6 +141,10 @@ export async function runSync(context: CliContext): Promise<CliResult> {
     return usage("Missing sync subcommand.");
   }
 
+  if ((subcommand === "resolve" || subcommand === "pull") && hasDuplicateOption(parsed)) {
+    return usage("Supply each sync option once.", resolvedCommand);
+  }
+
   try {
     if (subcommand === "status") {
       const statusUnknownOption = findUnknownOption(parsed, STATUS_OPTIONS);
@@ -175,6 +179,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         return unknownOption("sync.pull", pullUnknownOption, PULL_OPTIONS);
       }
 
+      if (parsed.positional.length > 1) return usage("Unexpected arguments for sync pull.", "sync.pull");
       const missingFromOption = readMissingOptionValue(parsed.missingOptionValues, "from");
       if (missingFromOption !== undefined) {
         return usage("sync pull requires --from <branch>.", "sync.pull");
@@ -213,6 +218,11 @@ export async function runSync(context: CliContext): Promise<CliResult> {
       const resolveUnknownOption = findUnknownOption(parsed, RESOLVE_OPTIONS);
       if (resolveUnknownOption !== undefined) {
         return unknownOption("sync.resolve", resolveUnknownOption, RESOLVE_OPTIONS);
+      }
+
+      if (parsed.positional.length > 2) return usage("Unexpected arguments for sync resolve.", "sync.resolve");
+      for (const flag of ["dry-run", "all"]) {
+        if (parsed.options.has(flag)) return usage(`--${flag} takes no value.`, "sync.resolve");
       }
 
       const conflictId: string | undefined = parsed.positional[1];

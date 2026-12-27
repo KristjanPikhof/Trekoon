@@ -241,6 +241,10 @@ function normalizeOption(option: string): string {
   return option.startsWith(LONG_PREFIX) ? option.slice(LONG_PREFIX.length) : option;
 }
 
+export function hasDuplicateOption({ providedOptions }: ParsedArgs): boolean {
+  return new Set(providedOptions).size !== providedOptions.length;
+}
+
 export function findUnknownOption(parsed: ParsedArgs, allowedOptions: readonly string[]): string | undefined {
   const allowed = new Set<string>(allowedOptions.map(normalizeOption));
   for (const option of parsed.providedOptions) {

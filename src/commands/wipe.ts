@@ -1,11 +1,23 @@
 import { existsSync, rmSync } from "node:fs";
 
+import { findUnknownOption, parseArgs } from "./arg-parser";
+import { unknownOption } from "./error-utils";
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { resolveStoragePaths } from "../storage/path";
 
+const WIPE_OPTIONS = ["yes"] as const;
+
 export async function runWipe(context: CliContext): Promise<CliResult> {
-  const confirmed: boolean = context.args.includes("--yes");
+  const parsed = parseArgs(context.args);
+  const unknown = findUnknownOption(parsed, WIPE_OPTIONS);
+  if (unknown !== undefined) return unknownOption("wipe", unknown, WIPE_OPTIONS);
+  const confirmed = context.args.length === 1 && parsed.flags.has("yes");
+  if (context.args.length && !confirmed) {
+    const message = "Wipe accepts only a single --yes flag with no value.";
+    return failResult({ command: "wipe", human: message, data: { confirmed }, error: { code: "invalid_input", message } });
+  }
+
   const paths = resolveStoragePaths(context.cwd);
   const repoScoped: boolean = paths.storageMode === "git_common_dir";
   const sharedAcrossWorktrees: boolean = repoScoped && paths.sharedStorageRoot !== paths.worktreeRoot;

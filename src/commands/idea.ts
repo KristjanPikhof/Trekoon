@@ -10,7 +10,7 @@ import { failResult, okResult } from "../io/output";
 import { publicText } from "../io/public-text";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
-import { findUnknownOption, hasFlag, parseArgs, parseStrictPositiveInt, readOption } from "./arg-parser";
+import { findUnknownOption, hasDuplicateOption, hasFlag, parseArgs, parseStrictPositiveInt, readOption } from "./arg-parser";
 import { failMissingOptionValue, redactSensitive, unexpectedFailureResult, unknownOption } from "./error-utils";
 
 const OPTIONS = new Map<string, readonly string[]>([
@@ -68,7 +68,7 @@ export async function runIdea({ args, cwd }: CliContext): Promise<CliResult> {
     if (missing !== undefined) return failMissingOptionValue(command, missing);
     if (parsed.options.has("clear-description")) return invalid("--clear-description takes no value.");
     if (clearDescription && parsed.options.has("description")) return invalid("Use either --description or --clear-description.");
-    if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) return invalid("Supply each option once.");
+    if (hasDuplicateOption(parsed)) return invalid("Supply each option once.");
     const maxArgs = action === "list" || (action === "create" && title !== undefined) ? 0 : 1;
     if (parsed.positional.length > maxArgs) return invalid("Unexpected positional argument. See trekoon idea --help.");
     if (action !== "list" && action !== "create" && !target) return invalid(`Supply an idea ID: trekoon idea ${action} <idea-id>.`);
