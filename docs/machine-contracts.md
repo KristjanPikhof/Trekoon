@@ -56,9 +56,9 @@ To make a create or comment safe to repeat, pass a `--request-id`. Retrying the 
 
 ## Lead-reviewed pilot epics
 
-Full imports and `epic show` include `data.pilot` and `data.readiness` for a reviewed epic. In `epic show`, `data.pilot.tasks[key]` includes the task ID, current criteria and their `revision`. The plan keeps answered questions. Readiness reports outstanding holds. Use `pilot resume` with the participant's role for decisions and assignments.
+Full imports and `epic show` include `data.pilot` and `data.readiness` for a reviewed epic. In `epic show`, `data.pilot.tasks[key]` reports the task ID, current criteria, and `revision`. The plan keeps answered questions, readiness reports remaining holds, and `pilot resume` (with a role) shows current decisions and assignments.
 
-For [amendments](commands.md#amend-a-saved-pilot), use `data.version` from the default reviewed `epic show` as `--ref`. The compact view gives `data.epic.version` and `data.epic.status`. In every view `data.archived` reports explicit board archive membership. A lead's `pilot history` without `--task` returns `data.planHistory[]` with earlier plans and reasons, plus answers and closure proof when present.
+For [amendments](commands.md#amend-a-saved-pilot), pass `data.version` from the default `epic show` as `--ref` (`--view compact` exposes `data.epic.version` and `data.epic.status`). Every view includes `data.archived` for board archive state. A lead's `pilot history` (without `--task`) returns `data.planHistory[]` with prior plans, reasons, answers, and closure proof when present.
 
 A pilot action uses the existing CLI envelope. `command` is `pilot.<verb>`.
 Role issuance returns assignment information and writes the credential to a
@@ -157,7 +157,7 @@ meta:
 
 For [selected ideas](commands.md#plan-selected-ideas), `data.ideas` sits beside `data.pilot`. Plans without sources omit `data.ideas`.
 
-- On preview and import, `--expect-ideas A,B` checks the requested IDs against `selectedIds` in any order. Supply each ID once. The check is optional on create and required on `pilot amend` when adding sources. An amendment takes only new IDs and retains all prior sources.
+- `--expect-ideas A,B` verifies the requested IDs against `selectedIds` in any order (each ID once). It is optional on create and required on `pilot amend` when adding sources; amendments accept only new IDs and keep all prior sources.
 - Preview returns `selectedIds` and `sources[]` with `ideaId`, `revision` and `taskKeys`. Each selected ID must appear exactly once in each list. Every source needs at least one task key. The selection, revisions and mapping affect the fingerprint.
 - Saving requires `data.readiness.status: ready`. Full import, `--summary` and `epic show` include `taskIds` on each source in `taskKeys` order. The source revision identifies the discussion used for planning. These original sources remain on the epic after release or replanning. Use `idea show` for current links and the latest revision.
 - `precondition_failed` means a discussion changed. Reread it, confirm the revised scope and preview again. Missing, closed or invalid sources fail the entire import. A retry after a successful save reports the existing links. The epic, task links and idea changes commit together.

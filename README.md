@@ -52,7 +52,7 @@ Replace `<epic-id>` with the ID the agent returned. You can use it in a new chat
 
 Your agent acts as the **lead**. It assigns ready tasks to other agents, called **workers**, or takes a task itself. It checks the results and asks you for a decision if needed.
 
-Use `/trekoon brainstorm: <idea>` to explore a design without saving it. Ask for a preview to inspect a plan before saving. Use `/trekoon code-review: <scope>` for a standalone code review.
+Use `/trekoon brainstorm: <idea>` to explore a design without saving, ask for a plan preview before creating an epic, or run `/trekoon code-review: <scope>` for a standalone review.
 
 ## Save an idea for later
 

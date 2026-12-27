@@ -83,11 +83,11 @@ For a terminal import, run `trekoon --toon idea show <idea-id>` for each selecti
 {"ideas":{"selectedIds":["A"],"sources":[{"ideaId":"A","revision":1,"taskKeys":["ui"]}]}}
 ```
 
-Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/plan-ideas.md) can share a task, and one idea can cover several tasks.
+Include each selected ID once with a matching source and at least one distinct bare task key from this plan. [Multiple ideas](../.agents/skills/trekoon/reference/plan-ideas.md) can share a task, and one idea can cover several tasks.
 
-Pass the IDs from the original selection on both [preview and import](#epic-create). For one idea, use `--expect-ideas A`. For two, use `--expect-ideas A,B`. Replace the letters with actual IDs. Trekoon checks the set of IDs. Check each decision against the task criteria yourself.
+Pass the exact requested IDs via `--expect-ideas` on both [preview and import](#epic-create) (for example, `--expect-ideas A` or `--expect-ideas A,B`). Trekoon verifies the ID set; check that each decision matches task criteria yourself.
 
-Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. Stop here for a preview request. To save, import the unchanged file. On `precondition_failed`, reread the discussions, confirm the revised scope and repeat the preview. If an idea is missing, archived or already planned, the whole import fails. Check existing links before retrying. A successful import saves one epic, marks the selected ideas planned and keeps their discussions. Compare the fingerprints and check `data.ideas.sources[].taskIds` in the result or `epic show`. Execution is a separate step.
+Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview, and stop there if you only want a preview. Otherwise import the unchanged file. If `precondition_failed` occurs, reread the threads, confirm the updated scope, and preview again. Any missing, archived, or already-planned idea fails the whole import cleanly. On success, selected ideas move to Planned with their discussions intact; compare fingerprints and verify `data.ideas.sources[].taskIds` in the reply or `epic show`. Execution is a separate step.
 
 ## Pilot
 
@@ -194,19 +194,20 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-Only the lead can amend a reviewed epic. Use `epic show <epic-id> --view compact` to check `data.epic.status` and `data.archived`. Amending a done epic reopens it. Amending an archived epic requires `--unarchive` to restore it to the active list. Get approval before reopening or restoring an epic.
+Only the lead can amend a reviewed epic. Check `epic show <epic-id> --view compact` for `data.epic.status` and `data.archived` first, and get approval before reopening or restoring an epic: amending a done epic reopens it, and amending an archived epic requires `--unarchive` to restore it to the active list.
 
-Read `epic show <epic-id>` for the current version and criteria, including changes made with `pilot criteria`. Use `--all` for descriptions. Prepare a **full replacement** in the [creation format](#epic-create). Keep task keys, including every key in earlier idea sources. Omit generated IDs, task revisions and subtasks. Retained tasks keep their subtasks and verification. Omitting a task deletes it. Changed requirements and dependent work need fresh review.
+Read `epic show <epic-id>` for the current version and criteria (including `pilot criteria` changes) and `--all` for descriptions, then prepare a **full replacement** in the [creation format](#epic-create):
 
-When adding work, use `--preserve-tasks` to reject removals and changes to existing tasks. Keep shared constraints, decisions, questions and dependencies intact. Put new requirements on the added task. For example, to add an open idea to the same epic, include only [the new selection](#plan-selected-ideas) in `ideas` and substitute the requested ID for `A`.
+- **Keep** retained task keys (including every key linked to earlier idea sources), criteria, constraints, decisions, questions, and dependencies. Omitting a task deletes it, and changed work or dependents need fresh review.
+- **Omit** generated IDs, task revisions, and subtasks (retained tasks keep their existing subtasks and verification).
+- **Add work safely:** pass `--preserve-tasks` to reject edits or removals on existing tasks, constraints, decisions, questions, and dependencies, and put new requirements on the added tasks. For approved edits to existing tasks, omit `--preserve-tasks` and explain the change and approval in `--text`.
+- **Add open ideas:** include only [the new selection](#plan-selected-ideas) in `ideas` and pass those exact IDs in `--expect-ideas`. Any hold, stale revision, or invalid mapping fails the whole amendment. Omit both `ideas` and `--expect-ideas` when not adding sources; previous sources always stay intact.
 
 ```sh
 trekoon --toon pilot amend <epic-id> --file revised.json --ref <epic-version> --text "User requested CSV export for later" --preserve-tasks --expect-ideas A
 ```
 
-With new ideas, `--expect-ideas` must match exactly those IDs. A hold, stale idea or invalid mapping blocks the whole amendment. Omit both `ideas` and the flag when adding no sources. Previous sources always stay. For approved changes to existing tasks, omit `--preserve-tasks` and explain the change and approval in `--text`.
-
-Amendment writes immediately. If the version changed or the reply went missing, inspect `epic show` and `idea show` before retrying. The lead can read the prior plan, answers, reason and any closure proof with `pilot history <epic-id>` without `--task`.
+Amendments write immediately. If the version changed or a reply went missing, inspect `epic show` and `idea show` before retrying. Run `pilot history <epic-id>` (without `--task`) as lead to read prior plans, reasons, answers, and closure proof.
 
 ## Board commands
 
@@ -618,9 +619,7 @@ trekoon --toon sync resolve <conflict-id> --use ours|theirs [--dry-run]
 trekoon --toon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]
 ```
 
-For a preview, add `--dry-run` and stop. To apply an approved preview, remove only `--dry-run`. Keep the same side, ID and filters. `--use ours` marks the conflict resolved and keeps the current DB value.
-`--use theirs` applies the source-branch value (or deletes the entity for
-delete conflicts).
+Add `--dry-run` to preview without writing. To apply an approved preview, rerun the same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged. `--use ours` keeps the current DB value and marks the conflict resolved; `--use theirs` applies the source-branch value (or deletes the entity for delete conflicts).
 
 - `--dry-run` previews the resolution without mutating the database
 - In human mode, `--use theirs` shows a 30-second confirmation prompt. Single-
