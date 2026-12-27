@@ -21,7 +21,7 @@ export const SKILLS_USAGE = [
 ].join("\n");
 const OPTIONS = {
   status: [],
-  install: ["g", "global", "editor", "all", "link", "to", "allow-outside-repo"],
+  install: ["global", "editor", "all", "link", "to", "allow-outside-repo"],
   update: ["local"],
 } as const;
 
@@ -52,7 +52,7 @@ function installOptions(parsed: ParsedArgs): InstallOptions | CliResult {
     });
     if (!editors.includes(editor)) editors.push(editor);
   }
-  const global = flags.has("global") || flags.has("g");
+  const global = flags.has("global");
   const link = flags.has("link");
   const all = flags.has("all");
   const to = options.get("to");
@@ -143,7 +143,8 @@ function runChanges(cwd: string, install: InstallOptions | null, localOnly: bool
 }
 
 export async function runSkills(context: CliContext): Promise<CliResult> {
-  const parsed = parseArgs(context.args);
+  // Keep -g from being consumed as a value, including in "install --all -g".
+  const parsed = parseArgs(context.args.map(arg => arg === "-g" ? "--global" : arg));
   const subcommand = parsed.positional[0];
   if (!subcommand) return invalidArgs("Missing skills subcommand.");
   if (subcommand !== "install" && subcommand !== "update" && subcommand !== "status") {
@@ -152,8 +153,7 @@ export async function runSkills(context: CliContext): Promise<CliResult> {
   const unknown = findUnknownOption(parsed, OPTIONS[subcommand]);
   if (unknown !== undefined) return invalidArgs(`Unknown option for skills ${subcommand}: --${unknown}`);
   if (parsed.positional.length > 1) return invalidArgs(`Unexpected positional arguments for skills ${subcommand}.`);
-  if (context.args.includes("--g")) return invalidArgs("Use -g or --global.");
-  const single = parsed.providedOptions.filter(key => key !== "editor").map(key => key === "g" ? "global" : key);
+  const single = parsed.providedOptions.filter(key => key !== "editor");
   if (new Set(single).size !== single.length) return invalidArgs("Only --editor can be repeated.");
   for (const key of parsed.options.keys()) {
     if (key !== "editor" && key !== "to") return invalidArgs(`Flag --${key} takes no value.`);

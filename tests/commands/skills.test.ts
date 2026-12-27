@@ -202,7 +202,7 @@ describe("skills command", (): void => {
   test("explicit local links support all six destinations alongside a global install", () => {
     const { cwd, home, global, local } = workspace();
     const editors = ["opencode", "claude", "codex", "pi", "antigravity", "cursor"];
-    runWithTestHome(cwd, ["skills", "install", "-g", "--all"], home);
+    runWithTestHome(cwd, ["skills", "install", "--all", "-g"], home);
     const before = skillDigest(home);
     for (const editor of editors) {
       const result = runWithTestHome(cwd, ["skills", "install", "--link", "--editor", editor], home);
