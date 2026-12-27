@@ -26,6 +26,9 @@
     "url": "https://github.com/KristjanPikhof/Trekoon/issues"
   },
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "trekoon": "bin/trekoon"
   },
@@ -43,7 +46,9 @@
     "run": "bun run ./src/index.ts",
     "build": "bun build ./src/index.ts --outdir ./dist --target bun && cp ./package.json ./dist/package.json && rm -rf ./dist/assets && cp -R ./src/board/assets ./dist/assets",
     "test": "bun test ./tests",
-    "lint": "bunx tsc --noEmit"
+    "lint": "bunx tsc --noEmit",
+    "prepublishOnly": "bun run lint && bun run test",
+    "release": "npm login --auth-type=web && npm publish"
   },
   "devDependencies": {
     "@types/bun": "^1.3.11",
