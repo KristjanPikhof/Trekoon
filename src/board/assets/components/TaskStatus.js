@@ -60,8 +60,10 @@ export function createTaskStatus({ model, api }) {
   function update() {
     if (!active) return;
     const source = active.source();
+    const { selectedTaskId, focusTaskId, taskModalOpen } = model.getBoardState();
     if (!menu.isConnected || !source?.getClientRects().length || source.closest("[inert]")
-        || model.getBoardState().selectedTaskId !== active.selection) return close();
+        || selectedTaskId !== active.selection
+        || (active.onSuccess && active.id !== (taskModalOpen ? selectedTaskId : focusTaskId))) return close();
     source.setAttribute("aria-expanded", "true");
     const box = source.getBoundingClientRect();
     const above = box.top > innerHeight - box.bottom;

@@ -5,10 +5,32 @@ import { renderConversationFeed } from "../../src/board/assets/components/Conver
 // @ts-expect-error Board components are plain JavaScript.
 import { renderTaskCard } from "../../src/board/assets/components/TaskCard.js";
 // @ts-expect-error Board components are plain JavaScript.
-import { statusCommand, statusOptions } from "../../src/board/assets/components/TaskStatus.js";
+import { createTaskStatus, statusCommand, statusOptions } from "../../src/board/assets/components/TaskStatus.js";
 
 const task = { id: "t", title: "Check answers", epicId: "e", status: "in_progress" };
 const epic = { id: "e", pilot: { tasks: [{ id: "t", state: "returned", submissionVerdict: { decision: "return" } }] } };
+
+test("the shared Activity editor dismisses /status on history navigation to a different task", () => {
+  const state = { selectedEpic: epic, selectedTaskId: null, focusTaskId: task.id };
+  const menu = { isConnected: true, style: {}, setAttribute() {}, remove() { this.isConnected = false; } };
+  const editor = {
+    attributes: [], isConnected: true, hasAttribute: () => false, dataset: {}, setAttribute() {},
+    closest: (selector: string) => selector === "[inert]" ? null : { append() {} },
+    getClientRects: () => [{}], getBoundingClientRect: () => ({ top: 20, bottom: 60, left: 30 }),
+  };
+  const { document, innerHeight, innerWidth } = globalThis;
+  try {
+    Object.assign(globalThis, { document: { createElement: () => menu }, innerHeight: 700, innerWidth: 500 });
+    const picker = createTaskStatus({ model: { getBoardState: () => state, getTaskById: () => task } });
+    picker.command(editor, task, "", () => {});
+    expect(menu.isConnected).toBe(true);
+    state.focusTaskId = "other";
+    picker.update();
+    expect(menu.isConnected).toBe(false);
+  } finally {
+    Object.assign(globalThis, { document, innerHeight, innerWidth });
+  }
+});
 
 test("only a standalone status command filters the shared choices", () => {
   for (const text of ["Please use /status", "/statuses", "Note\n/status", "/status\ncomment"]) {
