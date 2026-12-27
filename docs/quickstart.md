@@ -2,15 +2,23 @@
 
 ## Install the CLI and skill
 
-Run these in your project directory with Bun installed.
+Paste the [setup prompt](../README.md#quick-start) into agent chat, or install the CLI and skill once with [Bun](https://bun.sh/) 1.2 or later.
 
 ```sh
 bun add -g trekoon
-trekoon init
-trekoon skills install
+trekoon skills install -g
 ```
 
-After upgrading the CLI, run `trekoon skills update` to refresh the installed instructions. For editor-specific setup, see the [agent guide](ai-agents.md#install-the-skill).
+[skills.sh](https://skills.sh/) installs only the skill. Keep the first command for the CLI and replace the second with `npx skills add KristjanPikhof/Trekoon -g`. To keep both in one project, follow the [repository-only steps](ai-agents.md#install-the-skill).
+
+With either global install, run these in each Git repository.
+
+```sh
+trekoon init
+trekoon skills status
+```
+
+Check for your agent and an `ok` global skill. A missing local copy is normal with global setup. If you see a conflict or a version mismatch, [check who manages the skill](commands.md#skills) before updating.
 
 ## Save an idea for later
 

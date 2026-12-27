@@ -2,6 +2,23 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.7.0
+
+### Added
+
+- Paste the [setup prompt](README.md#quick-start) into a coding agent to install the CLI and skill with one confirmation. If you already use skills.sh, the agent can install just the missing CLI.
+- Run `trekoon skills status` to see detected agents, who manages each skill, broken links and whether the CLI or skill is older.
+
+### Changed
+
+- `trekoon skills install -g` detects Claude Code, Antigravity, Codex, OpenCode, Pi and Cursor. Repeat `--editor` to choose agents or use `--all` for all six.
+- Use `trekoon skills update --local` to refresh only the repository copy and its links. The project CLI does this by default.
+
+### Fixed
+
+- Skill installs and updates preserve user directories, local edits and skills.sh installs. Trekoon checks the whole skill, including files in `reference/`.
+- Updating a global install alone no longer creates dangling project links.
+
 ## 10.6.0
 
 ### Added

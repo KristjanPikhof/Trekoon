@@ -1,6 +1,7 @@
 import { okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { CLI_VERSION } from "../runtime/version";
+import { SKILLS_USAGE } from "./skills";
 
 const ROOT_HELP = [
   "Trekoon - AI-first local issue tracker",
@@ -32,8 +33,8 @@ const ROOT_HELP = [
   "  migrate      Check schema version, roll back migrations, or snapshot a backup",
   "  session      Agent orientation (diagnostics + sync + next task + suggestions)",
   "  sync         Pull events and resolve conflicts across branches",
-  "  skills       Install, link, or update the Trekoon skill",
-  "  update       Alias for skills update",
+  "  skills       Inspect, install or update the skill (try trekoon skills status)",
+  "  update       Alias for skills update [--local]",
 ].join("\n");
 
 const INIT_HELP = [
@@ -54,7 +55,8 @@ const QUICKSTART_HELP = [
   "",
   "Shows how to install the skill, save a lead-reviewed plan, and execute it.",
   "",
-  "In your project, run trekoon init and trekoon skills install.",
+  "Run trekoon skills install -g once, then trekoon init in each Git repository.",
+  "Check detected agents and skill versions with trekoon skills status.",
   'Save a note with /trekoon create idea <title> in chat or trekoon idea create "Title" in a terminal.',
   "Use /trekoon plan <goal> for a new epic (or name an existing epic to extend it), then run /trekoon <epic-id> execute.",
   "In a terminal, run trekoon quickstart for role setup, submission, acceptance and closure.",
@@ -465,41 +467,42 @@ const SESSION_HELP = [
   "  trekoon --json session",
 ].join("\n");
 
+const SKILLS_UPDATE_HELP = [
+  "  The global CLI checks both installs. Use --local or the project's CLI",
+  "  to update only this project. Trekoon preserves local edits and other",
+  "  installers' files. Check conflicts with trekoon skills status.",
+].join("\n");
+
 const SKILLS_HELP = [
-  "Usage:",
-  "  trekoon skills install [--link --editor opencode|claude|codex|pi] [--to <path>] [--allow-outside-repo]",
-  "  trekoon skills install -g|--global [--editor opencode|claude|codex|pi]",
-  "  trekoon skills update",
+  SKILLS_USAGE,
   "",
-  "Installs or refreshes the Trekoon skill so AI agents can plan and execute.",
-  "",
-  "Local install (default):",
-  "  Creates a symlink at .agents/skills/trekoon pointing to the bundled source,",
-  "  so the skill always matches the installed CLI version.",
-  "  --link            Also create an editor symlink named 'trekoon'.",
-  "  --editor <name>   Required with --link (opencode|claude|codex|pi).",
-  "  --to <path>       Override the symlink root for --link only.",
-  "  --allow-outside-repo  Allow links outside the repo (requires --link).",
+  "Status (read-only):",
+  "  Shows detected agents, skill owners, link health and CLI compatibility.",
   "",
   "Global install (-g|--global):",
-  "  Creates a global symlink at ~/.agents/skills/trekoon and per-editor symlinks",
-  "  under each editor's global skills directory.",
-  "  --editor <name>   Install for a single editor only.",
+  "  Links ~/.agents/skills/trekoon to the bundled skill. Detects agents",
+  "  automatically and adds extra links only where needed.",
+  "  Repeat --editor to select agents or use --all for all six.",
   "",
-  "Update:",
-  "  Probes and repairs both global and local symlinks.",
-  "  Reports per-entry status: ok, repointed, created, migrated, skipped.",
+  "Local install (default):",
+  "  Copies the full skill directory into .agents/skills/trekoon.",
+  "  Use --link with one or more --editor options to link agents to this copy.",
+  "  With one editor, --to sets the link directory. A link outside the",
+  "  repository requires --allow-outside-repo.",
   "",
-  "Alias: trekoon update -> trekoon skills update",
+  "Update (alias trekoon update):",
+  SKILLS_UPDATE_HELP,
   "",
   "Examples:",
   "  trekoon skills install",
   "  trekoon skills install -g",
   "  trekoon skills install --global --editor claude",
+  "  trekoon skills install -g --editor claude --editor antigravity",
   "  trekoon skills install --link --editor opencode",
   "  trekoon skills install --link --editor claude --to .claude/skills",
   "  trekoon skills install --link --editor pi --to ../shared/skills --allow-outside-repo",
   "  trekoon skills update",
+  "  trekoon skills update --local",
   "  trekoon update",
 ].join("\n");
 
@@ -519,7 +522,7 @@ const COMMAND_HELP: Record<string, string> = {
   migrate: MIGRATE_HELP,
   sync: SYNC_HELP,
   skills: SKILLS_HELP,
-  update: "Usage: trekoon update [--json|--toon]\n\nAlias for: trekoon skills update\n\nProbes and repairs all installed global and local skill symlinks.",
+  update: `Usage: trekoon update [--local] [--json|--toon]\n\nAlias for: trekoon skills update [--local]\n\n${SKILLS_UPDATE_HELP}`,
   help: "Usage: trekoon help [command] [--json|--toon]",
 };
 

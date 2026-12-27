@@ -1,7 +1,15 @@
 import { okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 
-const BOOTSTRAP = ["trekoon --toon init", "trekoon --toon skills install"];
+const BOOTSTRAP = ["trekoon --toon skills install -g", "trekoon --toon init", "trekoon --toon skills status"];
+const SKILL_EXAMPLES = [
+  "trekoon --toon skills install -g --editor claude --editor antigravity",
+  "trekoon --toon skills install -g --all",
+  "trekoon --toon skills install",
+  "trekoon --toon skills install --link --editor claude",
+  "trekoon --toon skills update",
+  "trekoon --toon skills update --local",
+];
 const IDEAS = [
   'trekoon --toon idea create "Remember board filters"',
   "trekoon --toon idea list",
@@ -29,8 +37,12 @@ const ROLE_SETUP = "Set roles to a private directory outside Git (roles=$(mktemp
 const QUICKSTART_TEXT = [
   "Trekoon quickstart",
   "",
-  "In your project directory",
-  ...BOOTSTRAP,
+  "Install once for detected agents",
+  "trekoon skills install -g",
+  "",
+  "In each Git repository",
+  "trekoon init",
+  "trekoon skills status",
   "",
   "In agent chat",
   "/trekoon create idea <title>              Save an idea for later (no epic created).",
@@ -47,9 +59,9 @@ const QUICKSTART_TEXT = [
   "Saving a plan marks selected ideas Planned and links them to tasks; planned and archived ideas are read-only.",
   "",
   "Plan from the CLI",
-  "Copy the JSON example from .agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
+  "Copy the JSON example from ~/.agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
   "Keep the top-level pilot object. For selected ideas, add --expect-ideas <id,id> to both commands",
-  "(see .agents/skills/trekoon/reference/plan-ideas.md). Check criteria and holds before importing.",
+  "(see ~/.agents/skills/trekoon/reference/plan-ideas.md). Check criteria and holds before importing.",
   ...PLAN,
   "Compare data.fingerprint between preview and import; if they differ, inspect with trekoon --toon epic show <epic-id>.",
   "To extend a reviewed epic later, use pilot amend (trekoon pilot --help). For older non-pilot epics, use epic show or epic export.",
@@ -111,6 +123,8 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "Follow operatorAction. Preserve the local database and keep .trekoon ignored.",
       ],
       powerUserCommands: [
+        ...BOOTSTRAP,
+        ...SKILL_EXAMPLES,
         ...IDEAS,
         ...IDEA_PLAN,
         AMEND,
@@ -127,7 +141,7 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "trekoon --toon epic export <epic-id>",
         "trekoon --toon migrate backup",
       ],
-      machineExamples: [...BOOTSTRAP, ...IDEAS, ...PLAN, ...EXECUTION, ...IDEA_PLAN, AMEND],
+      machineExamples: [...BOOTSTRAP, ...SKILL_EXAMPLES, ...IDEAS, ...PLAN, ...EXECUTION, ...IDEA_PLAN, AMEND],
       acceptedAliases: [],
       wipeWarning: {
         command: "trekoon wipe --yes",

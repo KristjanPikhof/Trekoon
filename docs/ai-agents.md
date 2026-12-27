@@ -4,15 +4,20 @@ The agent running the epic acts as lead. It owns the plan, assigns ready work, r
 
 ## Install the skill
 
-Use the skill bundled with Trekoon 10.6.0. Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shared database and upgrade every writer together. Migration 21 lets a lead add ideas to an epic while preserving its original sources.
+Start with the [setup prompt or manual commands](../README.md#quick-start). Global setup detects Claude Code, Antigravity, Codex, OpenCode, Pi and Cursor. Run `trekoon skills status` to check which agents Trekoon found and which copies they can use.
 
-Run `trekoon skills install` in the project. It writes the instructions under `.agents/skills/trekoon/`. If your editor needs a link, choose its name, for example:
+For repository-only setup, run these commands from the project root.
 
 ```sh
-trekoon skills install --link --editor codex
+bun add -d trekoon
+./node_modules/.bin/trekoon skills install
+./node_modules/.bin/trekoon init
+./node_modules/.bin/trekoon skills status
 ```
 
-Supported editor names are `codex`, `claude`, `opencode`, and `pi`. Use `--to <path>` to change the editor link root. For a global install use `trekoon skills install -g`. After a CLI upgrade, refresh the installed skill with `trekoon skills update`.
+Use `./node_modules/.bin/trekoon` for later commands in that project. For Claude Code, add `--link --editor claude` to the install command. If the agent finds several copies, check [which skill it loads](skill-discovery.md#agent-defaults).
+
+Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shared database and upgrade every writer together. Follow the [update instructions](commands.md#skills) for the installer and scope shown by `skills status`.
 
 ## Ask in chat
 

@@ -9,6 +9,7 @@ import {
 export interface ParsedArgs {
   readonly positional: readonly string[];
   readonly options: ReadonlyMap<string, string>;
+  readonly optionValues: ReadonlyMap<string, readonly string[]>;
   readonly flags: ReadonlySet<string>;
   readonly missingOptionValues: ReadonlySet<string>;
   readonly providedOptions: readonly string[];
@@ -28,6 +29,7 @@ const SHORT_FLAG_PATTERN = /^-([A-Za-z])$/u;
 export function parseArgs(args: readonly string[]): ParsedArgs {
   const positional: string[] = [];
   const options = new Map<string, string>();
+  const optionValues = new Map<string, string[]>();
   const flags = new Set<string>();
   const missingOptionValues = new Set<string>();
   const providedOptions: string[] = [];
@@ -62,12 +64,16 @@ export function parseArgs(args: readonly string[]): ParsedArgs {
     }
 
     options.set(key, value);
+    const values = optionValues.get(key);
+    if (values) values.push(value);
+    else optionValues.set(key, [value]);
     index += 1;
   }
 
   return {
     positional,
     options,
+    optionValues,
     flags,
     missingOptionValues,
     providedOptions,
