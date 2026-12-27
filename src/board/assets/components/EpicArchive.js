@@ -1,35 +1,39 @@
 import { buttonClasses, escapeHtml, panelClasses } from "./helpers.js";
 
-function archiveChoices({ tasks, unfinishedIdeas, unlinkedTasks }) {
+function archiveList(title, items) {
+  if (!items.length) return "";
+  return `<h4>${title}</h4><ul>${items.map(item => `<li>${escapeHtml(item.title)}</li>`).join("")}</ul>`;
+}
+
+function archiveChoices({ tasks, unfinishedIdeas }) {
+  if (!unfinishedIdeas.length) return "";
   const names = new Map(tasks.map(task => [task.id, task.title]));
-  const shown = new Set(unfinishedIdeas.flatMap(idea => idea.unfinishedTaskIds));
-  for (const task of unlinkedTasks) shown.add(task.id);
-  // A task can reopen after its idea was archived.
-  const other = tasks.filter(task => !shown.has(task.id) && !["done", "accepted"].includes(task.status));
-  const list = (title, items) => items.length ? `<h4>${title}</h4>
-    <ul>${items.map(item => `<li>${escapeHtml(item.title)}</li>`).join("")}</ul>` : "";
-  return `${unfinishedIdeas.length ? `<h4>Unfinished ideas</h4>
+  return `<h4>Unfinished ideas</h4>
     <p>Unchecked ideas stay linked in Planned. Select ideas to unlink and return to Open with their comments.</p>
     ${unfinishedIdeas.length > 1 ? '<label><input type="checkbox" data-release-all>Select all unfinished ideas</label>' : ""}
     ${unfinishedIdeas.map(idea => `<label><input type="checkbox" data-release-idea="${escapeHtml(idea.id)}">
       <span>${escapeHtml(idea.title)}<small>${idea.unfinishedTaskIds.map(id => escapeHtml(names.get(id) ?? "Task unavailable")).join(" · ") || "No linked tasks"}</small></span>
-    </label>`).join("")}` : ""}
-    ${list("Unfinished tasks without an idea", unlinkedTasks)}
-    ${list("Other unfinished tasks", other)}`;
+    </label>`).join("")}`;
 }
 
 export function archiveDialog(epic, preview, stale) {
-  const choices = archiveChoices(preview).trim();
-  if (!choices && !stale && !epic.archived) return "";
+  const { tasks, unfinishedIdeas, unlinkedTasks } = preview;
+  const shown = new Set(unfinishedIdeas.flatMap(idea => idea.unfinishedTaskIds));
+  for (const task of unlinkedTasks) shown.add(task.id);
+  // A task can reopen after its idea was archived.
+  const other = tasks.filter(task => !shown.has(task.id) && !["done", "accepted"].includes(task.status));
+  const needsReview = unfinishedIdeas.length || unlinkedTasks.length || other.length;
+  if (!needsReview && !stale && !epic.archived) return "";
   const action = epic.archived ? "Save changes" : "Archive epic";
   return `<div class="board-confirm-backdrop fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4 backdrop-blur-md" data-archive-backdrop>
     <section class="${panelClasses("board-confirm-panel epic-archive")}" data-overlay-root role="dialog" aria-modal="true" aria-labelledby="archive-title" tabindex="-1">
       <h3 id="archive-title" data-overlay-initial-focus tabindex="-1">${epic.archived ? "Review ideas for" : "Archive"} “${escapeHtml(epic.title)}”?</h3>
       ${stale ? '<p role="alert">This epic changed. Review the updated list and make your selection again.</p>' : ""}
       <p>All tasks stay on this epic with their current status.</p>
-      ${preview.finishedIdeas.length ? `<h4>Ideas that will be archived</h4><ul>${preview.finishedIdeas.map(idea =>
-        `<li>${escapeHtml(idea.title)}</li>`).join("")}</ul>` : ""}
-      ${choices}
+      ${archiveList("Ideas that will be archived", preview.finishedIdeas)}
+      ${archiveChoices(preview)}
+      ${archiveList("Unfinished tasks without an idea", unlinkedTasks)}
+      ${archiveList("Other unfinished tasks", other)}
       <div class="board-confirm-actions">
         <button type="button" class="${buttonClasses()}" data-cancel-archive>Cancel</button>
         <button type="button" class="${buttonClasses({ kind: "primary" })}" data-save-archive>${action}</button>
