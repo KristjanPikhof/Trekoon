@@ -2,7 +2,7 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## Unreleased
+## 10.6.0
 
 ### Added
 
