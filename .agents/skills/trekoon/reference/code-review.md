@@ -1,19 +1,19 @@
 # Code Review Reference
 
-Use only for explicit code-review requests: `trekoon code-review: <scope>` or `trekoon code-review`.
+Use this guide for `trekoon code-review`, `trekoon code-review: <scope>` or a request to review code in plain language. These are chat requests. Inspect the repository directly. A standalone review needs no Trekoon role or tracker setup.
 
-Goal: review current development changes or the named scope with a senior-engineer lens, then report actionable findings before any fixes are made.
+For a verdict on a submitted task, follow [execution](execution.md). If the user also requests a code review, inspect the submitted revision before recording the verdict.
 
 ## Flow
 
-1. Default to reviewing current branch changes when no scope is provided. Preflight with `git status -sb`, find the merge base against `main`/`origin/main` when available, then inspect `git diff --stat <base>...HEAD` and the relevant diff. Include staged/unstaged changes with the branch review unless the user asks for branch-only. If no branch diff exists, ask whether to review staged changes, unstaged changes, a branch/range, or a specific path.
-2. If the user provides `code-review: <scope>`, treat scope as user-defined: path/dir, branch/range, Trekoon ID, or natural-language subsystem. If it looks like a Trekoon ID, run `trekoon --toon session --item <id>` for context only; do not mutate Trekoon state.
+1. Default to reviewing current branch changes when no scope is provided. Preflight with `git status -sb`, find the merge base against `main`/`origin/main` when available, then inspect `git diff --stat <base>...HEAD` and the relevant diff. Include staged/unstaged changes with the branch review unless the user asks for branch-only. If only local changes exist, review those. If no changes or scope are available, ask what to review.
+2. Honor the requested path, branch, revision range, Trekoon ID or subsystem. For a Trekoon ID, use `trekoon --toon session --item <id>` for context only.
 3. Inspect related modules, tests, docs, call sites, and ownership boundaries with targeted `rg`/file reads. For large diffs, split by feature area or subsystem.
 4. Focus on issues introduced or worsened by the reviewed diff/scope. Mention pre-existing problems only when the change depends on them, exposes them, or makes them worse.
 5. Review correctness first, then general engineering principles: concurrency/async safety, architecture/SOLID, API compatibility, security/reliability, performance/memory, error handling, boundary conditions, documentation, and removal candidates.
 6. Prefer concrete file/line findings over broad advice. Each finding needs impact, evidence, confidence, and a minimal suggested fix.
 7. In multi-agent reviews, merge overlapping findings and show reviewer agreement when available.
-8. Keep the review read-only. Do not edit files, change Trekoon state, or implement fixes until the user explicitly asks.
+8. Report findings before editing. If the user also requested fixes, apply them within scope, run the relevant checks and review the result. Otherwise leave the code and tracker unchanged.
 
 ## Severity
 
@@ -53,6 +53,8 @@ evidence. Without measurements, use wording such as `likely`, `possible`, or
 
 ## Output Format
 
+Use the requested format and length. Otherwise use this structure.
+
 ```markdown
 Code Review: <scope>
 Verdict: APPROVE | REQUEST_CHANGES | COMMENT
@@ -80,11 +82,7 @@ Removal / Follow-Up
 | Item | Recommendation |
 |---|---|
 | <item or None> | <safe delete now / defer with plan / no action> |
-
-Next step:
-Do you want me to fix all findings, only P0/P1, specific items, or create a Trekoon plan instead?
 ```
 
 If no issues are found, say so explicitly and still include what was checked,
-what was not verified, and any residual risk. Keep the summary brief; use
-tables for scanning and lists only when a table would be less clear.
+what was not verified, and any residual risk. Keep the summary brief. Use a table when it makes the findings easier to scan.
