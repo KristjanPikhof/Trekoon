@@ -56,7 +56,6 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   if (!parsed.ok) throw Error(parsed.issues.map((i) => i.path + " " + i.message).join("\n"));
   const file = parsed.plan;
   const next = file.pilot;
-  if (!next) throw Error("Include a pilot object in the replacement plan.");
   if ((next.ideas || args.expectIdeas !== undefined) && !matchesIdeaSelection(next.ideas, args.expectIdeas ?? "")) {
     throw Error("Pass --expect-ideas <id,id> matching the exact new ideas in this amendment.");
   }
