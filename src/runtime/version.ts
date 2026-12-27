@@ -6,8 +6,8 @@ interface PackageManifest {
 
 function readCliVersion(): string {
   const packageJsonPath = [
-    new URL("../../package.json", import.meta.url),
     new URL("./package.json", import.meta.url),
+    new URL("../../package.json", import.meta.url),
   ].find((candidate: URL): boolean => existsSync(candidate));
 
   if (packageJsonPath === undefined) {
