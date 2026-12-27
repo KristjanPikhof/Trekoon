@@ -52,7 +52,7 @@ Use the IDs from the request on **both** commands, even for one idea.
 trekoon --toon epic create --from-file plan.json --expect-ideas A,B --quality strict --dry-run
 ```
 
-Check `data.ideas`, revisions, mappings and ready status. Compare the original decisions with the task criteria. If Reset must preserve sort order, test that explicitly even when all IDs match. Fix omissions and preview again. **Stop for preview requests.**
+Check `data.ideas`, revisions, mappings, and ready status. Verify that every agreed decision and exclusion appears in the task criteria, not just that the idea IDs match. Fix omissions and preview again. Stop here for preview requests.
 
 To save the same file after review, replace `--dry-run` with `--summary`. On conflict, reread the discussions, confirm revised scope and preview again. Never drop an idea or just bump a revision.
 
