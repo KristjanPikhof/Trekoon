@@ -1029,13 +1029,11 @@ function applyConflictTheirsResolution(db: Database, conflict: ConflictRow): voi
       removeConflictsForEntityIds(db, "subtask", [conflict.entity_id], scope, conflict.id);
     }
     applyPendingDeleteCascadeResolution(db, conflict);
-    deleteSingleEntity(db, conflict.entity_kind, conflict.entity_id, { allowMissing: true });
+    deleteSingleEntity(db, conflict.entity_kind, conflict.entity_id);
     return;
   }
 
-  updateSingleField(db, conflict.entity_kind, conflict.entity_id, conflict.field_name, parseConflictValue(conflict.theirs_value), {
-    allowMissing: true,
-  });
+  updateSingleField(db, conflict.entity_kind, conflict.entity_id, conflict.field_name, parseConflictValue(conflict.theirs_value));
 }
 
 function applyIncomingResolutionEvent(
@@ -1961,7 +1959,6 @@ function updateSingleField(
   entityId: string,
   fieldName: string,
   value: unknown,
-  options: { allowMissing?: boolean } = {},
 ): void {
   const tableName = tableForEntityKind(entityKind);
   if (!tableName) {
@@ -1983,24 +1980,15 @@ function updateSingleField(
 
   const now: number = Date.now();
   const normalizedValue = typeof value === "string" || value === null ? value : JSON.stringify(value);
-  const result = db
+  db
     .query(`UPDATE ${tableName} SET ${fieldName} = ?, updated_at = ?, version = version + 1 WHERE id = ?;`)
     .run(normalizedValue, now, entityId);
-
-  if (result.changes === 0 && !options.allowMissing) {
-    throw new DomainError({
-      code: "row_not_found",
-      message: `No row updated: entity '${entityKind}' with id '${entityId}' not found in table '${tableName}'`,
-      details: { tableName, entityKind, entityId },
-    });
-  }
 }
 
 function deleteSingleEntity(
   db: Database,
   entityKind: string,
   entityId: string,
-  options: { allowMissing?: boolean } = {},
 ): void {
   const tableName = tableForEntityKind(entityKind);
   if (!tableName) {
@@ -2011,15 +1999,7 @@ function deleteSingleEntity(
     });
   }
 
-  const result = db.query(`DELETE FROM ${tableName} WHERE id = ?;`).run(entityId);
-
-  if (result.changes === 0 && !options.allowMissing) {
-    throw new DomainError({
-      code: "row_not_found",
-      message: `No row deleted: entity '${entityKind}' with id '${entityId}' not found in table '${tableName}'`,
-      details: { tableName, entityKind, entityId },
-    });
-  }
+  db.query(`DELETE FROM ${tableName} WHERE id = ?;`).run(entityId);
 }
 
 function normalizeResolveAllFilters(filters: ResolveAllQueryFilters): ResolveAllFilters {
@@ -2055,9 +2035,8 @@ function appendResolutionEvent(
   gitHead: string | null,
   conflict: ConflictRow,
   resolution: SyncResolution,
-  timestamp?: number,
+  now: number,
 ): void {
-  const now: number = timestamp ?? nextEventTimestamp(db);
   const resolvedValue: string | null = resolution === "theirs" ? conflict.theirs_value : conflict.ours_value;
 
   db.query(
