@@ -2,6 +2,8 @@
 
 Use `trekoon --toon` before the commands below. Set `TREKOON_ROLE_FILE` to the role for the current participant.
 
+For “execute this”, use the agreed epic. Ask if the ID is unclear. If `epic show` has no `data.pilot`, inspect the saved tree with `--all` or use `epic export <epic-id>`. Report remaining work and ask before creating a reviewed plan. Reference the original ID.
+
 1. **Resume.** Use the reviewed import directly. In a new session without a role, read `epic show <epic-id>`. If you have the lead role file, run `pilot resume <epic-id> --summary` with it. On first execution, issue the role with `pilot lead <epic-id> --name <lead> --role-out <private-path>`, then set `TREKOON_ROLE_FILE` and resume. If Trekoon reports that a lead already exists, use its saved role file. A lost role requires local operator recovery.
 2. **Assign and claim.** The lead runs `pilot assign <epic-id> --task <task> --name <worker> --role-out <private-path>` for a ready task. Launch the worker through the host with its own role, epic ID and task ID. The worker owns implementation, tests and fixes. The worker runs `pilot claim <epic-id> --task <task> --summary` once for the criteria, instructions and submission template. Assign independent tasks in parallel when the host supports it. When delegation is unavailable or the user requests solo work, use `pilot self <epic-id> --task <task> --summary`, then claim it with the lead role.
 3. **Verify and commit each subtask.** Compare actual output with the expected result, even if the command succeeded. Fix failures and rerun the checks.
