@@ -595,6 +595,19 @@ function preconditionFailedResponse(details: PreconditionFailedDetails): Respons
   });
 }
 
+function taskConflictResponse(
+  domain: TrackerDomain,
+  taskId: string,
+  { currentVersion, providedVersion }: PilotConflict | PreconditionFailedError,
+  selection: SnapshotDeltaSelection,
+): Response {
+  return jsonResponse(409, { ok: false, error: {
+    code: "precondition_failed", message: "The task changed. Review its latest revision.",
+    details: { entityKind: "task", entityId: taskId, currentVersion, providedVersion,
+      snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
+  } });
+}
+
 function preconditionRequiredResponse(): Response {
   return jsonResponse(428, {
     ok: false,
@@ -771,7 +784,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         try {
           const comment = postIdeaComment(context.db, context.cwd, {
             ideaId, text: readRequiredString(body, "text"), requestId: requireRequestId(request, body),
-          }, "board user");
+          }, BOARD_USER);
           return respondWithMutationDelta({ comment }, selection, 201);
         } catch (error) {
           if (!(error instanceof DomainError) || error.code !== "invalid_state") throw error;
@@ -829,11 +842,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           return result.state === "replay" ? jsonResponse(200, { ok: true, data }) : respondWithMutation(data);
         } catch (error) {
           if (!(error instanceof PreconditionFailedError)) throw error;
-          return jsonResponse(409, { ok: false, error: {
-            code: "precondition_failed", message: "The task changed. Review its latest revision.",
-            details: { entityKind: "task", entityId: id, providedVersion: revision,
-              currentVersion: error.currentVersion, snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
-          } });
+          return taskConflictResponse(domain, id, error, selection);
         }
       }
 
@@ -849,19 +858,14 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         if (!instruction || !requestId) {
           throw new DomainError({ code: "invalid_input", message: "Supply an instruction and an idempotency key." });
         }
+        const selection = { epicIds: [epicId], taskIds: [taskId] };
         try {
           steerPilot(context.db, epicId, taskId, revision, instruction, requestId, context.cwd);
         } catch (error) {
-          if (error instanceof PilotConflict) {
-            return jsonResponse(409, { ok: false, error: {
-              code: "precondition_failed", message: "The task changed. Review its latest revision.",
-              details: { entityKind: "task", entityId: taskId, providedVersion: error.providedVersion,
-                currentVersion: error.currentVersion, snapshotDelta: buildBoardSnapshotDelta(domain, { epicIds: [epicId], taskIds: [taskId] }) },
-            } });
-          }
-          throw error;
+          if (!(error instanceof PilotConflict)) throw error;
+          return taskConflictResponse(domain, taskId, error, selection);
         }
-        return respondWithMutationDelta({}, { epicIds: [epicId], taskIds: [taskId] });
+        return respondWithMutationDelta({}, selection);
       }
 
       const archive = url.pathname.match(/^\/api\/epics\/([^/]+)\/archive$/u);
