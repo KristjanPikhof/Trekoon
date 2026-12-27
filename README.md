@@ -37,7 +37,7 @@ Open your Git repository in your coding agent and paste this into chat.
 Set up Trekoon for this project by following https://raw.githubusercontent.com/KristjanPikhof/Trekoon/main/INSTALL.md
 ```
 
-The agent follows the [setup guide](INSTALL.md) and asks you to confirm the proposed changes. You can also choose which agents to set up or keep everything in this repository.
+Your agent follows the [setup guide](INSTALL.md) and checks what’s already installed. With one confirmation, it installs the Trekoon CLI and skill if needed and initializes this repository. You can also choose agents or keep the installation local to this project.
 
 ### Manual setup
 
@@ -48,7 +48,7 @@ bun add -g trekoon
 trekoon skills install -g
 ```
 
-If you use [skills.sh](https://skills.sh/), replace the second command with `npx skills add KristjanPikhof/Trekoon -g`.
+[skills.sh](https://skills.sh/) installs only the skill. You can replace the second command with `npx skills add KristjanPikhof/Trekoon -g`. If you already installed the skill that way, run just `bun add -g trekoon` for the CLI.
 
 Run `trekoon init` once in each Git repository. If your agent can't find the skill, run `trekoon skills status` and check the [agent guide](docs/ai-agents.md#install-the-skill).
 

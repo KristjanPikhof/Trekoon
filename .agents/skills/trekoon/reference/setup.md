@@ -8,9 +8,9 @@ Show all planned changes and wait for confirmation before installing or repairin
 
 ## Missing CLI or first project
 
-skills.sh installs the skill alone. If the CLI is missing, propose `bun add -g trekoon` globally or `bun add -d trekoon` for this repo. Recheck status after installing the CLI. Keep an existing skills.sh install under its own manager.
+skills.sh installs only the skill. If the CLI is missing, offer to install it with `bun add -g trekoon` globally or `bun add -d trekoon` for this repo. After confirmation, install the CLI and check `--version` and `skills status` with the chosen executable. Leave the skills.sh copy in place.
 
-Only if requested, run `trekoon --toon init` or `./node_modules/.bin/trekoon --toon init` in the Git repo. Check the returned database path, then resume the original request.
+Only if requested, run `trekoon --toon init` or `./node_modules/.bin/trekoon --toon init` in the Git repo and check the returned database path. Once setup is complete, resume the original request.
 
 ## Conflicts and version drift
 

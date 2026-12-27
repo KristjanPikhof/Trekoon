@@ -14,14 +14,14 @@ Show the repo, detected agents, conflicts and all proposed changes together. Inc
 
 Offer these choices and wait for confirmation.
 
-- **Recommended** installs Trekoon globally for detected agents and initializes this repo if needed.
+- **Recommended** installs the Trekoon CLI globally, sets up the skill for detected agents and initializes this repo. Skip any step that's already complete.
 - **Customize** lets the user change agents or skip initialization. Shared skills remain visible to agents that read them.
 - **Repository only** keeps the CLI, skill and links inside this repo. It requires an existing Bun installation.
 
 ## Apply only the confirmed changes
 
-1. Install or upgrade Bun only if approved. If needed, install or upgrade Trekoon with `bun add -g trekoon` globally or `bun add -d trekoon` for this repo. For repository-only setup, use `./node_modules/.bin/trekoon` from the repo root for every command, including future plans.
-2. Rerun `skills status` with the chosen CLI before installing skills. Stop for new conflicts or changes outside the approved plan.
+1. Install or upgrade Bun only if approved. If needed, install or upgrade Trekoon with `bun add -g trekoon` globally or `bun add -d trekoon` for this repo. A skill installed through skills.sh still needs the CLI. For repository-only setup, use `./node_modules/.bin/trekoon` from the repo root for every command, including future plans.
+2. Verify `--version` and run `skills status` with the chosen CLI. Stop for new conflicts or changes outside the approved plan. Skip step 3 if the selected agents already have a compatible skill in the confirmed scope.
 3. If the skill still needs installation, use the confirmed scope.
    - Global setup uses `trekoon --toon skills install -g` to link `~/.agents/skills/trekoon` to the bundle. Only Claude Code and Antigravity IDE need extra global links. For custom selection, append one `--editor` per selected agent, for example `--editor claude --editor codex`. Include undetected agents only by explicit request.
    - Repository-only setup uses `./node_modules/.bin/trekoon --toon skills install` to copy the skill to `.agents/skills/trekoon`. For Claude Code, append `--link --editor claude` to the same command. Keep links inside the repo.

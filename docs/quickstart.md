@@ -9,7 +9,7 @@ bun add -g trekoon
 trekoon skills install -g
 ```
 
-For [skills.sh](https://skills.sh/), use `npx skills add KristjanPikhof/Trekoon -g` in place of the second command. To keep both the CLI and skill in one project, follow the [repository-only steps](ai-agents.md#install-the-skill).
+[skills.sh](https://skills.sh/) installs only the skill. Keep the first command for the CLI and replace the second with `npx skills add KristjanPikhof/Trekoon -g`. To keep both in one project, follow the [repository-only steps](ai-agents.md#install-the-skill).
 
 With either global install, run these in each Git repository.
 
