@@ -48,14 +48,11 @@ function getNamespacedFormIdentity(form) {
 }
 
 function getManagedControls(root, cache) {
-  if (cache) {
-    const cached = cache.get(root);
-    if (cached) return cached;
-    const controls = Array.from(root.querySelectorAll("input, textarea, select"));
-    cache.set(root, controls);
-    return controls;
-  }
-  return Array.from(root.querySelectorAll("input, textarea, select"));
+  const cached = cache.get(root);
+  if (cached) return cached;
+  const controls = Array.from(root.querySelectorAll("input, textarea, select"));
+  cache.set(root, controls);
+  return controls;
 }
 
 function getControlIdentity(el, form, cache) {
