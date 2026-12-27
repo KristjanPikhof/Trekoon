@@ -111,7 +111,6 @@ export function preserveFormState(container, writeFn, options = {}) {
   const inputs = getManagedControls(container, controlCache);
 
   const activeElement = document.activeElement;
-  let focusedIdentity = null;
 
   const savedStates = inputs.map((el) => {
     const form = getFormRoot(el);
@@ -119,16 +118,13 @@ export function preserveFormState(container, writeFn, options = {}) {
     const controlId = form ? getControlIdentity(el, form, controlCache) : null;
     const identity = controlId ? { formId, controlId } : null;
 
-    if (activeElement === el) {
-      focusedIdentity = identity;
-    }
-
     const initialValue = el.options
       ? Array.from(el.options).find(option => option.defaultSelected)?.value ?? el.options[0]?.value
       : el.defaultValue;
 
     return {
       identity,
+      focused: activeElement === el,
       value: el.value,
       edited: pendingEdits.has(el) || el.value !== initialValue,
       selection: [el.selectionStart, el.selectionEnd, el.selectionDirection],
@@ -145,6 +141,7 @@ export function preserveFormState(container, writeFn, options = {}) {
     ]),
   );
 
+  let focusTarget = null;
   for (const state of savedStates) {
     const { formId, controlId } = state.identity;
     if (resetFormIds.has(formId)) {
@@ -152,29 +149,21 @@ export function preserveFormState(container, writeFn, options = {}) {
     }
     const form = formsByIdentity.get(formId) ?? container;
     const restored = getManagedControls(form, controlCache).find((control) => getControlIdentity(control, form, controlCache) === controlId);
-    if (restored && state.edited) {
+    if (!restored) continue;
+    if (state.edited) {
       if (restored.disabled) pendingEdits.add(restored);
       if (restored.value !== state.value) restored.value = state.value;
     }
-    if (restored && state.identity !== focusedIdentity && (state.edited || activeElement === document.body)) {
+    if (state.focused) {
+      focusTarget = { control: restored, selection: state.selection };
+    } else if (state.edited || activeElement === document.body) {
       restoreSelection(restored, ...state.selection);
     }
   }
 
-  if (focusedIdentity) {
-    const { formId, controlId } = focusedIdentity;
-    if (resetFormIds.has(formId)) {
-      return;
-    }
-    const form = formsByIdentity.get(formId) ?? container;
-    const restored = getManagedControls(form, controlCache).find((control) => getControlIdentity(control, form, controlCache) === controlId);
-    if (restored) {
-      restored.focus({ preventScroll: true });
-      const focusedState = savedStates.find((state) => state.identity?.formId === formId && state.identity?.controlId === controlId);
-      if (focusedState) {
-        restoreSelection(restored, ...focusedState.selection);
-      }
-    }
+  if (focusTarget) {
+    focusTarget.control.focus({ preventScroll: true });
+    restoreSelection(focusTarget.control, ...focusTarget.selection);
   }
 }
 
