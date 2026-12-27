@@ -25,7 +25,6 @@ export function createConfirmDialog() {
      *   message?: string,
      *   confirmLabel?: string,
      *   cancelLabel?: string,
-     *   tone?: string,
      * } | null} props
      */
     update(props) {
@@ -44,7 +43,6 @@ export function createConfirmDialog() {
         message = "This action cannot be undone. Are you sure?",
         confirmLabel = "Confirm",
         cancelLabel = "Cancel",
-        tone = "destructive",
       } = props;
 
       container.innerHTML = `
@@ -54,7 +52,7 @@ export function createConfirmDialog() {
             <p id="confirm-dialog-desc">${escapeHtml(message)}</p>
             <div class="board-confirm-actions mt-6 flex justify-end gap-3">
               <button type="button" class="${buttonClasses()}" data-action="cancel-delete" data-overlay-initial-focus>${escapeHtml(cancelLabel)}</button>
-              <button type="button" class="${buttonClasses({ kind: "primary" })} ${tone === "destructive" ? "board-button--destructive" : ""}" data-action="confirm-delete">${escapeHtml(confirmLabel)}</button>
+              <button type="button" class="${buttonClasses({ kind: "primary" })} board-button--destructive" data-action="confirm-delete">${escapeHtml(confirmLabel)}</button>
             </div>
           </section>
         </div>
