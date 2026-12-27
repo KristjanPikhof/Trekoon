@@ -70,6 +70,8 @@ Check `TREKOON_ROLE_FILE` without printing it. With a role, run `pilot resume <i
 
 Read `epic show <id>` for the version and pilot plan. Use `--all` for descriptions. Prepare a full replacement file in the format above. Match tasks by ID. Copy each retained key, title, description, outcome, independentReview and every criterion (including exact proof wording and proofKind). Keep constraints, decisions, questions, deps and deliverables. Leave out generated IDs, task revisions and subtasks. Omitting a task deletes it. Changed work and its consumers need fresh checks.
 
+When only adding work, pass `--preserve-tasks`. Put new requirements on the new task. Changing shared constraints or decisions reopens existing work.
+
 Omit `ideas` to keep all sources. To add ideas, [read each selected discussion](plan-ideas.md) and include only the new open ideas with their revisions and covering task keys. Resolve holds first. Use the original selection for `--expect-ideas A,B`. Omit that flag when adding no ideas.
 
 Run `pilot amend <id> --file revised.json --ref <version> --text "Reason and scope approval"` with the applicable flags. If stale, reread and reconcile. Verify IDs, assignments and links with `epic show` and `idea show`. Report the target and changed tasks, then stop unless asked to execute.

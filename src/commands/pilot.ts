@@ -109,14 +109,17 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     if (!action || !ACTIONS.has(action) || !epicId || parsed.positional.length !== 2) {
       throw Error("Use trekoon pilot <action> <epic-id>. See trekoon pilot --help.");
     }
-    const unknown = findUnknownOption(parsed, action === "amend" ? [...OPTIONS, "expect-ideas", "unarchive"] : OPTIONS);
+    const unknown = findUnknownOption(parsed, action === "amend" ? [...OPTIONS, "expect-ideas", "unarchive", "preserve-tasks"] : OPTIONS);
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
     const summary = parsed.flags.has("summary");
     if (parsed.options.has("summary") || (summary && !["self", "claim", "resume", "brief"].includes(action))) {
       throw Error("Use --summary without a value with pilot self, claim, resume or brief.");
     }
-    if (parsed.options.has("unarchive")) throw Error("Use --unarchive without a value.");
-    const missing = [...parsed.missingOptionValues].find(key => key !== "summary" && key !== "unarchive");
+    const switches = ["unarchive", "preserve-tasks"];
+    for (const flag of switches) {
+      if (parsed.options.has(flag)) throw Error("Use --" + flag + " without a value.");
+    }
+    const missing = [...parsed.missingOptionValues].find(key => key !== "summary" && !switches.includes(key));
     if (missing) throw Error("Provide a value for --" + missing + ".");
     if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) {
       throw Error("Provide each option once.");
@@ -138,6 +141,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     const args: PilotArgs = { role, summary, guided: view === "guided" };
     const expected = parsed.options.get("expect-ideas");
     if (expected !== undefined) args.expectIdeas = expected;
+    if (parsed.flags.has("preserve-tasks")) args.preserveTasks = true;
     if (parsed.flags.has("unarchive")) args.unarchive = true;
     for (const key of ["task", "name", "text", "target", "ref", "criterion", "decision"] as const) {
       const value = parsed.options.get(key);

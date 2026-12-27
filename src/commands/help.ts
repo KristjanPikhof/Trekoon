@@ -166,6 +166,7 @@ const PILOT_HELP = [
   "amend                        Replace a plan with --file, --ref epic-version and --text reason.",
   "                             Existing idea links stay. For new ideas only, include ideas in",
   "                             the file and pass --expect-ideas <id,id>. See epic --help.",
+  "                             Use --preserve-tasks to reject edits or removals of existing tasks.",
   "                             A done epic reopens. Add --unarchive for an explicit board archive.",
   "criteria | resolve           Revise task criteria or answer a plan question.",
   "reopen | continue | subtask  Update work within an assigned scope.",

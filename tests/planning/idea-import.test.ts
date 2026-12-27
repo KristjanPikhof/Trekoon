@@ -300,8 +300,22 @@ test("the lead can append one discussion to existing and new tasks without rewri
       { cwd, env: { ...process.env, TREKOON_ROLE_FILE: args[0] === "lead" ? "" : join(cwd, "lead") } });
     expect(cli("lead", epic.id, "--name", "lead", "--role-out", join(cwd, "lead")).exitCode).toBe(0);
     const { version } = (await show(epic.id)).data as { version: number };
-    const result = cli("amend", epic.id, "--file", path, "--expect-ideas", second.id, "--ref", String(version),
-      "--text", "User requested another renewal check.");
+    const append = () => cli("amend", epic.id, "--file", path, "--expect-ideas", second.id, "--ref", String(version),
+      "--text", "User requested another renewal check.", "--preserve-tasks");
+    const { api, ui, client } = input.pilot.tasks;
+    for (const changed of [
+      { ...input, tasks: input.tasks.map(t => ({ ...t, title: t.title + " changed" })) },
+      { ...input, pilot: { ...input.pilot, constraints: ["Change all tasks."] } },
+      { ...input, pilot: { ...input.pilot, tasks: { ...input.pilot.tasks, api: ui } } },
+      { ...input, tasks: input.tasks.filter(t => t.key !== "docs"), pilot: { ...input.pilot, tasks: { api, ui, client } } },
+    ]) {
+      writeFileSync(path, JSON.stringify(changed));
+      expect(append().stderr.toString()).toContain("--preserve-tasks");
+      expect(existing()).toEqual(before);
+      expect(getIdea(db, second.id).status).toBe("open");
+    }
+    writeFileSync(path, JSON.stringify(input));
+    const result = append();
     expect(result.stderr.toString()).toBe("");
     expect(result.exitCode).toBe(0);
     const after = (await show(epic.id)).data as { pilot: PilotPlan; ideas: unknown };

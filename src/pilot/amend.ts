@@ -57,6 +57,11 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
   }
   const old = p.plan;
+  function checkPreserved(key: string) {
+    if (args.preserveTasks && Object.hasOwn(old.tasks, key)) {
+      throw Error("Cannot change " + key + " with --preserve-tasks. Keep existing tasks, dependencies, constraints and decisions. Put new requirements on the added task.");
+    }
+  }
   const additions = next.ideas;
   const priorIds = new Set(old.ideas?.selectedIds);
   if (additions?.selectedIds.some(id => priorIds.has(id))) {
@@ -85,6 +90,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
       epicId: p.row.epic_id, title: entry.title, description: entry.description,
     }).id;
     if (prior && (p.titles.get(id) !== entry.title || instructions.get(id) !== entry.description)) {
+      checkPreserved(key);
       mutations.updateTask(id, { title: entry.title, description: entry.description });
     }
     const work = p.state.tasks[id] ??= emptyWork();
@@ -99,6 +105,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   }
   for (const [key, prior] of Object.entries(old.tasks)) {
     if (!Object.hasOwn(next.tasks, key)) {
+      checkPreserved(key);
       // Keep prior submissions and verdicts in workflow history; revoke every grant for the removed unit.
       const work = p.state.tasks[prior.id]!;
       work.worker = null;
@@ -125,6 +132,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     }
   }
   for (const key of changed) {
+    checkPreserved(key);
     const spec = tasks[key];
     if (!spec) continue;
     const work = p.state.tasks[spec.id]!;
