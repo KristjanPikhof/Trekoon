@@ -2,6 +2,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 
+import { publicBoardData } from "../board/public-text";
 import type { BoardInbox } from "../domain/conversation";
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
@@ -168,7 +169,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     const message = safeErrorMessage(error, "Pilot action failed.");
     const task = parsed.options.get("task");
     const scope = ["submit", "verify", "accept"].includes(action ?? "") && task && /^[a-z0-9_-]+$/i.test(task) ? " --task " + task : "";
-    return failResult({
+    const failure = failResult({
       command,
       data: {
         next: epicId && /^[a-z0-9-]+$/i.test(epicId) && (process.env.TREKOON_ROLE_FILE || error instanceof DomainError && error.code === "permission_denied")
@@ -178,6 +179,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       human: message,
       error: { code: error instanceof DomainError ? error.code : "invalid_input", message },
     });
+    return action === "amend" ? publicBoardData(failure) : failure;
   } finally {
     database?.close();
   }
