@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { parseEpicFilePlan } from "../commands/epic-from-file";
 import type { MutationService } from "../domain/mutation-service";
-import type { PilotPlan, PilotTaskPlan } from "../planning/pilot-plan";
+import { matchesIdeaSelection, resolveIdeaSources, type PilotPlan, type PilotTaskPlan } from "../planning/pilot-plan";
 import type { PilotArgs } from "./actions";
 import { notifyAssignment } from "./messages";
 import { note, resetForRevision } from "./record";
 import type { PilotRole } from "./role";
 import { emptyWork, requireLead } from "./state";
 import { meaningful } from "./submission";
-import { type Pilot } from "./workflow";
+import { effectivePlan, type Pilot } from "./workflow";
 
 function edgeKey(source: string, target: string): string {
   return source + "/" + target;
@@ -50,11 +50,18 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const file = parsed.plan;
   const next = file.pilot;
   if (!next) throw Error("Include a pilot object in the replacement plan.");
-  if (next.ideas) throw Error("Omit ideas from the amendment. The original idea links are preserved.");
+  if ((next.ideas || args.expectIdeas !== undefined) && !matchesIdeaSelection(next.ideas, args.expectIdeas ?? "")) {
+    throw Error("Pass --expect-ideas <id,id> with exactly the new ideas selected for this amendment.");
+  }
   if (file.subtaskSpecs.length) {
     throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
   }
   const old = p.plan;
+  const additions = next.ideas;
+  const priorIds = new Set(old.ideas?.selectedIds);
+  if (additions?.selectedIds.some(id => priorIds.has(id))) {
+    throw Error("Supply only new ideas. Original idea sources cannot be replaced.");
+  }
   const oldEdges = new Map(old.deliverables.map((d) => [edgeKey(d.source, d.dependsOn), d]));
   const nextEdges = new Map(next.deliverables.map((d) => [edgeKey(d.source, d.dependsOn), d]));
   const changed = new Set<string>();
@@ -74,18 +81,21 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   for (const entry of file.taskSpecs) {
     const key = entry.tempKey;
     const prior = Object.hasOwn(old.tasks, key) ? old.tasks[key] : undefined;
-    const task = prior
-      ? mutations.updateTask(prior.id, { title: entry.title, description: entry.description })
-      : mutations.createTask({ epicId: p.row.epic_id, title: entry.title, description: entry.description });
-    const work = p.state.tasks[task.id] ??= emptyWork();
+    const id = prior?.id ?? mutations.createTask({
+      epicId: p.row.epic_id, title: entry.title, description: entry.description,
+    }).id;
+    if (prior && (p.titles.get(id) !== entry.title || instructions.get(id) !== entry.description)) {
+      mutations.updateTask(id, { title: entry.title, description: entry.description });
+    }
+    const work = p.state.tasks[id] ??= emptyWork();
     const spec = next.tasks[key]!;
     if (
       prior && (instructions.get(prior.id) !== entry.description || prior.outcome !== spec.outcome ||
         prior.independentReview !== spec.independentReview ||
         JSON.stringify(work.criteria ?? prior.criteria) !== JSON.stringify(spec.criteria))
     ) changed.add(key);
-    specs.push([key, { ...spec, id: task.id, revision: work.criteriaRevision }]);
-    p.titles.set(task.id, task.title);
+    specs.push([key, { ...spec, id, revision: work.criteriaRevision }]);
+    p.titles.set(id, entry.title);
   }
   for (const [key, prior] of Object.entries(old.tasks)) {
     if (!Object.hasOwn(next.tasks, key)) {
@@ -127,11 +137,22 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     notifyAssignment(p, who.name, spec.id, "amend", args.text);
     note(p, who.name, "plan changed", spec.id, args.text);
   }
-  const revised: PilotPlan = { ...next, tasks, ...(old.ideas ? { ideas: old.ideas } : {}) };
-  (p.state.planHistory ??= []).push({ at: Date.now(), actor: who.name, reason: args.text, plan: old });
+  // A released idea no longer has live links, but its original task keys must still resolve.
+  if (old.ideas) resolveIdeaSources(old.ideas, tasks);
+  const ideas = old.ideas && additions ? {
+    selectedIds: [...old.ideas.selectedIds, ...additions.selectedIds],
+    sources: [...old.ideas.sources, ...additions.sources],
+  } : old.ideas ?? additions;
+  const revised: PilotPlan = { ...next, tasks, ...(ideas ? { ideas } : {}) };
+  (p.state.planHistory ??= []).push({
+    at: Date.now(), actor: who.name, reason: args.text, plan: old,
+    ...(p.state.featureProof ? { featureProof: p.state.featureProof, closure: p.state.closure } : {}),
+  });
   p.state.featureProof = null;
   delete p.state.closure;
   p.plan = revised;
+  if (additions) mutations.linkPlanIdeas(p.row.epic_id, effectivePlan(p), additions);
+  if (args.unarchive) db.query("DELETE FROM epic_archives WHERE epic_id=?").run(p.row.epic_id);
   db.query("UPDATE pilot_epics SET plan=? WHERE epic_id=?").run(JSON.stringify(revised), p.row.epic_id);
   mutations.updateEpic(p.row.epic_id, {
     title: file.title,

@@ -66,7 +66,10 @@ export interface Message {
 
 export interface Workflow {
   requests?: Record<string, { signature: string; result: Record<string, unknown> }>;
-  planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
+  planHistory?: {
+    at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan;
+    featureProof?: Record<string, string>; closure?: Workflow["closure"];
+  }[];
   tasks: Record<string, Work>;
   messages: Message[];
   history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string; previousStatus?: string }[];

@@ -108,13 +108,14 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     if (!action || !ACTIONS.has(action) || !epicId || parsed.positional.length !== 2) {
       throw Error("Use trekoon pilot <action> <epic-id>. See trekoon pilot --help.");
     }
-    const unknown = findUnknownOption(parsed, OPTIONS);
+    const unknown = findUnknownOption(parsed, action === "amend" ? [...OPTIONS, "expect-ideas", "unarchive"] : OPTIONS);
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
     const summary = parsed.flags.has("summary");
     if (parsed.options.has("summary") || (summary && !["self", "claim", "resume", "brief"].includes(action))) {
       throw Error("Use --summary without a value with pilot self, claim, resume or brief.");
     }
-    const missing = [...parsed.missingOptionValues].find(key => key !== "summary");
+    if (parsed.options.has("unarchive")) throw Error("Use --unarchive without a value.");
+    const missing = [...parsed.missingOptionValues].find(key => key !== "summary" && key !== "unarchive");
     if (missing) throw Error("Provide a value for --" + missing + ".");
     if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) {
       throw Error("Provide each option once.");
@@ -134,6 +135,9 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       });
     }
     const args: PilotArgs = { role, summary, guided: view === "guided" };
+    const expected = parsed.options.get("expect-ideas");
+    if (expected !== undefined) args.expectIdeas = expected;
+    if (parsed.flags.has("unarchive")) args.unarchive = true;
     for (const key of ["task", "name", "text", "target", "ref", "criterion", "decision"] as const) {
       const value = parsed.options.get(key);
       if (value !== undefined) args[key] = value;

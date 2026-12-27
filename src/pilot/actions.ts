@@ -23,6 +23,8 @@ export interface PilotArgs {
   criterion?: string;
   decision?: string;
   input?: unknown;
+  expectIdeas?: string;
+  unarchive?: boolean;
   requestId?: string;
   guided?: boolean;
   summary?: boolean;

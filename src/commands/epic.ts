@@ -16,7 +16,7 @@ import {
   readOption,
   readUnexpectedPositionals,
 } from "./arg-parser";
-import { pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
+import { matchesIdeaSelection, pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
 import { readPilotPlan } from "../storage/pilot-plan";
@@ -387,11 +387,10 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
-        const expected = readOption(parsed.options, "expect-ideas")?.split(",").map(id => id.trim());
-        if (expected) {
-          const selected = new Set(planResult.plan.pilot.ideas?.selectedIds);
+        const expected = readOption(parsed.options, "expect-ideas");
+        if (expected !== undefined) {
           if (parsed.providedOptions.filter(key => key === "expect-ideas").length !== 1 ||
-            selected.size !== expected.length || !expected.every(id => selected.delete(id))) {
+            !matchesIdeaSelection(planResult.plan.pilot.ideas, expected)) {
             return failBatchSpec("epic.create",
               "The plan must include exactly the requested ideas. Compare ideas.selectedIds and sources with --expect-ideas <id,id>. No changes written.", {});
           }
@@ -667,8 +666,9 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
 
         const pilot = readPilotPlan(database.db, epicId);
         const overview = pilot ? domain.readPilotOverview(epicId) : null;
-        const pilotData = pilot && overview ? { ...planOutput(pilot, "storage"), readiness: overview.readiness } : {};
-        const coverage = pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "";
+        const archived = !!database.db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(epicId);
+        const pilotData = { archived, ...(pilot && overview ? { ...planOutput(pilot, "storage"), readiness: overview.readiness } : {}) };
+        const coverage = (archived ? "\nArchived on the board." : "") + (pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "");
         if (overview && view === undefined && !includeAll) {
           const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
           return okResult({

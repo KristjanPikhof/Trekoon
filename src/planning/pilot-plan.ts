@@ -38,6 +38,12 @@ export interface IdeaSelection {
   readonly sources: readonly IdeaSource[];
 }
 
+export function matchesIdeaSelection(ideas: IdeaSelection | undefined, expected: string): boolean {
+  const selected = new Set(ideas?.selectedIds);
+  const ids = expected.split(",").map(id => id.trim());
+  return selected.size === ids.length && ids.every(id => selected.delete(id));
+}
+
 export interface PilotPlan {
   /** Original discussion revisions and task keys, preserved across amendments. */
   readonly ideas?: IdeaSelection;

@@ -1,7 +1,51 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, test } from "bun:test";
+
+import { runEpic } from "../../src/commands/epic";
+import { MutationService } from "../../src/domain/mutation-service";
 import fixture from "../fixtures/pilot/session-renewal.json";
 import { readPilotOverview } from "../../src/pilot/workflow";
 import { approval, openFixture } from "./fixture";
+
+test("reopening keeps closure proof in lead history, clears an explicit archive on request and preserves accepted work", async () => {
+  const plan = {
+    ...fixture, tasks: [fixture.tasks[2]!], deps: [],
+    pilot: { ...fixture.pilot, tasks: { docs: fixture.pilot.tasks.docs }, questions: [], deliverables: [] },
+  };
+  const f = openFixture(plan);
+  try {
+    const worker = f.worker("docs");
+    f.call(worker, "claim");
+    const submission = f.call(worker, "submit", { input: {
+      criteriaRevision: 1, summary: "Checked the guide", artifact: "guide-v1", evidence: { guide: "Both paths" },
+    } });
+    f.call(f.lead, "accept", approval("docs", submission.submission));
+    const proof = { journey: "./journey.log" };
+    writeFileSync(join(f.cwd, "journey.log"), "Renewal succeeds and denial opens sign-in.");
+    const done = f.call(f.lead, "close", { input: { version: f.call(f.lead, "resume").version,
+      revision: "integrated-v1", observed: "Renewal succeeds and denial opens sign-in.", proof } });
+    const writer = new MutationService(f.db, f.cwd);
+    const preview = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, preview.version, preview.fingerprint, [], "archive");
+    const show = () => runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id, "--view", "compact"] });
+    const before = readPilotOverview(f.db, f.id)!;
+    expect((await show()).data).toMatchObject({ archived: true, epic: { status: "done" } });
+    const args = { input: fixture, ref: String(before.version), text: "User requested reopening for the client and API.", unarchive: true };
+    expect(() => f.call(null, "amend", args)).toThrow();
+    expect(() => f.call(worker, "amend", args)).toThrow("lead");
+    expect(() => f.call(f.lead, "amend", { ...args, ref: "0" })).toThrow("plan changed");
+    expect(readPilotOverview(f.db, f.id)).toEqual(before);
+    expect((await show()).data).toMatchObject({ archived: true });
+    f.call(f.lead, "amend", args);
+    expect((await show()).data).toMatchObject({ archived: false, epic: { status: "in_progress" } });
+    const after = readPilotOverview(f.db, f.id)!;
+    expect(after.closure).toBeUndefined();
+    expect(after.tasks[2]).toEqual(before.tasks[0]);
+    expect(f.call(f.lead, "history").planHistory).toMatchObject([{ featureProof: proof, closure: done.closure }]);
+  } finally { f.close(); }
+});
 
 test("a lead can finish a placeholder draft without replacing the epic or losing the approved intent", () => {
   const draft = structuredClone(fixture);

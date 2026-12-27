@@ -268,13 +268,81 @@ test("amending the plan preserves the reviewed sources and cannot replace the se
   }, mutations));
   const base = renewalPlan();
   base.pilot.questions = [];
-  expect(() => amend({ ...base, ideas: plan(source(second, "ui")).ideas })).toThrow("Omit ideas");
+  expect(() => amend({ ...base, ideas: plan(source(second, "ui")).ideas })).toThrow("--expect-ideas");
   const { api, ui } = base.pilot.tasks;
   expect(() => amend({ ...base, tasks: base.tasks.filter(t => t.key !== "docs"), pilot: { ...base.pilot, tasks: { api, ui } } }))
     .toThrow("linked to a planned idea");
   amend({ ...base, description: "Readers lose their saved action on renewal." });
   expect((await show(epic.id)).data).toMatchObject({ ideas });
   expect(getIdea(db, second.id)).toEqual(second);
+});
+
+test("the lead can append one discussion to existing and new tasks without rewriting earlier links or task rows", async () => {
+  for (const prior of [false, true]) {
+    const { cwd, db, first, second, strict, show } = fixture();
+    const base = renewalPlan();
+    base.pilot.questions = [];
+    const saved = await strict(prior ? plan(source(first, "docs")) : base);
+    const { epic, pilot, ideas } = saved.data as { epic: { id: string }; pilot: PilotPlan; ideas?: { sources: IdeaSource[] } };
+    const previous = getIdea(db, first.id);
+    const comment = postIdeaComment(db, cwd, { ideaId: second.id, text: "Check both renewal paths.", requestId: "amend" }, "Sam");
+    const addition = source(getIdea(db, second.id), "api", "client");
+    const input = {
+      ...base, ideas: plan(addition).ideas,
+      tasks: [...base.tasks, { key: "client", title: "Test renewal", description: "Run both paths." }],
+      pilot: { ...base.pilot, tasks: { ...base.pilot.tasks, client: base.pilot.tasks.ui } },
+    };
+    const existing = () => db.query("SELECT * FROM tasks WHERE title != 'Test renewal' ORDER BY id").all();
+    const before = existing();
+    const path = join(cwd, "revised.json");
+    writeFileSync(path, JSON.stringify(input));
+    const cli = (...args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "../../src/index.ts"), "--json", "pilot", ...args],
+      { cwd, env: { ...process.env, TREKOON_ROLE_FILE: args[0] === "lead" ? "" : join(cwd, "lead") } });
+    expect(cli("lead", epic.id, "--name", "lead", "--role-out", join(cwd, "lead")).exitCode).toBe(0);
+    const { version } = (await show(epic.id)).data as { version: number };
+    const result = cli("amend", epic.id, "--file", path, "--expect-ideas", second.id, "--ref", String(version),
+      "--text", "User requested another renewal check.");
+    expect(result.stderr.toString()).toBe("");
+    expect(result.exitCode).toBe(0);
+    const after = (await show(epic.id)).data as { pilot: PilotPlan; ideas: unknown };
+    const taskIds = [pilot.tasks.api!.id, after.pilot.tasks.client!.id];
+    expect(after.ideas).toEqual({ selectedIds: prior ? [first.id, second.id] : [second.id],
+      sources: [...ideas?.sources ?? [], { ...addition, taskIds }] });
+    expect(readIdeaThread(db, second.id)).toMatchObject({ status: "planned", epicId: epic.id, comments: [comment],
+      taskIds: taskIds.sort(), revision: 3 });
+    expect(getIdea(db, first.id)).toEqual(previous);
+    expect(existing()).toEqual(before);
+  }
+});
+
+test("failed amendments roll back the graph, prior sources, discussions and events together", async () => {
+  const { cwd, db, first, second, other, strict } = fixture();
+  const saved = await strict(plan(source(first, "api")));
+  const { epic } = saved.data as { epic: { id: string } };
+  await strict(plan(source(other, "docs")));
+  const stale = createIdea(db, cwd, { title: "Changed after selection" });
+  updateIdea(db, cwd, stale.id, { description: "An additional case." });
+  const lead = { kind: "lead", name: "test", secret: "", epicId: epic.id, taskId: null } as const;
+  const base = renewalPlan();
+  base.pilot.questions = [];
+  base.tasks[0]!.description = "Revise the original expectations.";
+  const state = () => ["epics", "tasks", "dependencies", "pilot_epics", "ideas", "idea_tasks", "idea_comments", "events",
+    "idea_applied_events", "pilot_applied_events"].map(table => db.query(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const before = state();
+  const a = source(second, "api", "ui");
+  const amend = (sources: IdeaSource[], expectIdeas = sources.map(s => s.ideaId).join(",")) =>
+    changePilot(db, cwd, epic.id, (p, mutations) => amendPlan(db, p, lead, {
+      input: { ...base, ideas: plan(...sources).ideas }, role: lead, expectIdeas, ref: String(p.row.version),
+      text: "Add new discussion coverage.",
+    }, mutations));
+  expect(() => amend([a], other.id)).toThrow("--expect-ideas");
+  expect(() => amend([source(first, "docs")])).toThrow("cannot be replaced");
+  expect(() => amend([source(second, "missing")])).toThrow("Unknown task key");
+  expect(() => amend([a, source(other, "docs")])).toThrow("already planned");
+  expect(() => amend([a, source(stale, "docs")])).toThrow("idea changed");
+  base.pilot.questions = renewalPlan().pilot.questions;
+  expect(() => amend([a])).toThrow("resolve open questions");
+  expect(state()).toEqual(before);
 });
 
 test("concurrent overlapping CLI imports have one winner; retries and mixed selections return the existing epic", async () => {
