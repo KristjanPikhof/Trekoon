@@ -31,7 +31,7 @@ Supported editor names are `codex`, `claude`, `opencode`, and `pi`. Use `--to <p
 
 A backlog task means an open idea. Extend an epic only when asked. If the destination is unclear, ask whether to save an idea, create a new epic or add to an existing one before setting up roles or writing. Design approval alone leaves the tracker unchanged.
 
-When planning or refining, apply settled decisions. If a choice affects the outcome, explain the tradeoff and recommend an option. For example, a 30-day cutoff leaves open whether people can recover deleted items. Ask about recovery and keep the cutoff. Continue independent edits while waiting. If the user asked for one plan, wait to save it until the decision is settled.
+When planning or refining, apply settled decisions. If an open choice changes what users get or whether an action can be undone, explain the tradeoff, recommend an option, and ask before saving. Independent edits can continue while waiting; a joint plan waits until the decision is settled.
 
 If the plan requires an independent review, say so during planning. The reviewer then records a verdict against a particular submission before the lead accepts it.
 
