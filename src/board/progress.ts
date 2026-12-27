@@ -17,6 +17,8 @@ interface Task {
 
 interface TaskProgress {
   readonly state: string;
+  readonly taskStatus?: string;
+  readonly revision?: number;
   readonly manualStatus?: string;
   readonly activityVersion: number;
   readonly reason: string | null;
@@ -59,6 +61,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     : holds[0] ?? pilot?.blockers[0];
   return {
     state,
+    ...(pilot && { taskStatus: task.status, revision: pilot.revision }),
     ...(pilot?.manualStatus && { manualStatus: pilot.manualStatus }),
     reason: pilot?.manualStatus ? null : reason ?? null,
     // All four counters advance independently, including during same-millisecond updates.

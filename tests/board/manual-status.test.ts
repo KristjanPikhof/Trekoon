@@ -5,7 +5,7 @@ import { applySnapshotDelta, normalizeSnapshot } from "../../src/board/assets/st
 import { readConversationActivity } from "../../src/board/conversation-activity";
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
-import { type BoardSnapshot, buildBoardSnapshot } from "../../src/board/snapshot";
+import { type BoardSnapshot, buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
@@ -137,6 +137,28 @@ test("S18 goes from 18 to 19 accepted and back without scoring six answers or by
     expect(work().manualStatus).toBeUndefined();
     expect(work().verdicts).toHaveLength(2);
   } finally { second.close(); f.close(); }
+});
+
+test("an epic-only submission update replaces manual progress and advances the next status choice", async () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("docs");
+    f.call(worker, "claim");
+    const domain = new TrackerDomain(f.db);
+    const id = f.graph.pilot!.tasks.docs!.id;
+    const { patch } = board(f, id);
+    const revision = () => loadPilot(f.db, f.id)!.state.tasks[id]!.revision;
+    expect((await patch("accepted", revision())).status).toBe(200);
+    const before = normalizeSnapshot(buildBoardSnapshot(domain));
+    f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: "guide-v1",
+      summary: "Checked the guide", evidence: { guide: "note: Compared both outcomes" } } });
+    const delta = buildBoardSnapshotDelta(domain, { epicIds: [f.id] });
+    const live = normalizeSnapshot(applySnapshotDelta(before, delta));
+    const task = live.tasks.find((t: { id: string }) => t.id === id);
+    expect(live.epics[0].counts.done).toBe(0);
+    expect(task).toMatchObject({ status: "in_progress", revision: revision() });
+    expect((await patch("returned", task.revision)).status).toBe(200);
+  } finally { f.close(); }
 });
 
 test("reopening a lead-accepted result invalidates closure and rechecks dependent results", async () => {
