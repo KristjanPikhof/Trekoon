@@ -64,8 +64,12 @@ Compare fingerprints. If they differ, inspect the saved epic with `trekoon --too
 
 ## Extend an epic
 
-Check `epic show <id> --view compact` for status. Check the board for explicit archiving, which leaves status unchanged. For closed or archived work, explain the effect (amending a closed epic clears its closure proof) and confirm before proceeding unless the user already requested reopening. If blocked, report why and keep the chosen target.
+Use the named epic or the one the conversation clearly identifies. Check `epic show <id> --view compact` for `data.epic.status` and `data.archived`. If done or archived, explain the effect and ask before reopening unless already requested. Amending a done epic reopens it and moves the previous proof to lead history. For a board archive, add `--unarchive` to restore it to the active list.
 
-With the [lead role](execution.md), get the current version from `epic show <id>`. Use `--all` for descriptions. Prepare the full replacement plan in the format above. Keep existing task keys, descriptions, criteria, decisions and dependencies. Omit `ideas` and subtasks to retain existing links and steps. Removing a task from the file deletes it.
+Check `TREKOON_ROLE_FILE` without printing it. With a role, run `pilot resume <id> --summary` and use only this epic’s lead grant. Never issue another role from a scoped session. Without a role, follow [lead setup](execution.md). If blocked, report missing access and keep the target. Never substitute a new epic.
 
-Run `pilot amend <id> --file revised.json --ref <version> --text "Reason and scope approval"`. If stale, reread and reconcile. Verify the saved tasks and links with `epic show`. Report the epic and task IDs, then stop unless asked to execute.
+Read `epic show <id>` for the version and pilot plan. Use `--all` for descriptions. Prepare a full replacement file in the format above. Match tasks by ID. Copy each retained key, title, description, outcome, independentReview and every criterion (including exact proof wording and proofKind). Keep constraints, decisions, questions, deps and deliverables. Leave out generated IDs, task revisions and subtasks. Omitting a task deletes it. Changed work and its consumers need fresh checks.
+
+Omit `ideas` to keep all sources. To add ideas, [read each selected discussion](plan-ideas.md) and include only the new open ideas with their revisions and covering task keys. Resolve holds first. Use the original selection for `--expect-ideas A,B`. Omit that flag when adding no ideas.
+
+Run `pilot amend <id> --file revised.json --ref <version> --text "Reason and scope approval"` with the applicable flags. If stale, reread and reconcile. Verify IDs, assignments and links with `epic show` and `idea show`. Report the target and changed tasks, then stop unless asked to execute.

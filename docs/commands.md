@@ -192,7 +192,11 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit `ideas` and keep every task linked to a planned or archived idea. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
+The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the version with `epic show`. Check `--view compact` for status and `data.archived` for explicit board archives. Confirm reopening first. Amending a done epic moves its closure proof to lead history and reopens it. Add `--unarchive` to clear the board archive.
+
+Use the creation format. Keep the keys of continuing tasks and all original source tasks. Omit subtasks to retain their verification. Removing a task from the file deletes it. Lead history retains the previous plan and reason. Changed work and its consumers need fresh review.
+
+Existing idea sources stay in the plan. Omit `ideas` unless adding open ideas. For additions, include only [the new selection](#plan-selected-ideas) and pass `--expect-ideas <id,id>` from the request. The lead can link ideas only to their own epic. The entire amendment fails if the plan has holds, an idea changed or a mapping is invalid.
 
 ## Board commands
 

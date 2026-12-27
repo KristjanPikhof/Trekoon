@@ -1,6 +1,6 @@
 # Save or refine ideas
 
-With `TREKOON_ROLE_FILE` set, keep it in place. Only list and show ideas. Ask the repository operator to handle writes, epic previews and imports.
+With `TREKOON_ROLE_FILE` set, keep it in place. Only list and show ideas. The lead can [link open ideas to their epic](planning.md#extend-an-epic). Ask the repository operator for direct idea writes, epic previews or imports.
 
 If `trekoon idea --help` is missing, check `trekoon --version` and use the CLI and skill from the same package.
 

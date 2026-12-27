@@ -1,6 +1,6 @@
 # Plan the selected ideas
 
-With `TREKOON_ROLE_FILE` set, keep it in place. Only list and show ideas. Ask the repository operator to handle writes, epic previews and imports.
+With `TREKOON_ROLE_FILE` set, keep it in place. Only list and show ideas. Ask the repository operator for idea edits, epic previews or imports. To extend an existing epic, the lead follows [amendment instructions](planning.md#extend-an-epic) after reading the discussions and mapping new ideas.
 
 When a user archives an epic, finished ideas keep their task links. Unfinished ideas stay planned unless the user selects them to return to Open. For replanning, use the revision and current links from `idea show`. The old epic still records its original sources.
 
