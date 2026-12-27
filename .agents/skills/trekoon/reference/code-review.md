@@ -1,8 +1,8 @@
-# Code Review Reference
+# Code review
 
-Use this guide for `trekoon code-review`, `trekoon code-review: <scope>` or a request to review code in plain language. These are chat requests. Inspect the repository directly. A standalone review needs no Trekoon role or tracker setup.
+Use this guide for `trekoon code-review`, `trekoon code-review: <scope>`, or any plain-language request to review code. Inspect the repository directly; a standalone review needs no Trekoon role or tracker setup.
 
-For a verdict on a submitted task, follow [execution](execution.md). If the user also requests a code review, inspect the submitted revision before recording the verdict.
+To record a verdict on a submitted pilot task, follow [execution](execution.md) (and inspect the submitted revision first if a code review was also requested).
 
 ## Flow
 
@@ -32,7 +32,7 @@ For a verdict on a submitted task, follow [execution](execution.md). If the user
 | likely | Strong signal, but some runtime or product context may matter |
 | possible | Plausible concern worth checking, not strong enough to block by itself |
 
-## Review Checklist
+## Review checklist
 
 | Area | Look for |
 |---|---|
@@ -51,9 +51,9 @@ Do not claim measured performance, memory, or concurrency regressions without
 evidence. Without measurements, use wording such as `likely`, `possible`, or
 `unbounded growth risk`.
 
-## Output Format
+## Output format
 
-Use the requested format and length. Otherwise use this structure.
+Match the user's requested format and length; otherwise use this layout.
 
 ```markdown
 Code Review: <scope>

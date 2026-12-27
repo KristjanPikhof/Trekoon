@@ -15,17 +15,17 @@ trekoon --toon sync conflicts show <conflict-id>
 trekoon --toon sync resolve <conflict-id> --use theirs --dry-run
 ```
 
-## Conflict Rules
+## Conflict rules
 
 Conflicts are field-level. Always inspect with `sync conflicts show`; `theirs` can overwrite in-progress work.
 
-- `--use ours`: keep current DB field; mark resolved.
-- `--use theirs`: write source-branch field; mark resolved.
+- `--use ours`: keep the current DB value and mark the conflict resolved.
+- `--use theirs`: apply the source-branch value and mark it resolved.
 - `--dry-run`: preview (`oursValue`, `theirsValue`, `wouldWrite`, `dryRun: true`).
 
-For a preview, report `wouldWrite` and stop. To keep local work, preview with `--use ours` instead. Ask if the choice is unclear. Apply an approved resolution by repeating its preview command with only `--dry-run` removed. Keep the conflict ID, side and filters unchanged. Verify the saved value.
+For a preview, report `wouldWrite` and stop (use `--use ours` to preview keeping local work, and ask if the choice is unclear). To apply an approved preview, rerun the exact same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged, then verify the saved value.
 
-Batch only uniform patterns; else inspect individually or narrow by `--entity`/`--field`:
+Batch only uniform patterns; otherwise inspect individually or narrow by `--entity` / `--field`:
 
 ```bash
 trekoon --toon sync resolve --all --use ours --dry-run
@@ -33,11 +33,11 @@ trekoon --toon sync resolve --all --use theirs --entity <id> --dry-run
 trekoon --toon sync resolve --all --use ours --entity <id> --field description --dry-run
 ```
 
-## Worktrees And Destructive Recovery
+## Worktrees and destructive recovery
 
-For worktree debugging inspect `storageMode`, `repoCommonDir`, `worktreeRoot`, `sharedStorageRoot`, `databaseFile`. Conflicts are per worktree/branch; resolving here leaves peer conflicts.
+For worktree debugging, inspect `storageMode`, `repoCommonDir`, `worktreeRoot`, `sharedStorageRoot`, and `databaseFile`. Conflicts are per worktree/branch, so resolving here leaves peer conflicts intact.
 
-If `recoveryRequired` is true, stop writes. Read `operatorAction` and report tracked storage or conflicting legacy databases to the operator. Preserve the files. Check `sync status` again after repair.
+If `recoveryRequired` is true, stop writing, read `operatorAction`, and report tracked storage or conflicting legacy databases to the operator without deleting files. Re-check `sync status` after repair.
 
 Detached-HEAD worktrees write branchless events invisible to `sync status`/`sync pull` counts and conflict detection; check out a branch in worktrees whose work must sync.
 
