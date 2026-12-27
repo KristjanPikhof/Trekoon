@@ -769,6 +769,15 @@ const MIGRATIONS: readonly Migration[] = [
     rollbackBlockedBy: "SELECT 1 FROM ideas WHERE status = 'archived' AND epic_id IS NOT NULL LIMIT 1",
     down(db: Database): void { rebuildIdeaTables(db, false); },
   },
+  {
+    version: 20,
+    name: "0020_board_epic_archive",
+    up(db: Database): void {
+      db.exec("CREATE TABLE IF NOT EXISTS epic_archives (epic_id TEXT PRIMARY KEY NOT NULL REFERENCES epics(id) ON DELETE CASCADE)");
+    },
+    rollbackBlockedBy: "SELECT 1 FROM epic_archives LIMIT 1",
+    down(db: Database): void { db.exec("DROP TABLE epic_archives"); },
+  },
 ];
 
 function migrationTableExists(db: Database): boolean {
