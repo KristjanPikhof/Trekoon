@@ -287,6 +287,19 @@ describe("storage backup: createMigrationBackup", (): void => {
     }
   });
 
+  test("retention protects manual copies and the new snapshot after a clock change", () => {
+    const cwd = createWorkspace();
+    openTrekoonDatabase(cwd).close();
+    const previous = createMigrationBackup({ cwd, now: new Date("2026-05-04") });
+    const manual = join(cwd, ".trekoon", "trekoon.db.backup-manual");
+    writeFileSync(manual, "saved");
+    const fresh = createMigrationBackup({ cwd, now: new Date("2026-05-03"), retain: 1 });
+    expect(fresh.prunedPaths).toEqual([previous.backupPath]);
+    expect(fresh.retainedCount).toBe(1);
+    expect(existsSync(fresh.backupPath)).toBeTrue();
+    expect(readFileSync(manual, "utf8")).toBe("saved");
+  });
+
   test("retain default is 10", (): void => {
     const workspace: string = createWorkspace();
     const storage = openTrekoonDatabase(workspace);

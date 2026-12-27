@@ -48,56 +48,28 @@ interface CreateMigrationBackupOptions {
   readonly retain?: number;
 }
 
-interface ListedBackup {
-  readonly filename: string;
-  readonly fullPath: string;
+function listExistingBackups(storageDir: string): string[] {
+  return readdirSync(storageDir, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.startsWith(BACKUP_FILENAME_PREFIX)
+      && /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/u.test(entry.name.slice(BACKUP_FILENAME_PREFIX.length)))
+    .map(entry => resolve(storageDir, entry.name));
 }
 
-function listExistingBackups(storageDir: string): ListedBackup[] {
-  if (!existsSync(storageDir)) {
-    return [];
-  }
+function pruneOlderBackups(backupPath: string, keepCount: number): string[] {
+  if (!Number.isFinite(keepCount) || keepCount <= 0) return [];
 
-  return readdirSync(storageDir)
-    .filter((entry) => entry.startsWith(BACKUP_FILENAME_PREFIX))
-    .map((entry) => ({ filename: entry, fullPath: resolve(storageDir, entry) }));
-}
-
-function pruneOlderBackups(storageDir: string, keepCount: number): string[] {
-  if (!Number.isFinite(keepCount) || keepCount <= 0) {
-    return [];
-  }
-
-  const existing = listExistingBackups(storageDir);
-  if (existing.length <= keepCount) {
-    return [];
-  }
-
-  // Filename suffix is a millisecond-precise ISO timestamp, so a lexicographic
-  // sort is equivalent to chronological order. Most-recent first.
-  const sorted = [...existing].sort((left, right) => {
-    if (left.filename < right.filename) {
-      return 1;
-    }
-    if (left.filename > right.filename) {
-      return -1;
-    }
-    return 0;
-  });
-
-  const toPrune = sorted.slice(keepCount);
+  // Reserve one slot for the new snapshot even if the clock moved backwards.
+  const others = listExistingBackups(dirname(backupPath)).filter(path => path !== backupPath);
   const pruned: string[] = [];
-
-  for (const candidate of toPrune) {
+  for (const path of others.sort().reverse().slice(keepCount - 1)) {
     try {
-      unlinkSync(candidate.fullPath);
-      pruned.push(candidate.fullPath);
-    } catch {
-      // Best-effort prune: a transient unlink failure (concurrent backup,
-      // permissions, etc.) must not abort the surrounding backup operation.
+      unlinkSync(path);
+      pruned.push(path);
+    } catch (error) {
+      // Another backup can finish pruning the same file first.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
-
   return pruned;
 }
 
@@ -151,7 +123,7 @@ export function createMigrationBackup(options: CreateMigrationBackupOptions): Mi
 
   const stats = statSync(backupPath);
 
-  const prunedPaths: readonly string[] = pruneOlderBackups(storageDir, retainCount);
+  const prunedPaths: readonly string[] = pruneOlderBackups(backupPath, retainCount);
   const retainedCount: number = listExistingBackups(storageDir).length;
 
   return {
