@@ -674,6 +674,24 @@ export function createApi(model, options) {
       });
     },
 
+    setTaskStatus(taskId, revision, status, onSuccess) {
+      const mutationId = crypto.randomUUID();
+      enqueueMutation({
+        mutationId, onSuccess,
+        request: () => request(`/api/tasks/${encodeURIComponent(taskId)}/status`, {
+          method: "PATCH",
+          headers: { "if-match": String(revision), "x-trekoon-idempotency-key": mutationId },
+          body: JSON.stringify({ status }),
+        }),
+        onError(error) {
+          if (error.code === "precondition_failed" && error.details?.snapshotDelta) {
+            model.applySnapshotDelta(error.details.snapshotDelta);
+            model.store.notice.message = "This task changed. Check its current status before choosing again.";
+          }
+        },
+      });
+    },
+
     steerPilot(epicId, taskId, revision, instruction) {
       const requestId = createClientRequestId();
       enqueueMutation({

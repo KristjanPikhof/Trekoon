@@ -115,39 +115,32 @@ describe("lazy If-Match resolution via normalized store", () => {
     expect(new Headers(init.headers).get("if-match")).toBe("7");
   });
 
-  test("status correction form only patches status", async () => {
-    globalThis.localStorage = createMockStorage() as Storage;
-    const fetchMock = mock(() => Promise.resolve(jsonResponse(200, { ok: true, data: { snapshotDelta: { tasks: [] } } })));
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
+  test("a manual choice pins the displayed revision and sends the same status on retry", async () => {
+    const attempts: Headers[] = [];
+    globalThis.fetch = (async (path: string, init: RequestInit) => {
+      expect(path).toBe("/api/tasks/task-1/status");
+      expect(init.method).toBe("PATCH");
+      expect(JSON.parse(String(init.body))).toEqual({ status: "accepted" });
+      attempts.push(new Headers(init.headers));
+      return attempts.length === 1 ? jsonResponse(503, { ok: false }) : jsonResponse(200, { ok: true, data: {} });
+    }) as unknown as typeof fetch;
     const model = createStore({
-      epics: [{ id: "epic-1", title: "E", status: "todo", version: 1 }],
-      tasks: [{ id: "task-1", epicId: "epic-1", title: "Original", status: "todo", description: "Current", version: 7 }],
-      subtasks: [],
-      dependencies: [],
+      epics: [{ id: "epic-1", title: "E" }],
+      tasks: [{ id: "task-1", epicId: "epic-1", title: "Original", version: 7, revision: 12 }],
     });
-    const api = createApi(model, { rerender: () => {} });
-
-    const actions = createBoardActions({
-      model,
-      api,
-      rerender: () => {},
-      normalizeSnapshot,
-      normalizeStatus,
-      applyTheme: () => {},
-    });
-
-    const fd = new FormData();
-    fd.set("__form_id", "task-status:task-1");
-    fd.set("title", "Stale title");
-    fd.set("description", "Stale description");
-    fd.set("status", "in_progress");
-    actions.submitTaskForm("task-1", fd);
-
+    const api = createApi(model, { rerender() {} });
+    const success = mock(() => {});
+    api.setTaskStatus("task-1", 12, "accepted", success);
     await waitForQueueTurn();
-
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({ status: "in_progress" });
+    expect(success).not.toHaveBeenCalled();
+    expect(model.store.notice.retryLabel).toBe("Retry");
+    expect(api.retryLastFailedMutation()).toBe(true);
+    await waitForQueueTurn();
+    expect(attempts.map(headers => headers.get("if-match"))).toEqual(["12", "12"]);
+    const keys = attempts.map(headers => headers.get("x-trekoon-idempotency-key"));
+    expect(keys[0]).toBeTruthy();
+    expect(keys[0]).toBe(keys[1]);
+    expect(success).toHaveBeenCalledTimes(1);
   });
 
   test("editing a task or subtask never writes back unchanged redacted text", () => {
