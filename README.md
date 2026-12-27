@@ -75,13 +75,17 @@ Run this in the same repository to open the board in your browser.
 trekoon board open
 ```
 
-The board opens the newest active epic. Choose another in the sidebar or search **All epics**.
+The board opens the newest active epic. Check the workspace folder in the heading or browser tab to see which project is open. Choose another epic in the sidebar or search **All epics**.
 
 The screenshots use a fictional reading app and the [board built from source](CONTRIBUTING.md#get-the-code-running). In the middle column, **Check large text on a phone** is waiting for **Support larger text** in the left column. Each waiting card lists the tasks it needs.
 
 - **Overview** shows what needs attention and what can start next.
 - **List** shows who owns each task and why it’s waiting.
 - **Activity** records decisions. Search for `reopened`, open the linked task, then use Back to return to the same results.
+
+To change a task's status, select its badge or type `/status` in the task's comment box and choose a status. Manual acceptance counts toward progress. The lead still checks the evidence.
+
+In **All epics**, choose [Archive](docs/commands.md#archive-an-epic) to set an epic aside without finishing its tasks. Finished ideas keep their links in **Archived**. Unfinished ideas stay linked in **Planned** unless you select them to return to **Open**.
 
 The [board](docs/quickstart.md#follow-along-on-the-board) and CLI use the same local SQLite database. Git ignores it, and all worktrees in the repository share it.
 

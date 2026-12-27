@@ -4,6 +4,8 @@ Use the requests below in agent chat. If `trekoon idea --help` is missing in the
 
 With `TREKOON_ROLE_FILE` set, you can only list and show ideas. Keep the role in place. Ask the repository operator to handle writes, epic previews and imports.
 
+When a user archives an epic, finished ideas keep their task links. Unfinished ideas stay planned unless the user selects them to return to Open. For replanning, use the revision and current links from `idea show`. The old epic still records its original sources.
+
 ## Save now
 
 For "trekoon create idea Remember board filters":

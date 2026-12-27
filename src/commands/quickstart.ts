@@ -65,6 +65,8 @@ const QUICKSTART_TEXT = [
   "with --target or pilot deliver when another task needs it. Close with proof for every feature criterion.",
   "",
   "Run trekoon board open and search Activity for “reopened” to see why work paused.",
+  "In a task comment box, type /status and choose a status. Manual acceptance leaves checks intact.",
+  "Use Archive in All epics to set work aside. Unchecked unfinished ideas stay linked in Planned.",
   "Reply to board questions with the role from check-in.",
   "Linked worktrees share the gitignored .trekoon/trekoon.db. Use trekoon --toon sync status for diagnostics.",
   "For role commands and file formats, see trekoon pilot --help and docs/commands.md.",
