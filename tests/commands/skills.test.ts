@@ -18,6 +18,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { parseArgs } from "../../src/commands/arg-parser";
 import { runSkills, SKILLS_USAGE } from "../../src/commands/skills";
+import { planScope, applyPlan } from "../../src/commands/skill-install";
 import { skillDigest } from "../../src/commands/skill-inventory";
 import { CLI_VERSION } from "../../src/runtime/version";
 import type { ToonEnvelope } from "../../src/runtime/command-types";
@@ -781,6 +782,28 @@ describe("safe skill installation and updates", () => {
     }
   });
 
+  test("edits and paths that appear after inspection survive installation", () => {
+    const { cwd, local } = workspace();
+    const digest = skillDigest(bundledSkillDir());
+    const options = { global: false, editors: [], to: undefined, allowOutside: false };
+    const plan = planScope(cwd, "local", digest, options, cwd);
+    mkdirSync(local, { recursive: true });
+    expect(() => applyPlan(plan, digest)).toThrow("changed during setup");
+    expect(readdirSync(local)).toEqual([]);
+
+    cpSync(bundledSkillDir(), local, { recursive: true });
+    const guide = join(local, "reference/planning.md");
+    writeFileSync(guide, "older bundled guide");
+    receipt(cwd, skillDigest(local));
+    const refresh = planScope(cwd, "local", digest, null, cwd);
+    expect(refresh.anchor.action).toBe("repointed");
+    writeFileSync(guide, "my late edit");
+    const before = skillDigest(cwd);
+    expect(() => applyPlan(refresh, digest)).toThrow("changed during setup");
+    expect(skillDigest(cwd)).toBe(before);
+    expect(readFileSync(guide, "utf8")).toBe("my late edit");
+  });
+
   test("a guide-only release refreshes the managed tree on install and update, ignoring .DS_Store", async () => {
     const { run, local, cwd, home } = workspace();
     const pkg = realpathSync(createWorkspace());
@@ -813,7 +836,9 @@ describe("safe skill installation and updates", () => {
     const selected = join(home, claude);
     link(global, old);
     link(selected, join(home, "missing"));
-    receipt(home, null, [global, selected]);
+    const legacy = join(home, ".pi/skills/trekoon");
+    link(legacy, join(home, "previous"));
+    receipt(home, null, [global, selected, legacy]);
     mkdirSync(join(home, ".gemini/antigravity"), { recursive: true });
     const before = skillDigest(cwd);
     const first = JSON.parse(run([source, "--json", "update"]));
@@ -821,6 +846,8 @@ describe("safe skill installation and updates", () => {
     expect(first.data.entries).toContainEqual(expect.objectContaining({ path: selected, status: "broken", action: "repointed" }));
     expect(realpathSync(global)).toBe(bundledSkillDir());
     expect(realpathSync(selected)).toBe(bundledSkillDir());
+    expect(realpathSync(legacy)).toBe(bundledSkillDir());
+    expect(readdirSync(join(home, ".pi"))).toEqual(["skills"]);
     expect(skillDigest(old)).toBe(skillDigest(bundledSkillDir()));
     rmSync(global);
     rmSync(selected);

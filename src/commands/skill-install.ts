@@ -85,7 +85,8 @@ function planEntry(
   };
   if (anchor && path === expectedTarget && !info.locked) return entry;
   const recorded = info.receipt?.links[relative(info.root, path)];
-  if (!install && !recorded && manager !== "trekoon" && (!anchor || manager === null)) {
+  // Never enlist a new editor during update. A recorded path that changed hands is a conflict.
+  if (!install && !recorded && (anchor ? manager === null : manager !== "trekoon")) {
     return { ...entry, action: "skipped" };
   }
   if (info.locked || modified || (kind !== "missing" && manager !== "trekoon")) conflict(path, state);
@@ -110,8 +111,14 @@ export function planScope(
   const editors = install ? install.editors.filter(editor => scope === "local" || needsLink(scope, editor)) : EDITOR_NAMES;
   for (const editor of editors) {
     const path = install?.to ? resolve(cwd, install.to, "trekoon") : editorSkillPath(root, scope, editor);
-    const entry = planEntry(info, editor, path, digest, !!install);
-    plan.links.push(entry);
+    plan.links.push(planEntry(info, editor, path, digest, !!install));
+  }
+  if (!install && scope === "global") {
+    const oldPi = planEntry(info, "pi", join(root, ".pi/skills/trekoon"), digest, false);
+    if (oldPi.action !== "skipped") plan.links.push(oldPi);
+  }
+  for (const entry of plan.links) {
+    const { path } = entry;
     if (entry.action === "skipped") continue;
     const { actual, outside } = destination(info, path, install?.allowOutside);
     if (paths.has(actual) || inside(actual, anchorPath) || inside(actual, anchor.expectedTarget)
@@ -124,46 +131,65 @@ export function planScope(
   return plan;
 }
 
-function replaceCopy(entry: SkillEntry, digest: string, stage: string): void {
-  const copy = join(stage, "copy");
-  cpSync(entry.expectedTarget, copy, { recursive: true, verbatimSymlinks: true });
-  if (skillDigest(copy) !== digest) throw new Error(`Skill copy verification failed at ${copy}`);
-  const previous = join(stage, "previous");
-  if (entry.action !== "created") renameSync(entry.path, previous);
-  try {
-    renameSync(copy, entry.path);
-  } catch (error) {
-    if (entry.action !== "created") renameSync(previous, entry.path);
-    throw error;
+function matchesOriginal(entry: SkillEntry, previous: string, info: SkillScope): boolean {
+  const stat = lstatSync(previous);
+  if (entry.currentTarget === null) {
+    return stat.isDirectory() && !!info.receipt?.baseline && skillDigest(previous) === info.receipt.baseline;
   }
-  if (entry.action !== "created") rmSync(previous, { recursive: true });
+  if (!stat.isSymbolicLink()) return false;
+  const raw = readlinkSync(previous);
+  const recorded = info.receipt?.links[relative(info.root, entry.path)];
+  return (!recorded || recorded === raw) && resolve(realpathSync(dirname(entry.path)), raw) === entry.currentTarget;
 }
 
 function writeEntry(entry: SkillEntry, digest: string, info: SkillScope, outside: boolean): void {
   if (entry.action === "ok" || entry.action === "skipped") return;
-  const parent = dirname(entry.path);
+  const { path, expectedTarget } = entry;
+  const parent = dirname(path);
+  destination(info, path, outside);
   mkdirSync(parent, { recursive: true });
-  destination(info, entry.path, outside);
+  destination(info, path, outside);
   const stage = mkdtempSync(join(parent, ".trekoon-"));
+  const previous = join(stage, "previous");
+  const copy = join(stage, "copy");
+  const localCopy = entry.label === "anchor" && entry.scope === "local";
+  const replacing = entry.action !== "created";
   try {
-    if (entry.label === "anchor" && entry.scope === "local") {
-      replaceCopy(entry, digest, stage);
-    } else {
-      const target = join(realpathSync(dirname(entry.expectedTarget)), basename(entry.expectedTarget));
-      if (!statSync(join(target, "SKILL.md")).isFile()) throw new Error(`Missing skill at ${target}`);
-      const stagedLink = join(stage, "link");
-      symlinkSync(relative(realpathSync(parent), target), stagedLink, "dir");
-      renameSync(stagedLink, entry.path);
+    if (localCopy) {
+      cpSync(expectedTarget, copy, { recursive: true, verbatimSymlinks: true });
+      if (skillDigest(copy) !== digest) throw new Error(`Skill copy verification failed at ${copy}`);
+    } else if (!statSync(join(expectedTarget, "SKILL.md")).isFile()) {
+      throw new Error(`Missing skill at ${expectedTarget}`);
     }
+    // Recheck the original after staging. A local edit may have arrived during the copy.
+    if (replacing) renameSync(path, previous);
+    try {
+      if ((replacing && !matchesOriginal(entry, previous, info)) || lstatSync(path, { throwIfNoEntry: false })) {
+        throw new SkillError("skill_conflict", `${path} changed during setup. Review it before retrying.`, { path });
+      }
+      if (localCopy) renameSync(copy, path);
+      else {
+        const target = join(realpathSync(dirname(expectedTarget)), basename(expectedTarget));
+        symlinkSync(relative(realpathSync(parent), target), path, "dir");
+      }
+    } catch (error) {
+      if (replacing && !lstatSync(path, { throwIfNoEntry: false })) renameSync(previous, path);
+      throw error;
+    }
+    if (replacing) rmSync(previous, { recursive: true });
   } finally {
     // Preserve the original if restoring it also failed.
-    if (!lstatSync(join(stage, "previous"), { throwIfNoEntry: false })) rmSync(stage, { recursive: true });
+    if (!lstatSync(previous, { throwIfNoEntry: false })) rmSync(stage, { recursive: true });
   }
 }
 
 export function applyPlan(plan: ScopePlan, digest: string): void {
   const { info, anchor, links, outsideRepoLink } = plan;
   if (anchor.action === "skipped") return;
+  const current = inspectScope(info.root, info.scope);
+  if (current.locked || JSON.stringify(current.receipt) !== JSON.stringify(info.receipt)) {
+    throw new SkillError("skill_conflict", `Skill ownership changed in ${info.root}. Review it before retrying.`);
+  }
   const receipt: SkillReceipt = { version: 1, baseline: null, links: { ...info.receipt?.links } };
   for (const entry of [anchor, ...links]) {
     if (entry.action === "skipped" || entry.path === entry.expectedTarget) continue;
