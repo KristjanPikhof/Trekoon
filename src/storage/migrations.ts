@@ -460,6 +460,10 @@ function rebuildIdeaTables(db: Database, allowArchivedLinks: boolean): void {
 
 const HAS_PILOT_EPICS = "SELECT 1 FROM pilot_epics LIMIT 1";
 
+const PRESERVE_PLAN_IDEAS = `CREATE TRIGGER IF NOT EXISTS preserve_plan_ideas BEFORE UPDATE OF plan ON pilot_epics
+  WHEN (OLD.plan -> '$.ideas') IS NOT NULL AND (NEW.plan -> '$.ideas') IS NOT (OLD.plan -> '$.ideas')
+  BEGIN SELECT RAISE(ABORT, 'Upgrade Trekoon to preserve the original idea sources when amending this plan.'); END;`;
+
 const MIGRATIONS: readonly Migration[] = [
   {
     version: BASE_MIGRATION_VERSION,
@@ -753,9 +757,7 @@ const MIGRATIONS: readonly Migration[] = [
     name: "0018_preserve_plan_ideas",
     up(db: Database): void {
       // Older protocol 2 writers reconstruct the plan without its idea sources.
-      db.exec(`CREATE TRIGGER IF NOT EXISTS preserve_plan_ideas BEFORE UPDATE OF plan ON pilot_epics
-        WHEN (OLD.plan -> '$.ideas') IS NOT NULL AND (NEW.plan -> '$.ideas') IS NOT (OLD.plan -> '$.ideas')
-        BEGIN SELECT RAISE(ABORT, 'Upgrade Trekoon to preserve the original idea sources when amending this plan.'); END;`);
+      db.exec(PRESERVE_PLAN_IDEAS);
     },
     rollbackBlockedBy: "SELECT 1 FROM pilot_epics WHERE (plan -> '$.ideas') IS NOT NULL LIMIT 1",
     down(db: Database): void {
@@ -777,6 +779,28 @@ const MIGRATIONS: readonly Migration[] = [
     },
     rollbackBlockedBy: "SELECT 1 FROM epic_archives LIMIT 1",
     down(db: Database): void { db.exec("DROP TABLE epic_archives"); },
+  },
+  {
+    version: 21,
+    name: "0021_append_plan_ideas",
+    up(db: Database): void {
+      // Both arrays keep their original entries, including order and discussion revisions.
+      db.exec(`DROP TRIGGER preserve_plan_ideas;
+        CREATE TRIGGER preserve_plan_ideas BEFORE UPDATE OF plan ON pilot_epics
+        WHEN (OLD.plan -> '$.ideas') IS NOT NULL AND (
+          json_type(NEW.plan, '$.ideas.selectedIds') IS NOT 'array' OR
+          json_type(NEW.plan, '$.ideas.sources') IS NOT 'array' OR
+          EXISTS (SELECT 1 FROM json_each(OLD.plan, '$.ideas.selectedIds')
+                  WHERE (OLD.plan -> fullkey) IS NOT (NEW.plan -> fullkey)) OR
+          EXISTS (SELECT 1 FROM json_each(OLD.plan, '$.ideas.sources')
+                  WHERE (OLD.plan -> fullkey) IS NOT (NEW.plan -> fullkey))
+        )
+        BEGIN SELECT RAISE(ABORT, 'Preserve the original idea sources when amending this plan.'); END;`);
+    },
+    down(db: Database): void {
+      db.exec("DROP TRIGGER preserve_plan_ideas;");
+      db.exec(PRESERVE_PLAN_IDEAS);
+    },
   },
 ];
 
