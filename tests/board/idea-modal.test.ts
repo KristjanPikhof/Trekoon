@@ -53,6 +53,9 @@ test("planned details link only to the covering tasks in the linked epic and kee
     ],
   };
   const html = renderIdeaDetails({ idea, snapshot });
+  const archived = renderIdeaDetails({ idea: { ...idea, status: "archived" }, snapshot });
+  expect(archived.match(/href="[^"]+"/g)).toEqual(html.match(/href="[^"]+"/g));
+  expect(archived).toContain("Archived");
   expect(html).toContain(`href="#epic=${idea.epicId}"`);
   expect(html).toContain(`href="#epic=${idea.epicId}&amp;task=${idea.taskIds[0]}"`);
   expect(html).toContain("Store &amp; restore");

@@ -48,9 +48,9 @@ Omit `--verbose` for the default envelope. The CLI rejects the retired global `-
 | `idea.show` | `data.idea` with `comments[]` in chronological order |
 | `idea.comment` | `data.comment` with `id`, `ideaId`, `author`, `text` and `createdAt` |
 
-An idea has `id`, `title`, `description`, `status`, `createdAt`, `updatedAt`, `revision`, `commentCount`, `epicId` and `taskIds`. Times are Unix milliseconds. `epicId` is null and `taskIds` is empty until planning. Only `open` ideas accept changes. `--clear-description` sets `description` to `""`. Idea commands mask credentials and private links but keep local paths, so planners can see the files people mention. Import errors also mask local paths.
+An idea has `id`, `title`, `description`, `status`, `createdAt`, `updatedAt`, `revision`, `commentCount`, `epicId` and `taskIds`. Times are Unix milliseconds. Open ideas have `epicId: null` and `taskIds: []`. Ideas archived with an epic retain both links. Archiving an open idea leaves it unlinked. Only `open` ideas accept changes. `--clear-description` sets `description` to `""`. Idea commands mask credentials and private links but keep local paths, so planners can see the files people mention. Import errors also mask local paths.
 
-The revision starts at 1. Each edit that changes a field, new comment, archive or successful planning import increments it. Read `idea.show` after commenting to get the current revision. A stale `--revision` on edit or archive of an open idea returns `precondition_failed`. A closed idea returns `invalid_state` with its status and links.
+The revision starts at 1. Each edit that changes a field, new comment, archive, release to Open or successful planning import increments it. Read `idea.show` after commenting to get the current revision. A stale `--revision` on edit or archive of an open idea returns `precondition_failed`. A closed idea returns `invalid_state` with its status and links.
 
 To make a create or comment safe to repeat, pass a `--request-id`. Retrying the same input returns the existing idea or comment without another event. Create keys belong to the repository. Comment keys belong to an idea and author. Reusing a key for different input returns `invalid_input`.
 
@@ -160,7 +160,7 @@ meta:
 For [selected ideas](commands.md#plan-selected-ideas), `data.ideas` sits beside `data.pilot`. Plans without sources omit `data.ideas`.
 
 - Preview returns `selectedIds` and `sources[]` with `ideaId`, `revision` and `taskKeys`. Each selected ID must appear exactly once in each list. Every source needs at least one task key. The selection, revisions and mapping affect the fingerprint.
-- Saving requires `data.readiness.status: ready`. Full import, `--summary` and `epic show` include `taskIds` on each source in `taskKeys` order. The source revision identifies the discussion used for planning. `idea show` returns the later revision after the idea moves to `planned`.
+- Saving requires `data.readiness.status: ready`. Full import, `--summary` and `epic show` include `taskIds` on each source in `taskKeys` order. The source revision identifies the discussion used for planning. These original sources remain on the epic after release or replanning. Use `idea show` for current links and the latest revision.
 - `precondition_failed` means a discussion changed. Reread it and preview again. Missing, closed or invalid sources fail the entire import. A retry after a successful save reports the existing links. The epic, task links and idea changes commit together.
 
 ## Epic waves summary
@@ -234,6 +234,24 @@ The authenticated [board API](commands.md#board-api) includes `repositoryId` in 
 `GET /api/ideas`, snapshots and live deltas use `ideas[]` summaries. They replace `description` with an optional `descriptionPreview` and omit comment bodies. Fetch `GET /api/ideas/{id}` for `data.idea` with its comments and optional `maskedFields`. The preview is a sibling field on this response. Omit masked fields from PATCH requests. Use `If-Match` with the revision you read.
 
 Successful writes return `data.idea` or `data.comment` and `data.snapshotDelta`. A stale PATCH returns `409 precondition_failed` with `currentVersion`, `providedVersion` and `snapshotDelta` in `error.details`. Posting to a closed discussion returns `400 invalid_state` with a fresh delta. Keep the draft and check the latest discussion before retrying.
+
+## Board status and archive
+
+Both [board PATCH requests](commands.md#board-api) below require `If-Match` and an `x-trekoon-idempotency-key` header or `clientRequestId` body field. Keep the key for retries of the same request. Successful responses include `data.snapshotDelta`. Replaying the same request returns current data without publishing another change.
+
+### Manual status
+
+Send `{"status":"accepted"}` to `PATCH /api/tasks/{id}/status` for a reviewed task. Use its snapshot `revision` in `If-Match`. Reviewed values are `ready`, `in_progress`, `blocked` (Waiting), `review`, `returned`, `accepted` and `reopened`. For ordinary tasks use `version` and a [tracker status](commands.md#status-machine). A stale request returns `409 precondition_failed` with a fresh `error.details.snapshotDelta`.
+
+On a reviewed epic, `pilot.tasks[]` exposes the override in `manualStatus` and `state` and keeps the underlying state in `workflowState`. The corresponding `progress.tasks[id]` includes `manualStatus`. Manual acceptance counts as done in task totals. Inspect review rounds for actual checks and the lead's verdict. Manual activity entries include `manual: true`, `previousStatus` and the actor `board user`.
+
+### Epic archive
+
+Read `epics[].archived` for board membership. It is true for completed or explicitly archived epics. Archiving alone leaves `status`, `progress.phase` and the pilot review unchanged.
+
+1. `GET /api/epics/{id}/archive` returns `data.epicId`, `version`, `fingerprint`, `tasks`, `finishedIdeas`, `unfinishedIdeas` and `unlinkedTasks`. Task rows contain `id`, `title`, `status` and `revision`. Unfinished idea summaries include `unfinishedTaskIds`. The unlinked list includes only unfinished tasks.
+2. Send the preview's `version` in `If-Match` and a body such as `{"fingerprint":"<preview fingerprint>","releaseIdeaIds":["<unfinished idea ID>"]}` to `PATCH /api/epics/{id}/archive`. Omit `releaseIdeaIds` or send `[]` to keep all unfinished ideas linked.
+3. The server checks the preview again in the write transaction. A task change can invalidate the fingerprint even if the epic version matches. On `409 precondition_failed`, fetch a fresh preview and ask for a new selection. Duplicate or ineligible IDs return `400 invalid_input`. A rejection leaves the epic and all ideas unchanged.
 
 ## Board history and proof
 

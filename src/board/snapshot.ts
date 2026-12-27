@@ -1,11 +1,11 @@
 import type { IdeaRecord } from "../domain/ideas";
 import { TrackerDomain } from "../domain/tracker-domain";
-import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
+import type { DependencyRecord, EpicRecord, SubtaskRecord, TaskRecord, ValidStatus } from "../domain/types";
+import { MANUAL_TASK_STATUSES } from "../pilot/state";
+import type { PilotOverview } from "../pilot/workflow";
 
 import { epicProgress, type EpicProgress } from "./progress";
 import { publicBoardText } from "./public-text";
-
-type BoardStatus = "todo" | "blocked" | "in_progress" | "done";
 
 interface StatusCounts {
   readonly total: number;
@@ -16,7 +16,7 @@ interface StatusCounts {
   readonly other: number;
 }
 
-interface FlatCounts extends Record<BoardStatus, number> {}
+type FlatCounts = Record<ValidStatus, number>;
 
 export interface BoardSnapshotDependency {
   readonly id: string;
@@ -49,6 +49,7 @@ interface BoardSnapshotSubtask {
 interface BoardSnapshotTask {
   readonly id: string;
   readonly kind: "task";
+  readonly revision?: number;
   readonly epicId: string;
   readonly title: string;
   readonly description: string;
@@ -67,9 +68,10 @@ interface BoardSnapshotTask {
 
 interface BoardSnapshotEpic {
   readonly progress: EpicProgress;
+  readonly archived: boolean;
   readonly conversationVersion: number;
   readonly conversationUpdatedAt: number;
-  readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
+  readonly pilot?: PilotOverview;
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -220,44 +222,53 @@ function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof b
   };
 }
 
-function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotSubtask[], indexes: ReturnType<typeof buildDependencyIndexes>): BoardSnapshotTask {
+function mapSnapshotTask(
+  task: TaskRecord,
+  taskSubtasks: readonly BoardSnapshotSubtask[],
+  indexes: ReturnType<typeof buildDependencyIndexes>,
+  work?: PilotOverview["tasks"][number],
+): BoardSnapshotTask {
   const title = publicBoardText(task.title);
   const description = publicBoardText(task.description);
+  const status = work?.manualStatus ? MANUAL_TASK_STATUSES.get(work.manualStatus) ?? "in_progress" : task.status;
   return {
     id: task.id,
     kind: "task",
     epicId: task.epicId,
     title,
     description,
-    status: task.status,
+    status,
     owner: task.owner ? publicBoardText(task.owner) : null,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     version: task.version,
+    // Pilot transitions can change the projected status without changing the raw task version.
+    ...(work && { revision: work.revision }),
     blockedBy: indexes.blockedByIdsBySource.get(task.id) ?? [],
     blocks: indexes.blocksByTarget.get(task.id) ?? [],
     dependencyIds: indexes.dependencyIdsBySource.get(task.id) ?? [],
     dependentIds: indexes.dependentIdsByTarget.get(task.id) ?? [],
     subtasks: taskSubtasks,
-    searchText: [title, description, task.status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
+    searchText: [title, description, status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
   };
 }
 
 function mapSnapshotEpic(
-  domain: TrackerDomain,
   epic: EpicRecord,
   epicTasks: readonly BoardSnapshotTask[],
   prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
   previouslyStarted: ReadonlySet<string>,
   conversations: ReturnType<TrackerDomain["conversationActivity"]>,
+  pilot: PilotOverview | null,
+  archived: boolean,
 ): BoardSnapshotEpic {
-  const pilot = domain.readPilotOverview(epic.id, true);
   const title = publicBoardText(epic.title);
   const description = publicBoardText(epic.description);
   return {
     ...(pilot ? { pilot } : {}),
     conversationVersion: conversations.epics.get(epic.id)?.count ?? 0,
     conversationUpdatedAt: conversations.epics.get(epic.id)?.updatedAt ?? 0,
+    archived: archived || epic.status === "done",
     progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted, conversations.tasks),
     id: epic.id,
     title,
@@ -333,7 +344,14 @@ function mapSnapshotRecords(
     snapshotSubtasksByTaskId.set(subtask.taskId, existing);
   }
 
-  const snapshotTasks: BoardSnapshotTask[] = tasks.map((task) => mapSnapshotTask(task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes));
+  const archived = domain.archivedEpicIds();
+  const pilots = new Map(epics.map(epic => [epic.id, domain.readPilotOverview(epic.id, true)]));
+  const reviewed = new Map<string, PilotOverview["tasks"][number]>();
+  for (const pilot of pilots.values()) {
+    for (const work of pilot?.tasks ?? []) reviewed.set(work.id, work);
+  }
+  const snapshotTasks = tasks.map(task =>
+    mapSnapshotTask(task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes, reviewed.get(task.id)));
   const snapshotTasksByEpicId = new Map<string, BoardSnapshotTask[]>();
   for (const task of snapshotTasks) {
     const existing = snapshotTasksByEpicId.get(task.epicId) ?? [];
@@ -347,7 +365,8 @@ function mapSnapshotRecords(
   );
   const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations)),
+    epics: epics.map(epic => mapSnapshotEpic(epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations,
+      pilots.get(epic.id) ?? null, archived.has(epic.id))),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,
@@ -370,7 +389,7 @@ function readSnapshot(domain: TrackerDomain): BoardSnapshot {
     ...records,
     counts: {
       epics: countStatuses(epics),
-      tasks: countStatuses(tasks),
+      tasks: countStatuses(records.tasks),
       subtasks: countStatuses(subtasks),
       dependencies: records.dependencies.length,
     },

@@ -8,6 +8,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { runEpic } from "../../src/commands/epic";
 import { archiveIdea, createIdea, getIdea, listIdeas, postIdeaComment, readIdeaThread, updateIdea } from "../../src/domain/ideas";
+import { MutationService } from "../../src/domain/mutation-service";
 import { renderResult } from "../../src/io/output";
 import { amendPlan } from "../../src/pilot/amend";
 import { changePilot } from "../../src/pilot/record";
@@ -283,4 +284,33 @@ test("concurrent overlapping CLI imports have one winner; retries and mixed sele
     }
   }
   expect(snapshot()).toEqual(before);
+});
+
+test("replanning a released idea keeps original pilot sources, task records and review state intact", async () => {
+  const { db, cwd, first, second, strict, show } = fixture();
+  const comment = postIdeaComment(db, cwd, { ideaId: first.id, text: "Remember denial too.", requestId: "note" }, "Sam");
+  const imported = await strict(plan(source(getIdea(db, first.id), "api", "ui"), source(second, "api")), "--summary");
+  expect(imported.ok).toBeTrue();
+  const { epic, ideas } = imported.data as { epic: { id: string }; ideas: unknown };
+  const writer = new MutationService(db, cwd);
+  const original = () => ({
+    pilot: db.query("SELECT * FROM pilot_epics WHERE epic_id=?").get(epic.id),
+    tasks: db.query("SELECT * FROM tasks WHERE epic_id=? ORDER BY id").all(epic.id),
+    history: db.query("SELECT * FROM events WHERE entity_kind='task' AND entity_id IN (SELECT id FROM tasks WHERE epic_id=?) ORDER BY id")
+      .all(epic.id),
+    retained: getIdea(db, second.id),
+  });
+  const before = original();
+  const preview = writer.previewEpicArchive(epic.id);
+  writer.archiveEpic(epic.id, preview.version, preview.fingerprint, [first.id], "archive");
+  const released = readIdeaThread(db, first.id);
+  expect(released).toMatchObject({ status: "open", epicId: null, revision: 4, comments: [comment], taskIds: [] });
+  const next = await strict(plan(source(released, "docs")), "--summary");
+  expect(next.ok).toBeTrue();
+  const newEpicId = (next.data as { epic: { id: string } }).epic.id;
+  expect(newEpicId).not.toBe(epic.id);
+  expect(readIdeaThread(db, first.id)).toMatchObject({ status: "planned", epicId: newEpicId, revision: 5, comments: [comment] });
+  expect(original()).toEqual(before);
+  expect((await show(epic.id)).data).toMatchObject({ ideas });
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
 });

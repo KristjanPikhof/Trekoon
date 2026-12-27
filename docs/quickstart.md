@@ -58,13 +58,17 @@ In a later chat, use `/trekoon <epic-id>` to check progress or `/trekoon <epic-i
 trekoon board open
 ```
 
-Check the epic name above the tabs. **Board** opens the most recently created active epic. Use the sidebar to switch epics. If none are active, start in **All epics**. A link to a specific item takes precedence. If the link no longer works, [reopen the board](commands.md#board-commands).
+Check the workspace folder and epic name above the tabs. For example, `Trekoon · Reader · Larger text` in your browser tab means the **Larger text** epic is open in the **Reader** folder. **Board** opens the most recently created active epic. Use the sidebar to switch epics. If none are active, start in **All epics**. A link to a specific item takes precedence. If the link no longer works, [reopen the board](commands.md#board-commands).
 
 If long epic titles wrap, drag the divider to widen the sidebar. Double-click it to reset the width. To [switch sides](commands.md#adjust-the-epics-sidebar), hold the sidebar button beside **Trekoon** or drag the repository name across the board.
 
 Use **List** to scan owners and reasons for delays. On a phone, tap **Needs attention** on the board to jump to the first reopened, returned or paused task. If the board is empty because you hid accepted tasks, tap **Show Accepted tasks**.
 
 **Board** and **List** share your task search. Open a task and use the arrows to step through the visible results. On a phone, switch between **Details** and **Activity** inside the task. Use **Ask a question** to request a reply at the recipient's next CLI check-in.
+
+To change a task's status, select its badge on the card, in **List** or inside the task. You can also type `/status acceptance` in a reviewed task's comment box and select **Accepted**. The board records the change in **Activity** without posting a comment. For an ordinary task, choose **Done** or **Reopen · In progress**.
+
+If you accept a task with outstanding checks, progress goes up and the checks stay as they were. Look under **Manual status changes** in **Overview** to compare the board with the review workflow. A full progress bar can still say **Checks pending**.
 
 To find out why work paused, open the epic's **Activity** tab and search for `reopened`. You can find decisions even when nobody posted a comment. Open the paused task or its **Prerequisite** link, then use your browser's Back button to return to the same spot. Your task search stays separate.
 
@@ -75,6 +79,14 @@ Try `Prerequisite` to find the tasks that held up other work. If a matching upda
 For reviewed work, compare **Worker evidence** with the lead's findings under **Requirements & evidence**. Follow **Fixed in submission** to the accepted correction. If a file or private link is unavailable, choose **Copy reference** and ask the person named there for a shareable copy.
 
 **Overview** shows the goal, open questions and what can start next. After the last acceptance, the epic can still say **Awaiting lead closure**. Once closed, find it under **Archived** or use **Search archive**. Open **Overview** for the lead's conclusion and **View full activity** for the history.
+
+### Archive work
+
+Choose **Archive** beside an epic in **All epics**. If all work is finished, the board archives it immediately. Otherwise, check the list before choosing **Archive epic**. Each idea whose tasks are all Done or Accepted moves to **Archived** with its links and comments.
+
+Leave unfinished ideas unchecked to keep them in **Planned**. Check any you want to plan again. If several remain, you can choose **Select all unfinished ideas**. Those ideas return to **Open** with their discussions. Every task stays on the original epic with its current status. **Cancel** changes nothing.
+
+To revisit remaining planned ideas, open **Archive**, choose [Review ideas](commands.md#archive-an-epic) beside the epic and select **Save changes**.
 
 The board runs on `127.0.0.1` using assets from the installed CLI. All linked worktrees share the repository’s gitignored `.trekoon/trekoon.db`.
 

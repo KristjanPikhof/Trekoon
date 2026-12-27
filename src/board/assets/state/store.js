@@ -283,7 +283,7 @@ export function createStore(initialSnapshot) {
   const visits = createVisits(storedState?.visits);
   // syncUrlHash restores explicit links. Do not visit the default epic on the way there.
   const openingEpic = globalThis.window?.location?.hash?.length > 1 ? null
-    : orderEpicsNewestFirst(snapshot.epics).find(epic => epic.progress?.phase === "current");
+    : orderEpicsNewestFirst(snapshot.epics).find(epic => !epic.archived && epic.progress?.phase === "current");
   const contexts = new Map();
   const preferences = new Map(Object.entries(storedState?.byEpic ?? {}));
 

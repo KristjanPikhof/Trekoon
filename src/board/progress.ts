@@ -1,6 +1,6 @@
 import { isTaskReady } from "../commands/task-readiness";
 import type { TrackerDomain } from "../domain/tracker-domain";
-import { questionRecipient, type QuestionRecipient, type PilotOverview } from "../pilot/workflow";
+import { boardPilotState, questionRecipient, type QuestionRecipient, type PilotOverview } from "../pilot/workflow";
 import { publicCheckReason } from "./public-text";
 
 type Prerequisites = ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>;
@@ -17,6 +17,9 @@ interface Task {
 
 interface TaskProgress {
   readonly state: string;
+  readonly taskStatus?: string;
+  readonly revision?: number;
+  readonly manualStatus?: string;
   readonly activityVersion: number;
   readonly reason: string | null;
   readonly updatedAt: number;
@@ -46,11 +49,9 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   const completed = pilot
     ? pilot.dependencies.filter(edge => !edge.held && edge.accepted).map(edge => edge.id)
     : resolved?.completedIds ?? [];
-  const isReady = isTaskReady(task.status, pilot?.state, unfinished.length);
+  const isReady = isTaskReady(task.status, pilot?.workflowState ?? pilot?.state, unfinished.length);
   const owner = pilot ? pilot.worker : task.owner;
-  let state = pilot?.state ?? task.status;
-  if (pilot?.state === "active") state = "in_progress";
-  if (pilot?.state === "returned" && pilot.reopenReason) state = "reopened";
+  let state = pilot ? boardPilotState(pilot) : task.status;
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";
   const holds = pilot?.holds ?? (task.status === "blocked" ? ["Manually marked blocked."] : []);
   const reason = state === "reopened" ? pilot?.reopenReason
@@ -60,7 +61,9 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     : holds[0] ?? pilot?.blockers[0];
   return {
     state,
-    reason: reason ?? null,
+    ...(pilot && { taskStatus: task.status, revision: pilot.revision }),
+    ...(pilot?.manualStatus && { manualStatus: pilot.manualStatus }),
+    reason: pilot?.manualStatus ? null : reason ?? null,
     // All four counters advance independently, including during same-millisecond updates.
     activityVersion: task.version + (pilot?.revision ?? 0) + (pilot?.publicReplyCount ?? 0) + (conversation?.count ?? 0),
     updatedAt: Math.max(task.updatedAt, pilot?.updatedAt ?? 0, conversation?.updatedAt ?? 0),

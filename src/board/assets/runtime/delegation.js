@@ -17,6 +17,7 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleClick(event) {
     const { target } = event;
+    if (actions.status?.click(target)) return;
     if (!target.closest("[data-customize]")) {
       const customize = rootElement.querySelector?.("[data-customize][open]");
       if (customize) customize.open = false;
@@ -55,6 +56,13 @@ export function createDelegation(rootElement, actions) {
     if (target.closest("[data-refresh-idea]")) { actions.refreshIdea(); return; }
     if (target.closest("[data-edit-idea], [data-rebase-idea]")) { actions.ideaModal.edit(); return; }
     if (target.closest("[data-cancel-idea-edit]")) { actions.ideaModal.cancel(); return; }
+    const epic = target.closest("[data-archive-epic]");
+    if (epic) { actions.archiveEpic(epic); return; }
+    if (target.closest("[data-save-archive]")) { actions.archive.save(); return; }
+    if (target.closest("[data-cancel-archive]") || target.matches?.("[data-archive-backdrop]")) {
+      actions.archive.cancel();
+      return;
+    }
     const archive = target.closest("[data-archive-idea]");
     if (archive) { actions.archiveIdea(archive); return; }
     if (target.closest("[data-retry-review]")) { actions.retryReview(); return; }
@@ -259,6 +267,10 @@ export function createDelegation(rootElement, actions) {
   // Change delegation
   // ---------------------------------------------------------------------------
   function handleChange(event) {
+    if (event.target.matches?.("[data-release-idea], [data-release-all]")) {
+      actions.archive.change(event.target);
+      return;
+    }
     const idea = event.target.dataset?.selectIdea;
     if (idea) { actions.selectIdea(idea, event.target.checked); return; }
     const option = event.target.dataset?.boardOption;
@@ -367,7 +379,7 @@ export function createDelegation(rootElement, actions) {
   }
 
   function handleKeydown(event) {
-    if (event.defaultPrevented || actions.sidebar?.keydown(event) || handleIdeaCommentShortcut(event)) return;
+    if (event.defaultPrevented || actions.status?.keydown(event) || actions.sidebar?.keydown(event) || handleIdeaCommentShortcut(event)) return;
     actions.handleKeydown(event);
   }
 

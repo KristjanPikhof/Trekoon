@@ -1,12 +1,15 @@
+import { createHash } from "node:crypto";
+
 import { type Database } from "bun:sqlite";
 
+import { boardPilotState } from "../pilot/workflow";
 import { pilotReadiness, resolveIdeaSources, type PilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
 import { withPilotWrite } from "../storage/pilot-guards";
 import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
-import { linkIdeasToEpic } from "./ideas";
+import { applyIdeaArchive, assessIdeaCoverage, linkIdeasToEpic, listIdeas, type EpicArchiveAssessment } from "./ideas";
 import { ENTITY_OPERATIONS } from "./mutation-operations";
 import { TrackerDomain, validateStatusTransition } from "./tracker-domain";
 import {
@@ -21,6 +24,7 @@ import {
   type SubtaskRecord,
   type TaskRecord,
   DomainError,
+  VALID_STATUSES,
 } from "./types";
 import { assertNonEmpty, normalizeOwner } from "./validation";
 
@@ -69,8 +73,14 @@ export class PreconditionFailedError extends Error {
   }
 }
 
+interface ArchivePreview extends EpicArchiveAssessment {
+  epicId: string;
+  version: number;
+  fingerprint: string;
+}
+
 interface AtomicIdempotencyClaim {
-  readonly scope: "subtask" | "dependency" | "deleted_subtask" | "deleted_dependency";
+  readonly scope: "epic_archive" | "task_status" | "subtask" | "dependency" | "deleted_subtask" | "deleted_dependency";
   readonly idempotencyKey: string;
   readonly requestFingerprint: string;
   readonly conflictMessage: string;
@@ -308,6 +318,59 @@ export class MutationService {
     }
   }
 
+  assessEpicArchive(epicId: string): EpicArchiveAssessment {
+    return this.#db.transaction(() => {
+      const pilot = this.#domain.readPilotOverview(epicId, true);
+      const reviewed = new Map(pilot?.tasks.map(task => [task.id, task]));
+      const tasks = this.#domain.listTasks(epicId).map(({ id, title, status, version }) => {
+        const work = reviewed.get(id);
+        return { id, title, status: work ? boardPilotState(work) : status, revision: work?.revision ?? version };
+      });
+      return assessIdeaCoverage(listIdeas(this.#db, { epicId }), tasks);
+    })();
+  }
+
+  previewEpicArchive(epicId: string): ArchivePreview {
+    return this.#domain.readTransaction(() => {
+      const { version } = this.#domain.getEpicOrThrow(epicId);
+      const assessment = this.assessEpicArchive(epicId);
+      // Ordinary task changes do not necessarily bump the epic version.
+      const fingerprint = createHash("sha256").update(JSON.stringify([epicId, version, assessment])).digest("hex");
+      return { epicId, version, fingerprint, ...assessment };
+    });
+  }
+
+  archiveEpic(epicId: string, version: number, fingerprint: string, releaseIdeaIds: readonly string[],
+    requestId: string): AtomicIdempotentMutationResult {
+    return this.#completeAtomicIdempotentMutation({
+      scope: "epic_archive", idempotencyKey: requestId,
+      requestFingerprint: JSON.stringify([epicId, version, fingerprint, releaseIdeaIds]),
+      conflictMessage: "This request ID already identifies a different archive decision.",
+    }, () => {
+      const current = this.previewEpicArchive(epicId);
+      if (current.version !== version || current.fingerprint !== fingerprint) {
+        throw new DomainError({
+          code: "precondition_failed", message: "This epic changed. Review the latest archive preview.",
+          details: { entityKind: "epic", entityId: epicId, currentVersion: current.version, providedVersion: version },
+        });
+      }
+      const ideas = applyIdeaArchive(this.#db, this.#cwd, current, releaseIdeaIds);
+      const saved = this.#db.query("INSERT INTO epic_archives(epic_id) VALUES (?) ON CONFLICT DO NOTHING").run(epicId);
+      const changed = saved.changes > 0 || ideas.length > 0;
+      if (changed) {
+        // Bump the board version without changing the epic status or any review state.
+        const touch = () => this.#emitEpicUpdated(this.#domain.updateEpic(epicId, {}));
+        if (this.#db.query("SELECT 1 FROM pilot_epics WHERE epic_id=?").get(epicId)) withPilotWrite(this.#db, touch);
+        else touch();
+      }
+      return { state: "completed", status: 200, responseData: { changed, ideaIds: ideas.map(idea => idea.id) } };
+    });
+  }
+
+  #archiveCompletedIdeas(epicId: string): void {
+    applyIdeaArchive(this.#db, this.#cwd, this.assessEpicArchive(epicId));
+  }
+
   updateEpic(
     id: string,
     input: { title?: string | undefined; description?: string | undefined; status?: string | undefined },
@@ -319,6 +382,7 @@ export class MutationService {
       }
       const epic = this.#domain.updateEpic(id, input);
       this.#emitEpicUpdated(epic);
+      if (input.status === "done") this.#archiveCompletedIdeas(id);
       return epic;
     });
   }
@@ -395,6 +459,7 @@ export class MutationService {
 
       const epic = this.#domain.getEpicOrThrow(id);
       this.#emitEpicUpdated(epic);
+      if (input.status === "done") this.#archiveCompletedIdeas(id);
       return epic;
     });
   }
@@ -425,6 +490,8 @@ export class MutationService {
       const plan = this.#domain.planStatusCascade("epic", id, status);
       this.#assertCascadeNotBlocked(plan);
       this.#applyStatusCascadePlan(plan);
+      // The cascade may write the epic before its tasks.
+      if (status === "done") this.#archiveCompletedIdeas(id);
       return plan;
     });
   }
@@ -512,6 +579,37 @@ export class MutationService {
       const task = this.#domain.getTaskOrThrow(id);
       this.#emitTaskUpdated(task);
       return task;
+    });
+  }
+
+  setManualTaskStatus(id: string, status: string, revision: number, actor: string, requestId: string,
+    changeReviewed: (epicId: string, previous: string) => void): AtomicIdempotentMutationResult {
+    return this.#completeAtomicIdempotentMutation({
+      scope: "task_status", idempotencyKey: requestId, requestFingerprint: JSON.stringify({ id, status, revision }),
+      conflictMessage: "This request ID already identifies a different status change.",
+    }, () => {
+      const task = this.#domain.getTaskOrThrow(id);
+      const pilot = this.#domain.readPilotOverview(task.epicId, true);
+      const work = pilot?.tasks.find(item => item.id === id);
+      const currentVersion = work?.revision ?? task.version;
+      if (currentVersion !== revision) {
+        throw new PreconditionFailedError({ entityKind: "task", entityId: id, currentVersion, providedVersion: revision });
+      }
+      if (work) {
+        const previous = boardPilotState(work);
+        if (previous !== status) changeReviewed(task.epicId, previous);
+      } else {
+        if (!VALID_STATUSES.some(value => value === status)) {
+          throw new DomainError({ code: "invalid_input", message: "Choose a valid task status." });
+        }
+        // Only this explicit board decision can skip intermediate states and pending dependencies.
+        if (task.status !== status) {
+          this.#db.query("UPDATE tasks SET status=?, updated_at=?, version=version+1 WHERE id=?")
+            .run(status, Date.now(), id);
+          this.#emitTaskUpdated(this.#domain.getTaskOrThrow(id), { actor, previousStatus: task.status });
+        }
+      }
+      return { state: "completed", status: 200, responseData: {} };
     });
   }
 
@@ -916,8 +1014,10 @@ export class MutationService {
     entityId: string,
     operation: string,
     fields: Record<string, unknown>,
+    manualStatus?: { actor: string; previousStatus: string },
   ): string {
     return appendEventWithGitContext(this.#db, this.#cwd, {
+      manualStatus,
       entityKind,
       entityId,
       operation,
@@ -955,14 +1055,14 @@ export class MutationService {
     });
   }
 
-  #emitTaskUpdated(task: TaskRecord): string {
+  #emitTaskUpdated(task: TaskRecord, manualStatus?: { actor: string; previousStatus: string }): string {
     return this.#appendEntityEvent("task", task.id, ENTITY_OPERATIONS.task.updated, {
       epic_id: task.epicId,
       title: task.title,
       description: task.description,
       status: task.status,
       owner: task.owner,
-    });
+    }, manualStatus);
   }
 
   #emitSubtaskCreated(subtask: SubtaskRecord): string {

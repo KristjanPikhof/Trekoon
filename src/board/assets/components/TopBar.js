@@ -114,7 +114,7 @@ export function createBoardSearch() {
     update(host, state, wasFocused) {
       const { activity, scope, value } = searchContext(state);
       const label = state.screen === "ideas" ? "Search ideas" : activity ? "Search activity" : state.screen === "tasks" ? "Search tasks in this epic"
-        : state.pane === "archive" ? "Search completed epics" : "Search epics";
+        : state.pane === "archive" ? "Search archived epics" : "Search epics";
       const sameScope = scope === lastScope;
       if (!host) {
         field.remove();

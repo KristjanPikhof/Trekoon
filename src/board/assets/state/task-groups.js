@@ -61,7 +61,7 @@ function taskPresentation(store, epic, task, work, titles) {
   const changed = store.changedTaskIds.has(task.id);
   const complete = status === "accepted" || status === "done";
   const matches = filter === "all" || (filter === "changed" ? changed : filter === category || filter === status);
-  const reason = status === "review" ? reviewNext(work?.review)
+  const reason = status === "review" && !work?.manualStatus ? reviewNext(work?.review)
     : status === "waiting" && prerequisites.length ? null : progress?.reason;
   const found = !query || [task.searchText, owner || "Unassigned", STATUS[status], STATUS[category], reason,
     ...prerequisites, ...rechecks, ...(work?.blockers ?? []), ...(work?.criteria?.map(item => item.outcome) ?? [])]

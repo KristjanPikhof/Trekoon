@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { publicPilotData } from "../io/public-text";
-import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS } from "../pilot/workflow";
+import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS, STATUS_TRANSITIONS } from "../pilot/workflow";
 import { publicCheckReason } from "./public-text";
 
 const SUBMISSION_ACTIONS = new Set(["submit", "review", "accept", "return"]);
@@ -12,6 +12,8 @@ export interface BoardStatusChange {
   readonly status: string;
   readonly createdAt: number;
   readonly actor?: string;
+  readonly manual?: boolean;
+  readonly previousStatus?: string;
   readonly assignee?: string;
   readonly decision?: string;
   readonly criterion?: string;
@@ -29,9 +31,11 @@ export function readConversationActivity(db: Database, epicId: string): BoardSta
   const pilot = loadPilot(db, epicId);
   if (pilot) return publicPilotData(pilotActivity(pilot));
 
-  return db.query<BoardStatusChange, [string, string]>(`
+  return db.query<BoardStatusChange & { oldStatus: string | null; changedBy: string | null }, [string, string]>(`
     WITH scoped AS (
-      SELECT id, entity_id, entity_kind, created_at, json_extract(payload, '$.fields.status') AS status
+      SELECT id, entity_id, entity_kind, created_at, json_extract(payload, '$.fields.status') AS status,
+             json_extract(payload, '$.manualStatus.previousStatus') AS oldStatus,
+             json_extract(payload, '$.manualStatus.actor') AS changedBy
       FROM events
       WHERE ((entity_kind = 'epic' AND entity_id = ?)
           OR (entity_kind = 'task' AND entity_id IN (SELECT id FROM tasks WHERE epic_id = ?)))
@@ -42,10 +46,11 @@ export function readConversationActivity(db: Database, epicId: string): BoardSta
       FROM scoped WHERE typeof(status) = 'text'
     )
     SELECT id, CASE WHEN entity_kind = 'task' THEN entity_id END AS taskId,
-           status, created_at AS createdAt, NULL AS reason
-    FROM history WHERE previous IS NOT NULL AND previous != status
+           status, created_at AS createdAt, NULL AS reason, oldStatus, changedBy
+    FROM history WHERE coalesce(oldStatus, previous) != status
     ORDER BY created_at, id
-  `).all(epicId, epicId);
+  `).all(epicId, epicId).map(({ oldStatus, changedBy, ...event }) => oldStatus && changedBy
+    ? { ...event, manual: true, previousStatus: oldStatus, actor: changedBy } : event);
 }
 
 export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
@@ -66,12 +71,14 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const accepted = new Set<string>();
   // An accepted consumer stops counting until the lead clears its final recheck.
   const suspended = new Map<string, Set<string>>();
-  const completed = () => accepted.size - suspended.size;
+  const manualAccepted = new Set<string>();
+  const completed = () => accepted.size - suspended.size + manualAccepted.size;
   const plans = [...(state.planHistory ?? []).map(entry => entry.plan), plan];
   let revision = 0;
   let total = Object.keys(plans[0]!.tasks).length;
-  // A truncated history cannot establish an initial accepted count.
-  const complete = state.history[0]?.action === "lead" &&
+  // Board changes can precede the first lead. A missing lead entry after assignment means history is incomplete.
+  const first = state.history.find(event => event.action !== "manual status");
+  const complete = (first ? first.action === "lead" : !row.lead_hash) &&
     state.history.filter(event => event.action === "accept").length ===
       Object.values(state.tasks).reduce((n, work) => n + work.verdicts.filter(v => v.decision === "accept").length, 0);
 
@@ -86,7 +93,19 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     let relatedTaskId = event.relatedTaskId;
     let assignee, decision, criterion, submissionNumber;
     let checks: BoardStatusChange["checks"];
-    if (taskId && SUBMISSION_ACTIONS.has(action)) {
+    if (taskId && STATUS_TRANSITIONS.has(action)) manualAccepted.delete(taskId);
+    if (taskId && action === "manual status") {
+      status = detail;
+      reason = null;
+      if (status === "accepted") {
+        // A paused acceptance still needs its original rechecks after the override ends.
+        manualAccepted.add(taskId);
+      } else {
+        manualAccepted.delete(taskId);
+        accepted.delete(taskId);
+        suspended.delete(taskId);
+      }
+    } else if (taskId && SUBMISSION_ACTIONS.has(action)) {
       // Only the recorded submission ID identifies a particular revision.
       const [id, ...parts] = detail.split(" ");
       const candidate = submissions.get(id!);
@@ -157,10 +176,11 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
     }
     changes.push({
       id, taskId, status, actor, createdAt, reason,
+      ...(action === "manual status" && { manual: true, previousStatus: event.previousStatus }),
       ...(checks && { checks }),
       ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
       ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
-      ...(complete && (before !== completed() || previousTotal !== total) && {
+      ...(complete && (action === "accept" || before !== completed() || previousTotal !== total) && {
         progress: { before, after: completed(), total, ...(previousTotal !== total && { previousTotal }) },
       }),
     });

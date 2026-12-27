@@ -284,7 +284,7 @@ describe("task detail review surface", () => {
     }
   });
 
-  test("shows the board label while keeping the original status in the editor", () => {
+  test("uses the visible board label for the status button", () => {
     for (const [state, raw, prerequisite, label] of [
       ["ready", "todo", false, "To do"],
       ["blocked", "todo", true, "Waiting"],
@@ -294,8 +294,8 @@ describe("task detail review surface", () => {
       const progress = { state, unfinishedPrerequisiteIds: prerequisite ? task.blockedBy : [] };
       const epic = { progress: { tasks: { [task.id]: progress } } };
       const html = renderTaskSurface({ task: { ...task, status: raw }, epic, snapshot });
-      expect(html).toContain(`>${label}</span></dd>`);
-      expect(html).toContain(`<option value="${raw}" selected>`);
+      expect(html).toContain(`class="detail-badge">${label}<`);
+      expect(html).toContain('data-task-status="task-1"');
     }
   });
 
@@ -341,10 +341,10 @@ describe("task detail review surface", () => {
   test("keeps status correction fast while the full editor is collapsed", () => {
     const html = renderTaskSurface({ task, epic, snapshot });
 
-    expect(html).toContain('data-form-id="task-status:task-1"');
+    expect(html).toContain('data-status-place="details"');
     expect(html).not.toContain('type="hidden" name="description"');
     expect(html).not.toContain('type="hidden" name="title"');
-    expect(html).toContain(">Update status</button>");
+    expect(html).not.toContain(">Update status</button>");
     const editor = html.match(/<details class="board-detail-edit[^>]*>/)?.[0];
     expect(editor).toBeDefined();
     expect(editor).not.toContain(" open");
@@ -353,7 +353,7 @@ describe("task detail review surface", () => {
   test("uses compact task-detail controls for status and subtask actions", () => {
     const html = renderTaskSurface({ task, epic, snapshot });
 
-    expect(html).toMatch(/<button[^>]+class="board-button board-button--primary"[^>]*>Update status<\/button>/);
+    expect(html).toMatch(/<button[^>]+data-task-status="task-1"/);
     expect(html).toMatch(/<button[^>]+class="board-button board-button--primary"[^>]*>Add subtask<\/button>/);
     expect(html).toContain("board-related-actions");
     expect(html).toContain("board-related-status");

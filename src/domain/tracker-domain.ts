@@ -282,6 +282,10 @@ export class TrackerDomain {
     return overview && publicPilotData(overview);
   }
 
+  archivedEpicIds(): ReadonlySet<string> {
+    return new Set(this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM epic_archives").all().map(row => row.epic_id));
+  }
+
   listPilotEpicIds(): string[] {
     if (!this.#db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pilot_epics'").get()) return [];
     return this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM pilot_epics ORDER BY epic_id").all()
@@ -587,7 +591,7 @@ export class TrackerDomain {
     const normalizedTaskId: string = assertNonEmpty("id", id);
     this.getTaskOrThrow(normalizedTaskId);
     if (this.#db.query("SELECT 1 FROM idea_tasks WHERE task_id = ? LIMIT 1").get(normalizedTaskId)) {
-      throw new DomainError({ code: "invalid_state", message: "Cannot delete a task linked to a planned idea." });
+      throw new DomainError({ code: "invalid_state", message: "Cannot delete a task linked to a planned idea or an archived idea." });
     }
 
     const plan = this.planTaskDeletion(normalizedTaskId);

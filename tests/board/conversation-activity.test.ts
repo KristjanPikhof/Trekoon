@@ -53,6 +53,28 @@ test("the worker submission and lead acceptance are separate recorded events", (
   }
 });
 
+test("manual progress survives lead assignment and a later approval with no count change", () => {
+  const f = openFixture();
+  try {
+    const worker = f.worker("docs");
+    f.call(worker, "claim");
+    const { submission } = f.call(worker, "submit", { input: { criteriaRevision: 1, summary: "Checked the guide",
+      artifact: "guide-v1", evidence: { guide: "note: Both outcomes" } } });
+    f.call(f.lead, "verify", approval("docs", submission));
+    const pilot = loadPilot(f.db, f.id)!;
+    const { history } = pilot.state;
+    const manual = { actor: "board user", task: worker.taskId, action: "manual status", detail: "accepted" };
+    history.splice(-1, 0, { ...manual, previousStatus: "review", at: history.at(-1)!.at });
+    const approvalProgress = () => pilotActivity(pilot).find(event => event.status === "accept")?.progress;
+    expect(approvalProgress()).toEqual({ before: 1, after: 1, total: 3 });
+    history.unshift({ ...manual, previousStatus: "ready", at: 1 });
+    expect(pilotActivity(pilot)[0]?.progress).toEqual({ before: 0, after: 1, total: 3 });
+    expect(approvalProgress()).toEqual({ before: 1, after: 1, total: 3 });
+    history.splice(1, 1); // Truncated history still cannot establish the initial count.
+    expect(approvalProgress()).toBeUndefined();
+  } finally { f.close(); }
+});
+
 test("reopening links only the last recorded acceptance of that task in tracker order", () => {
   const f = openWorksheetFixture();
   try {

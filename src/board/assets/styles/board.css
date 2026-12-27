@@ -221,11 +221,6 @@ body.board-scroll-locked {
   letter-spacing: 0.12em;
 }
 
-.board-detail-surface--modal .board-status-correction {
-  align-items: end;
-  gap: 10px;
-}
-
 .board-detail-surface--modal .board-detail-nested {
   border-color: color-mix(in srgb, var(--board-border) 58%, transparent);
   border-radius: 10px;
@@ -828,10 +823,12 @@ textarea,
 .frame-directory .frame-epic {border-top: 1px solid var(--line); padding-block: 13px}
 .frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
 .frame-directory .frame-epic .frame-count {font-size: 13px}
-.frame-epic-row {position: relative}
-.frame-epic-row:hover .frame-epic {background: var(--hover)}
+.frame-epic-row {display: flex; align-items: center; gap: 5px; border-top: 1px solid var(--line); border-radius: 6px}
+.frame-epic-row:hover {background: var(--hover)}
+.frame-epic-row .frame-epic {flex: 1; border: 0}
+.frame-epic-row [data-archive-epic] {flex: none; gap: 4px; white-space: nowrap}
+.frame-epic-row [data-archive-epic] svg {height: 14px; width: 14px}
 .frame-epic-row .frame-count {min-width: 36px; text-align: center}
-.frame-epic-row .frame-copy {position: absolute; top: 32px; right: 14px}
 #board-shell .frame-copy {width: var(--inline-action-size); height: var(--inline-action-size); flex: none}
 #board-shell .frame-copy:hover {background: transparent; color: var(--accent)}
 /* Keep the highlight compact even when the touch target grows. */
@@ -840,7 +837,7 @@ textarea,
 @media (max-width: 760px), (pointer: coarse) {
   #board-shell .frame-epic-row .frame-epic {min-height: 80px}
   .frame-epic-row .frame-count {min-width: 44px}
-  .frame-epic-row .frame-copy {right: 8px}
+  .frame-epic-row [data-archive-epic] svg {display: none}
 }
 .frame-directory .frame-epic small {font-size: 13px}
 .frame-directory .frame-meter {max-width: 150px}
@@ -880,6 +877,7 @@ textarea,
 .frame-state::before {content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%}
 .frame-state[data-phase="active"] {color: var(--blue)}
 .frame-state[data-phase="closed"] {color: var(--green)}
+.frame-state[data-phase="archived"] {color: var(--muted)}
 .frame-state[data-phase="pending"] {color: var(--amber)}
 .frame-tabs {padding-inline: 13px; gap: 12px; border-bottom: 1px solid var(--line)}
 #board-shell .frame-tabs button {height: 35px; position: relative; font-size: 12.5px; font-weight: 560; gap: 5px; padding: 0 3px}
@@ -999,8 +997,16 @@ textarea,
   font: 510 14px/20px var(--font); letter-spacing: -.13px; text-align: left; padding: 10px 11px 11px;
 }
 [data-theme="light"] #board-shell .board-task-card {background: white}
-#board-shell .board-task-card:is(:hover,[aria-pressed="true"]) {border-color: color-mix(in srgb, var(--line), var(--dim) 52%); background: var(--shade)}
-#board-shell .board-workspace :is(.board-task-card,.board-list-row):focus-visible {outline-offset: -3px}
+#board-shell .board-task-card:is(:hover,:has([aria-pressed="true"])) {border-color: color-mix(in srgb, var(--line), var(--dim) 52%); background: var(--shade)}
+#board-shell .board-workspace :is(.task-open,.board-list-row):focus-visible {outline-offset: -3px}
+.board-workspace .board-list-row {position: relative}
+#board-shell .task-open {
+  display: grid; gap: 8px; width: 100%; padding: 0; border: 0; min-width: 0; min-height: 0;
+  color: inherit; background: transparent; text-align: left; font: inherit; letter-spacing: inherit;
+}
+/* Stretch navigation and native dragging across the card, underneath the separate badge. */
+.task-open::after {content: ""; position: absolute; inset: 0}
+.task-expand {pointer-events: none}
 #board-shell .board-workspace .just-moved {
   background: var(--picked); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent);
   border-radius: 7px; scroll-margin-block: 45px;
@@ -1045,7 +1051,7 @@ textarea,
   border: 0; border-radius: 0; border-bottom: 1px solid var(--line); background: transparent;
   text-align: left; color: var(--text); font: 470 13px/1.45 var(--font);
 }
-#board-shell .board-list-row:is(:hover,[aria-pressed="true"]) {background: var(--panel)}
+#board-shell .board-list-row:is(:hover,[aria-pressed="true"],:has([aria-pressed="true"])) {background: var(--panel)}
 .task-name {display: flex; align-items: center; gap: 8px}
 .task-name > svg {color: var(--tone)}
 .board-list-row .task-time svg {display: none}

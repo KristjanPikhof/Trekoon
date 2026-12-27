@@ -98,7 +98,7 @@ function entryHtml(entry, context) {
   const { taskId, status, kind, createdAt, submissionNumber, progress } = entry;
   const action = kind || entry.decision || status;
   const actor = entry.author || entry.actor;
-  const role = status === "review" ? "Reviewer" :
+  const role = entry.manual ? "Manual change" : status === "review" ? "Reviewer" :
     ["accept", "return", "reopen", "continue", "paused", "close", "amend", "resolve"].includes(status) ? "Lead" :
     status === "submit" ? "Worker" : "";
   const name = role && actor?.toLowerCase() === role.toLowerCase() ? role : actor;
@@ -109,7 +109,7 @@ function entryHtml(entry, context) {
   const related = tasks.get(entry.relatedTaskId);
   const pause = status === "paused" && related ? reopenedPrerequisite(related.title) : undefined;
   const body = entry.text || pause || entry.reason || (closed && closure.observed);
-  const label = ACTIONS[action] || action;
+  const label = entry.manual ? `${STATUS[entry.previousStatus] ?? entry.previousStatus} → ${STATUS[status]}` : ACTIONS[action] || action;
   const checks = entry.checks && Object.entries(entry.checks);
   const result = checks?.length && (status === "accept" ? "Passed" : "Needs correction");
   const hasRevision = task && Number.isSafeInteger(submissionNumber) && submissionNumber > 0;
@@ -156,7 +156,7 @@ function recap(visit, timeline, tasks, progress) {
   const labels = new Map();
   for (const entry of recent) {
     if (!entry.taskId || ROUTINE.has(entry.status) || entry.status === "submit" || entry.status === "review") continue;
-    const label = ACTIONS[entry.kind || entry.status];
+    const label = entry.manual ? STATUS[entry.status] : ACTIONS[entry.kind || entry.status];
     if (!label) continue;
     const previous = labels.get(entry.taskId);
     labels.set(entry.taskId, previous && previous !== label ? previous + " → " + label : label);
@@ -219,6 +219,7 @@ export function renderConversationFeed(scope, data, visit = {}) {
     timeline.push(change);
     if (change.status === "submit") submissions.set(change.taskId, (submissions.get(change.taskId) || 0) + 1);
     if (change.submissionNumber) revisions.set(change.taskId, Math.max(revisions.get(change.taskId) || 0, change.submissionNumber));
+    if (change.manual) continue;
     if ((change.status === "accept" && !change.progress) ||
       (["submit", "review", "accept", "return"].includes(change.status) && !change.submissionNumber)) incomplete = true;
   }

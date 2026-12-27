@@ -81,11 +81,9 @@ export function createBoardActions(options) {
     if (!item) return null;
     // Board text can contain redactions. Only send fields the user changed.
     const updates = {};
-    if (!form.get("__form_id")?.startsWith("task-status:")) {
-      for (const key of ["title", "description"]) {
-        const value = form.get(key)?.trim();
-        if (value !== undefined && value !== textareaValue(item[key].trim())) updates[key] = value;
-      }
+    for (const key of ["title", "description"]) {
+      const value = form.get(key)?.trim();
+      if (value !== undefined && value !== textareaValue(item[key].trim())) updates[key] = value;
     }
     const status = normalizeStatus(form.get("status"));
     if (form.has("status") && status !== item.status) updates.status = status;

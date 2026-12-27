@@ -63,7 +63,7 @@ Save ideas in **Ideas** on the board, in chat with `/trekoon create idea <title>
 
 With `--json` or `--toon`, read `data.idea.id` after create and `data.comment.id` after a comment. Changes and comments advance the discussion revision. Use the latest `data.idea.revision` from `show` for the optional `--revision` check on edit or archive. For a create or comment that a script may repeat, pass the same `--request-id <key>` on each attempt. Reuse it only for identical input. See [idea responses](machine-contracts.md#ideas).
 
-Planned and archived ideas are read-only. With `TREKOON_ROLE_FILE` set, only `idea list` and `idea show` are allowed for ideas. Scoped roles cannot run `epic create`, even with `--dry-run`.
+Planned and archived ideas are read-only. [Archiving an epic](#archive-an-epic) can return selected unfinished ideas to Open. Use `idea show` for current links and `epic show` for the original plan sources. With `TREKOON_ROLE_FILE` set, only `idea list` and `idea show` are allowed for ideas. Scoped roles cannot run `epic create`, even with `--dry-run`.
 
 ### Ideas on the board
 
@@ -91,9 +91,11 @@ Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. 
 
 ### Upgrading from 9.1.0
 
-Pair the **10.4.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.4.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
+Pair the **10.5.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.5.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
 
-Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17. See [rollback limits](#migrate-rollback).
+Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17.
+
+Migration 19 lets archived ideas keep their epic and task links. Migration 20 stores explicit archive choices separately from epic status. Upgrading leaves existing records in place. If an older completed epic still has planned ideas, use [Review ideas](#archive-an-epic) on the board. See [rollback limits](#migrate-rollback).
 
 If you used either release candidate, switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
 
@@ -190,13 +192,15 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit `ideas` and keep every task linked to a planned idea. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
+The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit `ideas` and keep every task linked to a planned or archived idea. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
 
 ## Board commands
 
 `trekoon board open` starts a server on `127.0.0.1` and opens the browser.
 It reuses the previous port when available. Run it in the repository you want to inspect. The CLI
 serves its own HTML, JavaScript, CSS and fonts, so the board works offline.
+
+The heading shows the workspace folder before the current view or epic. Choose the folder to return to **All epics**. Browser tabs use `Trekoon · <folder> · <view or epic>`. The header and tab icon use the Trekoon logo.
 
 On a fresh visit, **Board** opens the most recently created active epic.
 If there are no active epics, **All epics** shows plans and recent completions.
@@ -291,6 +295,28 @@ board couldn't verify the recorded copy. If a file or private link is unavailabl
 use **Copy reference** and ask the named author or lead for a shareable copy.
 Copying the reference sends no message.
 
+### Change a task status
+
+Select the status badge on a card, a list row or the open task. In the task's comment box, type `/status` to see the same menu. For example, `/status acceptance` narrows a reviewed task's choices to **Accepted**. Select a result or use the arrow keys and Enter. Escape dismisses the menu. The command works even when comments are closed.
+
+A manual change can skip intermediate steps and leave prerequisites or subtasks unfinished. **Activity** records the previous and new status under **board user**. For ordinary work, **Done** counts as finished. Choose **Reopen · In progress** to resume it.
+
+For reviewed work, manual **Accepted** counts toward progress and idea completion. It leaves the submission, findings and checks intact. **Overview** lists **Manual status changes** alongside the workflow state. If all tasks count as accepted and any acceptance is manual, the active epic shows **Checks pending**. The lead must still verify the submission before delivery or closure. The next workflow transition for that task replaces the override.
+
+Choose **Reopened** to resume a reviewed task. If the lead had accepted it, moving it out of Accepted also reopens a closed epic, clears its current closure proof and flags dependent work for rechecking. Earlier decisions remain in the history.
+
+### Archive an epic
+
+In **All epics**, choose **Archive** beside an active or planned epic. The board archives it immediately if nothing is unfinished. Otherwise, it lists the ideas that will be archived, unfinished ideas and their outstanding tasks, and unfinished tasks without an idea. Archiving leaves every task on its original epic and keeps its status, owner and history. It never closes a review.
+
+Trekoon checks each planned idea separately when you archive an epic, mark it done or close it through the pilot workflow. If all tasks linked to an idea are Done or Accepted, the idea moves to **Archived** with its discussion and links. For example, if one idea needs only the finished Save task and another needs both Save and an unfinished Reset task, only the first idea qualifies.
+
+- Leave unfinished ideas unchecked to keep them linked in **Planned**.
+- Check individual ideas or **Select all unfinished ideas** to remove their current links and return them to **Open**. Their comments stay with them. Use the latest revision to plan them again.
+- Choose **Archive epic** to confirm or **Cancel** to leave everything unchanged. If the preview changes before you save, review the new list and select again.
+
+Open **Archive** to find the epic. **Archived · Unfinished** means some tasks are still open. If planned ideas remain, choose **Review ideas** and then **Save changes**. This also works for epics completed before the upgrade. Reopening a task leaves previously archived ideas and their links intact.
+
 ### Board API
 
 All endpoints require authentication. Use the returned `href` for available
@@ -312,6 +338,9 @@ for the fields available to clients.
 | `GET` | `/api/epics/{id}/tasks/{taskId}/reviews` | Read submitted revisions, criteria, evidence and decisions for a reviewed task |
 | `GET` | `/api/epics/{id}/closure` | Read the lead's conclusion, tested revision and proof for a reviewed epic, or `closure: null` before closure |
 | `PATCH` | `/api/epics/{id}/tasks/{taskId}/steer` | Pause a reviewed task with an `instruction`, the task's pilot revision in `If-Match` and an `x-trekoon-idempotency-key` |
+| `PATCH` | `/api/tasks/{id}/status` | Set a manual task `status`. Use the reviewed task's `revision` or the ordinary task's `version` in `If-Match`. |
+| `GET` | `/api/epics/{id}/archive` | Preview linked ideas and remaining tasks. Read `version` and `fingerprint`. |
+| `PATCH` | `/api/epics/{id}/archive` | Send the preview's `version` in `If-Match` and its `fingerprint` with optional `releaseIdeaIds` in the body. |
 | `PATCH` | `/api/epics/{id}` | Update epic title, description, or status |
 | `PATCH` | `/api/epics/{id}/cascade` | Atomically cascade an epic status update through descendants |
 | `PATCH` | `/api/tasks/{id}` | Update task title, description, status, or owner |
@@ -323,7 +352,7 @@ for the fields available to clients.
 
 After loading the snapshot, send its `repositoryId` as `x-trekoon-repository-id` on subsequent requests. A mismatch returns `409 repository_mismatch` before a write. Reopen the original repository's board.
 
-Both idea POST routes require a unique key in the `x-trekoon-idempotency-key` header or the `clientRequestId` body field. Keep it for retries of that request. See [board idea responses](machine-contracts.md#ideas-on-the-board).
+Both idea POST routes and the [manual status and archive PATCH routes](machine-contracts.md#board-status-and-archive) require a unique key in the `x-trekoon-idempotency-key` header or the `clientRequestId` body field. Keep it for retries of that request. See [board idea responses](machine-contracts.md#ideas-on-the-board).
 
 To post to an epic conversation, send `kind` (either `comment` or `question`), `text`, and an
 optional `taskId`. Use the same `x-trekoon-idempotency-key` when retrying
@@ -460,7 +489,7 @@ per-task `ready` flags still account for them via readiness checks.
 
 ## Status machine
 
-These transitions describe tracker status. Lead-reviewed tasks also require a role, a submission and a verdict before completion.
+These transitions apply to ordinary tracker updates. The board has a separate [manual status action](#change-a-task-status) that can skip steps. Lead-reviewed tasks also require a role, a submission and a verdict before completion.
 
 Statuses: `todo`, `in_progress`, `done`, `blocked`. The hyphenated `in-progress`
 is no longer accepted.
@@ -616,6 +645,7 @@ trekoon --toon migrate rollback [--to-version <n>]
 
 Rolls back one version by default or down to `--to-version`. [Back up first](#migrate-backup). If a step would remove protected data or its safeguards, the entire rollback fails with `migration_down_unsupported`.
 
+- Migration 20 requires an empty `epic_archives` table. Migration 19 requires that no archived idea retains an epic link.
 - Migration 18 requires that no reviewed plan has idea sources. Migration 17 requires an empty Ideas list across all statuses, including archived ideas.
 - Migrations 14 and 16 require no reviewed epics. Migration 15 requires no epic conversation messages.
 - Migrations 4, 5 and 6 are irreversible. For recovery, follow the [backup restoration instructions](#upgrading-from-910).

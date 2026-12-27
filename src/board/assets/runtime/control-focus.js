@@ -12,6 +12,7 @@ export function rememberControl(element) {
     : element.name ? `${element.localName}[name="${CSS.escape(element.name)}"]` : null;
   let fallback = null;
   if (element.hasAttribute("data-reset-task-filter")) fallback = '[data-board-option="filter"]';
+  if (element.dataset.archiveEpic) fallback = `[data-open-epic="${CSS.escape(element.dataset.archiveEpic)}"]`;
   if (element.dataset.pilotOpener) fallback = `[data-pilot-opener][data-task-id="${CSS.escape(element.dataset.taskId)}"]`;
   const linkTop = element.dataset.threadLink ? element.getBoundingClientRect().top : null;
   return () => {

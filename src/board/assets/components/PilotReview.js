@@ -137,6 +137,7 @@ function subtaskSection(task, subtasks, selectedId) {
 
 export function renderPilotTask(task, epicId, notice, draftRevision = task.revision, options = {}) {
   const { history, unavailable, tasks = [], subtasks = [], selectedSubtaskId } = options;
+  const workflow = task.workflowState ?? task.state;
   const stale = draftRevision !== task.revision;
   const unsent = !task.submission;
   const missing = !history && !unsent;
@@ -159,8 +160,8 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
     ${subtaskSection(task, subtasks, selectedSubtaskId)}
     ${task.blockers.length ? `<section><h3>Blocking this task</h3>${task.blockers.map(prose).join("<br>")}</section>` : ""}
     ${notice?.pilotTaskId === task.id ? `<p role="alert">${escapeHtml(notice.message)}</p>` : ""}
-    ${task.state === "paused" ? '<p role="status">This task is paused. The lead can read the instruction.</p>' : ""}
-    ${["active", "assigned", "review", "returned"].includes(task.state) ? `
+    ${workflow === "paused" ? '<p role="status">This task is paused. The lead can read the instruction.</p>' : ""}
+    ${["active", "assigned", "review", "returned"].includes(workflow) ? `
       <form data-form-id="pilot-steer:${escapeHtml(task.id)}"
         data-pilot-steer="${escapeHtml(task.id)}" data-epic-id="${escapeHtml(epicId)}" data-revision="${escapeHtml(task.revision)}" data-draft-revision="${escapeHtml(draftRevision)}">
         <label>Instruction for the lead

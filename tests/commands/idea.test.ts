@@ -150,6 +150,9 @@ test("JSON and TOON show the full ordered discussion and matching revision befor
   for (const text of [description, "revision 127", comments[0]!.text, comments.at(-1)!.text, epic.id, ...taskIds]) {
     expect(human).toContain(text);
   }
+  tracker.updateEpicStatusCascadeWithIfMatch(epic.id, epic.version, "in_progress");
+  tracker.updateEpicStatusCascadeWithIfMatch(epic.id, epic.version + 1, "done");
+  expect(await check(128)).toMatchObject({ status: "archived", epicId: epic.id, taskIds });
   const missing = await idea("show", "missing", "--json");
   expect(JSON.parse(renderShellResult(missing, "json"))).toMatchObject({
     ok: false, error: { code: "not_found" }, data: { ideaId: "missing" },

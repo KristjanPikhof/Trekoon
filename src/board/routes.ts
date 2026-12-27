@@ -1,12 +1,14 @@
 import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
-import { listConversation, postConversation } from "../domain/conversation";
-import { archiveIdea, createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea, type IdeaRecord } from "../domain/ideas";
+import { BOARD_USER, listConversation, postConversation } from "../domain/conversation";
+import { archiveIdea, createIdea, getIdea, listIdeas, postIdeaComment, readIdeaThread, updateIdea, type ArchiveTask, type IdeaRecord } from "../domain/ideas";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
 import { PilotConflict, steerPilot } from "../pilot/messages";
+import { changePilot } from "../pilot/record";
+import { setManualPilotStatus } from "../pilot/review";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
 import { publicBoardField, publicBoardText } from "./public-text";
@@ -593,6 +595,19 @@ function preconditionFailedResponse(details: PreconditionFailedDetails): Respons
   });
 }
 
+function taskConflictResponse(
+  domain: TrackerDomain,
+  taskId: string,
+  { currentVersion, providedVersion }: PilotConflict | PreconditionFailedError,
+  selection: SnapshotDeltaSelection,
+): Response {
+  return jsonResponse(409, { ok: false, error: {
+    code: "precondition_failed", message: "The task changed. Review its latest revision.",
+    details: { entityKind: "task", entityId: taskId, currentVersion, providedVersion,
+      snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
+  } });
+}
+
 function preconditionRequiredResponse(): Response {
   return jsonResponse(428, {
     ok: false,
@@ -769,7 +784,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         try {
           const comment = postIdeaComment(context.db, context.cwd, {
             ideaId, text: readRequiredString(body, "text"), requestId: requireRequestId(request, body),
-          }, "board user");
+          }, BOARD_USER);
           return respondWithMutationDelta({ comment }, selection, 201);
         } catch (error) {
           if (!(error instanceof DomainError) || error.code !== "invalid_state") throw error;
@@ -811,6 +826,26 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         }
       }
 
+      const statusMatch = request.method === "PATCH" && url.pathname.match(/^\/api\/tasks\/([^/]+)\/status$/u);
+      if (statusMatch) {
+        const id = statusMatch[1]!;
+        const revision = parseIfMatchHeader(request);
+        if (revision === null) return preconditionRequiredResponse();
+        const body = await parseJsonBody(request);
+        const status = readRequiredString(body, "status");
+        const selection = { taskIds: [id] };
+        try {
+          const result = mutations.setManualTaskStatus(id, status, revision, BOARD_USER, requireRequestId(request, body),
+            (epicId, previous) => changePilot(context.db, context.cwd, epicId, (p, writer) =>
+              setManualPilotStatus(p, writer, id, BOARD_USER, previous, status)));
+          const data = { snapshotDelta: buildBoardSnapshotDelta(domain, selection) };
+          return result.state === "replay" ? jsonResponse(200, { ok: true, data }) : respondWithMutation(data);
+        } catch (error) {
+          if (!(error instanceof PreconditionFailedError)) throw error;
+          return taskConflictResponse(domain, id, error, selection);
+        }
+      }
+
       const steerMatch = request.method === "PATCH" && url.pathname.match(/^\/api\/epics\/([^/]+)\/tasks\/([^/]+)\/steer$/u);
       if (steerMatch) {
         const epicId = steerMatch[1]!;
@@ -823,20 +858,46 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         if (!instruction || !requestId) {
           throw new DomainError({ code: "invalid_input", message: "Supply an instruction and an idempotency key." });
         }
+        const selection = { epicIds: [epicId], taskIds: [taskId] };
         try {
           steerPilot(context.db, epicId, taskId, revision, instruction, requestId, context.cwd);
         } catch (error) {
-          if (error instanceof PilotConflict) {
-            return jsonResponse(409, { ok: false, error: {
-              code: "precondition_failed", message: "The task changed. Review its latest revision.",
-              details: { entityKind: "task", entityId: taskId, providedVersion: error.providedVersion,
-                currentVersion: error.currentVersion, snapshotDelta: buildBoardSnapshotDelta(domain, { epicIds: [epicId], taskIds: [taskId] }) },
-            } });
-          }
-          throw error;
+          if (!(error instanceof PilotConflict)) throw error;
+          return taskConflictResponse(domain, taskId, error, selection);
         }
-        return respondWithMutationDelta({}, { epicIds: [epicId], taskIds: [taskId] });
+        return respondWithMutationDelta({}, selection);
       }
+
+      const archive = url.pathname.match(/^\/api\/epics\/([^/]+)\/archive$/u);
+      if (archive && request.method === "GET") {
+        const { epicId, version, fingerprint, finishedIdeas, unfinishedIdeas, tasks, unlinkedTasks } =
+          mutations.previewEpicArchive(archive[1]!);
+        const summary = ({ id, title, status, revision }: ArchiveTask) => ({ id, title: publicBoardText(title), status, revision });
+        return jsonResponse(200, { ok: true, data: {
+          epicId, version, fingerprint, tasks: tasks.map(summary), unlinkedTasks: unlinkedTasks.map(summary),
+          finishedIdeas: finishedIdeas.map(ideaSummary),
+          unfinishedIdeas: unfinishedIdeas.map(idea => ({ ...ideaSummary(idea), unfinishedTaskIds: idea.unfinishedTaskIds })),
+        } });
+      }
+      if (archive && request.method === "PATCH") {
+        const epicId = archive[1]!;
+        const version = parseIfMatchHeader(request);
+        if (version === null) return preconditionRequiredResponse();
+        const body = await parseJsonBody(request);
+        const { releaseIdeaIds = [] } = body;
+        if (!Array.isArray(releaseIdeaIds) || !releaseIdeaIds.every(id => typeof id === "string" && id.length)) {
+          throw new DomainError({ code: "invalid_input", message: "Supply a list of unfinished idea IDs." });
+        }
+        const result = mutations.archiveEpic(epicId, version, readRequiredString(body, "fingerprint"), releaseIdeaIds,
+          requireRequestId(request, body));
+        const data = { snapshotDelta: buildBoardSnapshotDelta(domain, {
+          epicIds: [epicId], ideaIds: readStringArray(result.responseData.ideaIds),
+        }) };
+        return result.state === "replay" || !result.responseData.changed ? jsonResponse(200, { ok: true, data }) : respondWithMutation(data);
+      }
+
+      const archivedIdeaIds = (epicId: string, status?: string) => status === "done"
+        ? listIdeas(context.db, { epicId, status: "archived" }).map(idea => idea.id) : [];
 
         const epicCascadeMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/epics\/([^/]+)\/cascade$/u) : null;
         if (epicCascadeMatch) {
@@ -854,6 +915,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             plan,
           }, {
             epicIds: [epicId],
+            ideaIds: archivedIdeaIds(epicId, status),
             taskIds: plan.orderedChanges.filter((change) => change.kind === "task").map((change) => change.id),
             subtaskIds: plan.orderedChanges.filter((change) => change.kind === "subtask").map((change) => change.id),
           });
@@ -873,7 +935,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           status: readOptionalString(body, "status"),
         };
         const epic = mutations.updateEpicWithIfMatch(epicId, ifMatch, epicInput);
-          return respondWithMutationDelta({ epic }, { epicIds: [epic.id] });
+          return respondWithMutationDelta({ epic }, { epicIds: [epic.id], ideaIds: archivedIdeaIds(epicId, epicInput.status) });
         }
 
       const taskMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/tasks\/([^/]+)$/u) : null;

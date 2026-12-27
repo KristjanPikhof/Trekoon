@@ -400,6 +400,64 @@ export interface RollbackSummary {
   readonly rolledBackMigrations: readonly string[];
 }
 
+function createIdeaTables(db: Database, allowArchivedLinks: boolean): void {
+  // Both sides of a coverage link must keep the same epic, even when
+  // a legacy writer or sync attempts to move or delete a linked task.
+  db.exec(`CREATE TABLE IF NOT EXISTS ideas (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','archived','planned')),
+    epic_id TEXT REFERENCES epics(id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    request_id TEXT UNIQUE,
+    request_fingerprint TEXT,
+    CHECK(${allowArchivedLinks ? "status = 'archived' OR " : ""}(status = 'planned') = (epic_id IS NOT NULL)),
+    UNIQUE(id, epic_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_ideas_epic ON ideas(epic_id);
+  CREATE TABLE IF NOT EXISTS idea_comments (
+    id TEXT PRIMARY KEY,
+    idea_id TEXT NOT NULL REFERENCES ideas(id),
+    author TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    request_id TEXT NOT NULL,
+    UNIQUE(idea_id, author, request_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_idea_comments_time ON idea_comments(idea_id, created_at, id);
+  CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_id_epic ON tasks(id, epic_id);
+  CREATE TABLE IF NOT EXISTS idea_tasks (
+    idea_id TEXT NOT NULL,
+    epic_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    PRIMARY KEY(idea_id, task_id),
+    FOREIGN KEY(idea_id, epic_id) REFERENCES ideas(id, epic_id),
+    FOREIGN KEY(task_id, epic_id) REFERENCES tasks(id, epic_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_idea_tasks_task ON idea_tasks(task_id);`);
+}
+
+function rebuildIdeaTables(db: Database, allowArchivedLinks: boolean): void {
+  // Replace the CHECK constraint without ever disabling foreign key enforcement.
+  // Keep the old child tables with their parent until all rows have been copied.
+  db.exec(`ALTER TABLE ideas RENAME TO old_ideas;
+    ALTER TABLE idea_comments RENAME TO old_idea_comments;
+    ALTER TABLE idea_tasks RENAME TO old_idea_tasks;
+    DROP INDEX idx_ideas_epic;
+    DROP INDEX idx_idea_comments_time;
+    DROP INDEX idx_idea_tasks_task;`);
+  createIdeaTables(db, allowArchivedLinks);
+  db.exec(`INSERT INTO ideas SELECT * FROM old_ideas;
+    INSERT INTO idea_comments SELECT * FROM old_idea_comments;
+    INSERT INTO idea_tasks SELECT * FROM old_idea_tasks;
+    DROP TABLE old_idea_tasks;
+    DROP TABLE old_idea_comments;
+    DROP TABLE old_ideas;`);
+}
+
 const HAS_PILOT_EPICS = "SELECT 1 FROM pilot_epics LIMIT 1";
 
 const MIGRATIONS: readonly Migration[] = [
@@ -679,44 +737,8 @@ const MIGRATIONS: readonly Migration[] = [
     version: 17,
     name: "0017_repository_ideas",
     up(db: Database): void {
-      // Both sides of a coverage link must keep the same epic, even when
-      // a legacy writer or sync attempts to move or delete a linked task.
-      db.exec(`CREATE TABLE IF NOT EXISTS ideas (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL CHECK(length(trim(title)) > 0),
-        description TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','archived','planned')),
-        epic_id TEXT REFERENCES epics(id),
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        revision INTEGER NOT NULL DEFAULT 1,
-        request_id TEXT UNIQUE,
-        request_fingerprint TEXT,
-        CHECK((status = 'planned') = (epic_id IS NOT NULL)),
-        UNIQUE(id, epic_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_ideas_epic ON ideas(epic_id);
-      CREATE TABLE IF NOT EXISTS idea_comments (
-        id TEXT PRIMARY KEY,
-        idea_id TEXT NOT NULL REFERENCES ideas(id),
-        author TEXT NOT NULL,
-        text TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        request_id TEXT NOT NULL,
-        UNIQUE(idea_id, author, request_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_idea_comments_time ON idea_comments(idea_id, created_at, id);
-      CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_id_epic ON tasks(id, epic_id);
-      CREATE TABLE IF NOT EXISTS idea_tasks (
-        idea_id TEXT NOT NULL,
-        epic_id TEXT NOT NULL,
-        task_id TEXT NOT NULL,
-        PRIMARY KEY(idea_id, task_id),
-        FOREIGN KEY(idea_id, epic_id) REFERENCES ideas(id, epic_id),
-        FOREIGN KEY(task_id, epic_id) REFERENCES tasks(id, epic_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_idea_tasks_task ON idea_tasks(task_id);
-      CREATE TABLE IF NOT EXISTS idea_applied_events (
+      createIdeaTables(db, false);
+      db.exec(`CREATE TABLE IF NOT EXISTS idea_applied_events (
         event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE
       );`);
     },
@@ -739,6 +761,22 @@ const MIGRATIONS: readonly Migration[] = [
     down(db: Database): void {
       db.exec("DROP TRIGGER preserve_plan_ideas;");
     },
+  },
+  {
+    version: 19,
+    name: "0019_archived_idea_links",
+    up(db: Database): void { rebuildIdeaTables(db, true); },
+    rollbackBlockedBy: "SELECT 1 FROM ideas WHERE status = 'archived' AND epic_id IS NOT NULL LIMIT 1",
+    down(db: Database): void { rebuildIdeaTables(db, false); },
+  },
+  {
+    version: 20,
+    name: "0020_board_epic_archive",
+    up(db: Database): void {
+      db.exec("CREATE TABLE IF NOT EXISTS epic_archives (epic_id TEXT PRIMARY KEY NOT NULL REFERENCES epics(id) ON DELETE CASCADE)");
+    },
+    rollbackBlockedBy: "SELECT 1 FROM epic_archives LIMIT 1",
+    down(db: Database): void { db.exec("DROP TABLE epic_archives"); },
   },
 ];
 

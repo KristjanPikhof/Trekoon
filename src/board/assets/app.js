@@ -14,9 +14,11 @@ import { createConversationThread } from "./components/ConversationThread.js";
 import { copyProof } from "./components/ReviewedDetail.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
 import { createWorkspace } from "./components/Workspace.js";
+import { createTaskStatus } from "./components/TaskStatus.js";
 import { createTaskModal } from "./components/TaskModal.js";
 import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
+import { createEpicArchive } from "./components/EpicArchive.js";
 import { createConfirmDialog } from "./components/ConfirmDialog.js";
 import { createEpicSidebar, createEpicsOverview, updateEpicCopyFeedback } from "./components/EpicsOverview.js";
 import { createIdeasList } from "./components/IdeasList.js";
@@ -119,6 +121,7 @@ function createBoardShell(appElement) {
       <div data-slot="idea-modal"></div>
       <div data-slot="task-modal"></div>
       <div data-slot="subtask-modal"></div>
+      <div data-slot="archive-dialog"></div>
       <div data-slot="confirm-dialog"></div>
     </div>
   `;
@@ -143,6 +146,7 @@ function createBoardShell(appElement) {
     tools: slot("tools"),
     taskModal: slot("task-modal"),
     subtaskModal: slot("subtask-modal"),
+    archiveDialog: slot("archive-dialog"),
     confirmDialog: slot("confirm-dialog"),
     shell: appElement.querySelector("#board-shell"),
   };
@@ -251,7 +255,8 @@ export async function bootBoard(appElement) {
     }
 
     function getActiveOverlayElement() {
-      return slots.confirmDialog.querySelector("[data-overlay-root]")
+      return slots.archiveDialog.querySelector("[data-overlay-root]")
+        || slots.confirmDialog.querySelector("[data-overlay-root]")
         || slots.ideaModal.querySelector("[data-overlay-root]")
         || slots.subtaskModal.querySelector("[data-overlay-root]")
         || slots.taskModal.querySelector("[data-overlay-root]")
@@ -422,6 +427,7 @@ export async function bootBoard(appElement) {
       slots.reader.hidden = pane === "tools";
       slots.tools.hidden = pane !== "tools";
 
+      archive.update(screen, pane);
       const showIdea = screen === "ideas" && boardState.ideaModalOpen;
       if (pendingConfirm && (pendingConfirm.ideaId
         ? !showIdea || pendingConfirm.ideaId !== boardState.selectedIdeaId
@@ -519,6 +525,7 @@ export async function bootBoard(appElement) {
       restoreScroll();
       syncOverlayEnvironment();
       follow.paint(destination);
+      status.update();
       if (noticeFocus) {
         const target = noticeFocus() || mutationOpener?.();
         if (target?.isConnected && !target.disabled && !target.closest("[inert]")) target.focus({ preventScroll: true });
@@ -530,7 +537,15 @@ export async function bootBoard(appElement) {
 
     const reader = createReadingWorkspace(slots.reader, api);
     const activity = reader.threadHost.parentElement;
-    const thread = createConversationThread({ api, model }).mount(reader.threadHost);
+    const archive = createEpicArchive({
+      model, api,
+      onChange(open) {
+        if (!open && activeOverlay) returningFrom = "archive";
+        rerender();
+      },
+    }).mount(slots.archiveDialog);
+    const status = createTaskStatus({ model, api });
+    const thread = createConversationThread({ api, model, status }).mount(reader.threadHost);
 
     // Subscribe to /api/snapshot/stream so external CLI writes (picked up by
     // the WAL watcher) and concurrent-tab mutations are reflected in this
@@ -562,6 +577,7 @@ export async function bootBoard(appElement) {
       dismissSearch,
       hasOpenOverlay: () => activeOverlay instanceof HTMLElement,
       closeActiveOverlay: () => {
+        if (slots.archiveDialog.firstElementChild) return archive.cancel();
         if (pendingConfirm) {
           returningFrom = "confirm";
           pendingConfirm = null;
@@ -595,7 +611,11 @@ export async function bootBoard(appElement) {
 
     // Event delegation
     createDelegation(appElement, {
-      thread,
+      thread, status, archive,
+      archiveEpic(button) {
+        setOverlayOpener("archive", button);
+        archive.open(button.dataset.archiveEpic);
+      },
       isMutating: () => model.store.isMutating,
       deleteSubtask: (id, opener) => {
         setOverlayOpener("confirm", opener);

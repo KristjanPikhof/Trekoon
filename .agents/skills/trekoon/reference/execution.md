@@ -24,6 +24,10 @@ Use `trekoon --toon` before the commands below. Set `TREKOON_ROLE_FILE` to the r
 
 Use `pilot brief <epic-id> --task <task> --summary` to inspect a current assignment. When replacing a worker or reviewer, pass the task’s current `revision` as `--ref`. The lead handles sequencing and implementation choices. Ask the user when a decision changes agreed behavior or scope, then record and communicate it.
 
+## Manual board decisions
+
+A user can mark a reviewed task Accepted on the board while checks are pending. Use `pilot brief` for the actual submission and verdict. Keep the same review, delivery and closure steps even if the board shows full progress. Archiving an epic leaves its workflow open until the lead closes it.
+
 ## When something goes wrong
 
 - Read `data.guidance.command` and supply the listed inputs. If unsure or the same error recurs, use `pilot brief <epic-id> --task <task> --view guided`. Compare the current state before changing your approach.

@@ -125,7 +125,7 @@ describe("board navigation and scoped search", () => {
     expect(caption.textContent).toBe("Search activity");
     search.update(next, { screen: "epics", pane: "archive", search: "" }, false);
     expect(input.value).toBe("");
-    expect(caption.textContent).toBe("Search completed epics");
+    expect(caption.textContent).toBe("Search archived epics");
     search.update(next, { screen: "ideas", search: "" }, false);
     expect(caption.textContent).toBe("Search ideas");
     input.value = "pending";

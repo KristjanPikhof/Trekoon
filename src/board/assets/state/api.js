@@ -602,6 +602,20 @@ export function createApi(model, options) {
     });
   }
 
+  // A retry must send the decision the user saw, even after a live update.
+  function patchDecision(path, revision, input, options) {
+    const mutationId = createClientRequestId();
+    const body = JSON.stringify(input);
+    enqueueMutation({
+      ...options, mutationId,
+      request: () => request(path, {
+        method: "PATCH",
+        headers: { "if-match": String(revision), "x-trekoon-idempotency-key": mutationId },
+        body,
+      }),
+    });
+  }
+
   return {
     retryLastFailedMutation() {
       if (!lastFailedMutation) {
@@ -642,6 +656,16 @@ export function createApi(model, options) {
       });
     },
 
+    previewArchive(epicId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/archive`);
+    },
+
+    archiveEpic({ epicId, fingerprint, version }, releaseIdeaIds, { onSuccess, onError }) {
+      patchDecision(`/api/epics/${encodeURIComponent(epicId)}/archive`, version, { fingerprint, releaseIdeaIds }, {
+        onSuccess, onError, successMessage: "Archive updated.",
+      });
+    },
+
     readClosure(epicId) {
       return request(`/api/epics/${encodeURIComponent(epicId)}/closure`);
     },
@@ -674,15 +698,22 @@ export function createApi(model, options) {
       });
     },
 
+    setTaskStatus(taskId, revision, status, onSuccess) {
+      patchDecision(`/api/tasks/${encodeURIComponent(taskId)}/status`, revision, { status }, {
+        onSuccess,
+        onError(error) {
+          if (error.code === "precondition_failed" && error.details?.snapshotDelta) {
+            model.applySnapshotDelta(error.details.snapshotDelta);
+            model.store.notice.message = "This task changed. Check its current status before choosing again.";
+          }
+        },
+      });
+    },
+
     steerPilot(epicId, taskId, revision, instruction) {
-      const requestId = createClientRequestId();
-      enqueueMutation({
+      const path = `/api/epics/${encodeURIComponent(epicId)}/tasks/${encodeURIComponent(taskId)}/steer`;
+      patchDecision(path, revision, { instruction }, {
         successMessage: "Task paused. The lead received your instruction.",
-        request: () => request(`/api/epics/${encodeURIComponent(epicId)}/tasks/${encodeURIComponent(taskId)}/steer`, {
-          method: "PATCH",
-          headers: { "if-match": String(revision), "x-trekoon-idempotency-key": requestId },
-          body: JSON.stringify({ instruction }),
-        }),
         onError(error) {
           model.store.notice.pilotTaskId = taskId;
           if (error.code === "precondition_failed" && error.details?.snapshotDelta) {

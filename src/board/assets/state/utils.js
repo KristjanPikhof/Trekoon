@@ -149,6 +149,7 @@ export function normalizeSnapshot(rawSnapshot, previous) {
       createdAt,
       updatedAt: normalizeTimestamp(task.updatedAt, createdAt),
       version: normalizeVersion(task.version),
+      ...(Number.isSafeInteger(task.revision) && { revision: task.revision }),
       blockedBy: [],
       blocks: [],
       subtasks: [],
@@ -235,12 +236,21 @@ export function normalizeSnapshot(rawSnapshot, previous) {
     }
 
     const epicTasks = tasks.filter((task) => task.epicId === epicId);
+    // Pilot transitions can update only the epic, including rechecks on sibling tasks.
+    for (const task of epicTasks) {
+      const progress = epic.progress?.tasks?.[task.id];
+      if (Number.isSafeInteger(progress?.revision) && progress.revision > (task.revision ?? 0)) {
+        task.revision = progress.revision;
+        task.status = normalizeStatus(progress.taskStatus);
+      }
+    }
     const createdAt = normalizeTimestamp(epic.createdAt, Date.now());
     const normalizedEpic = {
       ...(epic.pilot ? { pilot: epic.pilot } : {}),
       conversationVersion: epic.conversationVersion ?? 0,
       conversationUpdatedAt: epic.conversationUpdatedAt ?? 0,
       ...(epic.progress ? { progress: epic.progress } : {}),
+      archived: epic.archived === true || epic.status === "done",
       id: epicId,
       title: String(epic.title ?? "Untitled epic"),
       description: normalizeText(epic.description),

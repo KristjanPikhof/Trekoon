@@ -6,9 +6,18 @@ import { escapeHtml, renderCheckIcon, renderCopyIcon } from "./helpers.js";
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export function epicStatus({ progress, status, pilot }) {
+function inArchive(epic) {
+  return epic.archived || epic.progress?.phase === "completed";
+}
+
+export function epicStatus({ progress, status, pilot, archived }) {
+  if (archived && progress?.completed < progress?.total) return { phase: "archived", label: "Archived · Unfinished" };
+  if (archived && progress?.phase !== "completed") return { phase: "archived", label: "Archived" };
   if (pilot?.closure || progress?.phase === "completed") return { phase: "closed", label: "Closed" };
   if (progress?.unit === "accepted" && progress.total && progress.completed === progress.total) {
+    if (pilot?.tasks?.some(task => task.manualStatus === "accepted")) {
+      return { phase: "pending", label: "Checks pending" };
+    }
     return { phase: "pending", label: "Awaiting lead closure" };
   }
   if (progress?.phase === "planned") return { phase: "planned", label: "Planned" };
@@ -79,9 +88,9 @@ function grouped(epics) {
   const newest = orderEpicsNewestFirst(epics);
   const closed = epic => epic.pilot?.closure?.at ?? epic.updatedAt;
   return {
-    active: newest.filter(epic => epic.progress?.phase === "current"),
-    planned: newest.filter(epic => epic.progress?.phase === "planned"),
-    archived: newest.filter(epic => epic.progress?.phase === "completed").sort((a,b) => closed(b) - closed(a)),
+    active: newest.filter(epic => !inArchive(epic) && epic.progress?.phase === "current"),
+    planned: newest.filter(epic => !inArchive(epic) && epic.progress?.phase === "planned"),
+    archived: newest.filter(inArchive).sort((a,b) => closed(b) - closed(a)),
   };
 }
 
@@ -135,9 +144,15 @@ export function createEpicSidebar() {
   };
 }
 
-function renderGroup(title, epics, archive = false) {
-  const row = epic => archive ? epicRow(epic)
-    : `<div class="frame-epic-row">${epicRow(epic)}${epicCopyButton(epic)}</div>`;
+function renderGroup(title, epics, plannedLinks, archive = false) {
+  const row = epic => {
+    const archived = inArchive(epic);
+    const label = archived ? "Review ideas" : "Archive";
+    const action = !archived || plannedLinks.has(epic.id)
+      ? `<button type="button" class="board-inline-action" data-archive-epic="${escapeHtml(epic.id)}"
+          aria-label="${archived ? "Review ideas for" : "Archive"} ${escapeHtml(epic.title)}">${frameIcon("archive")}${label}</button>` : "";
+    return `<div class="frame-epic-row">${epicRow(epic)}${archive ? "" : epicCopyButton(epic)}${action}</div>`;
+  };
   return epics.length
     ? `<section><h2>${title}</h2>${epics.map(row).join("")}</section>`
     : "";
@@ -146,12 +161,14 @@ function renderGroup(title, epics, archive = false) {
 function render({ store }) {
   const archive = store.pane === "archive";
   const { active, planned, archived } = grouped(store.snapshot.epics.filter(epic => !store.searchQuery || epic.searchText.includes(store.searchQuery)));
-  const groups = archive ? renderGroup("Completed", archived, true) : [
-    renderGroup("Active epics", active), renderGroup("Planned", planned), renderGroup("Recently completed", archived.slice(0, 4)),
+  const plannedLinks = new Set(store.snapshot.ideas?.filter(idea => idea.status === "planned").map(idea => idea.epicId));
+  const groups = archive ? renderGroup("Archived", archived, plannedLinks, true) : [
+    renderGroup("Active epics", active, plannedLinks), renderGroup("Planned", planned, plannedLinks),
+    renderGroup("Recently archived", archived.slice(0, 4), plannedLinks),
   ].join("");
   return `<section class="frame-directory">
     <button data-${archive ? 'nav="epics"' : 'pane="archive"'}>${frameIcon(archive ? "grid" : "archive")}${archive ? "All epics" : "Search archive"}</button>
-    ${groups || `<p>${store.searchQuery ? "No matching epics." : archive ? "No completed epics yet." : "No epics yet."}</p>`}
+    ${groups || `<p>${store.searchQuery ? "No matching epics." : archive ? "No archived epics yet." : "No epics yet."}</p>`}
   </section>`;
 }
 

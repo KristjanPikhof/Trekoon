@@ -4,10 +4,13 @@ import { withPilotWrite } from "../storage/pilot-guards";
 import { withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
 import { assign, type Work } from "./state";
-import { loadPilot, type Pilot } from "./workflow";
+import { loadPilot, type Pilot, STATUS_TRANSITIONS } from "./workflow";
 
 export function note(p: Pilot, actor: string, action: string, task: string | null, detail: string,
-  link?: { relatedTaskId: string } | { messageId: string }): void {
+  link?: { relatedTaskId: string } | { messageId: string } | { previousStatus: string }): void {
+  if (task && p.state.tasks[task]?.manualStatus && STATUS_TRANSITIONS.has(action)) {
+    delete p.state.tasks[task].manualStatus;
+  }
   p.state.history.push({ actor, action, task, detail, at: Date.now(), ...link });
 }
 

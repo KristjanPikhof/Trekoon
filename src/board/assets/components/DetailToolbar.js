@@ -1,4 +1,5 @@
 import { frameIcon } from "./FrameIcon.js";
+import { statusButton } from "./TaskStatus.js";
 import { taskBadge } from "./Inspector.js";
 
 export function detailToolbar(kind) {
@@ -19,7 +20,7 @@ export function detailToolbar(kind) {
   </nav>`;
 }
 
-export function updateDetailToolbar(host, kind, navigation, { group, title, state, label }) {
+export function updateDetailToolbar(host, kind, navigation, { group, title, state, label, task }) {
   const key = kind === "idea" ? "openIdea" : "taskId";
   for (const direction of ["previous", "next"]) {
     const arrow = host.querySelector(`#${kind}-${direction}`);
@@ -30,9 +31,14 @@ export function updateDetailToolbar(host, kind, navigation, { group, title, stat
   const parent = host.querySelector(".task-trail strong");
   const heading = host.querySelector(".task-trail .detail-title");
   if (parent.textContent !== group) parent.textContent = group;
-  if (heading.textContent !== title) heading.textContent = title;
+  const renamed = heading.textContent !== title;
+  if (renamed) heading.textContent = title;
   const status = host.querySelector(".task-navigation [role=status]");
-  if (status.firstElementChild?.dataset.state !== state) status.innerHTML = taskBadge(state, label);
+  const control = status.firstElementChild;
+  const badge = task ? control?.firstElementChild : control;
+  if ((task && renamed) || badge?.dataset.state !== state || control?.dataset.taskStatus !== task?.id) {
+    status.innerHTML = task ? statusButton(task, state, "toolbar") : taskBadge(state, label);
+  }
 }
 
 export function showDetailPane(host, kind, name) {

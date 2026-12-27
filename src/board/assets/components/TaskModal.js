@@ -102,7 +102,7 @@ export function createTaskModal() {
     const neighbors = taskNavigation(task, next.visibleTasks);
     const active = document.activeElement;
     const restore = !changed && container.contains(active) && rememberControl(active);
-    updateDetailToolbar(container, "task", neighbors, { group: epic.title, title: task.title, state });
+    updateDetailToolbar(container, "task", neighbors, { group: epic.title, title: task.title, state, task });
 
     const draft = drafts.get(task.id);
     const result = reviews.read(next.api, epic.id, review);

@@ -6,12 +6,13 @@ import type { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 
 import {
-  archiveIdea, createIdea, getIdea, linkIdeasToEpic, listIdeas, postIdeaComment, readIdeaThread, updateIdea,
+  applyIdeaArchive, archiveIdea, createIdea, getIdea, linkIdeasToEpic, listIdeas, postIdeaComment, readIdeaThread, updateIdea,
   type IdeaEvent, type IdeaPlanLink,
 } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
 import { pruneEvents } from "../../src/storage/events-retention";
+import { migrateDatabase, rollbackDatabase } from "../../src/storage/migrations";
 import { withTransactionEventContext } from "../../src/sync/event-writes";
 import { resolveGitContext } from "../../src/sync/git-context";
 import { ideaComment, openIdea } from "../fixtures/ideas";
@@ -242,4 +243,71 @@ test("a late failure and an overlapping second claim leave no partial graph, lin
   expect(counts()).toEqual({ epics: 1, tasks: 2, links: 1, events: 6, applied: 3 });
   expect(getIdea(db, a.id).epicId).toBe(winner);
   expect(getIdea(db, b.id)).toEqual(b);
+});
+
+test("upgrading populated ideas preserves every thread and permits linked archives only within their epic", () => {
+  const { cwd, db, graph, transaction, mutations } = fixture();
+  rollbackDatabase(db, 18);
+  const a = graph();
+  const b = graph();
+  const idea = createIdea(db, cwd, { title: "First", requestId: "first" });
+  const comment = postIdeaComment(db, cwd, { ideaId: idea.id, requestId: "a", text: "Discussion" }, "Sam");
+  const other = createIdea(db, cwd, { title: "Other" });
+  const open = createIdea(db, cwd, { title: "Open" });
+  const archived = archiveIdea(db, cwd, createIdea(db, cwd, { title: "Archived" }).id);
+  transaction(() => {
+    linkIdeasToEpic(db, cwd, a.epicId, [{ ideaId: idea.id, revision: 2, taskIds: [a.first] }]);
+    linkIdeasToEpic(db, cwd, b.epicId, [{ ideaId: other.id, revision: 1, taskIds: [b.first] }]);
+  });
+  const before = listIdeas(db);
+  const rows = () => ["ideas", "idea_tasks", "idea_comments", "idea_applied_events", "events"]
+    .map(table => db.query(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const original = rows();
+  expect(() => db.query("UPDATE ideas SET status='archived' WHERE id=?").run(idea.id)).toThrow("CHECK");
+  migrateDatabase(db);
+  expect(rows()).toEqual(original);
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  mutations.updateEpic(a.epicId, { status: "in_progress" });
+  mutations.updateTask(a.first, { status: "in_progress" });
+  mutations.updateTask(a.first, { status: "done" });
+  db.exec("CREATE TRIGGER reject_archive BEFORE INSERT ON idea_applied_events BEGIN SELECT RAISE(ABORT, 'event failure'); END");
+  const complete = () => mutations.updateEpic(a.epicId, { status: "done" });
+  expect(complete).toThrow("event failure");
+  expect(rows().slice(0, 4)).toEqual(original.slice(0, 4));
+  expect(db.query("SELECT status FROM epics WHERE id=?").get(a.epicId)).toEqual({ status: "in_progress" });
+  db.exec("DROP TRIGGER reject_archive");
+  complete();
+  complete();
+  const result = getIdea(db, idea.id);
+  expect(result).toMatchObject({ status: "archived", revision: 4, epicId: a.epicId, taskIds: [a.first] });
+  expect(readIdeaThread(db, idea.id)).toEqual({ ...result, comments: [comment] });
+  expect(events(db, idea.id).filter(e => e.operation === "idea.archived")).toEqual([{ operation: "idea.archived", fields: result }]);
+  expect(listIdeas(db)).toEqual(before.map(row => row.id === idea.id ? result : row));
+  expect(getIdea(db, open.id)).toEqual(open);
+  expect(getIdea(db, archived.id)).toEqual(archived);
+  expect(() => db.query("INSERT INTO idea_tasks VALUES (?, ?, ?)").run(idea.id, a.epicId, b.first)).toThrow("FOREIGN KEY");
+  expect(() => rollbackDatabase(db, 18)).toThrow("0019_archived_idea_links");
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+});
+
+test("explicit archive on an already completed epic keeps overlapping unfinished ideas planned", () => {
+  const { db, cwd, mutations, graph, transaction } = fixture();
+  const { epicId, first, second } = graph();
+  mutations.updateTask(first, { status: "in_progress" });
+  mutations.updateTask(first, { status: "done" });
+  mutations.updateEpic(epicId, { status: "in_progress" });
+  mutations.updateEpic(epicId, { status: "done" });
+  // Reproduce a legacy completed epic that still has planned ideas.
+  const a = createIdea(db, cwd, { title: "Complete" });
+  const b = createIdea(db, cwd, { title: "Incomplete" });
+  const [, planned] = transaction(() => linkIdeasToEpic(db, cwd, epicId, [
+    { ideaId: a.id, revision: 1, taskIds: [first] },
+    { ideaId: b.id, revision: 1, taskIds: [first, second] },
+  ]));
+  const save = () => transaction(() => applyIdeaArchive(db, cwd, mutations.assessEpicArchive(epicId)));
+  expect(save()).toMatchObject([{ id: a.id, status: "archived", revision: 3, taskIds: [first], epicId }]);
+  expect(save()).toEqual([]);
+  expect(events(db, a.id).filter(event => event.operation === "idea.archived")).toHaveLength(1);
+  expect(getIdea(db, b.id)).toEqual(planned!);
+  expect(() => mutations.deleteTask(first)).toThrow("archived idea");
 });

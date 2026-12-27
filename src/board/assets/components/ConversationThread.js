@@ -2,6 +2,7 @@ import { rememberParagraph } from "../runtime/reading.js";
 import { BOARD_SESSION_HELP } from "../state/api.js";
 import { restoreSelection } from "./Component.js";
 import { activityQuery, renderConversationFeed } from "./ConversationFeed.js";
+import { statusCommand } from "./TaskStatus.js";
 
 const EPIC_LEAD = { kind: "lead", name: "lead" };
 
@@ -90,7 +91,7 @@ export function watchDraftSize(editor, feed, newestLast = () => true) {
   return { fit, disconnect: () => observer.disconnect() };
 }
 
-export function createConversationThread({ api, model }) {
+export function createConversationThread({ api, model, status }) {
   let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
   let scope = null;
   let scopeKey = "";
@@ -110,27 +111,33 @@ export function createConversationThread({ api, model }) {
   }
 
   function paintComposer() {
-    if (!scope) return;
+    if (!scope) return null;
     const draft = drafts.get(scopeKey);
-    const question = draft.mode === "question";
+    const closed = scope.epic.progress?.phase === "completed";
+    const question = !closed && draft.mode === "question";
+    const statusQuery = scope.task && !question ? statusCommand(draft.text) : null;
     const recipient = question ? draft.attempt?.post.expectedRecipient || address() : null;
     const person = recipient?.kind === "lead" ? "the epic lead" : recipient?.name;
     const destination = scope.task ? `task “${scope.task.title}”` : `epic “${scope.epic.title}”`;
     for (const button of form.querySelectorAll("[data-conversation-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.conversationMode === draft.mode));
     }
-    editor.placeholder = question ? `Ask ${person} a question…` : "Write a comment…";
-    editor.setAttribute("aria-label", question ? `Question for ${person} on ${destination}` : `Comment on ${destination}`);
+    editor.placeholder = closed ? "Type /status to change task status" : question ? `Ask ${person} a question…` : "Write a comment…";
+    editor.setAttribute("aria-label", closed ? `Change status of ${destination}`
+      : question ? `Question for ${person} on ${destination}` : `Comment on ${destination}`);
     const unassigned = question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner;
-    route.textContent = question
+    route.textContent = closed ? "Comments closed. Type /status to change task status." : question
       ? `${unassigned ? "No task owner · " : ""}To ${person} at their next check-in · ${destination}`
       : `Comment on ${destination}`;
     route.title = route.textContent;
     send.textContent = composerSubmitLabel(draft, person);
-    send.disabled = draft.sending || !draft.text.trim();
+    form.querySelector(".thread-mode").hidden = closed;
+    send.hidden = closed;
+    send.disabled = closed || draft.sending || !draft.text.trim() || statusQuery !== null;
     feedback.textContent = draft.feedback;
-    form.hidden = scope.epic.progress?.phase === "completed";
+    form.hidden = closed && !scope.task;
     draftSize?.fit();
+    return statusQuery;
   }
 
   function paintFeed() {
@@ -220,14 +227,24 @@ export function createConversationThread({ api, model }) {
       if (draft.attempt && (draft.attempt.post.text !== text.trim() || draft.attempt.post.kind !== mode)) draft.attempt = null;
       draft.feedback = "";
     }
-    saveDraft(scopeKey, draft);
-    paintComposer();
+    const key = scopeKey;
+    saveDraft(key, draft);
+    const statusQuery = paintComposer();
+    status.command(editor, scope.task, statusQuery, () => {
+      if (draft.text !== text || draft.mode !== mode) return;
+      draft.text = "";
+      saveDraft(key, draft);
+      if (scopeKey === key) {
+        editor.value = "";
+        paintComposer();
+      }
+    });
   }
 
   function submit() {
     const key = scopeKey;
     const draft = drafts.get(key);
-    if (!scope || !draft || form.hidden || draft.sending || !draft.text.trim()) return;
+    if (!scope || !draft || send.disabled) return;
     const epicId = scope.epic.id;
     const attempt = draft.attempt || {
       id: crypto.randomUUID(),

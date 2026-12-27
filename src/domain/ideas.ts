@@ -41,7 +41,7 @@ export interface IdeaPlanLink {
   readonly taskIds: readonly string[];
 }
 
-type IdeaChange = "idea.created" | "idea.updated" | "idea.archived" | "idea.planned";
+type IdeaChange = "idea.created" | "idea.updated" | "idea.archived" | "idea.planned" | "idea.released";
 
 export type IdeaEvent =
   | { operation: IdeaChange; fields: IdeaRecord }
@@ -105,7 +105,7 @@ function openIdea(db: Database, ideaId: string, expectedRevision?: number): Idea
   if (idea.status !== "open") {
     throw new DomainError({
       code: "invalid_state",
-      message: idea.epicId ? `Idea already planned in epic ${idea.epicId}.` : "Idea is archived.",
+      message: idea.status === "planned" ? `Idea already planned in epic ${idea.epicId}.` : "Idea is archived.",
       details: { ideaId, status: idea.status, epicId: idea.epicId, taskIds: idea.taskIds },
     });
   }
@@ -187,13 +187,63 @@ export function updateIdea(db: Database, cwd: string, ideaId: string, patch: {
   });
 }
 
+function archive(db: Database, cwd: string, idea: IdeaRecord): IdeaRecord {
+  db.query("UPDATE ideas SET status = 'archived', updated_at = ?, revision = revision + 1 WHERE id = ?")
+    .run(changeTime(db, idea), idea.id);
+  return recordChange(db, cwd, idea.id, "idea.archived");
+}
+
 export function archiveIdea(db: Database, cwd: string, ideaId: string, expectedRevision?: number): IdeaRecord {
-  return write(db, cwd, () => {
-    const current = openIdea(db, ideaId, expectedRevision);
-    db.query("UPDATE ideas SET status = 'archived', updated_at = ?, revision = revision + 1 WHERE id = ?")
-      .run(changeTime(db, current), ideaId);
-    return recordChange(db, cwd, ideaId, "idea.archived");
-  });
+  return write(db, cwd, () => archive(db, cwd, openIdea(db, ideaId, expectedRevision)));
+}
+
+export interface ArchiveTask {
+  id: string;
+  title: string;
+  status: string;
+  revision: number;
+}
+
+export interface EpicArchiveAssessment {
+  tasks: ArchiveTask[];
+  finishedIdeas: IdeaRecord[];
+  unfinishedIdeas: (IdeaRecord & { unfinishedTaskIds: string[] })[];
+  unlinkedTasks: ArchiveTask[];
+}
+
+export function assessIdeaCoverage(ideas: readonly IdeaRecord[], tasks: ArchiveTask[]): EpicArchiveAssessment {
+  const linked = new Set(ideas.flatMap(idea => idea.taskIds));
+  const finished = new Set(tasks.filter(task => task.status === "done" || task.status === "accepted").map(task => task.id));
+  const finishedIdeas: IdeaRecord[] = [];
+  const unfinishedIdeas: EpicArchiveAssessment["unfinishedIdeas"] = [];
+  for (const idea of ideas) {
+    if (idea.status !== "planned") continue;
+    const unfinishedTaskIds = idea.taskIds.filter(id => !finished.has(id));
+    if (idea.taskIds.length && !unfinishedTaskIds.length) finishedIdeas.push(idea);
+    else unfinishedIdeas.push({ ...idea, unfinishedTaskIds });
+  }
+  return { tasks, finishedIdeas, unfinishedIdeas, unlinkedTasks: tasks.filter(task => !linked.has(task.id) && !finished.has(task.id)) };
+}
+
+/** Assess again inside the epic write transaction, never use a client's preview. */
+export function applyIdeaArchive(db: Database, cwd: string, assessment: EpicArchiveAssessment,
+  releaseIdeaIds: readonly string[] = []): IdeaRecord[] {
+  if (!db.inTransaction) {
+    throw new DomainError({ code: "invalid_state", message: "Archive ideas inside the epic transaction." });
+  }
+  const selected = new Set(releaseIdeaIds);
+  const releases = assessment.unfinishedIdeas.filter(idea => selected.has(idea.id));
+  if (releases.length !== releaseIdeaIds.length) invalid("Select only distinct unfinished ideas from this epic.");
+
+  const changed = assessment.finishedIdeas.map(idea => archive(db, cwd, idea));
+  // Remove current coverage only. Original pilot sources stay in the reviewed plan.
+  for (const idea of releases) {
+    db.query("DELETE FROM idea_tasks WHERE idea_id = ?").run(idea.id);
+    db.query("UPDATE ideas SET status='open', epic_id=NULL, updated_at=?, revision=revision+1 WHERE id=?")
+      .run(changeTime(db, idea), idea.id);
+    changed.push(recordChange(db, cwd, idea.id, "idea.released"));
+  }
+  return changed;
 }
 
 /** The caller supplies the authenticated author separately from the request body. */

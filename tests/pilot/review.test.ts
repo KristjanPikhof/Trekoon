@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createIdea, getIdea, linkIdeasToEpic } from "../../src/domain/ideas";
+import { MutationService } from "../../src/domain/mutation-service";
 import { readRole } from "../../src/pilot/role";
 import { readPilotOverview } from "../../src/pilot/workflow";
+import { writeTransaction } from "../../src/storage/database";
 import fixture from "../fixtures/pilot/session-renewal.json";
 import { approval, openFixture } from "./fixture";
 
@@ -210,6 +213,9 @@ test("closing twice compares the external receipt that was verified, including i
   const f = openFixture({ ...fixture, tasks: [fixture.tasks[2]], deps: [],
     pilot: { ...fixture.pilot, tasks: { docs: fixture.pilot.tasks.docs }, questions: [], deliverables: [] } });
   try {
+    const idea = createIdea(f.db, f.cwd, { title: "Guide" });
+    const taskIds = [f.graph.pilot!.tasks.docs!.id];
+    writeTransaction(f.db, () => linkIdeasToEpic(f.db, f.cwd, f.id, [{ ideaId: idea.id, revision: 1, taskIds }]));
     const worker = f.worker("docs");
     f.call(worker, "claim");
     const result = f.call(worker, "submit", { input: { criteriaRevision: 1, artifact: "guide-v1",
@@ -221,8 +227,21 @@ test("closing twice compares the external receipt that was verified, including i
       version, revision: "integrated-v1", observed: "Both paths", proof: { journey: url },
       external: { [url]: { revision, accessProof: " Read both traces. " } },
     } });
+    expect(getIdea(f.db, idea.id).status).toBe("planned");
     const first = close(" run-1 ");
     expect(close(" run-1 ")).toEqual(first);
+    expect(getIdea(f.db, idea.id)).toMatchObject({ status: "archived", revision: 3, epicId: f.id, taskIds });
+    expect(f.db.query("SELECT id FROM events WHERE entity_id=? AND operation='idea.archived'").all(idea.id)).toHaveLength(1);
     expect(() => close(" run-2 ")).toThrow("Already closed");
+
+    // Older versions left the source idea planned even after the lead closed the epic.
+    const legacy = createIdea(f.db, f.cwd, { title: "Original request" });
+    writeTransaction(f.db, () => linkIdeasToEpic(f.db, f.cwd, f.id, [{ ideaId: legacy.id, revision: 1, taskIds }]));
+    const writer = new MutationService(f.db, f.cwd);
+    const preview = writer.previewEpicArchive(f.id);
+    expect(preview.finishedIdeas.map(row => row.id)).toEqual([legacy.id]);
+    writer.archiveEpic(f.id, preview.version, preview.fingerprint, [], "archive");
+    expect(getIdea(f.db, legacy.id)).toMatchObject({ status: "archived", revision: 3, epicId: f.id, taskIds });
+    expect(close(" run-1 ")).toEqual(first);
   } finally { f.close(); }
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DomainError } from "../domain/types";
+import { DomainError, type ValidStatus } from "../domain/types";
 import { fingerprint, type PilotRole } from "./role";
 import type { Criterion, Submission, Verdict } from "./submission";
 
@@ -9,7 +9,20 @@ export interface Assignment {
   hash: string;
 }
 
+// Reviewed choices and their ordinary board count buckets. The workflow retains its own state.
+export const MANUAL_TASK_STATUSES: ReadonlyMap<string, ValidStatus> = new Map([
+  ["ready", "todo"],
+  ["in_progress", "in_progress"],
+  ["blocked", "blocked"],
+  ["review", "in_progress"],
+  ["returned", "in_progress"],
+  ["accepted", "done"],
+  ["reopened", "in_progress"],
+]);
+
 export interface Work {
+  /** A board decision never satisfies the lead's review requirements. */
+  manualStatus?: string;
   state: "ready" | "assigned" | "active" | "review" | "returned" | "accepted";
   revision: number;
   criteriaRevision: number;
@@ -56,7 +69,7 @@ export interface Workflow {
   planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
   tasks: Record<string, Work>;
   messages: Message[];
-  history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string }[];
+  history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string; previousStatus?: string }[];
   answers: Record<string, string>;
   featureProof: Record<string, string> | null;
   closure?: {

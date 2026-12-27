@@ -9,7 +9,7 @@ import { orientation } from "./guidance";
 import { notifyAssignment } from "./messages";
 import { note, resetForRevision } from "./record";
 import type { PilotRole } from "./role";
-import { type Work, currentSubmission, requireAssignee, requireLead } from "./state";
+import { MANUAL_TASK_STATUSES, type Work, currentSubmission, requireAssignee, requireLead } from "./state";
 import {
   checkCommits,
   checkCoverage,
@@ -87,6 +87,35 @@ function flagConsumers(p: Pilot, source: string, actor: string, visited = new Se
     }
   }
 }
+function reopenWork(p: Pilot, key: string, actor: string, mutations: MutationService): void {
+  const { spec, work } = taskFor(p, key);
+  if (work.state === "accepted") {
+    if (p.row.status === "done") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
+    flagConsumers(p, key, actor);
+  }
+  const last = currentSubmission(work);
+  if (last) work.superseded = last.id;
+  resetForRevision(mutations, spec.id, work, p.row.lead_name ?? actor);
+  p.state.featureProof = null;
+  delete p.state.closure;
+}
+
+/** Keep the lead's actual decision and evidence independent of the status shown on the board. */
+export function setManualPilotStatus(p: Pilot, mutations: MutationService, id: string, actor: string,
+  previousStatus: string, status: string): void {
+  if (!MANUAL_TASK_STATUSES.has(status)) {
+    throw new DomainError({ code: "invalid_input", message: "Choose a valid reviewed task status." });
+  }
+  const { key, work } = taskFor(p, id);
+  if (work.state === "accepted" && status !== "accepted") {
+    reopenWork(p, key, actor, mutations);
+  } else {
+    work.revision++;
+  }
+  work.manualStatus = status;
+  note(p, actor, "manual status", id, status, { previousStatus });
+}
+
 export function reviewAction(
   p: Pilot,
   who: PilotRole,
@@ -158,18 +187,11 @@ export function reviewAction(
   if (action === "reopen" || action === "criteria") {
     requireLead(who);
     const reason = requiredText(args.text, "the reason for this change");
+    reopenWork(p, key, who.name, mutations);
     if (action === "criteria") {
       work.criteria = revisedCriteria(args.input);
       work.criteriaRevision++;
     }
-    if (work.state === "accepted") {
-      if (p.row.status === "done") mutations.updateEpic(p.row.epic_id, { status: "in_progress" });
-      flagConsumers(p, key, who.name);
-    }
-    if (last) work.superseded = last.id;
-    resetForRevision(mutations, spec.id, work, who.name);
-    p.state.featureProof = null;
-    delete p.state.closure;
     notifyAssignment(p, who.name, spec.id, action, reason);
     note(p, who.name, action, spec.id, reason);
     return { task: spec.id, state: work.state, criteriaRevision: work.criteriaRevision, next: "resume" };

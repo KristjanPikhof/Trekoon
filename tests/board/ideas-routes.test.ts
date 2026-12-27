@@ -5,6 +5,7 @@ import { createBoardApiHandler } from "../../src/board/routes";
 import { buildBoardSnapshot, buildBoardSnapshotDelta, ideaSummary } from "../../src/board/snapshot";
 import { startWalWatcher } from "../../src/board/wal-watcher";
 import { archiveIdea, createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea } from "../../src/domain/ideas";
+import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { openTrekoonDatabase } from "../../src/storage/database";
 import { openIdeasFixture } from "./ideas-fixture";
@@ -279,4 +280,23 @@ test("a peer comment committed during WAL cursor recovery is still seen on the n
   watcher.reconcile();
   watcher.reconcile();
   expect(f.events.map(event => event.snapshotDelta.ideas)).toEqual([[ideaSummary(getIdea(f.peer, f.filters.id))]]);
+});
+
+test("a completed epic sends the linked archive in the response and live update, including cascades", async () => {
+  for (const cascade of [false, true]) {
+    const f = board();
+    const planned = f.plan();
+    const service = new MutationService(f.db, f.cwd);
+    const epic = service.updateEpicStatusCascadeWithIfMatch(planned.epicId!, 1, "in_progress");
+    if (!cascade) for (const id of planned.taskIds) service.updateTask(id, { status: "done" });
+    const path = `epics/${epic.rootId}${cascade ? "/cascade" : ""}`;
+    const response = await f.write(path, "PATCH", { status: "done" }, "2");
+    expect(response.status).toBe(200);
+    const archived = getIdea(f.peer, planned.id);
+    expect(archived).toMatchObject({ status: "archived", revision: planned.revision + 1, epicId: planned.epicId, taskIds: planned.taskIds });
+    expect((await response.json()).data.snapshotDelta.ideas).toEqual([ideaSummary(archived)]);
+    expect(f.events.map(event => event.snapshotDelta.ideas)).toEqual([[ideaSummary(archived)]]);
+    expect(buildBoardSnapshot(new TrackerDomain(f.peer)).ideas).toContainEqual(ideaSummary(archived));
+    expect((await (await f.get(`ideas/${planned.id}`)).json()).data.idea).toEqual({ ...archived, comments: [f.comment] });
+  }
 });

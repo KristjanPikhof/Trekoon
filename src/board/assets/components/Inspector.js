@@ -1,4 +1,5 @@
 import { STATUS, taskPosition } from "../state/task-groups.js";
+import { statusButton } from "./TaskStatus.js";
 import { frameIcon } from "./FrameIcon.js";
 import {
   BRIEF_HEADING,
@@ -168,18 +169,6 @@ function renderSubtaskSection(task, isMutating) {
   `;
 }
 
-function renderTaskStatusCorrection(task, isMutating) {
-  return `
-    <form class="board-status-correction grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]" data-form-id="task-status:${escapeHtml(task.id)}" data-task-form="${escapeHtml(task.id)}">
-      <label class="grid gap-2">
-        <span class="${sectionLabelClasses()}">Status correction</span>
-        ${renderStatusSelect("status", task.status, isMutating)}
-      </label>
-      <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Update status</button>
-    </form>
-  `;
-}
-
 function renderIdReference(task) {
   return `
     <details class="board-detail-nested mt-4 border-[var(--board-border)]">
@@ -239,7 +228,7 @@ function introduction(task, epic, state, position, review) {
   return `<div class="task-index">${frameIcon("task")} ${escapeHtml(position)}</div>
     <h2 id="board-task-modal-title" tabindex="-1">${escapeHtml(task.title)}</h2>
     <dl class="task-meta">
-      ${detailRow("status", "Status", taskBadge(state))}
+      ${detailRow("status", "Status", statusButton(task, state, "details"))}
       ${detailRow("person", "Assignee", owner ? escapeHtml(owner) : "Unassigned")}
       ${detailRow("clock", "Updated", timestamp(progress?.updatedAt || task.updatedAt))}
       ${review?.review?.reviewer ? detailRow("person", "Reviewer", escapeHtml(review.review.reviewer)) : ""}
@@ -260,7 +249,6 @@ export function renderTaskSurface(props, position = "Task") {
           ${waiting.length || holds.length ? `<section class="task-detail-wait"><h4>Waiting on</h4><ul>${[...waiting.map(id => lookupNode(snapshot, id)?.title ?? id), ...holds].map(reason => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></section>` : ""}
           ${renderDependencySection(task, snapshot, isMutating)}
           ${renderSubtaskSection(task, isMutating)}
-          <details class="board-detail-card p-4"><summary>Change status</summary>${renderTaskStatusCorrection(task, isMutating)}</details>
           <details class="board-detail-edit ${secondaryPanelClasses("board-detail-card p-4")}">
             <summary class="cursor-pointer list-none text-sm font-semibold text-[var(--board-text)]">
               <span>Edit task</span>
@@ -273,10 +261,6 @@ export function renderTaskSurface(props, position = "Task") {
               <label class="grid gap-2">
                 <span class="${sectionLabelClasses()}">Description</span>
                 <textarea class="${fieldClasses()} min-h-[180px]" name="description" data-control-id="task-description" rows="7" placeholder="Task description\u2026" ${isMutating ? "disabled" : ""}>${escapeHtml(task.description)}</textarea>
-              </label>
-              <label class="grid gap-2">
-                <span class="${sectionLabelClasses()}">Status</span>
-                ${renderStatusSelect("status", task.status, isMutating)}
               </label>
               <div class="flex flex-wrap justify-end gap-3">
                 <button type="submit" class="${buttonClasses({ kind: "primary" })}" ${isMutating ? "disabled" : ""}>Save task</button>
