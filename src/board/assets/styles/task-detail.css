@@ -153,7 +153,7 @@
   .task-modal-toolbar {padding-inline: 6px; gap: 3px}
   .task-trail {margin-inline: 2px; padding: 0; border: none}
   .task-trail :is(strong, .frame-icon, span:not(.detail-title)) {display: none}
-  .task-tabs {display: flex; gap: 22px; border-bottom: 1px solid var(--line); padding-inline: 20px}
+  .task-tabs {display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-inline: 12px}
   .task-split {grid-template-columns: 100%}
   .task-split[data-pane="activity"] .task-story, .task-split[data-pane="detail"] .task-conversation {display: none}
   .task-content {padding: 20px 20px 38px}
