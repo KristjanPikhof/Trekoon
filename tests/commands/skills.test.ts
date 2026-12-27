@@ -48,11 +48,6 @@ function runWithTestHome(cwd: string, args: string[], testHome = createWorkspace
   return JSON.parse(result.stdout.toString()) as ToonEnvelope;
 }
 
-/** Resolve the bundled skill dir the same way the production code does. */
-function bundledSkillDir(): string {
-  return resolve(dirname(new URL(import.meta.url).pathname), "../../.agents/skills/trekoon");
-}
-
 afterEach((): void => {
   while (tempDirs.length > 0) {
     const next = tempDirs.pop();
@@ -64,6 +59,20 @@ afterEach((): void => {
 
 const shared = ".agents/skills/trekoon";
 const source = resolve(import.meta.dir, "../../src/index.ts");
+function bundledSkillDir(): string {
+  return resolve(import.meta.dir, "../..", shared);
+}
+
+async function buildTestCli(pkg: string) {
+  const outdir = join(pkg, "dist");
+  const bundle = join(pkg, shared);
+  const build = await Bun.build({ entrypoints: [source], outdir, target: "bun" });
+  expect(build.success).toBeTrue();
+  cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
+  cpSync(bundledSkillDir(), bundle, { recursive: true });
+  return { bundle, cli: [join(outdir, "index.js"), "--json", "skills"] };
+}
+
 function workspace() {
   const home = realpathSync(createWorkspace());
   const cwd = realpathSync(createWorkspace());
@@ -806,13 +815,7 @@ describe("safe skill installation and updates", () => {
 
   test("a guide-only release refreshes the managed tree on install and update, ignoring .DS_Store", async () => {
     const { run, local, cwd, home } = workspace();
-    const pkg = realpathSync(createWorkspace());
-    const outdir = join(pkg, "dist");
-    expect((await Bun.build({ entrypoints: [source], outdir, target: "bun" })).success).toBeTrue();
-    cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
-    const bundle = join(pkg, shared);
-    cpSync(bundledSkillDir(), bundle, { recursive: true });
-    const cli = [join(outdir, "index.js"), "--json", "skills"];
+    const { cli, bundle } = await buildTestCli(realpathSync(createWorkspace()));
     run([...cli, "install"]);
     const header = readFileSync(join(local, "SKILL.md"), "utf8");
     const before = skillDigest(home);
@@ -993,16 +996,11 @@ describe("skills status", () => {
 
   test("a project CLI recognizes a matching global package and never redirects its links", async () => {
     const { home, cwd, run, global } = workspace();
-    const pkg = join(cwd, "node_modules/trekoon");
-    const outdir = join(pkg, "dist");
-    expect((await Bun.build({ entrypoints: [source], outdir, target: "bun" })).success).toBeTrue();
-    cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
-    cpSync(bundledSkillDir(), join(pkg, shared), { recursive: true });
+    const { cli: project } = await buildTestCli(join(cwd, "node_modules/trekoon"));
     const target = join(home, "node_modules/trekoon", shared);
     cpSync(bundledSkillDir(), target, { recursive: true });
     link(global, target);
     receipt(home, null, [global]);
-    const project = [join(outdir, "index.js"), "--json", "skills"];
     run([...project, "install"]);
     const before = skillDigest(home);
     expect(JSON.parse(run([...project, "status"])).data.entries[0]).toMatchObject({
@@ -1014,14 +1012,10 @@ describe("skills status", () => {
 
   test("freshly built dist and src load the same bundled skill and package version", async () => {
     const { home, global, run } = workspace();
-    const outdir = join(home, "package/dist");
-    expect((await Bun.build({ entrypoints: [source], outdir, target: "bun" })).success).toBeTrue();
-    cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
+    const { bundle, cli } = await buildTestCli(join(home, "package"));
     writeFileSync(join(home, "package.json"), '{"version":"0.0.1"}');
-    const bundle = join(home, "package", shared);
-    cpSync(bundledSkillDir(), bundle, { recursive: true });
     link(global, bundle);
-    const data = JSON.parse(run([join(outdir, "index.js"), "--json", "skills", "status"])).data;
+    const data = JSON.parse(run([...cli, "status"])).data;
     expect(data.cliVersion).toBe(CLI_VERSION);
     expect(data.sourceDir).toBe(bundle);
     expect(data.entries[0]).toMatchObject({
@@ -1029,7 +1023,7 @@ describe("skills status", () => {
       cliMajor: String(major), compatibility: "current", older: null, fixes: [],
     });
     rmSync(join(bundle, "SKILL.md"));
-    const error = JSON.parse(run([join(outdir, "index.js"), "--json", "skills", "status"], home, 1));
+    const error = JSON.parse(run([...cli, "status"], home, 1));
     expect(error.error.code).toBe("missing_asset");
   });
 
