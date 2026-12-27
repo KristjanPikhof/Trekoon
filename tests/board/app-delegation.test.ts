@@ -66,9 +66,9 @@ describe("board app delegated action wiring", () => {
       await copyEpicId.mock.results.at(-1)?.value;
       expect(writes.slice(count)).toEqual([id]);
       expect(model.getBoardState()).toBe(state);
-      expect(model.store.copyFeedback).toEqual(reject ? null : { epicId: id });
-      if (reject) expect(model.store.notice).toMatchObject({ type: "error", title: "Copy failed" });
-      else expect(model.store.notice).toBeNull();
+      if (reject) expect(model.store.copyFeedback.error).toMatchObject({ type: "error", title: "Copy failed" });
+      else expect(model.store.copyFeedback).toEqual({ epicId: id });
+      expect(model.store.notice).toBeNull();
     };
     model.syncState({ screen: "epics", selectedEpicId: second, search: "ship" });
     await copy(first);
@@ -85,6 +85,28 @@ describe("board app delegated action wiring", () => {
     }
   });
 
+  test("a delayed clipboard denial cannot erase newer feedback or a pending Retry", async () => {
+    const model = createStore({ epics: [] });
+    const actions = createBoardActions({ model, rerender() {} });
+    const retry = { type: "error", message: "Failed to save", retryLabel: "Retry", retryMutationId: "save" };
+    model.store.notice = retry;
+    const first = Promise.withResolvers<void>();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: (id: string) => id === "first" ? first.promise : Promise.resolve(),
+    } });
+    const pending = actions.copyEpicId("first");
+    await actions.copyEpicId("second");
+    first.reject(new Error("Denied"));
+    await pending;
+    expect(model.store.copyFeedback).toEqual({ epicId: "second" });
+    await actions.copyEpicId("first");
+    expect(model.store.copyFeedback.error.title).toBe("Copy failed");
+    expect(model.store.notice).toBe(retry);
+    actions.dismissNotice();
+    expect(model.store.copyFeedback).toBeNull();
+    expect(model.store.notice).toBe(retry);
+  });
+
   test("clipboard fallback removes its temporary field and restores focus even when copying throws", async () => {
     const focus = mock();
     const remove = mock();
@@ -98,8 +120,8 @@ describe("board app delegated action wiring", () => {
     await createBoardActions({ model, rerender() {} }).copyEpicId("first");
     expect(remove).toHaveBeenCalledTimes(1);
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-    expect(model.store.copyFeedback).toBeNull();
-    expect(model.store.notice?.type).toBe("error");
+    expect(model.store.copyFeedback.epicId).toBeUndefined();
+    expect(model.store.copyFeedback.error.type).toBe("error");
   });
 
   test("Ideas routes row activation and selection independently, including while another write is queued", () => {

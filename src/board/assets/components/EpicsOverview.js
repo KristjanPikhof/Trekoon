@@ -51,19 +51,15 @@ export function epicCopyButton(epic) {
 // Keep the focused button and the progress live region mounted during feedback.
 export function updateEpicCopyFeedback(container, feedback) {
   const previous = container.querySelector(".frame-copy.is-copied");
-  const next = feedback && container.querySelector(`.frame-copy[data-copy-epic-id="${CSS.escape(feedback.epicId)}"]`);
+  const next = feedback?.epicId ? container.querySelector(`.frame-copy[data-copy-epic-id="${CSS.escape(feedback.epicId)}"]`) : null;
   if (previous === next) return;
-  if (previous) {
-    previous.classList.remove("is-copied");
-    previous.title = "Copy epic ID";
-    previous.innerHTML = renderCopyIcon();
-    previous.nextElementSibling.textContent = "";
-  }
-  if (next) {
-    next.classList.add("is-copied");
-    next.title = "Copied";
-    next.innerHTML = renderCheckIcon();
-    next.nextElementSibling.textContent = "Epic ID copied.";
+  for (const button of [previous, next]) {
+    if (!button) continue;
+    const copied = button === next;
+    button.classList.toggle("is-copied", copied);
+    button.title = copied ? "Copied" : "Copy epic ID";
+    button.innerHTML = copied ? renderCheckIcon() : renderCopyIcon();
+    button.nextElementSibling.textContent = copied ? "Epic ID copied." : "";
   }
 }
 
