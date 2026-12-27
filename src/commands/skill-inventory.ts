@@ -156,6 +156,16 @@ function resolveLink(path: string): string | null {
   }
 }
 
+function legacyBundle(target: string): boolean {
+  return target === resolveBundledSkillDirPath() || target.endsWith(`/node_modules/trekoon/${SHARED}`);
+}
+
+function legacyAnchor(anchor: string): boolean {
+  // The old package can be gone while its anchor and editor links are still intact.
+  return !!lstatSync(anchor, { throwIfNoEntry: false })?.isSymbolicLink()
+    && legacyBundle(resolve(realpathSync(dirname(anchor)), readlinkSync(anchor)));
+}
+
 export function inspectSkill(info: SkillScope, path: string, bundledDigest: string): SkillInspection {
   const { root, anchor, locked, receipt } = info;
   const bundled = resolveBundledSkillDirPath();
@@ -181,8 +191,7 @@ export function inspectSkill(info: SkillScope, path: string, bundledDigest: stri
     const expected = isAnchor ? bundled : anchor;
     const direct = target === expected || target === join(resolveLink(dirname(expected)) ?? dirname(expected), basename(expected));
     // A changed target invalidates our receipt, even if it looks like an old package path.
-    const legacy = target === bundled || target.endsWith(`/node_modules/trekoon/${SHARED}`)
-      || (!isAnchor && direct && resolveLink(anchor) === bundled);
+    const legacy = !receipt && (legacyBundle(target) || (!isAnchor && direct && legacyAnchor(anchor)));
     if (locked && direct) result.manager = "skills.sh";
     if (!locked && (receipt ? recorded === raw : legacy)) result.manager = "trekoon";
     const actual = resolveLink(path);

@@ -829,6 +829,36 @@ describe("safe skill installation and updates", () => {
     }
   });
 
+  for (const scenario of ["selective reinstall", "broken legacy anchor update"]) {
+    test(`first receipt preserves existing Trekoon links during ${scenario}`, () => {
+      const { home, global, run, status } = workspace();
+      const selected = join(home, claude);
+      const oldPi = ".pi/skills/trekoon";
+      const foreign = join(home, antigravity);
+      const broken = scenario === "broken legacy anchor update";
+      link(global, broken ? join(home, "old/node_modules/trekoon", shared) : bundledSkillDir());
+      link(selected, global);
+      link(join(home, oldPi), global);
+      link(foreign, join(home, "personal"));
+      const userTarget = readlinkSync(foreign);
+      const cli = [source, "--json", "skills"];
+      const args = broken ? ["update"] : ["install", "-g", "--editor", "cursor"];
+      const first = JSON.parse(run([...cli, ...args]));
+      if (!broken) expect(first.data.editorLinks).toEqual([]);
+      const receipt = JSON.parse(readFileSync(join(home, receiptPath), "utf8"));
+      expect(Object.keys(receipt.links).sort()).toEqual([shared, claude, oldPi].sort());
+      expect(status().entries.find(entry => entry.path === selected)).toMatchObject({ manager: "trekoon", status: "ok" });
+      expect(realpathSync(selected)).toBe(bundledSkillDir());
+      run([...cli, "install", "-g", "--editor", "claude"]);
+      rmSync(selected);
+      run([...cli, "update"]);
+      expect(realpathSync(selected)).toBe(bundledSkillDir());
+      expect(readlinkSync(foreign)).toBe(userTarget);
+      expect(readdirSync(home)).not.toContain(".cursor");
+      expect(readdirSync(join(home, ".pi"))).toEqual(["skills"]);
+    });
+  }
+
   test("update repairs stale and broken global links, including missing selected agents only", () => {
     const { cwd, home, global, run } = workspace();
     const old = join(home, "previous");

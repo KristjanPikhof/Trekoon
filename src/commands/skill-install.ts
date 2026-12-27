@@ -8,6 +8,8 @@ import {
   type EditorName, type Scope, type SkillInspection, type SkillReceipt, type SkillScope,
 } from "./skill-inventory";
 
+const LEGACY_PI = ".pi/skills/trekoon";
+
 export interface InstallOptions {
   global: boolean;
   editors: readonly EditorName[];
@@ -114,7 +116,7 @@ export function planScope(
     plan.links.push(planEntry(info, editor, path, digest, !!install));
   }
   if (!install && scope === "global") {
-    const oldPi = planEntry(info, "pi", join(root, ".pi/skills/trekoon"), digest, false);
+    const oldPi = planEntry(info, "pi", join(root, LEGACY_PI), digest, false);
     if (oldPi.action !== "skipped") plan.links.push(oldPi);
   }
   for (const entry of plan.links) {
@@ -191,6 +193,17 @@ export function applyPlan(plan: ScopePlan, digest: string): void {
     throw new SkillError("skill_conflict", `Skill ownership changed in ${info.root}. Review it before retrying.`);
   }
   const receipt: SkillReceipt = { version: 1, baseline: null, links: { ...info.receipt?.links } };
+  // The first receipt replaces legacy detection, even for editors omitted from this install.
+  if (!info.receipt && anchor.manager === "trekoon") {
+    const paths = EDITOR_NAMES.map(editor => editorSkillPath(info.root, info.scope, editor));
+    if (info.scope === "global") paths.push(join(info.root, LEGACY_PI));
+    for (const path of paths) {
+      if (links.some(link => link.path === path) || !lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+      if (!destination(info, path, true).outside && inspectSkill(info, path, digest).manager === "trekoon") {
+        receipt.links[relative(info.root, path)] = readlinkSync(path);
+      }
+    }
+  }
   for (const entry of [anchor, ...links]) {
     if (entry.action === "skipped" || entry.path === entry.expectedTarget) continue;
     writeEntry(entry, digest, info, entry.label !== "anchor" && outsideRepoLink);
