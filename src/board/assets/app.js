@@ -9,7 +9,7 @@ import { rememberControl } from "./runtime/control-focus.js";
 import { createOverlayFocusTrap } from "./runtime/focus-trap.js";
 import { createSidebarDrawer } from "./runtime/sidebar.js";
 import { createTaskFollow } from "./runtime/task-follow.js";
-import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
+import { boardViewTitle, createBoardSearch, createEpicHeader, createRail, createTopBar } from "./components/TopBar.js";
 import { createConversationThread } from "./components/ConversationThread.js";
 import { copyProof } from "./components/ReviewedDetail.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
@@ -449,7 +449,7 @@ export async function bootBoard(appElement) {
         subtaskModal.update(null);
       }
 
-      document.title = showTasks ? `${boardState.selectedEpic.title} · Trekoon` : screen === "ideas" ? "Ideas · Trekoon" : "Epics · Trekoon";
+      document.title = `Trekoon · ${workspaceName} · ${boardViewTitle(boardState)}`;
       const restoreNavFocus = [slots.rail, slots.heading, slots.epicsOverview].some(slot => slot.contains(focused))
         ? rememberControl(focused) : null;
       topBar.update({ theme: store.theme, screen });

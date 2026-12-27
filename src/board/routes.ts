@@ -63,26 +63,29 @@ function jsonResponse(status: number, data: unknown): Response {
   });
 }
 
-export function readBoardSessionCookie(request: Request): string | null {
+// Browsers share cookies across ports, even when each board serves a different repository.
+export function boardSessionCookieName(url: URL): string {
+  return `trekoon_board_session_${url.port}`;
+}
+
+export function readBoardSessionCookie(request: Request, url: URL): string | null {
   const rawCookie = request.headers.get("cookie");
   if (!rawCookie) {
     return null;
   }
 
+  const scopedName = boardSessionCookieName(url);
+  let legacyValue: string | undefined;
   for (const part of rawCookie.split(";")) {
     const [name, ...valueParts] = part.split("=");
-    if (name?.trim() !== "trekoon_board_session") {
-      continue;
-    }
-
-    const value = valueParts.join("=").trim();
-    return value.length > 0 ? decodeURIComponent(value) : null;
+    if (name?.trim() === scopedName) return decodeURIComponent(valueParts.join("=").trim());
+    if (name?.trim() === "trekoon_board_session") legacyValue = valueParts.join("=").trim();
   }
 
-  return null;
+  return legacyValue ? decodeURIComponent(legacyValue) : null;
 }
 
-function extractHeaderOrCookieToken(request: Request): string | null {
+function extractHeaderOrCookieToken(request: Request, url: URL): string | null {
   const authorization: string | null = request.headers.get("authorization");
   if (authorization?.startsWith("Bearer ")) {
     return authorization.slice("Bearer ".length).trim();
@@ -93,7 +96,7 @@ function extractHeaderOrCookieToken(request: Request): string | null {
     return headerToken.trim();
   }
 
-  return readBoardSessionCookie(request);
+  return readBoardSessionCookie(request, url);
 }
 
 function isSqliteBusyMessage(message: string): boolean {
@@ -638,8 +641,8 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
       });
     }
     const requestToken = url.pathname === "/api/snapshot/stream"
-      ? readBoardSessionCookie(request)
-      : extractHeaderOrCookieToken(request);
+      ? readBoardSessionCookie(request, url)
+      : extractHeaderOrCookieToken(request, url);
     // Plain `!==` instead of a constant-time compare is a deliberate choice
     // (System Hardening 0.4.2, finding 32). The board server only binds to
     // 127.0.0.1, the session token is a 256-bit cryptographically-random

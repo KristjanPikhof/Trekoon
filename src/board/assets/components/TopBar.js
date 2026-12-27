@@ -21,7 +21,7 @@ function render({ theme, screen }) {
   return `<a href="#board-runtime-root" class="reader-skip" data-skip-content>Skip to content</a>
     <header class="frame-top">
       <div>
-        <button class="frame-brand" data-nav="epics" aria-label="Trekoon, all epics" title="All epics"><span class="frame-logo">T</span><span>Trekoon</span></button>
+        <button class="frame-brand" data-nav="epics" aria-label="Trekoon, all epics" title="All epics"><img src="./trekoon.svg" width="18" height="18" alt=""><span>Trekoon</span></button>
         <button class="frame-action" data-nav="ideas" aria-label="Ideas" title="Ideas" ${screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
         <button class="frame-action" data-toggle-sidebar aria-controls="epic-sidebar" aria-label="Toggle epic sidebar"
           aria-keyshortcuts="Shift+Enter" aria-description="Hold or press Shift+Enter to switch sides.">${frameIcon("sidebar")}</button>
@@ -48,10 +48,16 @@ export function createRail() {
     <hr><button data-pane="archive" aria-label="Archive" title="Archive" ${screen === "epics" && pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
 }
 
+export function boardViewTitle(state) {
+  if (state.screen === "tasks" && state.selectedEpic) return state.selectedEpic.title;
+  if (state.screen === "ideas") return "Ideas";
+  return state.pane === "archive" ? "Archived epics" : "All epics";
+}
+
 function renderHeading({ state, workspaceName }) {
   const epic = state.screen === "tasks" && state.selectedEpic;
   const ideas = state.screen === "ideas";
-  const title = escapeHtml(epic ? epic.title : ideas ? "Ideas" : state.pane === "archive" ? "Archived epics" : "All epics");
+  const title = escapeHtml(boardViewTitle(state));
   return `<div class="frame-crumb">
     <button data-nav="epics" class="frame-project" title="All epics">${frameIcon("folder")}<span>${escapeHtml(workspaceName)}</span></button>
     <span class="frame-slash">/</span>

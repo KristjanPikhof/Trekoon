@@ -4,7 +4,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 
 import { resolveBoardAssetRoot, type BoardAssetRoot } from "./asset-root";
 import { createBoardEventBus, type BoardEventBus } from "./event-bus";
-import { createBoardApiHandler, readBoardSessionCookie } from "./routes";
+import { boardSessionCookieName, createBoardApiHandler, readBoardSessionCookie } from "./routes";
 import { startWalWatcher, type WalWatcher } from "./wal-watcher";
 
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
@@ -98,8 +98,8 @@ function isUnavailablePortError(error: unknown): boolean {
   return /^(EADDRINUSE|EACCES)$/i.test(errorCode) || /(EADDRINUSE|EACCES|address already in use|permission denied)/i.test(error.message);
 }
 
-function buildBoardSessionCookie(token: string): string {
-  return `trekoon_board_session=${encodeURIComponent(token)}; Path=/; Max-Age=86400; SameSite=Strict; HttpOnly`;
+function buildBoardSessionCookie(url: URL, token: string): string {
+  return `${boardSessionCookieName(url)}=${encodeURIComponent(token)}; Path=/; Max-Age=86400; SameSite=Strict; HttpOnly`;
 }
 
 function isAuthenticatedBoardRequest(request: Request, url: URL, token: string): boolean {
@@ -108,7 +108,7 @@ function isAuthenticatedBoardRequest(request: Request, url: URL, token: string):
     return true;
   }
 
-  const cookieToken = readBoardSessionCookie(request);
+  const cookieToken = readBoardSessionCookie(request, url);
   return cookieToken !== null && cookieToken === token;
 }
 
@@ -204,7 +204,7 @@ export function startBoardServer(options: StartBoardServerOptions = {}): BoardSe
         };
         const queryTokenMatched = (url.searchParams.get("token") ?? "") === token;
         if (isAuthenticated && queryTokenMatched) {
-          responseHeaders["set-cookie"] = buildBoardSessionCookie(token);
+          responseHeaders["set-cookie"] = buildBoardSessionCookie(url, token);
 
           // Token revoke on rotation (P1 finding 8): once we've installed the
           // session cookie, redirect to the same URL with the `token=` query

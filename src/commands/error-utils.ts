@@ -36,11 +36,11 @@ function readErrorMessage(error: unknown): string | null {
 // Handles formats: key=val, key: val, key="val", 'key':'val', "key":"val",
 // Authorization: Bearer val, Authorization: Basic val.
 const SENSITIVE_KEY_PATTERN =
-  /(["']?)(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id|trekoon_board_session)(["']?\s*[:=]\s*(?:Bearer\s+|Basic\s+)?["']?)([^\s"',;&\]}{)<>]+)/giu;
+  /(["']?)(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id|trekoon_board_session(?:_\d+)?)(["']?\s*[:=]\s*(?:Bearer\s+|Basic\s+)?["']?)([^\s"',;&\]}{)<>]+)/giu;
 
 // Tag-style sensitive values: <key>value</key>.
 const SENSITIVE_TAG_PATTERN =
-  /(<\s*(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id|trekoon_board_session)\s*>)([^<]+)/giu;
+  /(<\s*(token|secret|password|bearer|authorization|api[_-]?key|client[_-]?secret|private[_-]?key|cookie|session[_-]?id|trekoon_board_session(?:_\d+)?)\s*>)([^<]+)/giu;
 
 // Standalone "Bearer xyz" / "Basic xyz" anywhere in the message.
 // SENSITIVE_KEY_PATTERN runs first and consumes Authorization: Bearer/Basic forms; this

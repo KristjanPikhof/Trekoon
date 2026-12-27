@@ -35,6 +35,26 @@ afterEach((): void => {
 });
 
 describe("board server auth", (): void => {
+  test("keeps both boards authenticated when two repositories share a browser", async () => {
+    const first = startBoardServer({ cwd: createWorkspace(), token: "first" });
+    const second = startBoardServer({ cwd: createWorkspace(), token: "second" });
+    try {
+      const boards = [first, second];
+      const cookies = await Promise.all(boards.map(async board => {
+        const response = await fetch(board.url, { redirect: "manual" });
+        return response.headers.get("set-cookie")!.split(";")[0];
+      }));
+      const headers = { cookie: ["trekoon_board_session=old", ...cookies].join("; ") };
+      for (const board of boards) {
+        expect((await fetch(board.origin, { headers })).status).toBe(200);
+        expect((await fetch(board.origin + "/api/snapshot", { headers })).status).toBe(200);
+      }
+    } finally {
+      first.stop();
+      second.stop();
+    }
+  });
+
   test("returns 401 with no snapshot or token when no credentials are provided", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     const { assetRoot } = prepareBoardAssets(workspace);
@@ -113,7 +133,7 @@ describe("board server auth", (): void => {
 
       const setCookie = redirect.headers.get("set-cookie");
       expect(setCookie).not.toBeNull();
-      expect(setCookie ?? "").toContain("trekoon_board_session=session-token");
+      expect(setCookie ?? "").toContain(`trekoon_board_session_${boardServer.port}=session-token`);
       expect(setCookie ?? "").toContain("HttpOnly");
       expect(setCookie ?? "").toContain("Max-Age=86400");
       expect(setCookie ?? "").toContain("SameSite=Strict");
@@ -131,7 +151,7 @@ describe("board server auth", (): void => {
       // the bootstrap HTML.
       const followed = await fetch(`${boardServer.origin}${location ?? "/"}`, {
         headers: {
-          cookie: `trekoon_board_session=${encodeURIComponent("session-token")}`,
+          cookie: setCookie!.split(";")[0]!,
         },
       });
       const body = await followed.text();
