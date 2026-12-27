@@ -68,6 +68,7 @@ export interface Workflow {
   requests?: Record<string, { signature: string; result: Record<string, unknown> }>;
   planHistory?: {
     at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan;
+    answers?: Record<string, string>;
     featureProof?: Record<string, string>; closure?: Workflow["closure"];
   }[];
   tasks: Record<string, Work>;

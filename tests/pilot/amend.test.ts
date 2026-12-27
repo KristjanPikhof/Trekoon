@@ -32,6 +32,7 @@ test("epic show retains revised criteria when the lead adds work", async () => {
   const f = openFixture();
   try {
     const criteria = [{ id: "guide", outcome: "Explain the sign-in flow.", proof: "Show both outcomes." }];
+    f.call(f.lead, "resolve", { ref: "0", text: "Open sign-in." });
     f.call(f.lead, "criteria", { task: "docs", input: criteria, text: "Clarify the sign-in guide." });
     const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id] });
     expect(show.data).toMatchObject({ pilot: { tasks: { docs: { criteria, revision: 2 } } } });
@@ -42,6 +43,10 @@ test("epic show retains revised criteria when the lead adds work", async () => {
     const args = { input: plan, ref: String((show.data as { version: number }).version), text: "Include the third case." };
     expect(f.call(f.lead, "amend", args).changedTasks).toEqual([]);
     expect(readPilotOverview(f.db, f.id)!.tasks[2]).toMatchObject({ criteria, criteriaRevision: 2 });
+    expect(f.call(f.lead, "history").planHistory).toMatchObject([{
+      plan: { questions: fixture.pilot.questions, tasks: { docs: { criteria, revision: 2 } } },
+      answers: { "0": "Open sign-in." },
+    }]);
   } finally { f.close(); }
 });
 

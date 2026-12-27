@@ -8,7 +8,7 @@ import { note, resetForRevision } from "./record";
 import type { PilotRole } from "./role";
 import { emptyWork, requireLead } from "./state";
 import { meaningful } from "./submission";
-import { effectivePlan, type Pilot } from "./workflow";
+import { currentPlan, effectivePlan, type Pilot } from "./workflow";
 
 function edgeKey(source: string, target: string): string {
   return source + "/" + target;
@@ -59,7 +59,8 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   if (file.subtaskSpecs.length) {
     throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
   }
-  const old = p.plan;
+  const old = currentPlan(p);
+  const answers = p.state.answers;
   function checkPreserved(key: string) {
     if (args.preserveTasks && Object.hasOwn(old.tasks, key)) {
       throw Error("Cannot change " + key + " with --preserve-tasks. Keep existing tasks, dependencies, constraints and decisions. Put new requirements on the added task.");
@@ -101,7 +102,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     if (
       prior && (instructions.get(prior.id) !== entry.description || prior.outcome !== spec.outcome ||
         prior.independentReview !== spec.independentReview ||
-        JSON.stringify(work.criteria ?? prior.criteria) !== JSON.stringify(spec.criteria))
+        JSON.stringify(prior.criteria) !== JSON.stringify(spec.criteria))
     ) changed.add(key);
     specs.push([key, { ...spec, id, revision: work.criteriaRevision }]);
     p.titles.set(id, entry.title);
@@ -157,6 +158,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const revised: PilotPlan = { ...next, tasks, ...(ideas ? { ideas } : {}) };
   (p.state.planHistory ??= []).push({
     at: Date.now(), actor: who.name, reason: args.text, plan: old,
+    ...(Object.keys(answers).length ? { answers } : {}),
     ...(p.state.featureProof ? { featureProof: p.state.featureProof, closure: p.state.closure } : {}),
   });
   p.state.featureProof = null;

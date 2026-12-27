@@ -43,15 +43,20 @@ export function taskFor(p: Pilot, ref: string | undefined) {
   const [key, spec] = pair;
   return { key, spec, work: p.state.tasks[spec.id]! };
 }
-export function effectivePlan(p: Pilot): PilotPlan {
+/** Include criteria revised since the last amendment, keeping all question indices intact. */
+export function currentPlan(p: Pilot): PilotPlan {
   return {
     ...p.plan,
+    tasks: Object.fromEntries(Object.entries(p.plan.tasks).map(([key, spec]) => {
+      const work = p.state.tasks[spec.id]!;
+      return [key, { ...spec, criteria: work.criteria ?? spec.criteria, revision: work.criteriaRevision }];
+    })),
+  };
+}
+export function effectivePlan(p: Pilot): PilotPlan {
+  return {
+    ...currentPlan(p),
     questions: p.plan.questions.filter((_, i) => !Object.hasOwn(p.state.answers, String(i))),
-    tasks: Object.fromEntries(
-      Object.entries(p.plan.tasks).map((
-        [k, s],
-      ) => [k, { ...s, criteria: p.state.tasks[s.id]?.criteria ?? s.criteria }]),
-    ),
   };
 }
 function paused(work: Work): boolean {
