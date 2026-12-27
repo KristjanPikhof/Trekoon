@@ -642,6 +642,23 @@ export function createApi(model, options) {
       });
     },
 
+    previewArchive(epicId) {
+      return request(`/api/epics/${encodeURIComponent(epicId)}/archive`);
+    },
+
+    archiveEpic({ epicId, fingerprint, version }, releaseIdeaIds, { onSuccess, onError }) {
+      const mutationId = crypto.randomUUID();
+      enqueueMutation({
+        mutationId, onSuccess, onError,
+        successMessage: "Archive updated.",
+        request: () => request(`/api/epics/${encodeURIComponent(epicId)}/archive`, {
+          method: "PATCH",
+          headers: { "if-match": String(version), "x-trekoon-idempotency-key": mutationId },
+          body: JSON.stringify({ fingerprint, releaseIdeaIds }),
+        }),
+      });
+    },
+
     readClosure(epicId) {
       return request(`/api/epics/${encodeURIComponent(epicId)}/closure`);
     },
