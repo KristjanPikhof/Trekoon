@@ -65,7 +65,7 @@ Compare fingerprints. If they differ, inspect the saved epic with `trekoon --too
 
 Use the named epic or the one the conversation clearly identifies. Check `epic show <id> --view compact` for `data.epic.status` and `data.archived`. If done or archived, explain the effect and ask before reopening unless already requested. Amending a done epic reopens it and moves the previous proof to lead history. For a board archive, add `--unarchive` to restore it to the active list.
 
-Check `TREKOON_ROLE_FILE` without printing it. With a role, run `pilot resume <id> --summary` and use only this epic’s lead grant. Never issue another role from a scoped session. Without a role, follow [lead setup](execution.md). If blocked, report missing access and keep the target. Never substitute a new epic.
+Run `pilot resume <id> --summary` first. An epic summary with `data.lead` and `data.tasks` confirms you already have lead access, even if a launcher supplies the role. Proceed to amend. A task brief grants no amendment access. Never issue another role from a scoped session. Only an unscoped operator without an existing lead should use [lead setup](execution.md). If blocked, report missing access and keep the target.
 
 Read `epic show <id>` for the version and pilot plan. Use `--all` for descriptions. Prepare a full replacement file in the format above. Match tasks by ID. Copy each retained key, title, description, outcome, independentReview and every criterion (including exact proof wording and proofKind). Keep constraints, decisions, questions, deps and deliverables. Leave out generated IDs, task revisions and subtasks. Omitting a task deletes it. Changed work and its consumers need fresh checks.
 
