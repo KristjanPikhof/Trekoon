@@ -31,11 +31,12 @@ export function updateDetailToolbar(host, kind, navigation, { group, title, stat
   const parent = host.querySelector(".task-trail strong");
   const heading = host.querySelector(".task-trail .detail-title");
   if (parent.textContent !== group) parent.textContent = group;
-  if (heading.textContent !== title) heading.textContent = title;
+  const renamed = heading.textContent !== title;
+  if (renamed) heading.textContent = title;
   const status = host.querySelector(".task-navigation [role=status]");
   const control = status.firstElementChild;
   const badge = task ? control?.firstElementChild : control;
-  if (badge?.dataset.state !== state || control?.dataset.taskStatus !== task?.id) {
+  if ((task && renamed) || badge?.dataset.state !== state || control?.dataset.taskStatus !== task?.id) {
     status.innerHTML = task ? statusButton(task, state, "toolbar") : taskBadge(state, label);
   }
 }

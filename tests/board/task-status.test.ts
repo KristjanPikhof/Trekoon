@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 // @ts-expect-error Board components are plain JavaScript.
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 // @ts-expect-error Board components are plain JavaScript.
+import { updateDetailToolbar } from "../../src/board/assets/components/DetailToolbar.js";
+// @ts-expect-error Board components are plain JavaScript.
 import { renderTaskCard } from "../../src/board/assets/components/TaskCard.js";
 // @ts-expect-error Board components are plain JavaScript.
 import { createTaskStatus, statusCommand, statusOptions } from "../../src/board/assets/components/TaskStatus.js";
@@ -30,6 +32,21 @@ test("the shared Activity editor dismisses /status on history navigation to a di
   } finally {
     Object.assign(globalThis, { document, innerHeight, innerWidth });
   }
+});
+
+test("a live rename updates the toolbar status button's accessible name", () => {
+  const heading = { textContent: task.title };
+  const button = { dataset: { taskStatus: task.id }, firstElementChild: { dataset: { state: task.status } } };
+  const status = { firstElementChild: button, innerHTML: "" };
+  const host = { querySelector(selector: string) {
+    if (selector.endsWith(".detail-title")) return heading;
+    if (selector.endsWith("[role=status]")) return status;
+    return { dataset: {} };
+  } };
+  const renamed = { ...task, title: "Proof & answers" };
+  updateDetailToolbar(host, "task", {}, { task: renamed, title: renamed.title, state: task.status });
+  expect(heading.textContent).toBe(renamed.title);
+  expect(status.innerHTML).toContain('aria-label="Change status of Proof &amp; answers.');
 });
 
 test("only a standalone status command filters the shared choices", () => {
