@@ -242,6 +242,7 @@ export function normalizeSnapshot(rawSnapshot, previous) {
       conversationVersion: epic.conversationVersion ?? 0,
       conversationUpdatedAt: epic.conversationUpdatedAt ?? 0,
       ...(epic.progress ? { progress: epic.progress } : {}),
+      archived: epic.archived === true || epic.status === "done",
       id: epicId,
       title: String(epic.title ?? "Untitled epic"),
       description: normalizeText(epic.description),

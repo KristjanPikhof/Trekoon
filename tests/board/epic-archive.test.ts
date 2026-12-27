@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
+// @ts-expect-error Browser modules are plain JavaScript.
+import { applySnapshotDelta, normalizeSnapshot } from "../../src/board/assets/state/utils.js";
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { buildBoardSnapshot } from "../../src/board/snapshot";
@@ -57,6 +59,7 @@ test("archive none, one or all unfinished ideas, retaining comments, task histor
     const before = f.rows("tasks", "idea_comments");
     const history = () => f.db.query("SELECT * FROM events WHERE entity_kind='task' ORDER BY rowid").all();
     const events = history();
+    const initial = normalizeSnapshot(buildBoardSnapshot(new TrackerDomain(f.db)));
     const preview = await f.previewArchive();
     expect(preview).toMatchObject({ epicId: f.id, version: 1, finishedIdeas: [{ id: f.finished.id }],
       unlinkedTasks: [{ id: f.unlinked }] });
@@ -68,6 +71,7 @@ test("archive none, one or all unfinished ideas, retaining comments, task histor
     const { snapshotDelta } = (await response.json()).data;
     expect(snapshotDelta.epics).toMatchObject([{ id: f.id, archived: true, version: 2, status: count === 2 ? "done" : "in_progress" }]);
     expect(snapshotDelta.ideas).toHaveLength(count + 1);
+    expect(applySnapshotDelta(initial, snapshotDelta).epics[0].archived).toBe(true);
     expect(getIdea(f.peer, f.finished.id)).toMatchObject({ status: "archived", epicId: f.id, taskIds: f.finished.taskIds });
     for (const idea of [f.a, f.b]) {
       if (!ids.includes(idea.id)) expect(getIdea(f.peer, idea.id)).toEqual(idea);
