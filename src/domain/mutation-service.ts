@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { type Database } from "bun:sqlite";
 
 import { boardPilotState } from "../pilot/workflow";
@@ -7,7 +9,7 @@ import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
-import { archiveFinishedIdeas, assessIdeaCoverage, linkIdeasToEpic, listIdeas, type EpicArchiveAssessment } from "./ideas";
+import { applyIdeaArchive, assessIdeaCoverage, linkIdeasToEpic, listIdeas, type EpicArchiveAssessment } from "./ideas";
 import { ENTITY_OPERATIONS } from "./mutation-operations";
 import { TrackerDomain, validateStatusTransition } from "./tracker-domain";
 import {
@@ -71,8 +73,14 @@ export class PreconditionFailedError extends Error {
   }
 }
 
+interface ArchivePreview extends EpicArchiveAssessment {
+  epicId: string;
+  version: number;
+  fingerprint: string;
+}
+
 interface AtomicIdempotencyClaim {
-  readonly scope: "task_status" | "subtask" | "dependency" | "deleted_subtask" | "deleted_dependency";
+  readonly scope: "epic_archive" | "task_status" | "subtask" | "dependency" | "deleted_subtask" | "deleted_dependency";
   readonly idempotencyKey: string;
   readonly requestFingerprint: string;
   readonly conflictMessage: string;
@@ -322,8 +330,45 @@ export class MutationService {
     })();
   }
 
+  previewEpicArchive(epicId: string): ArchivePreview {
+    return this.#domain.readTransaction(() => {
+      const { version } = this.#domain.getEpicOrThrow(epicId);
+      const assessment = this.assessEpicArchive(epicId);
+      // Ordinary task changes do not necessarily bump the epic version.
+      const fingerprint = createHash("sha256").update(JSON.stringify([epicId, version, assessment])).digest("hex");
+      return { epicId, version, fingerprint, ...assessment };
+    });
+  }
+
+  archiveEpic(epicId: string, version: number, fingerprint: string, releaseIdeaIds: readonly string[],
+    requestId: string): AtomicIdempotentMutationResult {
+    return this.#completeAtomicIdempotentMutation({
+      scope: "epic_archive", idempotencyKey: requestId,
+      requestFingerprint: JSON.stringify([epicId, version, fingerprint, releaseIdeaIds]),
+      conflictMessage: "This request ID already identifies a different archive decision.",
+    }, () => {
+      const current = this.previewEpicArchive(epicId);
+      if (current.version !== version || current.fingerprint !== fingerprint) {
+        throw new DomainError({
+          code: "precondition_failed", message: "This epic changed. Review the latest archive preview.",
+          details: { entityKind: "epic", entityId: epicId, currentVersion: current.version, providedVersion: version },
+        });
+      }
+      const ideas = applyIdeaArchive(this.#db, this.#cwd, current, releaseIdeaIds);
+      const saved = this.#db.query("INSERT INTO epic_archives(epic_id) VALUES (?) ON CONFLICT DO NOTHING").run(epicId);
+      const changed = saved.changes > 0 || ideas.length > 0;
+      if (changed) {
+        // Bump the board version without changing the epic status or any review state.
+        const touch = () => this.#emitEpicUpdated(this.#domain.updateEpic(epicId, {}));
+        if (this.#db.query("SELECT 1 FROM pilot_epics WHERE epic_id=?").get(epicId)) withPilotWrite(this.#db, touch);
+        else touch();
+      }
+      return { state: "completed", status: 200, responseData: { changed, ideaIds: ideas.map(idea => idea.id) } };
+    });
+  }
+
   #archiveCompletedIdeas(epicId: string): void {
-    archiveFinishedIdeas(this.#db, this.#cwd, this.assessEpicArchive(epicId));
+    applyIdeaArchive(this.#db, this.#cwd, this.assessEpicArchive(epicId));
   }
 
   updateEpic(

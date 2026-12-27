@@ -2,7 +2,7 @@ import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
 import { BOARD_USER, listConversation, postConversation } from "../domain/conversation";
-import { archiveIdea, createIdea, getIdea, listIdeas, postIdeaComment, readIdeaThread, updateIdea, type IdeaRecord } from "../domain/ideas";
+import { archiveIdea, createIdea, getIdea, listIdeas, postIdeaComment, readIdeaThread, updateIdea, type ArchiveTask, type IdeaRecord } from "../domain/ideas";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
@@ -862,6 +862,34 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           throw error;
         }
         return respondWithMutationDelta({}, { epicIds: [epicId], taskIds: [taskId] });
+      }
+
+      const archive = url.pathname.match(/^\/api\/epics\/([^/]+)\/archive$/u);
+      if (archive && request.method === "GET") {
+        const { epicId, version, fingerprint, finishedIdeas, unfinishedIdeas, tasks, unlinkedTasks } =
+          mutations.previewEpicArchive(archive[1]!);
+        const summary = ({ id, title, status, revision }: ArchiveTask) => ({ id, title: publicBoardText(title), status, revision });
+        return jsonResponse(200, { ok: true, data: {
+          epicId, version, fingerprint, tasks: tasks.map(summary), unlinkedTasks: unlinkedTasks.map(summary),
+          finishedIdeas: finishedIdeas.map(ideaSummary),
+          unfinishedIdeas: unfinishedIdeas.map(idea => ({ ...ideaSummary(idea), unfinishedTaskIds: idea.unfinishedTaskIds })),
+        } });
+      }
+      if (archive && request.method === "PATCH") {
+        const epicId = archive[1]!;
+        const version = parseIfMatchHeader(request);
+        if (version === null) return preconditionRequiredResponse();
+        const body = await parseJsonBody(request);
+        const { releaseIdeaIds = [] } = body;
+        if (!Array.isArray(releaseIdeaIds) || !releaseIdeaIds.every(id => typeof id === "string" && id.length)) {
+          throw new DomainError({ code: "invalid_input", message: "Supply a list of unfinished idea IDs." });
+        }
+        const result = mutations.archiveEpic(epicId, version, readRequiredString(body, "fingerprint"), releaseIdeaIds,
+          requireRequestId(request, body));
+        const data = { snapshotDelta: buildBoardSnapshotDelta(domain, {
+          epicIds: [epicId], ideaIds: readStringArray(result.responseData.ideaIds),
+        }) };
+        return result.state === "replay" || !result.responseData.changed ? jsonResponse(200, { ok: true, data }) : respondWithMutation(data);
       }
 
       const archivedIdeaIds = (epicId: string, status?: string) => status === "done"

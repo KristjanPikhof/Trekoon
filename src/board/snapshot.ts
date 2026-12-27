@@ -68,6 +68,7 @@ interface BoardSnapshotTask {
 
 interface BoardSnapshotEpic {
   readonly progress: EpicProgress;
+  readonly archived: boolean;
   readonly conversationVersion: number;
   readonly conversationUpdatedAt: number;
   readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
@@ -251,6 +252,7 @@ function mapSnapshotEpic(
   previouslyStarted: ReadonlySet<string>,
   conversations: ReturnType<TrackerDomain["conversationActivity"]>,
   pilot: NonNullable<BoardSnapshotEpic["pilot"]> | null,
+  archived: boolean,
 ): BoardSnapshotEpic {
   const title = publicBoardText(epic.title);
   const description = publicBoardText(epic.description);
@@ -258,6 +260,7 @@ function mapSnapshotEpic(
     ...(pilot ? { pilot } : {}),
     conversationVersion: conversations.epics.get(epic.id)?.count ?? 0,
     conversationUpdatedAt: conversations.epics.get(epic.id)?.updatedAt ?? 0,
+    archived: archived || epic.status === "done",
     progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted, conversations.tasks),
     id: epic.id,
     title,
@@ -333,6 +336,7 @@ function mapSnapshotRecords(
     snapshotSubtasksByTaskId.set(subtask.taskId, existing);
   }
 
+  const archived = domain.archivedEpicIds();
   const pilots = new Map(epics.map(epic => [epic.id, domain.readPilotOverview(epic.id, true)]));
   // The raw pilot rows still drive automated review. Project manual decisions into the board counts only.
   const reviewed = new Map(Array.from(pilots.values()).flatMap(pilot => pilot?.tasks.map(work => [work.id, work] as const) ?? []));
@@ -358,7 +362,8 @@ function mapSnapshotRecords(
   );
   const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    epics: epics.map(epic => mapSnapshotEpic(epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations, pilots.get(epic.id) ?? null)),
+    epics: epics.map(epic => mapSnapshotEpic(epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations,
+      pilots.get(epic.id) ?? null, archived.has(epic.id))),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,

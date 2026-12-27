@@ -282,6 +282,10 @@ export class TrackerDomain {
     return overview && publicPilotData(overview);
   }
 
+  archivedEpicIds(): ReadonlySet<string> {
+    return new Set(this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM epic_archives").all().map(row => row.epic_id));
+  }
+
   listPilotEpicIds(): string[] {
     if (!this.#db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pilot_epics'").get()) return [];
     return this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM pilot_epics ORDER BY epic_id").all()

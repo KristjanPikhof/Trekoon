@@ -108,6 +108,7 @@ function derivedRecordFingerprint(value: unknown): string {
 
   if ("taskIds" in record || "counts" in record) {
     return JSON.stringify({
+      archived: record.archived,
       taskIds: record.taskIds,
       pilotVersion: (record.pilot as { version?: number } | undefined)?.version,
       counts: record.counts,
@@ -395,7 +396,7 @@ function eventsToCursorDelta(events: readonly EventRow[], domain: TrackerDomain)
     switch (event.entity_kind) {
       case "idea": {
         // Use event IDs only. Comment payloads never enter the board stream.
-        if (!["idea.created", "idea.updated", "idea.archived", "idea.commented", "idea.planned"].includes(event.operation)) return null;
+        if (!["idea.created", "idea.updated", "idea.archived", "idea.commented", "idea.planned", "idea.released"].includes(event.operation)) return null;
         ideaIds.add(event.entity_id);
         break;
       }

@@ -41,7 +41,7 @@ export interface IdeaPlanLink {
   readonly taskIds: readonly string[];
 }
 
-type IdeaChange = "idea.created" | "idea.updated" | "idea.archived" | "idea.planned";
+type IdeaChange = "idea.created" | "idea.updated" | "idea.archived" | "idea.planned" | "idea.released";
 
 export type IdeaEvent =
   | { operation: IdeaChange; fields: IdeaRecord }
@@ -226,11 +226,24 @@ export function assessIdeaCoverage(ideas: readonly IdeaRecord[], tasks: ArchiveT
 }
 
 /** Assess again inside the epic write transaction, never use a client's preview. */
-export function archiveFinishedIdeas(db: Database, cwd: string, assessment: EpicArchiveAssessment): IdeaRecord[] {
+export function applyIdeaArchive(db: Database, cwd: string, assessment: EpicArchiveAssessment,
+  releaseIdeaIds: readonly string[] = []): IdeaRecord[] {
   if (!db.inTransaction) {
     throw new DomainError({ code: "invalid_state", message: "Archive ideas inside the epic transaction." });
   }
-  return assessment.finishedIdeas.map(idea => archive(db, cwd, idea));
+  const selected = new Set(releaseIdeaIds);
+  const releases = assessment.unfinishedIdeas.filter(idea => selected.has(idea.id));
+  if (releases.length !== releaseIdeaIds.length) invalid("Select only distinct unfinished ideas from this epic.");
+
+  const changed = assessment.finishedIdeas.map(idea => archive(db, cwd, idea));
+  // Remove current coverage only. Original pilot sources stay in the reviewed plan.
+  for (const idea of releases) {
+    db.query("DELETE FROM idea_tasks WHERE idea_id = ?").run(idea.id);
+    db.query("UPDATE ideas SET status='open', epic_id=NULL, updated_at=?, revision=revision+1 WHERE id=?")
+      .run(changeTime(db, idea), idea.id);
+    changed.push(recordChange(db, cwd, idea.id, "idea.released"));
+  }
+  return changed;
 }
 
 /** The caller supplies the authenticated author separately from the request body. */

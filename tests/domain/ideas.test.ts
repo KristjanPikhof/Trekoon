@@ -6,7 +6,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 
 import {
-  archiveFinishedIdeas, archiveIdea, createIdea, getIdea, linkIdeasToEpic, listIdeas, postIdeaComment, readIdeaThread, updateIdea,
+  applyIdeaArchive, archiveIdea, createIdea, getIdea, linkIdeasToEpic, listIdeas, postIdeaComment, readIdeaThread, updateIdea,
   type IdeaEvent, type IdeaPlanLink,
 } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
@@ -304,7 +304,7 @@ test("explicit archive on an already completed epic keeps overlapping unfinished
     { ideaId: a.id, revision: 1, taskIds: [first] },
     { ideaId: b.id, revision: 1, taskIds: [first, second] },
   ]));
-  const save = () => transaction(() => archiveFinishedIdeas(db, cwd, mutations.assessEpicArchive(epicId)));
+  const save = () => transaction(() => applyIdeaArchive(db, cwd, mutations.assessEpicArchive(epicId)));
   expect(save()).toMatchObject([{ id: a.id, status: "archived", revision: 3, taskIds: [first], epicId }]);
   expect(save()).toEqual([]);
   expect(events(db, a.id).filter(event => event.operation === "idea.archived")).toHaveLength(1);
