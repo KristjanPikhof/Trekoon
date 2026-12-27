@@ -1,19 +1,22 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
+import { findUnknownOption, hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
+import { resolveBundledSkillDirPath } from "./skill-inventory";
+import { runSkillsStatus } from "./skill-status";
 
 import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 
 const SKILLS_USAGE = [
   "Usage:",
+  "  trekoon skills status",
   "  trekoon skills install [--link --editor opencode|claude|codex|pi] [--to <path>] [--allow-outside-repo]",
   "  trekoon skills install -g|--global [--editor opencode|claude|codex|pi]",
   "  trekoon skills update",
 ].join("\n");
+const STATUS_OPTIONS = [] as const;
 const EDITOR_NAMES = ["opencode", "claude", "codex", "pi"] as const;
 const ALLOW_OUTSIDE_REPO_FLAG = "allow-outside-repo";
 
@@ -60,11 +63,7 @@ function invalidInput(command: string, message: string, data: Record<string, unk
 }
 
 function resolveBundledSkillFilePath(): string {
-  return fileURLToPath(new URL("../../.agents/skills/trekoon/SKILL.md", import.meta.url));
-}
-
-function resolveBundledSkillDirPath(): string {
-  return fileURLToPath(new URL("../../.agents/skills/trekoon", import.meta.url));
+  return join(resolveBundledSkillDirPath(), "SKILL.md");
 }
 
 function toAbsolutePath(cwd: string, pathValue: string): string {
@@ -994,6 +993,12 @@ export async function runSkills(context: CliContext): Promise<CliResult> {
   }
 
   switch (subcommand) {
+    case "status": {
+      const unknown = findUnknownOption(parsed, STATUS_OPTIONS);
+      if (unknown !== undefined) return invalidArgs(`Unknown option for skills status: --${unknown}`);
+      if (parsed.positional.length > 1) return invalidArgs("Unexpected positional arguments for skills status.");
+      return runSkillsStatus(context.cwd);
+    }
     case "install":
       return runSkillsInstall(context);
     case "update":

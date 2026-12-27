@@ -1,6 +1,9 @@
 ---
 name: trekoon
 description: Use Trekoon for code review, status and dependencies, epic execution, task handoffs, sync and recovery, brainstorming, ideas and planning.
+metadata:
+  version: "10.6.0"
+  cli-major: "10"
 ---
 
 # Trekoon

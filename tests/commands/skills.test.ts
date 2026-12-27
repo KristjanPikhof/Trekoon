@@ -1,8 +1,10 @@
 import {
+  cpSync,
   lstatSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   rmSync,
@@ -15,6 +17,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { runSkills } from "../../src/commands/skills";
+import { skillDigest } from "../../src/commands/skill-inventory";
+import { CLI_VERSION } from "../../src/runtime/version";
 import type { ToonEnvelope } from "../../src/runtime/command-types";
 
 const tempDirs: string[] = [];
@@ -25,12 +29,18 @@ function createWorkspace(): string {
   return workspace;
 }
 
+function isolatedEnv(home: string) {
+  return {
+    HOME: home, PATH: join(home, "bin"), XDG_STATE_HOME: "", TREKOON_ROLE_FILE: "",
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+  };
+}
 
 function runWithTestHome(cwd: string, args: string[], testHome = createWorkspace()): ToonEnvelope {
   const launcher = join(import.meta.dir, "../../bin/trekoon");
   const result = Bun.spawnSync([process.execPath, launcher, "--json", ...args], {
     cwd,
-    env: { ...process.env, HOME: testHome, TREKOON_ROLE_FILE: "" },
+    env: isolatedEnv(testHome),
   });
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
   return JSON.parse(result.stdout.toString()) as ToonEnvelope;
@@ -687,5 +697,271 @@ describe("skills command", (): void => {
     });
     expect(shortFlag.ok).toBeFalse();
     expect(shortFlag.error?.code).toBe("invalid_input");
+  });
+});
+
+describe("skills status", () => {
+  const shared = ".agents/skills/trekoon";
+  const major = Number(CLI_VERSION.split(".")[0]);
+  const cli = "./node_modules/.bin/trekoon";
+  const source = resolve(import.meta.dir, "../../src/index.ts");
+  function workspace() {
+    const home = realpathSync(createWorkspace());
+    const cwd = realpathSync(createWorkspace());
+    const env = isolatedEnv(home);
+    mkdirSync(env.PATH);
+    symlinkSync(Bun.which("git")!, join(env.PATH, "git"));
+    function run(args = [source, "--json", "skills", "status"], directory = cwd, exitCode = 0) {
+      const result = Bun.spawnSync([process.execPath, ...args], { cwd: directory, env });
+      if (result.exitCode !== exitCode) throw new Error(result.stderr.toString() || result.stdout.toString());
+      return (exitCode ? result.stderr : result.stdout).toString();
+    }
+    function status(directory = cwd): { detectedAgents: string[]; entries: Array<{path: string; scope: string}> } {
+      return JSON.parse(run(undefined, directory)).data;
+    }
+    return { home, cwd, run, status, env, local: join(cwd, shared), global: join(home, shared) };
+  }
+
+  function link(path: string, target: string) {
+    mkdirSync(dirname(path), { recursive: true });
+    symlinkSync(relative(dirname(path), target), path);
+  }
+
+  function receipt(root: string, baseline: string | null, paths: string[] = []) {
+    writeFileSync(join(root, ".agents/skills/.trekoon.json"), JSON.stringify({
+      version: 1, baseline, links: Object.fromEntries(paths.map(path => [relative(root, path), readlinkSync(path)])),
+    }));
+  }
+
+  function skill(path: string, version: string, cliMajor = version.split(".")[0]) {
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "SKILL.md"), `---\nname: trekoon\nmetadata:\n  version: "${version}"\n  cli-major: "${cliMajor}"\n---\n`);
+  }
+
+  function snapshot(root: string) {
+    return readdirSync(root, { recursive: true, encoding: "utf8" }).sort().map(path => {
+      const stat = lstatSync(join(root, path));
+      return [path, stat.mode, stat.mtimeMs, stat.size];
+    });
+  }
+
+  test("scoped human, TOON and JSON reads leave HOME and the worktree untouched in and outside Git", () => {
+    const { env, cwd, home, run, local, status } = workspace();
+    env.TREKOON_ROLE_FILE = join(home, "scoped-role");
+    const shell = resolve(import.meta.dir, "../../src/runtime/cli-shell.ts");
+    for (const inRepo of [false, true]) {
+      const directory = inRepo ? join(cwd, "nested") : cwd;
+      if (inRepo) {
+        expect(Bun.spawnSync(["git", "init", "-q"], { cwd, env }).exitCode).toBe(0);
+        mkdirSync(directory);
+        cpSync(bundledSkillDir(), local, { recursive: true });
+      }
+      const before = [snapshot(home), snapshot(cwd)];
+      const human = run(["-e", `
+        import { executeShell, parseInvocation, renderShellResult } from ${JSON.stringify(shell)};
+        const input = parseInvocation(["skills","status"], { stdoutIsTTY: true });
+        console.log(renderShellResult(await executeShell(input), input.mode));
+      `], directory);
+      expect(human).toContain(`Trekoon CLI ${CLI_VERSION}`);
+      expect(human).toContain("Detected agents: none");
+      expect(human).toContain(local);
+      expect(run([source, "--toon", "skills", "status"], directory)).toContain("command: skills.status");
+      expect(status(directory).entries).toContainEqual(expect.objectContaining({
+        path: local, scope: "local", kind: inRepo ? "directory" : "missing",
+      }));
+      for (const arg of ["--unknown", "-g", "extra"]) {
+        const error = JSON.parse(run([source, "--json", "skills", "status", arg], directory, 1));
+        expect(error.error.code).toBe("invalid_args");
+      }
+      expect([snapshot(home), snapshot(cwd)]).toEqual(before);
+    }
+  });
+
+  test("freshly built dist and src load the same bundled skill and package version", async () => {
+    const { home, global, run } = workspace();
+    const outdir = join(home, "package/dist");
+    expect((await Bun.build({ entrypoints: [source], outdir, target: "bun" })).success).toBeTrue();
+    cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
+    writeFileSync(join(home, "package.json"), '{"version":"0.0.1"}');
+    const bundle = join(home, "package", shared);
+    cpSync(bundledSkillDir(), bundle, { recursive: true });
+    link(global, bundle);
+    const data = JSON.parse(run([join(outdir, "index.js"), "--json", "skills", "status"])).data;
+    expect(data.cliVersion).toBe(CLI_VERSION);
+    expect(data.sourceDir).toBe(bundle);
+    expect(data.entries[0]).toMatchObject({
+      kind: "link", manager: "trekoon", inSync: true, status: "ok", version: CLI_VERSION,
+      cliMajor: String(major), compatibility: "current", older: null, fixes: [],
+    });
+    rmSync(join(bundle, "SKILL.md"));
+    const error = JSON.parse(run([join(outdir, "index.js"), "--json", "skills", "status"], home, 1));
+    expect(error.error.code).toBe("missing_asset");
+  });
+
+  test("detects all six agents by configuration and by executable without running any", () => {
+    const { home, status, env } = workspace();
+    for (const path of [".agents", ".gemini/config"]) mkdirSync(join(home, path), { recursive: true });
+    expect(status().detectedAgents).toEqual([]);
+    const names = ["antigravity", "claude", "codex", "cursor", "opencode", "pi"];
+    for (const cmd of ["agy", "claude", "codex", "cursor-agent", "opencode", "pi"]) {
+      writeFileSync(join(env.PATH, cmd), '#!/bin/sh\necho invoked > "$HOME/invoked"\n', { mode: 0o755 });
+    }
+    expect(status().detectedAgents.sort()).toEqual(names);
+    expect(readdirSync(home)).not.toContain("invoked");
+    rmSync(env.PATH, { recursive: true });
+    for (const dir of [".claude", ".codex", ".config/opencode", ".pi", ".cursor", ".gemini/antigravity"]) {
+      mkdirSync(join(home, dir), { recursive: true });
+    }
+    expect(status().detectedAgents.sort()).toEqual(names);
+    rmSync(join(home, ".gemini/antigravity"), { recursive: true });
+    writeFileSync(join(home, ".gemini/config/config.json"), "{}");
+    mkdirSync(join(home, ".pi/agent"));
+    expect(status().detectedAgents.sort()).toEqual(names);
+  });
+
+  test("shows current and legacy Pi and Antigravity paths, with broken, stale, missing and conflicting links", () => {
+    const { home, cwd, global, status } = workspace();
+    const old = join(home, "old/bundle");
+    skill(old, CLI_VERSION);
+    link(global, old);
+    const broken = join(home, ".pi/skills/trekoon");
+    link(broken, join(home, "missing"));
+    receipt(home, null, [global, broken]);
+    mkdirSync(join(home, ".claude"));
+    const extra = [
+      ".pi/agent", ".gemini/antigravity", ".gemini/antigravity-cli", ".gemini", ".gemini/config",
+    ].map(folder => join(home, folder, "skills/trekoon"));
+    extra.push(join(cwd, ".agent/skills/trekoon"));
+    for (const path of extra) link(path, old);
+    const inventory = status().entries;
+    expect(inventory.find(e => e.path === global)).toMatchObject({ status: "stale", manager: "trekoon" });
+    expect(inventory.find(e => e.path === broken)).toMatchObject({ status: "broken", manager: "trekoon" });
+    expect(inventory.find(e => e.path === join(home, ".claude/skills/trekoon"))).toMatchObject({
+      status: "missing", manager: null, fixes: [],
+    });
+    for (const path of extra) {
+      expect(inventory.find(e => e.path === path)).toMatchObject({ manager: "user", status: "conflict", fixes: [] });
+    }
+    rmSync(global);
+    link(global, join(home, "other/node_modules/trekoon", shared));
+    expect(status().entries[0]).toMatchObject({ status: "broken", manager: "user", fixes: [] });
+  });
+
+  test("unmarked identical copies stay user-managed and trimmed or edited references conflict with the baseline", () => {
+    const { cwd, local, status } = workspace();
+    cpSync(bundledSkillDir(), local, { recursive: true });
+    writeFileSync(join(local, ".DS_Store"), "metadata");
+    expect(status().entries[1]).toMatchObject({ manager: "user", status: "conflict", inSync: true });
+    const claude = join(cwd, ".claude/skills/trekoon");
+    link(claude, local);
+    receipt(cwd, skillDigest(local), [claude]);
+    expect(status().entries[1]).toMatchObject({ manager: "trekoon", status: "ok", inSync: true, modified: false });
+    const reference = join(local, "reference/execution.md");
+    for (const change of [
+      () => writeFileSync(reference, "my edits"),
+      () => rmSync(reference),
+      () => { rmSync(reference); link(reference, join(bundledSkillDir(), "reference/execution.md")); },
+      () => mkdirSync(join(local, "extra")),
+    ]) {
+      change();
+      const entries = status().entries;
+      expect(entries[1]).toMatchObject({ status: "conflict", inSync: false, modified: true, compatibility: "current", fixes: [] });
+      expect(entries[2]).toMatchObject({ manager: "trekoon", fixes: [] });
+      rmSync(local, { recursive: true });
+      cpSync(bundledSkillDir(), local, { recursive: true });
+    }
+  });
+
+  test("does not mistake HOME for a second installation or follow links inside a skill", () => {
+    const { home, cwd, global, local, status, env } = workspace();
+    link(global, bundledSkillDir());
+    expect(status(home).entries.map(e => e.scope)).toEqual(["global"]);
+    skill(local, CLI_VERSION);
+    link(join(local, "reference"), home);
+    const before = skillDigest(local);
+    writeFileSync(join(home, "unrelated"), "changed");
+    expect(skillDigest(local)).toBe(before);
+    rmSync(join(local, "SKILL.md"));
+    link(join(local, "SKILL.md"), join(global, "SKILL.md"));
+    expect(status().entries[1]).toMatchObject({ status: "broken", version: null });
+    env.HOME = join(cwd, "absent");
+    expect(status().entries[0]).toMatchObject({ kind: "missing" });
+    expect(readdirSync(cwd)).not.toContain("absent");
+  });
+
+  test("invalid ownership metadata fails safely without disclosing file contents", () => {
+    const { cwd, run, home } = workspace();
+    mkdirSync(join(home, ".agents/skills"), { recursive: true });
+    for (const [file, text] of [
+      [join(home, ".agents/skills/.trekoon.json"), '{"version":1,"baseline":"secret-value","links":[]}'],
+      [join(home, ".agents/.skill-lock.json"), '{"skills":{"trekoon":"secret-value"}}'],
+      [join(cwd, "skills-lock.json"), '{"secret-value":'],
+    ] as const) {
+      writeFileSync(file, text);
+      const error = JSON.parse(run(undefined, cwd, 1)).error;
+      expect(error.code).toBe("inspection_failed");
+      expect(error.message).toContain(file);
+      expect(error.message).not.toContain("secret-value");
+      rmSync(file);
+    }
+  });
+
+  test("skills.sh locks take precedence in their scope and leave independent directories user-managed", () => {
+    const { home, global, local, status, env } = workspace();
+    link(global, bundledSkillDir());
+    receipt(home, null, [global]);
+    const claude = join(home, ".claude/skills/trekoon");
+    link(claude, global);
+    skill(join(home, ".cursor/skills/trekoon"), CLI_VERSION);
+    env.XDG_STATE_HOME = join(home, "state");
+    mkdirSync(join(env.XDG_STATE_HOME, "skills"), { recursive: true });
+    writeFileSync(join(env.XDG_STATE_HOME, "skills/.skill-lock.json"), '{"version":3,"skills":{"trekoon":{}}}');
+    writeFileSync(join(home, ".agents/.skill-lock.json"), '{"version":3,"skills":{}}');
+    skill(local, CLI_VERSION);
+    const entries = status().entries;
+    expect(entries.find(e => e.path === global)).toMatchObject({ manager: "skills.sh" });
+    expect(entries.find(e => e.path === claude)).toMatchObject({ manager: "skills.sh" });
+    expect(entries.find(e => e.path.includes(".cursor"))).toMatchObject({ manager: "user" });
+    expect(entries.find(e => e.path === local)).toMatchObject({ manager: "user" });
+  });
+
+  for (const [version, compatibility, older] of [
+    [`${major}.0.0`, "compatible", "skill"], [`${major - 1}.99.0`, "incompatible", "skill"],
+    [`${major}.100.0`, "compatible", "cli"], [`${major + 1}.0.0`, "incompatible", "cli"],
+  ] as const) {
+    test(`${compatibility} older ${older} (${version}) uses owner- and scope-specific fixes`, () => {
+      const { home, cwd, global, local, status } = workspace();
+      const target = join(home, "older-bundle");
+      skill(target, version);
+      link(global, target);
+      receipt(home, null, [global]);
+      skill(local, version);
+      receipt(cwd, skillDigest(local));
+      for (const manager of ["trekoon", "skills.sh"]) {
+        if (manager === "skills.sh") {
+          writeFileSync(join(home, ".agents/.skill-lock.json"), '{"version":3,"skills":{"trekoon":{"skillFolderHash":"x"}}}');
+          writeFileSync(join(cwd, "skills-lock.json"), '{"version":2,"skills":{"trekoon":{"computedHash":"x"}}}');
+        }
+        const entries = status().entries;
+        const globalFix = manager === "trekoon" ? "trekoon skills update" : "npx skills update -g trekoon";
+        const localFix = manager === "trekoon" ? `${cli} skills update --local` : "npx skills update -p trekoon";
+        expect(entries[0]).toMatchObject({
+          manager, version, compatibility, older, fixes: [older === "cli" ? "bun add -g trekoon" : globalFix, "trekoon skills status"],
+        });
+        expect(entries[1]).toMatchObject({
+          manager, version, compatibility, older, fixes: [older === "cli" ? "bun add -d trekoon" : localFix, `${cli} skills status`],
+        });
+      }
+    });
+  }
+
+  test("invalid or absent frontmatter is unknown even with a version in the body", () => {
+    const { local, status } = workspace();
+    skill(local, "invalid");
+    expect(status().entries[1]).toMatchObject({ compatibility: "unknown", older: null, fixes: [] });
+    writeFileSync(join(local, "SKILL.md"), `body\n---\nmetadata:\n  version: "${CLI_VERSION}"\n  cli-major: "${major}"\n---\n`);
+    expect(status().entries[1]).toMatchObject({ compatibility: "unknown", version: null, older: null });
+    skill(local, CLI_VERSION, String(major - 1));
+    expect(status().entries[1]).toMatchObject({ compatibility: "incompatible", older: null });
   });
 });
