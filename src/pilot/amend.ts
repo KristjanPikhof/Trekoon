@@ -93,14 +93,15 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     const id = prior?.id ?? mutations.createTask({
       epicId: p.row.epic_id, title: entry.title, description: entry.description,
     }).id;
-    if (prior && (p.titles.get(id) !== entry.title || instructions.get(id) !== entry.description)) {
+    const instructionsChanged = instructions.get(id) !== entry.description;
+    if (prior && (p.titles.get(id) !== entry.title || instructionsChanged)) {
       checkPreserved(key);
       mutations.updateTask(id, { title: entry.title, description: entry.description });
     }
     const work = p.state.tasks[id] ??= emptyWork();
     const spec = next.tasks[key]!;
     if (
-      prior && (instructions.get(prior.id) !== entry.description || prior.outcome !== spec.outcome ||
+      prior && (instructionsChanged || prior.outcome !== spec.outcome ||
         prior.independentReview !== spec.independentReview ||
         JSON.stringify(prior.criteria) !== JSON.stringify(spec.criteria))
     ) changed.add(key);
