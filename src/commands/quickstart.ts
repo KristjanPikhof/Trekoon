@@ -52,8 +52,8 @@ const QUICKSTART_TEXT = [
   "Copy the JSON example from .agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
   "Keep the top-level pilot object. For selected ideas, see .agents/skills/trekoon/reference/plan-ideas.md.",
   "Check the criteria and holds before importing the same file. Idea sources require current revisions and a ready plan.",
-  ...PLAN,
   "For selected ideas, append --expect-ideas <id,id> to both commands using the requested IDs.",
+  ...PLAN,
   "Compare data.fingerprint. On mismatch, inspect the saved epic with trekoon --toon epic show <epic-id>.",
   "",
   "To add an idea to a reviewed epic, the lead prepares a full replacement from epic show.",
@@ -78,6 +78,7 @@ const QUICKSTART_TEXT = [
   "Use Archive in All epics to set work aside. Unchecked unfinished ideas stay linked in Planned.",
   "Reply to board questions with the role from check-in.",
   "Linked worktrees share the gitignored .trekoon/trekoon.db. Use trekoon --toon sync status for diagnostics.",
+  "For sync conflicts, preview the chosen side. Apply only an approved preview by removing --dry-run.",
   "For role commands and file formats, see trekoon pilot --help and docs/commands.md.",
 ].join("\n");
 
@@ -104,8 +105,8 @@ export async function runQuickstart(_: CliContext): Promise<CliResult> {
         "trekoon --toon sync pull --from main",
         "trekoon --toon sync conflicts list",
         "trekoon --toon sync conflicts show <id>",
-        "trekoon --toon sync resolve <id> --use theirs --dry-run",
-        "trekoon --toon sync resolve <id> --use theirs",
+        "trekoon --toon sync resolve <id> --use <side> --dry-run",
+        "trekoon --toon sync resolve <id> --use <side>",
         "trekoon --toon sync status",
       ],
       executionLoop: EXECUTION,

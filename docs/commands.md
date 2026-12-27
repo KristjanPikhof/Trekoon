@@ -85,7 +85,7 @@ For a terminal import, run `trekoon --toon idea show <idea-id>` for each selecti
 
 Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/plan-ideas.md) can share a task, and one idea can cover several tasks.
 
-Pass the IDs from the original selection to both commands. For one idea, use `--expect-ideas A`. For two, use `--expect-ideas A,B`. Replace the letters with actual IDs. Trekoon checks the set of IDs. Check each decision against the task criteria yourself.
+Pass the IDs from the original selection on both [preview and import](#epic-create). For one idea, use `--expect-ideas A`. For two, use `--expect-ideas A,B`. Replace the letters with actual IDs. Trekoon checks the set of IDs. Check each decision against the task criteria yourself.
 
 Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. Stop here for a preview request. To save, import the unchanged file. On `precondition_failed`, reread the discussions, confirm the revised scope and repeat the preview. If an idea is missing, archived or already planned, the whole import fails. Check existing links before retrying. A successful import saves one epic, marks the selected ideas planned and keeps their discussions. Compare the fingerprints and check `data.ideas.sources[].taskIds` in the result or `epic show`. Execution is a separate step.
 
@@ -442,7 +442,7 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Plans with holds can be saved only if they have no [idea sources](#plan-selected-ideas). Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
+For [selected ideas](#plan-selected-ideas), include `--expect-ideas <id,id>` on both commands. Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Plans with holds can be saved only if they have no [idea sources](#plan-selected-ideas). Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
 
 Compare `data.fingerprint` from the full preview and short confirmation. Inspect the saved epic before execution on mismatch. Omit `--summary` to keep the full import reply.
 
@@ -618,7 +618,7 @@ trekoon --toon sync resolve <conflict-id> --use ours|theirs [--dry-run]
 trekoon --toon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]
 ```
 
-Resolves a pending conflict. `--use ours` keeps the current DB value.
+For a preview, add `--dry-run` and stop. To apply an approved preview, remove only `--dry-run`. Keep the same side, ID and filters. `--use ours` marks the conflict resolved and keeps the current DB value.
 `--use theirs` applies the source-branch value (or deletes the entity for
 delete conflicts).
 

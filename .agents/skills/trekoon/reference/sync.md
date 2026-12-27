@@ -37,6 +37,8 @@ trekoon --toon sync resolve --all --use ours --entity <id> --field description -
 
 For worktree debugging inspect `storageMode`, `repoCommonDir`, `worktreeRoot`, `sharedStorageRoot`, `databaseFile`. Conflicts are per worktree/branch; resolving here leaves peer conflicts.
 
+If `recoveryRequired` is true, stop writes. Read `operatorAction` and report tracked storage or conflicting legacy databases to the operator. Preserve the files. Check `sync status` again after repair.
+
 Detached-HEAD worktrees write branchless events invisible to `sync status`/`sync pull` counts and conflict detection; check out a branch in worktrees whose work must sync.
 
 `sharedStorageRoot` is source of truth. If user explicitly requests `trekoon wipe --yes --toon`, warn it deletes shared storage for repo/linked worktrees. Wipe is destructive recovery only; never for DB/gitignore mistakes.

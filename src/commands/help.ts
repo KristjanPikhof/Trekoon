@@ -404,7 +404,7 @@ const SYNC_HELP = [
   "",
   "Ours vs theirs:",
   "  Conflicts are usually field-level (e.g., status, title, description on one entity).",
-  "  --use ours   Keep the current DB value. Nothing is written.",
+  "  --use ours   Keep the current DB value and mark the conflict resolved.",
   "  --use theirs  Apply the source-branch value (or delete the entity for delete conflicts).",
   "  Human prompts only apply to --use theirs.",
   "  Single-conflict prompts show field/value details; batch prompts show counts.",
