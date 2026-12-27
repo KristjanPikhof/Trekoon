@@ -14,7 +14,7 @@ function edgeKey(source: string, target: string): string {
   return source + "/" + target;
 }
 
-function reconcileQuestions(p: Pilot, questions: PilotPlan["questions"], changed: Set<string>) {
+function reconcileQuestions(p: Pilot, questions: PilotPlan["questions"], changed: Set<string>, preserveTasks = false) {
   // Consume each old answer once, even if a question is duplicated or moved.
   const key = (q: PilotPlan["questions"][number]) => JSON.stringify([q.text, [...q.tasks].sort()]);
   const previous = Map.groupBy(p.plan.questions.entries(), ([, q]) => key(q));
@@ -33,7 +33,10 @@ function reconcileQuestions(p: Pilot, questions: PilotPlan["questions"], changed
     }
   }
   for (const removed of previous.values()) {
-    for (const [i, question] of removed) if (p.state.answers[i]) invalidate(question.tasks);
+    for (const [i, question] of removed) {
+      if (preserveTasks) throw Error("Keep existing questions when using --preserve-tasks.");
+      if (p.state.answers[i]) invalidate(question.tasks);
+    }
   }
   p.state.answers = answers;
 }
@@ -73,7 +76,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   if (JSON.stringify([old.constraints, old.decisions]) !== JSON.stringify([next.constraints, next.decisions])) {
     for (const key of Object.keys(old.tasks)) changed.add(key);
   }
-  reconcileQuestions(p, next.questions, changed);
+  reconcileQuestions(p, next.questions, changed, args.preserveTasks);
   for (const [id, edge] of oldEdges) {
     if (nextEdges.get(id)?.result !== edge.result) changed.add(edge.source);
     if (!nextEdges.has(id)) mutations.removeDependency(old.tasks[edge.source]!.id, old.tasks[edge.dependsOn]!.id);

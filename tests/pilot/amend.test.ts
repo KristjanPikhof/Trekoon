@@ -9,6 +9,25 @@ import fixture from "../fixtures/pilot/session-renewal.json";
 import { readPilotOverview } from "../../src/pilot/workflow";
 import { approval, openFixture } from "./fixture";
 
+test("add-only amendments cannot silently release an unanswered task or epic hold", () => {
+  for (const tasks of [["ui"], []]) {
+    const plan = structuredClone(fixture);
+    plan.pilot.questions[0]!.tasks = tasks;
+    const f = openFixture(plan);
+    try {
+      const before = readPilotOverview(f.db, f.id)!;
+      const args = {
+        input: { ...plan, pilot: { ...plan.pilot, questions: [] } },
+        ref: String(before.version), text: "Remove the sign-in question.",
+      };
+      expect(() => f.call(f.lead, "amend", { ...args, preserveTasks: true })).toThrow("--preserve-tasks");
+      expect(readPilotOverview(f.db, f.id)).toEqual(before);
+      expect(f.call(f.lead, "amend", args).changedTasks).toEqual([]);
+      expect(readPilotOverview(f.db, f.id)!.readiness.status).toBe("ready");
+    } finally { f.close(); }
+  }
+});
+
 test("epic show retains revised criteria when the lead adds work", async () => {
   const f = openFixture();
   try {
