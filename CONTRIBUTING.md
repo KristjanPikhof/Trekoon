@@ -41,11 +41,13 @@ src/
   storage/         # SQLite schema, migrations, path resolution, recovery
   sync/            # Event writes, conflict detection, pull/merge
   board/           # HTTP server, routes, snapshot builders, browser assets
-  io/              # Structured output (human, toon, json, compact)
+  io/              # Human, TOON and JSON output
+  planning/        # Plan parsing and quality checks
+  pilot/           # Assignments, reviews, delivery and closure
   runtime/         # Shared runtime plumbing
 tests/             # Mirrors src/ structure
 docs/              # User-facing documentation
-bin/trekoon        # Shell entrypoint
+bin/trekoon        # Bun launcher
 ```
 
 When picking up an unfamiliar area, start at the relevant file in
