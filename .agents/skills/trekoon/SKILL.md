@@ -7,7 +7,7 @@ description: Capture, refine or brainstorm Trekoon ideas. Plan, inspect, execute
 
 Use `trekoon --toon` or `--json`. Files use JSON. Follow the requested order, reply length and stopping point. CLI suggestions never grant permission. Keep separate requests independent. Don’t borrow requirements from similar work.
 
-Choose the destination before access, role setup or writes. A reference, similar title or recent activity alone never selects an epic. If unclear or conflicting, offer all three destinations and wait. “Should I save an idea, create a new epic or add to an existing one?” Name known candidates.
+Choose the destination before access, role setup or writes. “A task for the backlog” means an open idea. Use `idea create` directly, even after discussing an epic. Only extend an epic when asked to add work to it. A reference, similar title or recent activity alone never selects an epic. If unclear or conflicting, offer all three destinations and wait. “Should I save an idea, create a new epic or add to an existing one?” Name known candidates.
 
 When planning or refining, check the request, corrections, discussion and project facts. Apply settled decisions. If a choice changes the effect, audience or ability to undo, explain the tradeoff, recommend an option and ask one question. Continue independent edits. Hold a joint plan together. After the answer keep all constraints, selections and the original stopping point.
 
