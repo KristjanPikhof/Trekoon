@@ -6,7 +6,13 @@ import { escapeHtml, renderCheckIcon, renderCopyIcon } from "./helpers.js";
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export function epicStatus({ progress, status, pilot }) {
+function inArchive(epic) {
+  return epic.archived || epic.progress?.phase === "completed";
+}
+
+export function epicStatus({ progress, status, pilot, archived }) {
+  if (archived && progress?.completed < progress?.total) return { phase: "archived", label: "Archived · Unfinished" };
+  if (archived && progress?.phase !== "completed") return { phase: "archived", label: "Archived" };
   if (pilot?.closure || progress?.phase === "completed") return { phase: "closed", label: "Closed" };
   if (progress?.unit === "accepted" && progress.total && progress.completed === progress.total) {
     return { phase: "pending", label: "Awaiting lead closure" };
@@ -79,9 +85,9 @@ function grouped(epics) {
   const newest = orderEpicsNewestFirst(epics);
   const closed = epic => epic.pilot?.closure?.at ?? epic.updatedAt;
   return {
-    active: newest.filter(epic => epic.progress?.phase === "current"),
-    planned: newest.filter(epic => epic.progress?.phase === "planned"),
-    archived: newest.filter(epic => epic.progress?.phase === "completed").sort((a,b) => closed(b) - closed(a)),
+    active: newest.filter(epic => !inArchive(epic) && epic.progress?.phase === "current"),
+    planned: newest.filter(epic => !inArchive(epic) && epic.progress?.phase === "planned"),
+    archived: newest.filter(inArchive).sort((a,b) => closed(b) - closed(a)),
   };
 }
 
