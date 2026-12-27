@@ -167,7 +167,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     return failResult({
       command,
       data: {
-        next: epicId && /^[a-z0-9-]+$/i.test(epicId) && process.env.TREKOON_ROLE_FILE
+        next: epicId && /^[a-z0-9-]+$/i.test(epicId) && (process.env.TREKOON_ROLE_FILE || error instanceof DomainError && error.code === "permission_denied")
           ? "trekoon --toon pilot resume " + epicId + scope + " --view guided" : "trekoon --toon pilot --help",
         ...(error instanceof DomainError ? error.details : {}),
       },
