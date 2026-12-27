@@ -84,8 +84,8 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
     const pilot = pilotTasks.get(task.id);
     return pilot ? pilot.state !== "accepted" : epicId !== undefined && openStatuses.has(task.status);
   });
-  const taskIds = openTasks.map((task) => task.id);
-  const depMap = domain.batchResolveDependencyStatuses(taskIds);
+  const ordinaryIds = openTasks.filter(task => !pilotTasks.has(task.id)).map(task => task.id);
+  const depMap = domain.batchResolveDependencyStatuses(ordinaryIds);
 
   const assessed = openTasks
     .map((task) => {
