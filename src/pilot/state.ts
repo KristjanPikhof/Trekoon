@@ -136,7 +136,7 @@ export function requireActor(
   throw new DomainError({
     code: "permission_denied",
     message:
-      "This role is missing, revoked or belongs to a different assignment. Set TREKOON_ROLE_FILE to the current assignment’s private file and resume.",
+      "Role is missing, revoked, or for another assignment. Point TREKOON_ROLE_FILE to your current role file and run pilot resume.",
   });
 }
 

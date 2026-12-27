@@ -50,7 +50,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   if (!meaningful(args.text)) throw Error("Record why the plan changed and who approved any change to scope.");
   const archived = !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(p.row.epic_id);
   if (archived && !args.unarchive) {
-    throw Error("This epic is archived on the board. Confirm restoring it and pass --unarchive.");
+    throw Error("Epic is archived on the board. Confirm you want to restore it, then pass --unarchive.");
   }
   const parsed = parseEpicFilePlan(JSON.stringify(args.input) ?? "null");
   if (!parsed.ok) throw Error(parsed.issues.map((i) => i.path + " " + i.message).join("\n"));
@@ -58,7 +58,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const next = file.pilot;
   if (!next) throw Error("Include a pilot object in the replacement plan.");
   if ((next.ideas || args.expectIdeas !== undefined) && !matchesIdeaSelection(next.ideas, args.expectIdeas ?? "")) {
-    throw Error("Pass --expect-ideas <id,id> with exactly the new ideas selected for this amendment.");
+    throw Error("Pass --expect-ideas <id,id> matching the exact new ideas in this amendment.");
   }
   if (file.subtaskSpecs.length) {
     throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
@@ -67,7 +67,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   const answers = p.state.answers;
   function checkPreserved(key: string) {
     if (args.preserveTasks && Object.hasOwn(old.tasks, key)) {
-      throw Error("Cannot change " + key + " with --preserve-tasks. Keep existing tasks, dependencies, constraints and decisions. Put new requirements on the added task.");
+      throw Error("Cannot modify " + key + " with --preserve-tasks. Leave existing tasks, dependencies, constraints and decisions unchanged, and put new requirements on new tasks.");
     }
   }
   const additions = next.ideas;

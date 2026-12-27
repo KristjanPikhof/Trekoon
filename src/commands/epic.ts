@@ -397,7 +397,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           if (parsed.providedOptions.filter(key => key === "expect-ideas").length !== 1 ||
             !matchesIdeaSelection(planResult.plan.pilot.ideas, expected)) {
             return failBatchSpec("epic.create",
-              "The plan must include exactly the requested ideas. Compare ideas.selectedIds and sources with --expect-ideas <id,id>. No changes written.", {});
+              "Plan ideas do not match --expect-ideas. Make ideas.selectedIds match the exact requested IDs. No changes written.", {});
           }
         }
 
