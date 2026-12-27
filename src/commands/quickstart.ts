@@ -47,7 +47,7 @@ const QUICKSTART_TEXT = [
   "",
   "Plan from the CLI",
   "Copy the JSON example from .agents/skills/trekoon/reference/planning.md into .trekoon/plans/plan.json.",
-  "Keep the top-level pilot object. For selected ideas, see .agents/skills/trekoon/reference/ideas.md.",
+  "Keep the top-level pilot object. For selected ideas, see .agents/skills/trekoon/reference/plan-ideas.md.",
   "Check the criteria and holds before importing the same file. Idea sources require current revisions and a ready plan.",
   ...PLAN,
   "Compare data.fingerprint. On mismatch, inspect the saved epic with trekoon --toon epic show <epic-id>.",

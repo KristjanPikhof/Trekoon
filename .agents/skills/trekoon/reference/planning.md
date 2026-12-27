@@ -2,7 +2,7 @@
 
 ## Create a lead-reviewed plan
 
-For a request to plan one or more saved ideas, first [read their discussions and map the selection](ideas.md). Add `ideas` beside `pilot` and resolve all holds before import. Omit `ideas` for other plans.
+For a request to plan one or more saved ideas, first [read their discussions and map the selection](plan-ideas.md). Add `ideas` beside `pilot` and resolve all holds before import. Omit `ideas` for other plans.
 
 Include a top-level `pilot` object in every plan. Reuse the user’s agreed
 behavior and decisions. Inspect the host repo for facts you can establish. Ask about choices that affect what users will see.

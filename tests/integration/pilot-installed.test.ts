@@ -10,7 +10,7 @@ test("the installed idea examples preview and save exactly the selected discussi
   const { cwd, run, file, installExamples } = installedProject();
   try {
     const examples = await installExamples();
-    const [one, many] = examples("ideas.md");
+    const [one, many] = examples("plan-ideas.md");
     const capture = async (title: string) => (await run(null, ["idea", "create", title])).idea.id as string;
     const save = async (plan: object) => {
       const args = ["epic", "create", "--from-file", file("plan.json", plan), "--quality", "strict"];

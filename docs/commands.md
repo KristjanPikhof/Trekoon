@@ -83,7 +83,7 @@ For a terminal import, run `trekoon --toon idea show <idea-id>` for each selecti
 {"ideas":{"selectedIds":["A"],"sources":[{"ideaId":"A","revision":1,"taskKeys":["ui"]}]}}
 ```
 
-Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/ideas.md) can share a task, and one idea can cover several tasks.
+Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/plan-ideas.md) can share a task, and one idea can cover several tasks.
 
 Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. Import the unchanged file. On `precondition_failed`, reread the discussions, account for changes and repeat the preview. If an idea is missing, archived or already planned, the whole import fails. Check existing links before retrying. A successful import saves one epic, marks the selected ideas planned and keeps their discussions. Compare the fingerprints and check `data.ideas.sources[].taskIds` in the result or `epic show`. Execution is a separate step.
 

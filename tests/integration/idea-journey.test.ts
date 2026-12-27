@@ -98,7 +98,7 @@ test("board prompts become ready, unassigned epics from the latest selected disc
     expect(first.comments.map(c => c.text)).toEqual(["Remember filters per repository.", "Add Reset filters for the current repository."]);
 
     // Adapt the installed filter example to the one selected discussion. Stop at preview.
-    const draft = JSON.parse(examples("ideas.md")[1]!);
+    const draft = JSON.parse(examples("plan-ideas.md")[1]!);
     const selection = ({ id, revision }: IdeaThread) => ({
       selectedIds: [id], sources: [{ ideaId: id, revision, taskKeys: ["save", "reset"] }],
     });

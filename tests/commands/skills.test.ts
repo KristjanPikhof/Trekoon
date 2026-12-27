@@ -103,15 +103,16 @@ describe("skills command", (): void => {
     const cwd = createWorkspace();
     const { installedDir } = runWithTestHome(cwd, ["skills", "install"]).data as { installedDir: string };
     const skill = readFileSync(join(installedDir, "SKILL.md"), "utf8");
-    for (const prompt of ["trekoon create idea", "save what we discussed", "trekoon brainstorm idea", "trekoon plan idea"]) {
+    for (const prompt of ["trekoon create idea", "save what we discussed", "trekoon brainstorm idea", "Refine unplanned tasks"]) {
       expect(skill.split("\n").find(line => line.includes(prompt))).toContain("(reference/ideas.md)");
     }
     const reference = (file: string) => readFileSync(join(installedDir, "reference", file), "utf8");
-    const ideas = reference("ideas.md");
-    for (const guide of ["brainstorming.md", "planning.md"]) {
+    expect(skill.split("\n").find(line => line.includes("trekoon plan idea"))).toContain("(reference/plan-ideas.md)");
+    expect(reference("ideas.md")).toContain("(plan-ideas.md)");
+    for (const [guide, ideas] of [["brainstorming.md", "ideas.md"], ["planning.md", "plan-ideas.md"]] as const) {
       expect(skill).toContain(`(reference/${guide})`);
-      expect(reference(guide)).toContain("(ideas.md)");
-      expect(ideas).toContain(`(${guide})`);
+      expect(reference(guide)).toContain(`(${ideas})`);
+      expect(reference(ideas)).toContain(`(${guide})`);
     }
   });
 

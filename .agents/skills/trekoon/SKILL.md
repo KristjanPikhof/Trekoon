@@ -14,7 +14,8 @@ When planning or refining, check the request, corrections, discussion and projec
 Load only the matching instructions.
 
 - Backlog or later by default, `trekoon create idea`, “save what we discussed”, show, comment, edit or `trekoon brainstorm idea` → [ideas](reference/ideas.md). A title suffices.
-- `trekoon plan idea` or plan named ideas → [read all selected discussions](reference/ideas.md) and link them in one plan.
+- “Refine unplanned tasks” or “tasks that are not planned” → [refine open ideas](reference/ideas.md). A todo task can already belong to a plan.
+- `trekoon plan idea` or plan named ideas → [read all selected discussions](reference/plan-ideas.md) and link them in one plan.
 - New epic or standalone goal → [planning](reference/planning.md). Always preview first. Stop there for preview requests. Save only when asked to plan. Execute only on request.
 - Extend a named or unambiguous current epic, even for later → [amend](reference/planning.md#extend-an-epic).
 - Brainstorm → [explore](reference/brainstorming.md). Design approval alone never authorizes saving.
