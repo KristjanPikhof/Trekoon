@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { SKILLS_USAGE } from "../../src/commands/skills";
 import { executeShell, parseInvocation } from "../../src/runtime/cli-shell";
 import { CLI_VERSION } from "../../src/runtime/version";
 import { migrateDatabase } from "../../src/storage/migrations";
@@ -69,7 +70,7 @@ afterEach((): void => {
 });
 
 describe("cli shell dispatch", (): void => {
-  test("routes help root command to runHelp", async (): Promise<void> => {
+  test("skills help shares usage with the handler and explains setup and update scope", async () => {
     const workspace = createWorkspace();
     const parsed = parseInvocation(["help", "skills"], { stdoutIsTTY: false });
 
@@ -79,8 +80,19 @@ describe("cli shell dispatch", (): void => {
     expect(result.command).toBe("help");
     const data = result.data as { topic: string; text: string };
     expect(data.topic).toBe("skills");
-    expect(data.text).toContain("trekoon skills install");
-    expect(data.text).toContain("trekoon skills update");
+    expect(data.text.startsWith(SKILLS_USAGE)).toBeTrue();
+    expect(data.text).toContain("trekoon skills status");
+    for (const agent of ["claude", "antigravity", "codex", "opencode", "pi", "cursor"]) {
+      expect(data.text).toContain(agent);
+    }
+    expect(data.text).toMatch(/detects agents\s+automatically/i);
+    expect(data.text).toContain("Repeat --editor");
+    expect(data.text).toContain("--all");
+    expect(data.text).toContain("Copies the full skill directory into .agents/skills/trekoon");
+    expect(data.text).toContain("trekoon skills update --local");
+    const alias = await executeShell(parseInvocation(["update", "--help"]), workspace);
+    expect(alias.human).toContain("trekoon skills update [--local]");
+    expect(alias.human).toContain("preserves local edits");
   });
 
   test("includes package version in root help", async (): Promise<void> => {
@@ -94,6 +106,7 @@ describe("cli shell dispatch", (): void => {
     const data = result.data as { text: string; version: string };
     expect(data.version).toBe(CLI_VERSION);
     expect(data.text).toContain(`Version: ${CLI_VERSION}`);
+    expect(data.text).toContain("trekoon skills status");
   });
 
   test("advertises idea actions and routes both forms of idea help without creating storage", async () => {
@@ -113,6 +126,24 @@ describe("cli shell dispatch", (): void => {
     expect(invalid.error?.code).toBe("invalid_subcommand");
     expect(invalid.human).toBe(help.human.split("\n")[0]!);
     expect(existsSync(join(cwd, ".trekoon"))).toBeFalse();
+  });
+
+  test("quickstart separates one-time global setup from repo init and gives agents other skill options", async () => {
+    const result = await executeShell(parseInvocation(["quickstart"]), createWorkspace());
+    expect(result.human).toContain("Install once for detected agents\ntrekoon skills install -g");
+    expect(result.human).toContain("In each Git repository\ntrekoon init\ntrekoon skills status");
+    expect(result.human).toContain("~/.agents/skills/trekoon/reference/planning.md");
+    const { bootstrapChecklist, machineExamples, powerUserCommands } = result.data as {
+      bootstrapChecklist: string[]; machineExamples: string[]; powerUserCommands: string[];
+    };
+    expect(bootstrapChecklist).toEqual(["trekoon --toon skills install -g", "trekoon --toon init", "trekoon --toon skills status"]);
+    for (const examples of [machineExamples, powerUserCommands]) {
+      expect(examples).toContain("trekoon --toon skills status");
+      expect(examples).toContain("trekoon --toon skills install -g --all");
+      expect(examples).toContain("trekoon --toon skills install -g --editor claude --editor antigravity");
+      expect(examples).toContain("trekoon --toon skills install --link --editor claude");
+      expect(examples).toContain("trekoon --toon skills update --local");
+    }
   });
 
   test("quickstart separates idea chat requests from terminal examples and links to import help", async () => {
@@ -206,6 +237,8 @@ describe("cli shell dispatch", (): void => {
     expect(initData.text).toContain("Keep .trekoon gitignored");
 
     expect(quickstartData.topic).toBe("quickstart");
+    expect(quickstartData.text).toContain("trekoon skills install -g once");
+    expect(quickstartData.text).toContain("trekoon skills status");
     expect(quickstartData.text).toContain("/trekoon plan <goal>");
     expect(quickstartData.text).toContain("/trekoon <epic-id> execute");
     expect(quickstartData.text).toContain("trekoon --toon pilot resume <epic-id>");
