@@ -58,7 +58,6 @@ export function createReadingWorkspace(container, api) {
       get(".reader-reading").hidden = pane === "plan";
       get("[data-reader-overview]").hidden = pane !== "plan";
       layout.dataset.pane = pane;
-      layout.dataset.task = String(Boolean(task));
     },
     focus(pane) {
       const target = pane === "plan"
