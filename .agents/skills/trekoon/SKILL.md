@@ -5,16 +5,19 @@ description: Capture and brainstorm Trekoon ideas or plan selected ideas. Plan, 
 
 # Trekoon
 
-Plan with a top-level `pilot` object. The lead assigns tasks, reviews evidence and closes the epic with proof of the agreed outcome.
+Before requesting access, taking a role or writing, identify what the user wants, where it belongs and when to stop. A mention, similar title or recent activity alone never selects an epic.
+
+If a task has no clear destination or the targets conflict, ask once and wait. “Should I save an idea for later, create a new epic or add this to an existing epic?” Name the candidates if known. Keep the original request when applying the answer.
 
 | Request | What to do |
 | --- | --- |
-| `trekoon create idea <title>` or "save what we discussed as an idea" | [Save the idea](reference/ideas.md) and return its ID. A title is enough. |
+| `trekoon create idea <title>`, "save what we discussed as an idea" or a backlog item or task for later | [Save an open idea](reference/ideas.md) unless the user chose another destination. Return its ID and stop. A title is enough. |
 | `trekoon show idea <id>`, `comment on idea <id>` or `edit idea <id>` | [Read the discussion, append a comment or edit the requested fields](reference/ideas.md). |
 | `trekoon brainstorm idea <topic or idea-id>` | [Explore a new or existing idea](reference/ideas.md). Save only what the user approves. |
 | `trekoon plan idea <idea-id>` or a pasted request to plan selected ideas | [Read every selected discussion](reference/ideas.md), link the ideas to tasks in one epic and stop at its ID. |
 | `trekoon brainstorm: <topic>` | [Explore the design](reference/brainstorming.md). Plan when the user accepts it and requests a plan. |
-| `trekoon plan <goal>` | Follow [planning](reference/planning.md). Dry-run and import the same file. Report the epic ID, outcome and open decisions. Stop unless asked to execute. |
+| `trekoon plan <goal>` or "create a new epic" | [Plan a separate epic](reference/planning.md) even if similar work exists. Dry-run and import the same file. Report the epic ID, outcome and open decisions. Stop unless asked to execute. |
+| "Add this to Export lists" or "add this to the current epic" when the conversation identifies one | [Extend only that epic](reference/planning.md#extend-an-epic), even for work scheduled later. |
 | `trekoon <id>` or `analyze` | Read `epic show <epic-id>`. With a role, use `pilot resume <epic-id> --summary`. Resolve task or subtask IDs with `session --item <id>`. |
 | `trekoon <id> execute` | Read [roles and handoffs](reference/harness-primitives.md) and [execution](reference/execution.md). Continue until verified closure or a missing decision or input blocks all work. |
 | `trekoon code-review: <scope>` | Follow [code review](reference/code-review.md). Report findings. Fix them when asked. |

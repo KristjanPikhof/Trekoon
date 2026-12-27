@@ -59,3 +59,11 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 ```
 
 Compare fingerprints. If they differ, inspect the saved epic with `trekoon --toon epic show <epic-id>` before execution. If they match, report `data.epic.id`, the outcome and open decisions. Stop here for planning requests. Omit strict mode only to save an unfinished draft without idea sources.
+
+## Extend an epic
+
+Check `epic show <id> --view compact` for status. Check the board for explicit archiving, which leaves status unchanged. For closed or archived work, explain the effect (amending a closed epic clears its closure proof) and confirm before proceeding unless the user already requested reopening. If blocked, report why and keep the chosen target.
+
+With the [lead role](execution.md), get the current version from `epic show <id>`. Use `--all` for descriptions. Prepare the full replacement plan in the format above. Keep existing task keys, descriptions, criteria, decisions and dependencies. Omit `ideas` and subtasks to retain existing links and steps. Removing a task from the file deletes it.
+
+Run `pilot amend <id> --file revised.json --ref <version> --text "Reason and scope approval"`. If stale, reread and reconcile. Verify the saved tasks and links with `epic show`. Report the epic and task IDs, then stop unless asked to execute.
