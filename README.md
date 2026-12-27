@@ -31,15 +31,30 @@
 
 ## Quick start
 
-With [Bun](https://bun.sh/) 1.2 or later installed, run these commands in your Git repository.
+Open your Git repository in your coding agent and paste this into chat.
+
+```text
+Set up Trekoon for this project by following https://raw.githubusercontent.com/KristjanPikhof/Trekoon/main/INSTALL.md
+```
+
+The agent follows the [setup guide](INSTALL.md) and asks you to confirm the proposed changes. You can also choose which agents to set up or keep everything in this repository.
+
+### Manual setup
+
+With [Bun](https://bun.sh/) 1.2 or later, install the CLI and skill once.
 
 ```sh
 bun add -g trekoon
-trekoon init
-trekoon skills install
+trekoon skills install -g
 ```
 
-Open your coding agent in the same repository. If it can’t find Trekoon, [link the skill to your editor](docs/ai-agents.md#install-the-skill). In the agent’s chat, ask for a plan.
+If you use [skills.sh](https://skills.sh/), replace the second command with `npx skills add KristjanPikhof/Trekoon -g`.
+
+Run `trekoon init` once in each Git repository. If your agent can't find the skill, run `trekoon skills status` and check the [agent guide](docs/ai-agents.md#install-the-skill).
+
+### Plan your first feature
+
+In the same repository, ask your agent for a plan.
 
 > `/trekoon plan` Restore the reader’s last paragraph when they reopen an article.
 

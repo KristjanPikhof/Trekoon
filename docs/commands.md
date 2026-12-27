@@ -23,9 +23,10 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon sync resolve <conflict-id> --use ours|theirs [--dry-run]`
 - `trekoon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]`
 - `trekoon sync conflicts <list|show> [--mode pending|all]`
-- `trekoon skills install [--link --editor opencode|claude|codex|pi] [--to <path>] [--allow-outside-repo]`
-- `trekoon skills install -g|--global [--editor opencode|claude|codex|pi]`
-- `trekoon skills update`
+- `trekoon skills status`
+- `trekoon skills install -g|--global [--editor <agent> ... | --all]`
+- `trekoon skills install [--link --editor <agent> ... [--to <path>] [--allow-outside-repo]]`
+- `trekoon skills update [--local]` (alias `trekoon update [--local]`)
 - `trekoon wipe --yes`
 
 ## Global options
@@ -46,6 +47,34 @@ trekoon quickstart --toon
 Trekoon uses long-form flags for commands and subcommands. Root help and version
 also accept `-h` and `-v`. Use canonical long option names such as
 `--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
+
+## Skills
+
+`trekoon skills status` reads the global and project skill paths without installing anything. It shows detected agents, who manages each copy, link health and [CLI compatibility](skill-discovery.md#cli-and-skill-versions). You can run it before `trekoon init`.
+
+### Install
+
+`trekoon skills install -g` links `~/.agents/skills/trekoon` to the skill bundled with the CLI. It detects agents and creates extra links only where needed. Use `--editor` once per agent to override detection, or `--all` for all six. Choose from `claude`, `antigravity`, `codex`, `opencode`, `pi` and `cursor`. Agents that read the [shared directory](skill-discovery.md#agent-defaults) can find the skill even if you leave them out.
+
+```sh
+trekoon skills install -g --editor claude --editor antigravity
+```
+
+`trekoon skills install` copies the whole skill into `.agents/skills/trekoon` in the project. Add `--link` and one or more `--editor` options for project links. With a single editor, `--to` sets the directory for its `trekoon` link. An editor link outside the repository requires `--allow-outside-repo`. Repeat the install command to repair a custom link.
+
+```sh
+trekoon skills install --link --editor claude --to .claude/skills
+```
+
+### Update
+
+Run `trekoon skills status` first. If the CLI is older, upgrade it and check again. For an older skill, use its installer.
+
+- `trekoon skills update` refreshes existing global and project installs and repairs links managed by Trekoon. A global install alone leaves the project untouched.
+- Use `trekoon skills update --local` for just the project. With a [project CLI](ai-agents.md#install-the-skill), run `./node_modules/.bin/trekoon skills update --local`.
+- For skills.sh, run `npx skills update -g trekoon` globally or `npx skills update -p trekoon` in the project.
+
+Trekoon checks the full directory, including `reference/`. If it reports a conflict, review the named path and keep any edits before retrying. It won't overwrite a user-managed copy, local edits or another installer's files.
 
 ## Ideas
 
