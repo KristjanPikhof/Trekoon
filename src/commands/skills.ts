@@ -1,13 +1,15 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { failResult, okResult } from "../io/output";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { resolveStoragePaths } from "../storage/path";
 import { findUnknownOption, parseArgs, readMissingOptionValue, type ParsedArgs } from "./arg-parser";
 import { applyPlan, planScope, SkillError, type InstallOptions, type SkillEntry } from "./skill-install";
-import { detectAgents, EDITOR_NAMES, resolveBundledSkillDirPath, skillDigest, usingProjectCli, type EditorName } from "./skill-inventory";
+import {
+  detectAgents, EDITOR_NAMES, isHomeDirectory, resolveBundledSkillDirPath, skillDigest, usingProjectCli, type EditorName,
+} from "./skill-inventory";
 import { runSkillsStatus } from "./skill-status";
 
 export const SKILLS_USAGE = [
@@ -96,9 +98,7 @@ function runChanges(cwd: string, install: InstallOptions | null, localOnly: bool
     plans.push(planScope(homedir(), "global", digest, install, cwd));
   }
   if (!install?.global) {
-    const sameHome = resolve(root) === resolve(homedir())
-      || (lstatSync(homedir(), { throwIfNoEntry: false }) && realpathSync(root) === realpathSync(homedir()));
-    if (!sameHome) plans.push(planScope(root, "local", digest, install, cwd));
+    if (!isHomeDirectory(root)) plans.push(planScope(root, "local", digest, install, cwd));
     else if (install || localOnly) return invalidArgs("The project root is HOME. Run repository-only setup in a separate project.");
   }
 

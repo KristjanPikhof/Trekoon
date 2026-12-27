@@ -1010,6 +1010,19 @@ describe("skills status", () => {
     expect(skillDigest(home)).toBe(before);
   });
 
+  test("a dependency in a nested workspace never takes over the global skill", async () => {
+    const { cwd, env, run, home } = workspace();
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd, env }).exitCode).toBe(0);
+    const nested = join(cwd, "packages/reader");
+    const { cli } = await buildTestCli(join(nested, "node_modules/trekoon"));
+    run([source, "--json", "skills", "install", "-g"]);
+    const before = skillDigest(home);
+    run([...cli, "install"], nested);
+    run([...cli, "update"], nested);
+    expect(skillDigest(home)).toBe(before);
+    expect(JSON.parse(run([...cli, "status"], cwd)).data.entries[0].status).toBe("ok");
+  });
+
   test("freshly built dist and src load the same bundled skill and package version", async () => {
     const { home, global, run } = workspace();
     const { bundle, cli } = await buildTestCli(join(home, "package"));

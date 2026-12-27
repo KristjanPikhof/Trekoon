@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +7,7 @@ import type { CliResult } from "../runtime/command-types";
 import { CLI_VERSION } from "../runtime/version";
 import { resolveStoragePaths } from "../storage/path";
 import {
-  detectAgents, EDITOR_NAMES, editorSkillPath, inspectScope, inspectSkill, needsLink, resolveBundledSkillDirPath,
+  detectAgents, EDITOR_NAMES, editorSkillPath, inspectScope, inspectSkill, isHomeDirectory, needsLink, resolveBundledSkillDirPath,
   skillDigest, usingProjectCli, type EditorName, type Scope, type SkillInspection, type SkillScope,
 } from "./skill-inventory";
 
@@ -110,7 +110,7 @@ export function runSkillsStatus(cwd: string): CliResult {
       global.status = "ok";
       global.fixes = [];
     }
-    if (!existsSync(homedir()) || realpathSync(root) !== realpathSync(homedir())) {
+    if (!isHomeDirectory(root)) {
       entries.push(...scopeEntries(inspectScope(root, "local"), detectedAgents, digest));
     }
     const fixes = new Set(entries.map(entry => entry.fixes.join(" && ")).filter(Boolean));

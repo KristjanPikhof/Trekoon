@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export type Scope = "local" | "global";
 export const EDITOR_NAMES = ["opencode", "claude", "codex", "pi", "antigravity", "cursor"] as const;
@@ -45,8 +45,17 @@ export function resolveBundledSkillDirPath(): string {
   return resolve(import.meta.dir, basename(import.meta.dir) === "dist" ? ".." : "../..", SHARED);
 }
 
+export function isHomeDirectory(root: string): boolean {
+  const home = homedir();
+  return root === home || (existsSync(home) && realpathSync(root) === realpathSync(home));
+}
+
 export function usingProjectCli(root: string): boolean {
-  return resolveLink(join(root, "node_modules/trekoon", SHARED)) === resolveBundledSkillDirPath();
+  const bundle = resolveBundledSkillDirPath();
+  const dependency = join("node_modules/trekoon", SHARED);
+  if (resolveLink(join(root, dependency)) === bundle) return true;
+  // A workspace can install Trekoon below the Git root. HOME may itself be a checkout.
+  return bundle.endsWith(sep + dependency) && !isHomeDirectory(root) && bundle.startsWith(realpathSync(root) + sep);
 }
 
 /** Include names, types and empty directories. Never descend into links or read devices. */
