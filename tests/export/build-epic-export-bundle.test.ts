@@ -87,6 +87,28 @@ describe("buildEpicExportBundle", () => {
     expect(bundle.externalNodes).toHaveLength(0);
   });
 
+  test("exports incoming and outgoing dependencies once across query batches", () => {
+    const { domain, seed } = createDomain(createWorkspace());
+    const { epicId, outside, internal } = seed(d => {
+      const epicId = d.createEpic({ title: "Many tasks", description: "Cross a query boundary" }).id;
+      const { tasks } = d.createTaskBatch({
+        epicId,
+        specs: Array.from({ length: 510 }, (_, i) => ({ tempKey: "t" + i, title: "Task " + i, description: "Work" })),
+      });
+      const other = d.createEpic({ title: "Another epic", description: "External work" });
+      const outside = d.createTask({ epicId: other.id, title: "Peer", description: "Work" });
+      const internal = d.addDependency(tasks[0]!.id, tasks[509]!.id);
+      d.addDependency(tasks[1]!.id, outside.id);
+      d.addDependency(outside.id, tasks[508]!.id);
+      return { epicId, outside, internal };
+    });
+
+    const bundle = buildEpicExportBundle(domain, epicId);
+    expect(bundle.dependencies).toHaveLength(3);
+    expect(bundle.dependencies.filter(edge => edge.internal).map(edge => edge.id)).toEqual([internal.id]);
+    expect(bundle.externalNodes.map(node => node.id)).toEqual([outside.id]);
+  });
+
   test("classifies external dependencies and resolves stubs", () => {
     const cwd = createWorkspace();
     const { domain, seed } = createDomain(cwd);

@@ -1,5 +1,5 @@
 import type { TrackerDomain } from "../domain/tracker-domain";
-import type { DependencyRecord, SubtaskRecord, TaskRecord } from "../domain/types";
+import type { TaskRecord } from "../domain/types";
 
 import {
   EXPORT_SCHEMA_VERSION,
@@ -26,48 +26,11 @@ function countStatuses(records: readonly { readonly status: string }[]): ExportS
 export function buildEpicExportBundle(domain: TrackerDomain, epicId: string): ExportBundle {
   const epic = domain.getEpicOrThrow(epicId);
   const tasks: readonly TaskRecord[] = domain.listTasks(epicId);
-  const taskIds = new Set(tasks.map((t) => t.id));
-
-  const subtasksByTaskId = domain.listSubtasksByTaskIds(tasks.map((t) => t.id));
-  const allSubtasks: SubtaskRecord[] = [];
-  for (const task of tasks) {
-    for (const subtask of subtasksByTaskId.get(task.id) ?? []) {
-      allSubtasks.push(subtask);
-    }
-  }
-  const subtaskIds = new Set(allSubtasks.map((s) => s.id));
-
-  const inScopeIds = new Set([...taskIds, ...subtaskIds]);
-
-  // Gather all dependencies touching any in-scope node
-  const sourceIds = [...inScopeIds];
-  const dependenciesBySourceId = domain.listDependenciesBySourceIds(sourceIds);
-  const allRawDeps: DependencyRecord[] = [];
-  const seenDepIds = new Set<string>();
-  for (const deps of dependenciesBySourceId.values()) {
-    for (const dep of deps) {
-      if (!seenDepIds.has(dep.id)) {
-        seenDepIds.add(dep.id);
-        allRawDeps.push(dep);
-      }
-    }
-  }
-
-  // Also find dependencies where in-scope nodes are the target (dependsOnId)
-  // by checking each in-scope node with listDependenciesTouchingNode
-  // We use a more efficient approach: query dependencies where dependsOnId is in scope
-  for (const nodeId of inScopeIds) {
-    const touching = domain.listDependenciesTouchingNode(nodeId);
-    for (const dep of touching) {
-      if (!seenDepIds.has(dep.id)) {
-        seenDepIds.add(dep.id);
-        allRawDeps.push(dep);
-      }
-    }
-  }
-
-  // Sort for stable ordering
-  allRawDeps.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const taskIds = tasks.map(task => task.id);
+  const subtasksByTaskId = domain.listSubtasksByTaskIds(taskIds);
+  const allSubtasks = tasks.flatMap(task => subtasksByTaskId.get(task.id) ?? []);
+  const inScopeIds = new Set([...taskIds, ...allSubtasks.map(subtask => subtask.id)]);
+  const allRawDeps = domain.listDependenciesTouchingNodes([...inScopeIds]);
 
   // Classify edges and build dependency indexes
   const blockedByMap = new Map<string, string[]>();
