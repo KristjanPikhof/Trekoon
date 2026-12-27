@@ -60,7 +60,6 @@ function escapeBlockText(text: string): string {
     .split("\n")
     .map((line) => {
       if (/^#{1,6}\s/.test(line)) return `\\${line}`;
-      if (/^(\s*[-*+]|\s*\d+\.)\s/.test(line)) return line;
       if (/^\s*\|/.test(line)) return `\\${line}`;
       return line;
     })
