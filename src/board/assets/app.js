@@ -14,6 +14,7 @@ import { createConversationThread } from "./components/ConversationThread.js";
 import { copyProof } from "./components/ReviewedDetail.js";
 import { createReadingWorkspace } from "./components/ReadingWorkspace.js";
 import { createWorkspace } from "./components/Workspace.js";
+import { createTaskStatus } from "./components/TaskStatus.js";
 import { createTaskModal } from "./components/TaskModal.js";
 import { createSubtaskModal } from "./components/SubtaskModal.js";
 import { createNotice } from "./components/Notice.js";
@@ -519,6 +520,7 @@ export async function bootBoard(appElement) {
       restoreScroll();
       syncOverlayEnvironment();
       follow.paint(destination);
+      status.update();
       if (noticeFocus) {
         const target = noticeFocus() || mutationOpener?.();
         if (target?.isConnected && !target.disabled && !target.closest("[inert]")) target.focus({ preventScroll: true });
@@ -530,7 +532,8 @@ export async function bootBoard(appElement) {
 
     const reader = createReadingWorkspace(slots.reader, api);
     const activity = reader.threadHost.parentElement;
-    const thread = createConversationThread({ api, model }).mount(reader.threadHost);
+    const status = createTaskStatus({ model, api });
+    const thread = createConversationThread({ api, model, status }).mount(reader.threadHost);
 
     // Subscribe to /api/snapshot/stream so external CLI writes (picked up by
     // the WAL watcher) and concurrent-tab mutations are reflected in this
@@ -595,7 +598,7 @@ export async function bootBoard(appElement) {
 
     // Event delegation
     createDelegation(appElement, {
-      thread,
+      thread, status,
       isMutating: () => model.store.isMutating,
       deleteSubtask: (id, opener) => {
         setOverlayOpener("confirm", opener);

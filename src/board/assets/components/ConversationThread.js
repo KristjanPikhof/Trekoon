@@ -2,6 +2,7 @@ import { rememberParagraph } from "../runtime/reading.js";
 import { BOARD_SESSION_HELP } from "../state/api.js";
 import { restoreSelection } from "./Component.js";
 import { activityQuery, renderConversationFeed } from "./ConversationFeed.js";
+import { statusCommand } from "./TaskStatus.js";
 
 const EPIC_LEAD = { kind: "lead", name: "lead" };
 
@@ -90,7 +91,7 @@ export function watchDraftSize(editor, feed, newestLast = () => true) {
   return { fit, disconnect: () => observer.disconnect() };
 }
 
-export function createConversationThread({ api, model }) {
+export function createConversationThread({ api, model, status }) {
   let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
   let scope = null;
   let scopeKey = "";
@@ -107,6 +108,10 @@ export function createConversationThread({ api, model }) {
 
   function address() {
     return scope.task ? scope.epic.progress.tasks[scope.task.id].questionRecipient : EPIC_LEAD;
+  }
+
+  function command(draft) {
+    return scope.task && draft.mode === "comment" ? statusCommand(draft.text) : null;
   }
 
   function paintComposer() {
@@ -127,7 +132,7 @@ export function createConversationThread({ api, model }) {
       : `Comment on ${destination}`;
     route.title = route.textContent;
     send.textContent = composerSubmitLabel(draft, person);
-    send.disabled = draft.sending || !draft.text.trim();
+    send.disabled = draft.sending || !draft.text.trim() || command(draft) !== null;
     feedback.textContent = draft.feedback;
     form.hidden = scope.epic.progress?.phase === "completed";
     draftSize?.fit();
@@ -220,14 +225,24 @@ export function createConversationThread({ api, model }) {
       if (draft.attempt && (draft.attempt.post.text !== text.trim() || draft.attempt.post.kind !== mode)) draft.attempt = null;
       draft.feedback = "";
     }
-    saveDraft(scopeKey, draft);
+    const key = scopeKey;
+    saveDraft(key, draft);
     paintComposer();
+    status.command(editor, scope.task, command(draft), () => {
+      if (draft.text !== text || draft.mode !== mode) return;
+      draft.text = "";
+      saveDraft(key, draft);
+      if (scopeKey === key) {
+        editor.value = "";
+        paintComposer();
+      }
+    });
   }
 
   function submit() {
     const key = scopeKey;
     const draft = drafts.get(key);
-    if (!scope || !draft || form.hidden || draft.sending || !draft.text.trim()) return;
+    if (!scope || !draft || form.hidden || draft.sending || !draft.text.trim() || command(draft) !== null) return;
     const epicId = scope.epic.id;
     const attempt = draft.attempt || {
       id: crypto.randomUUID(),

@@ -10,7 +10,7 @@ export function createTaskFollow(model, slots) {
     const state = model.getBoardState();
     previous = state;
     const reading = before?.taskModalOpen;
-    const focused = active?.matches(".board-task-card, .board-list-row") ? active.dataset.taskId : null;
+    const focused = active?.matches(".task-open, [data-status-place=card]") ? active.dataset.taskId || active.dataset.taskStatus : null;
     const prior = reading ? before.selectedTask : focused && before?.visibleTasks.find(task => task.id === focused);
     const task = prior && model.getTaskById(prior.id);
     if (!task || task.epicId !== state.selectedEpicId || before.selectedEpicId !== state.selectedEpicId
@@ -56,7 +56,8 @@ export function createTaskFollow(model, slots) {
     if (target) {
       target.classList.add("just-moved");
       if (destination === task.id) {
-        target.focus({ preventScroll: true });
+        const badge = document.activeElement;
+        if (badge?.dataset.taskStatus !== task.id) target.focus({ preventScroll: true });
         target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       }
     }

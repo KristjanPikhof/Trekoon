@@ -17,6 +17,7 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   function handleClick(event) {
     const { target } = event;
+    if (actions.status?.click(target)) return;
     if (!target.closest("[data-customize]")) {
       const customize = rootElement.querySelector?.("[data-customize][open]");
       if (customize) customize.open = false;
@@ -367,7 +368,7 @@ export function createDelegation(rootElement, actions) {
   }
 
   function handleKeydown(event) {
-    if (event.defaultPrevented || actions.sidebar?.keydown(event) || handleIdeaCommentShortcut(event)) return;
+    if (event.defaultPrevented || actions.status?.keydown(event) || actions.sidebar?.keydown(event) || handleIdeaCommentShortcut(event)) return;
     actions.handleKeydown(event);
   }
 

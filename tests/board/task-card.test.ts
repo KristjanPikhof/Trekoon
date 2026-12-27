@@ -24,7 +24,7 @@ test("Board and List name the reopened prerequisite once and keep the original i
     const [item] = taskGroups[0].items;
     expect(item.task.id).toBe(f.ids.preview);
     for (const list of [true, false]) {
-      const html = renderTaskCard({ ...item, list, tagged: true, reviewed: true });
+      const html = renderTaskCard({ ...item, list, reviewed: true });
       expect(html).toContain(">Paused<");
       expect(html).toContain('title="“Export a printable worksheet” was reopened."');
       const visible = html.replace(/<[^>]+>/gu, "");

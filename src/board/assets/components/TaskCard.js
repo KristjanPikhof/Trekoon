@@ -1,4 +1,4 @@
-import { STATUS } from "../state/task-groups.js";
+import { statusButton } from "./TaskStatus.js";
 import { frameIcon } from "./FrameIcon.js";
 import { escapeHtml } from "./helpers.js";
 
@@ -26,14 +26,14 @@ function renderOwner(owner) {
 
 export function renderTaskCard({
   task, status = task.status, reason, prerequisites = [], rechecks = [], updatedAt = task.updatedAt, owner = task.owner,
-  selected = false, isMutating = false, reviewed = false, list = false, tagged = false,
+  selected = false, isMutating = false, reviewed = false, list = false,
   changed = false, descriptions = false, canDrag = true,
 }) {
   const draggable = !isMutating && !reviewed && !list && canDrag;
   const title = `<span class="task-title">${changed ? '<span class="task-changed">Changed</span>' : ""}${escapeHtml(task.title)}</span>`;
   const preview = descriptions && task.description?.trim()
     ? `<span class="task-description board-clamped-text__preview board-clamped-text__preview--2">${escapeHtml(task.description.trim())}</span>` : "";
-  const tag = tagged ? `<span class="task-tag">${escapeHtml(STATUS[status])}</span>` : "";
+  const badge = statusButton(task, status, "card");
   const reasons = reason ? [reason, ...rechecks] : rechecks;
   const message = reasons.map(text => {
     const label = escapeHtml(text);
@@ -44,15 +44,16 @@ export function renderTaskCard({
   const person = renderOwner(owner);
   const time = renderTime(updatedAt);
 
-  return `<button type="button" class="${list ? "board-list-row" : "board-task-card"}" data-status="${escapeHtml(status)}"
-      data-task-id="${escapeHtml(task.id)}" ${reviewed ? 'data-pilot-opener="tasks"' : ""}
+  const opener = `<button type="button" class="task-open" data-task-id="${escapeHtml(task.id)}" ${reviewed ? 'data-pilot-opener="tasks"' : ""}
       draggable="${draggable}" ${draggable ? 'data-draggable-task="true"' : ""} aria-pressed="${selected}">
-    ${list ? `
-      <span class="task-name">${taskSymbol(status)}<span>${title}${preview}</span></span>${person}
-      <span class="task-message">${tag}${details || (!tag ? escapeHtml(STATUS[status]) : "")}</span>${time}` : `
-      ${title}${preview}
-      ${details ? `<span class="task-message">${details}</span>` : ""}
-      <span class="task-footer">${person}${tag}${time}</span>
-      <span class="task-expand">${frameIcon("expand")}</span>`}
+      ${list ? `<span class="task-name">${taskSymbol(status)}<span>${title}${preview}</span></span>` : title + preview}
     </button>`;
+  return `<div class="${list ? "board-list-row" : "board-task-card"}" data-status="${escapeHtml(status)}">
+    ${opener}
+    ${list ? `${person}<span class="task-message">${badge}${details}</span>${time}` : `
+      ${details ? `<span class="task-message">${details}</span>` : ""}
+      ${badge}
+      <span class="task-footer">${person}${time}</span>
+      <span class="task-expand">${frameIcon("expand")}</span>`}
+    </div>`;
 }
