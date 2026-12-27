@@ -406,8 +406,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
         if (qualityMode !== undefined) {
           qualityReport = analyzePlanQuality(
             {
-              ...(planResult.plan.pilot ? { pilot: planResult.plan.pilot } : {}),
-              title: planResult.plan.title,
+              pilot: planResult.plan.pilot,
               description: planResult.plan.description,
               tasks: planResult.plan.taskSpecs,
               subtasks: planResult.plan.subtaskSpecs,
