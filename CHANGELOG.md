@@ -2,6 +2,18 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.5.0
+
+### Added
+
+- Choose a task's status on its card, in List or inside the task. Type `/status` in the task's comment box to open the same menu. Activity records manual changes. Manual acceptance counts toward progress and leaves review checks intact.
+- Archive an epic from **All epics** without closing reviews or finishing tasks. Finished ideas keep their comments and links in **Archived**. Leave unfinished ideas linked or select any or all to return to **Open**. Use **Review ideas** to revisit them later.
+
+### Changed
+
+- The heading and browser tab show the workspace folder before the view or epic name. The header and tab icon use the Trekoon logo.
+- [Back up the tracker and upgrade every writer](docs/commands.md#upgrading-from-910). Migration 19 allows archived ideas to keep links. Migration 20 stores epic archive membership separately from completion.
+
 ## 10.4.0
 
 ### Added
