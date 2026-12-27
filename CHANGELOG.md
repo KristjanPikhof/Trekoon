@@ -2,6 +2,12 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.7.1
+
+### Added
+
+- Maintainers can run `npm run release` to sign in through the browser and publish Trekoon. Both this command and `npm publish` run the type check and full test suite before publishing with public access.
+
 ## 10.7.0
 
 ### Added

@@ -86,6 +86,17 @@ pass before a PR can land.
    notice.
 6. **Bump `package.json`** as part of a release PR, not on every change.
 
+## Publishing to npm
+
+Check the version in `package.json`, then run `npm run release` from the repo
+root. Sign in through the browser when npm prompts you. Trekoon runs the
+type check and full test suite before npm publishes that version publicly.
+If any step fails, the release stops.
+
+Already signed in? Run `npm publish` to skip login. Use `npm publish --dry-run`
+to run the checks and preview the package without uploading it.
+For a prerelease, use `npm run release -- --tag next`.
+
 ## Coding conventions
 
 - **Imports:** group order is stdlib, third-party, then local. Use explicit
