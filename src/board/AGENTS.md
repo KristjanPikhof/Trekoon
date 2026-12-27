@@ -6,13 +6,13 @@ Follow [docs/design.md](../../docs/design.md) for button styles, touch targets, 
 
 - `src/board/assets/app.js` is the orchestrator. Put shared UI logic in `components/`, `state/`, or `runtime/`, not `app.js`.
 - Stateful UI components follow `mount`, `update`, `unmount`.
-- Use delegated `data-*` hooks through `src/board/assets/runtime/delegation.js`; no ad-hoc per-render listeners.
+- Route board actions through `data-*` hooks in `src/board/assets/runtime/delegation.js`. Attach permanent listeners once. The notice owns its Retry button and binds it when replacing that button.
 - Shared helpers live in `src/board/assets/components/helpers.js` and `src/board/assets/state/utils.js`. `escapeHtml` covers all 5 HTML characters including `'`.
 
 ## Rerender stability
 
 - Do not regress input values, cursor position, search text, or `<details>` open state on update.
-- `preserveFormState` accepts an optional per-form `cache: Map` to avoid O(n^2) `getManagedControls` walks.
+- `preserveFormState` caches controls by form and clears its internal Map after the DOM write. Use `resetFormIds` to skip draft and focus restoration for reset forms.
 - `deriveBoardState` is memoized via `createBoardStateMemo` (reference-stable until `notify()`). Time-sensitive selectors must include a `Math.floor(Date.now() / BUCKET_MS)` dependency so long-open pages re-evaluate.
 
 ## Overlays, accessibility, and URL state
