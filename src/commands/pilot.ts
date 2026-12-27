@@ -46,6 +46,8 @@ const ACTIONS = new Set([
 ]);
 
 const OPTIONS = ["task", "name", "role-out", "text", "target", "ref", "criterion", "decision", "file", "request-id", "view", "summary"] as const;
+const AMEND_FLAGS = ["unarchive", "preserve-tasks"];
+const AMEND_OPTIONS = [...OPTIONS, "expect-ideas", ...AMEND_FLAGS];
 
 function readInput(path: string, action: string): unknown {
   let fd: number;
@@ -109,17 +111,16 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
     if (!action || !ACTIONS.has(action) || !epicId || parsed.positional.length !== 2) {
       throw Error("Use trekoon pilot <action> <epic-id>. See trekoon pilot --help.");
     }
-    const unknown = findUnknownOption(parsed, action === "amend" ? [...OPTIONS, "expect-ideas", "unarchive", "preserve-tasks"] : OPTIONS);
+    const unknown = findUnknownOption(parsed, action === "amend" ? AMEND_OPTIONS : OPTIONS);
     if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
     const summary = parsed.flags.has("summary");
     if (parsed.options.has("summary") || (summary && !["self", "claim", "resume", "brief"].includes(action))) {
       throw Error("Use --summary without a value with pilot self, claim, resume or brief.");
     }
-    const switches = ["unarchive", "preserve-tasks"];
-    for (const flag of switches) {
+    for (const flag of AMEND_FLAGS) {
       if (parsed.options.has(flag)) throw Error("Use --" + flag + " without a value.");
     }
-    const missing = [...parsed.missingOptionValues].find(key => key !== "summary" && !switches.includes(key));
+    const missing = [...parsed.missingOptionValues].find(key => key !== "summary" && !AMEND_FLAGS.includes(key));
     if (missing) throw Error("Provide a value for --" + missing + ".");
     if (new Set(parsed.providedOptions).size !== parsed.providedOptions.length) {
       throw Error("Provide each option once.");
