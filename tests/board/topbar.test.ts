@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 // @ts-expect-error Browser assets are plain JavaScript.
-import { createBoardSearch, createEpicHeader, createRail, createTopBar } from "../../src/board/assets/components/TopBar.js";
+import { boardViewTitle, createBoardSearch, createEpicHeader, createRail, createTopBar } from "../../src/board/assets/components/TopBar.js";
 // @ts-expect-error Browser assets are plain JavaScript.
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
 // @ts-expect-error Browser assets are plain JavaScript.
@@ -60,6 +60,22 @@ describe("board navigation and scoped search", () => {
     checkRail("Ideas", null);
     actions.showEpics();
     checkRail("All epics", null);
+  });
+
+  test("shares the current heading with the browser tab", () => {
+    const selectedEpic = { title: "Ship <paper> & ink" };
+    expect(boardViewTitle({ screen: "epics", selectedEpic })).toBe("All epics");
+    expect(boardViewTitle({ screen: "epics", pane: "archive" })).toBe("Archived epics");
+    expect(boardViewTitle({ screen: "ideas", selectedEpic })).toBe("Ideas");
+    expect(boardViewTitle({ screen: "tasks", selectedEpic })).toBe(selectedEpic.title);
+  });
+
+  test("uses the README logo for both the All epics button and favicon", async () => {
+    const container = { innerHTML: "" };
+    createTopBar().mount(container).update({ theme: "light" });
+    expect(container.innerHTML).toMatch(/data-nav="epics"[^>]*><img src="\.\/trekoon\.svg"/);
+    expect(await Bun.file("src/board/assets/index.html").text()).toContain('rel="icon" type="image/svg+xml" href="./trekoon.svg"');
+    expect(await Bun.file("src/board/assets/trekoon.svg").text()).toBe(await Bun.file("docs/images/trekoon.svg").text());
   });
 
   test("keeps navigation and theme available independently of search", () => {
