@@ -24,7 +24,7 @@ export function renderIdeaDetails({ idea, snapshot, position = "Idea", descripti
       ${detailRow("status", "Status", taskBadge(idea.status, IDEA_STATUSES[idea.status]))}
       ${detailRow("clock", "Created", timestamp(idea.createdAt))}
       ${detailRow("clock", "Updated", timestamp(idea.updatedAt))}
-      ${idea.status === "planned" ? detailRow("layers", "Epic", link(epic)) +
+      ${idea.epicId ? detailRow("layers", "Epic", link(epic)) +
         detailRow("task", "Tasks", idea.taskIds.map(id => `<div>${link(tasks?.get(id), true)}</div>`).join("")) : ""}
     </dl>
     ${description?.trim() ? `<section class="detail-brief" aria-label="Description">${workBrief(description)}</section>` : ""}`;
