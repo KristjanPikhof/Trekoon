@@ -9,7 +9,7 @@ import { orientation } from "./guidance";
 import { notifyAssignment } from "./messages";
 import { note, resetForRevision } from "./record";
 import type { PilotRole } from "./role";
-import { type Work, currentSubmission, requireAssignee, requireLead } from "./state";
+import { MANUAL_TASK_STATUSES, type Work, currentSubmission, requireAssignee, requireLead } from "./state";
 import {
   checkCommits,
   checkCoverage,
@@ -103,7 +103,7 @@ function reopenWork(p: Pilot, key: string, actor: string, mutations: MutationSer
 /** Keep the lead's actual decision and evidence independent of the status shown on the board. */
 export function setManualPilotStatus(p: Pilot, mutations: MutationService, id: string, actor: string,
   previousStatus: string, status: string): void {
-  if (!["ready", "in_progress", "blocked", "review", "returned", "accepted", "reopened"].includes(status)) {
+  if (!MANUAL_TASK_STATUSES.has(status)) {
     throw new DomainError({ code: "invalid_input", message: "Choose a valid reviewed task status." });
   }
   const { key, work } = taskFor(p, id);

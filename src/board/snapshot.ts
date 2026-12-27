@@ -1,11 +1,11 @@
 import type { IdeaRecord } from "../domain/ideas";
 import { TrackerDomain } from "../domain/tracker-domain";
-import { type DependencyRecord, type EpicRecord, type SubtaskRecord, type TaskRecord } from "../domain/types";
+import type { DependencyRecord, EpicRecord, SubtaskRecord, TaskRecord, ValidStatus } from "../domain/types";
+import { MANUAL_TASK_STATUSES } from "../pilot/state";
+import type { PilotOverview } from "../pilot/workflow";
 
 import { epicProgress, type EpicProgress } from "./progress";
 import { publicBoardText } from "./public-text";
-
-type BoardStatus = "todo" | "blocked" | "in_progress" | "done";
 
 interface StatusCounts {
   readonly total: number;
@@ -16,7 +16,7 @@ interface StatusCounts {
   readonly other: number;
 }
 
-interface FlatCounts extends Record<BoardStatus, number> {}
+type FlatCounts = Record<ValidStatus, number>;
 
 export interface BoardSnapshotDependency {
   readonly id: string;
@@ -71,7 +71,7 @@ interface BoardSnapshotEpic {
   readonly archived: boolean;
   readonly conversationVersion: number;
   readonly conversationUpdatedAt: number;
-  readonly pilot?: NonNullable<ReturnType<TrackerDomain["readPilotOverview"]>>;
+  readonly pilot?: PilotOverview;
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -222,26 +222,34 @@ function mapSnapshotSubtask(subtask: SubtaskRecord, indexes: ReturnType<typeof b
   };
 }
 
-function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotSubtask[], indexes: ReturnType<typeof buildDependencyIndexes>): BoardSnapshotTask {
+function mapSnapshotTask(
+  task: TaskRecord,
+  taskSubtasks: readonly BoardSnapshotSubtask[],
+  indexes: ReturnType<typeof buildDependencyIndexes>,
+  work?: PilotOverview["tasks"][number],
+): BoardSnapshotTask {
   const title = publicBoardText(task.title);
   const description = publicBoardText(task.description);
+  const status = work?.manualStatus ? MANUAL_TASK_STATUSES.get(work.manualStatus) ?? "in_progress" : task.status;
   return {
     id: task.id,
     kind: "task",
     epicId: task.epicId,
     title,
     description,
-    status: task.status,
+    status,
     owner: task.owner ? publicBoardText(task.owner) : null,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     version: task.version,
+    // Pilot transitions can change the projected status without changing the raw task version.
+    ...(work && { revision: work.revision }),
     blockedBy: indexes.blockedByIdsBySource.get(task.id) ?? [],
     blocks: indexes.blocksByTarget.get(task.id) ?? [],
     dependencyIds: indexes.dependencyIdsBySource.get(task.id) ?? [],
     dependentIds: indexes.dependentIdsByTarget.get(task.id) ?? [],
     subtasks: taskSubtasks,
-    searchText: [title, description, task.status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
+    searchText: [title, description, status, ...taskSubtasks.map((subtask) => `${subtask.title} ${subtask.description} ${subtask.status}`)].join(" ").toLowerCase(),
   };
 }
 
@@ -251,7 +259,7 @@ function mapSnapshotEpic(
   prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
   previouslyStarted: ReadonlySet<string>,
   conversations: ReturnType<TrackerDomain["conversationActivity"]>,
-  pilot: NonNullable<BoardSnapshotEpic["pilot"]> | null,
+  pilot: PilotOverview | null,
   archived: boolean,
 ): BoardSnapshotEpic {
   const title = publicBoardText(epic.title);
@@ -338,17 +346,12 @@ function mapSnapshotRecords(
 
   const archived = domain.archivedEpicIds();
   const pilots = new Map(epics.map(epic => [epic.id, domain.readPilotOverview(epic.id, true)]));
-  // The raw pilot rows still drive automated review. Project manual decisions into the board counts only.
-  const reviewed = new Map(Array.from(pilots.values()).flatMap(pilot => pilot?.tasks.map(work => [work.id, work] as const) ?? []));
-  const snapshotTasks: BoardSnapshotTask[] = tasks.map(task => {
-    const work = reviewed.get(task.id);
-    const manual = work?.manualStatus;
-    const status = !manual ? task.status : manual === "accepted" ? "done" : manual === "ready" ? "todo"
-      : manual === "blocked" ? "blocked" : "in_progress";
-    const row = mapSnapshotTask(work ? { ...task, status } : task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes);
-    // Pilot transitions can change the projected status without changing the raw task version.
-    return work ? { ...row, revision: work.revision } : row;
-  });
+  const reviewed = new Map<string, PilotOverview["tasks"][number]>();
+  for (const pilot of pilots.values()) {
+    for (const work of pilot?.tasks ?? []) reviewed.set(work.id, work);
+  }
+  const snapshotTasks = tasks.map(task =>
+    mapSnapshotTask(task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes, reviewed.get(task.id)));
   const snapshotTasksByEpicId = new Map<string, BoardSnapshotTask[]>();
   for (const task of snapshotTasks) {
     const existing = snapshotTasksByEpicId.get(task.epicId) ?? [];
