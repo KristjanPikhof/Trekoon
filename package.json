@@ -35,6 +35,7 @@
     "src",
     "src/board/assets",
     ".agents/skills/trekoon",
+    "INSTALL.md",
     "README.md",
     "LICENSE"
   ],

@@ -1,6 +1,6 @@
 ---
 name: trekoon
-description: Use Trekoon for code review, status and dependencies, epic execution, task handoffs, sync and recovery, brainstorming, ideas and planning.
+description: Use Trekoon for setup, code review, status and dependencies, epic execution, task handoffs, sync and recovery, brainstorming, ideas and planning.
 metadata:
   version: "10.6.0"
   cli-major: "10"
@@ -8,10 +8,11 @@ metadata:
 
 # Trekoon
 
-Route requests by intent and load only the guides needed for the requested steps, in order. Stay within the user's scope, reply length, and stopping point; treat CLI `next` suggestions as hints, not permission to run them. Run CLI commands with `trekoon --toon` (or `--json`), and write input files as JSON.
+Load only the guides needed for the requested steps, in order. Respect the user's scope, reply length and stopping point. Follow CLI `next` suggestions only when authorized. Use `trekoon --toon` (or `--json`) and JSON input files. For repository-only installs, run `./node_modules/.bin/trekoon` from the repo root in place of `trekoon` throughout these guides.
 
 | Request | Load or run | Notes |
 | --- | --- | --- |
+| Setup, missing CLI, skill conflicts or version drift | [Setup and recovery](reference/setup.md) | Initialize only if requested. |
 | `trekoon code-review`, `trekoon code-review: <scope>`, "review this branch" | [Code review](reference/code-review.md) | Report findings first; only fix if asked. |
 | `trekoon <id>`, "analyze this", "status?" | With a role, `pilot resume <epic-id> --summary`; otherwise `epic show <epic-id>` or `session --item <id>` | Progress and blockers. |
 | "What's ready?", "what blocks this task?", "What depends on this?" | `task ready`, `task brief <id>`, `epic waves <id>`, or `dep reverse <id>` | Read-only. |
