@@ -126,7 +126,7 @@ function taskReviews(p: Pilot, taskId: string, root: string, base: string, revis
   });
   return { rounds: rounds.reverse(), criteria, currentSubmissionNumber: current ? work.submissions.length : null,
     review: { required: review.required, reviewer: review.reviewer, decision: review.decision },
-    state: currentState(work, taskReadiness(p, key, work).blockers) };
+    state: work.manualStatus ?? currentState(work, taskReadiness(p, key, work).blockers) };
 }
 
 function closureEvidence(p: Pilot, root: string, base: string, revision?: string, index?: string) {

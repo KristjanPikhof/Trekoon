@@ -1,12 +1,14 @@
 import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
-import { listConversation, postConversation } from "../domain/conversation";
+import { BOARD_USER, listConversation, postConversation } from "../domain/conversation";
 import { archiveIdea, createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea, type IdeaRecord } from "../domain/ideas";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
 import { PilotConflict, steerPilot } from "../pilot/messages";
+import { changePilot } from "../pilot/record";
+import { setManualPilotStatus } from "../pilot/review";
 import { readConversationActivity } from "./conversation-activity";
 import { type BoardEventBus } from "./event-bus";
 import { publicBoardField, publicBoardText } from "./public-text";
@@ -808,6 +810,30 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             ...(expectedRecipient && { expectedRecipient }),
           });
           return respondWithMutationDelta({ message }, { epicIds: [epicId] });
+        }
+      }
+
+      const statusMatch = request.method === "PATCH" && url.pathname.match(/^\/api\/tasks\/([^/]+)\/status$/u);
+      if (statusMatch) {
+        const id = statusMatch[1]!;
+        const revision = parseIfMatchHeader(request);
+        if (revision === null) return preconditionRequiredResponse();
+        const body = await parseJsonBody(request);
+        const status = readRequiredString(body, "status");
+        const selection = { taskIds: [id] };
+        try {
+          const result = mutations.setManualTaskStatus(id, status, revision, BOARD_USER, requireRequestId(request, body),
+            (epicId, previous) => changePilot(context.db, context.cwd, epicId, (p, writer) =>
+              setManualPilotStatus(p, writer, id, BOARD_USER, previous, status)));
+          const data = { snapshotDelta: buildBoardSnapshotDelta(domain, selection) };
+          return result.state === "replay" ? jsonResponse(200, { ok: true, data }) : respondWithMutation(data);
+        } catch (error) {
+          if (!(error instanceof PreconditionFailedError)) throw error;
+          return jsonResponse(409, { ok: false, error: {
+            code: "precondition_failed", message: "The task changed. Review its latest revision.",
+            details: { entityKind: "task", entityId: id, providedVersion: revision,
+              currentVersion: error.currentVersion, snapshotDelta: buildBoardSnapshotDelta(domain, selection) },
+          } });
         }
       }
 

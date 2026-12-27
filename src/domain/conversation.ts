@@ -188,7 +188,9 @@ function record(db: Database, cwd: string, fields: Omit<ConversationMessage, "id
   return message;
 }
 
-export function postConversation(db: Database, cwd: string, input: ConversationPost, author = "board user"): ConversationMessage {
+export const BOARD_USER = "board user";
+
+export function postConversation(db: Database, cwd: string, input: ConversationPost, author = BOARD_USER): ConversationMessage {
   validateWrite(input.text, author, input.requestId);
   if (input.kind !== "comment" && input.kind !== "question") fail("invalid_input", "Choose comment or question.");
   const git = resolveGitContext(cwd);

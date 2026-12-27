@@ -6,8 +6,16 @@ import { resolveGitContext } from "../sync/git-context";
 import { assign, type Work } from "./state";
 import { loadPilot, type Pilot } from "./workflow";
 
+export const STATUS_TRANSITIONS = new Set([
+  "assign", "self", "claim", "submit", "accept", "return", "reopen", "criteria", "plan changed", "removed",
+  "paused", "prerequisite reopened", "continue", "inherited assignment",
+]);
+
 export function note(p: Pilot, actor: string, action: string, task: string | null, detail: string,
-  link?: { relatedTaskId: string } | { messageId: string }): void {
+  link?: { relatedTaskId: string } | { messageId: string } | { previousStatus: string }): void {
+  if (task && p.state.tasks[task]?.manualStatus && STATUS_TRANSITIONS.has(action)) {
+    delete p.state.tasks[task].manualStatus;
+  }
   p.state.history.push({ actor, action, task, detail, at: Date.now(), ...link });
 }
 

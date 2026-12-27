@@ -244,14 +244,13 @@ function mapSnapshotTask(task: TaskRecord, taskSubtasks: readonly BoardSnapshotS
 }
 
 function mapSnapshotEpic(
-  domain: TrackerDomain,
   epic: EpicRecord,
   epicTasks: readonly BoardSnapshotTask[],
   prerequisites: ReturnType<TrackerDomain["batchResolveDependencyStatuses"]>,
   previouslyStarted: ReadonlySet<string>,
   conversations: ReturnType<TrackerDomain["conversationActivity"]>,
+  pilot: NonNullable<BoardSnapshotEpic["pilot"]> | null,
 ): BoardSnapshotEpic {
-  const pilot = domain.readPilotOverview(epic.id, true);
   const title = publicBoardText(epic.title);
   const description = publicBoardText(epic.description);
   return {
@@ -333,7 +332,19 @@ function mapSnapshotRecords(
     snapshotSubtasksByTaskId.set(subtask.taskId, existing);
   }
 
-  const snapshotTasks: BoardSnapshotTask[] = tasks.map((task) => mapSnapshotTask(task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes));
+  const pilots = new Map(epics.map(epic => [epic.id, domain.readPilotOverview(epic.id, true)]));
+  // The raw pilot rows still drive automated review. Project manual decisions into the board counts only.
+  const overrides = new Map<string, BoardStatus>();
+  for (const pilot of pilots.values()) {
+    for (const { id, manualStatus } of pilot?.tasks ?? []) {
+      if (manualStatus) overrides.set(id, manualStatus === "accepted" ? "done" : manualStatus === "ready" ? "todo"
+        : manualStatus === "blocked" ? "blocked" : "in_progress");
+    }
+  }
+  const snapshotTasks: BoardSnapshotTask[] = tasks.map(task => {
+    const status = overrides.get(task.id);
+    return mapSnapshotTask(status ? { ...task, status } : task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes);
+  });
   const snapshotTasksByEpicId = new Map<string, BoardSnapshotTask[]>();
   for (const task of snapshotTasks) {
     const existing = snapshotTasksByEpicId.get(task.epicId) ?? [];
@@ -347,7 +358,7 @@ function mapSnapshotRecords(
   );
   const prerequisites = domain.batchResolveDependencyStatuses(tasks.map(task => task.id));
   return {
-    epics: epics.map(epic => mapSnapshotEpic(domain, epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations)),
+    epics: epics.map(epic => mapSnapshotEpic(epic, snapshotTasksByEpicId.get(epic.id) ?? [], prerequisites, previouslyStarted, conversations, pilots.get(epic.id) ?? null)),
     tasks: snapshotTasks,
     subtasks: snapshotSubtasks,
     dependencies: indexes.dependencies,
@@ -370,7 +381,7 @@ function readSnapshot(domain: TrackerDomain): BoardSnapshot {
     ...records,
     counts: {
       epics: countStatuses(epics),
-      tasks: countStatuses(tasks),
+      tasks: countStatuses(records.tasks),
       subtasks: countStatuses(subtasks),
       dependencies: records.dependencies.length,
     },

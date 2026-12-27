@@ -9,6 +9,7 @@ interface EventRecordInput {
   readonly entityId: string;
   readonly operation: string;
   readonly fields: Record<string, unknown>;
+  readonly manualStatus?: { actor: string; previousStatus: string } | undefined;
 }
 
 interface EventWriteContext {
@@ -153,7 +154,7 @@ export function appendEventWithGitContext(
     input.entityKind,
     input.entityId,
     input.operation,
-    JSON.stringify({ fields: input.fields }),
+    JSON.stringify({ fields: input.fields, manualStatus: input.manualStatus }),
     git.branchName,
     git.headSha,
     now,

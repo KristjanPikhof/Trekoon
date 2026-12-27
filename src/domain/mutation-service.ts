@@ -1,5 +1,6 @@
 import { type Database } from "bun:sqlite";
 
+import { boardPilotState } from "../pilot/workflow";
 import { pilotReadiness, resolveIdeaSources, type PilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
 import { withPilotWrite } from "../storage/pilot-guards";
 import { enrollPilotPlan } from "../storage/pilot-plan";
@@ -21,6 +22,7 @@ import {
   type SubtaskRecord,
   type TaskRecord,
   DomainError,
+  VALID_STATUSES,
 } from "./types";
 import { assertNonEmpty, normalizeOwner } from "./validation";
 
@@ -70,7 +72,7 @@ export class PreconditionFailedError extends Error {
 }
 
 interface AtomicIdempotencyClaim {
-  readonly scope: "subtask" | "dependency" | "deleted_subtask" | "deleted_dependency";
+  readonly scope: "task_status" | "subtask" | "dependency" | "deleted_subtask" | "deleted_dependency";
   readonly idempotencyKey: string;
   readonly requestFingerprint: string;
   readonly conflictMessage: string;
@@ -515,6 +517,37 @@ export class MutationService {
     });
   }
 
+  setManualTaskStatus(id: string, status: string, revision: number, actor: string, requestId: string,
+    changeReviewed: (epicId: string, previous: string) => void): AtomicIdempotentMutationResult {
+    return this.#completeAtomicIdempotentMutation({
+      scope: "task_status", idempotencyKey: requestId, requestFingerprint: JSON.stringify({ id, status, revision }),
+      conflictMessage: "This request ID already identifies a different status change.",
+    }, () => {
+      const task = this.#domain.getTaskOrThrow(id);
+      const pilot = this.#domain.readPilotOverview(task.epicId, true);
+      const work = pilot?.tasks.find(item => item.id === id);
+      const currentVersion = work?.revision ?? task.version;
+      if (currentVersion !== revision) {
+        throw new PreconditionFailedError({ entityKind: "task", entityId: id, currentVersion, providedVersion: revision });
+      }
+      if (work) {
+        const previous = boardPilotState(work);
+        if (previous !== status) changeReviewed(task.epicId, previous);
+      } else {
+        if (!VALID_STATUSES.some(value => value === status)) {
+          throw new DomainError({ code: "invalid_input", message: "Choose a valid task status." });
+        }
+        // Only this explicit board decision can skip intermediate states and pending dependencies.
+        if (task.status !== status) {
+          this.#db.query("UPDATE tasks SET status=?, updated_at=?, version=version+1 WHERE id=?")
+            .run(status, Date.now(), id);
+          this.#emitTaskUpdated(this.#domain.getTaskOrThrow(id), { actor, previousStatus: task.status });
+        }
+      }
+      return { state: "completed", status: 200, responseData: {} };
+    });
+  }
+
   deleteTask(id: string): { deletedSubtaskIds: string[]; deletedDependencyIds: string[] } {
     return this.#writeTransaction((): { deletedSubtaskIds: string[]; deletedDependencyIds: string[] } => {
       const plan = this.#domain.planTaskDeletion(id);
@@ -916,8 +949,10 @@ export class MutationService {
     entityId: string,
     operation: string,
     fields: Record<string, unknown>,
+    manualStatus?: { actor: string; previousStatus: string },
   ): string {
     return appendEventWithGitContext(this.#db, this.#cwd, {
+      manualStatus,
       entityKind,
       entityId,
       operation,
@@ -955,14 +990,14 @@ export class MutationService {
     });
   }
 
-  #emitTaskUpdated(task: TaskRecord): string {
+  #emitTaskUpdated(task: TaskRecord, manualStatus?: { actor: string; previousStatus: string }): string {
     return this.#appendEntityEvent("task", task.id, ENTITY_OPERATIONS.task.updated, {
       epic_id: task.epicId,
       title: task.title,
       description: task.description,
       status: task.status,
       owner: task.owner,
-    });
+    }, manualStatus);
   }
 
   #emitSubtaskCreated(subtask: SubtaskRecord): string {

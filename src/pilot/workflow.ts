@@ -155,6 +155,7 @@ export interface PilotOverview {
     title: string;
     outcome: string;
     state: string;
+    manualStatus?: string;
     revision: number;
     updatedAt?: number;
     publicReplyCount?: number;
@@ -195,9 +196,15 @@ export function readPilotOverview(db: Database, epicId: string, includeHistory =
   })();
 }
 
+export function boardPilotState(task: PilotOverview["tasks"][number]): string {
+  if (task.state === "active") return "in_progress";
+  if (task.state === "returned" && !task.manualStatus && task.reopenReason) return "reopened";
+  return task.state;
+}
+
 export const PUBLIC_TASK_ACTIONS = new Set([
   "assign", "self", "claim", "reviewer", "submit", "review", "accept", "return", "reopen", "criteria", "plan changed",
-  "paused", "prerequisite reopened", "continue", "verified subtask", "delivered", "removed", "inherited assignment",
+  "manual status", "paused", "prerequisite reopened", "continue", "verified subtask", "delivered", "removed", "inherited assignment",
 ]);
 
 // Keep role messages and access receipts out of the board, including its change timestamps.
@@ -205,6 +212,8 @@ function addPublicHistory(overview: PilotOverview, { plan, state }: Pilot): void
   const tasks = new Map(overview.tasks.map(task => [task.id, task]));
   for (const [key, spec] of Object.entries(plan.tasks)) {
     const task = tasks.get(spec.id)!;
+    const manual = state.tasks[task.id]?.manualStatus;
+
     // Historical findings belong to the selected task's review rounds only.
     task.feedbackHistory = [];
     task.feedback = [];
@@ -226,6 +235,10 @@ function addPublicHistory(overview: PilotOverview, { plan, state }: Pilot): void
         else task.holds.push(instruction);
       }
       task.holds.push(...overview.readiness.holds, ...overview.readiness.tasks[key] ?? []);
+    }
+    if (manual) {
+      task.manualStatus = manual;
+      task.state = manual;
     }
     for (const edge of task.dependencies) {
       const delivery = state.tasks[edge.id]?.delivery;

@@ -10,6 +10,8 @@ export interface Assignment {
 }
 
 export interface Work {
+  /** A board decision never satisfies the lead's review requirements. */
+  manualStatus?: string;
   state: "ready" | "assigned" | "active" | "review" | "returned" | "accepted";
   revision: number;
   criteriaRevision: number;
@@ -56,7 +58,7 @@ export interface Workflow {
   planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
   tasks: Record<string, Work>;
   messages: Message[];
-  history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string }[];
+  history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string; previousStatus?: string }[];
   answers: Record<string, string>;
   featureProof: Record<string, string> | null;
   closure?: {
