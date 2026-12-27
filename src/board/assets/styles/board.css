@@ -792,7 +792,7 @@ textarea,
 .frame-repo strong {font-weight: 610; font-size: 16px}
 .frame-repo button, .frame-count {margin-left: auto}
 .frame-count {white-space: nowrap; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums}
-#epic-sidebar .frame-all, .frame-directory > button {
+#epic-sidebar .frame-all {
   width: 100%;
   min-height: 32px;
   justify-content: flex-start;
@@ -828,18 +828,100 @@ textarea,
 .frame-alert {color: var(--red)}
 .frame-meter {display: block; height: 4px; background: color-mix(in srgb, var(--text) 16%, var(--base)); margin-top: 6px; border-radius: 6px; overflow: hidden}
 .frame-meter i {display: block; height: 100%; border-radius: inherit; background: var(--accent)}
-.frame-directory {max-width: 860px; margin-inline: auto; padding: 18px clamp(10px,4vw,36px)}
-.frame-directory h2 {font-size: 15px; padding: 20px 8px 8px}
-.frame-directory .frame-epic {border-top: 1px solid var(--line); padding-block: 13px}
+.frame-directory {padding: 12px 16px 24px}
+.frame-directory-panel {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px 18px 20px;
+  display: flex;
+  flex-direction: column;
+}
+.frame-directory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.frame-directory-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 520;
+}
+#board-shell .frame-directory-switch {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 540;
+  color: var(--text);
+}
+.frame-directory-switch .frame-icon {width: 14px; height: 14px}
+.frame-directory-empty {
+  padding: 28px 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+.frame-directory section + section {margin-top: 18px}
+.frame-directory h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 14px 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.frame-epic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 0 12px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.frame-epic-row:hover {background: var(--panel)}
+.frame-epic-row:has(> .frame-epic:active) {background: var(--board-pressed)}
+.frame-directory .frame-epic {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) minmax(136px, 180px);
+  align-items: center;
+  gap: 0 12px;
+  padding: 12px 8px 12px 10px;
+  border: 0;
+  border-radius: 0;
+}
+.frame-directory .frame-epic .frame-symbol {align-self: start; margin-top: 3px}
 .frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
-.frame-directory .frame-epic .frame-count {font-size: 13px}
-.frame-epic-row {display: flex; align-items: center; gap: 5px; border-top: 1px solid var(--line); border-radius: 6px}
-.frame-epic-row:hover {background: var(--hover)}
-.frame-epic-row .frame-epic {flex: 1; border: 0}
+.frame-directory .frame-epic small {font-size: 13px}
+.frame-directory .frame-epic-progress {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.frame-directory .frame-meter {flex: 1; min-width: 64px; max-width: 112px; margin-top: 0}
+.frame-directory .frame-epic .frame-count {
+  margin-left: 0;
+  min-width: 38px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--muted);
+}
 #board-shell .frame-epic-row .frame-epic:is(:hover, :active) {background: transparent}
+#board-shell .frame-epic-row .frame-epic:focus-visible {outline-offset: -3px}
 .frame-epic-row [data-archive-epic] {flex: none; gap: 4px; white-space: nowrap}
 .frame-epic-row [data-archive-epic] svg {height: 14px; width: 14px}
-.frame-epic-row .frame-count {min-width: 36px; text-align: center}
 #board-shell .frame-copy {width: var(--inline-action-size); height: var(--inline-action-size); flex: none}
 #board-shell .frame-copy:is(:hover, :active) {background: transparent; color: var(--accent)}
 /* Keep the highlight compact even when the touch target grows. */
@@ -854,13 +936,28 @@ textarea,
 #board-shell .frame-copy.is-copied {color: var(--green)}
 @media (max-width: 760px), (pointer: coarse) {
   #epic-sidebar details > summary {min-height: 44px}
-  #board-shell .frame-epic-row .frame-epic {min-height: 80px}
-  .frame-epic-row .frame-count {min-width: 44px}
+  #board-shell .frame-copy {width: 44px; height: 44px; min-width: 44px; min-height: 44px}
+  #board-shell .frame-directory-switch {min-height: 44px; padding-inline: 12px}
+  .frame-epic-row [data-archive-epic] {white-space: normal; text-align: center; min-height: 44px; padding: 6px 10px}
   .frame-epic-row [data-archive-epic] svg {display: none}
 }
-.frame-directory .frame-epic small {font-size: 13px}
-.frame-directory .frame-meter {max-width: 150px}
-.frame-directory > button {width: fit-content; margin-left: auto}
+@media (max-width: 640px) {
+  .frame-directory {padding: 8px 8px 20px}
+  .frame-directory-panel {padding: 12px 10px 16px}
+  .frame-directory-head {gap: 8px; padding-bottom: 10px}
+  .frame-epic-row {flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 4px 8px}
+  #board-shell .frame-epic-row .frame-epic {
+    flex: 1 0 100%;
+    min-height: 44px;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 8px 6px 4px;
+  }
+  .frame-directory .frame-epic-progress {grid-column: 2; justify-content: flex-start; margin-top: 2px}
+  .frame-directory .frame-meter {max-width: 140px; flex: 0 1 120px}
+  .frame-directory .frame-epic .frame-count {min-width: 0; text-align: left}
+  .frame-epic-row > .frame-epic + button {margin-left: 20px}
+}
 #board-shell [data-slot="drawer"] {
   position: fixed;
   inset-block: 44px 5px;
