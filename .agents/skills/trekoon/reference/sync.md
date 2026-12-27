@@ -4,14 +4,15 @@ Trekoon uses one repo DB: `<sharedStorageRoot>/.trekoon/trekoon.db`; linked work
 
 [Ideas](ideas.md), comments and task links are already shared. A pull skips their recorded event IDs. It quarantines unrecognized idea events as invalid `__apply__` conflicts. Replaying a rejected event does not create another conflict. Check the original discussion with `trekoon --toon idea show <idea-id>`.
 
-## Before Merge
+## Inspect or sync
+
+For inspection, use `sync status` and the conflict reads below. Pull only when authorized to import events.
 
 ```bash
 trekoon --toon sync pull --from main
 trekoon --toon sync conflicts list
 trekoon --toon sync conflicts show <conflict-id>
 trekoon --toon sync resolve <conflict-id> --use theirs --dry-run
-trekoon --toon sync resolve <conflict-id> --use ours
 ```
 
 ## Conflict Rules
@@ -22,15 +23,14 @@ Conflicts are field-level. Always inspect with `sync conflicts show`; `theirs` c
 - `--use theirs`: write source-branch field; mark resolved.
 - `--dry-run`: preview (`oursValue`, `theirsValue`, `wouldWrite`, `dryRun: true`).
 
-Choose `ours` for completed work vs stale main/enriched desc; `theirs` for upstream/user reset. Unsure: ask.
+For a preview, report `wouldWrite` and stop. To keep local work, preview with `--use ours` instead. Ask if the choice is unclear. Apply an approved resolution by repeating its preview command with only `--dry-run` removed. Keep the conflict ID, side and filters unchanged. Verify the saved value.
 
 Batch only uniform patterns; else inspect individually or narrow by `--entity`/`--field`:
 
 ```bash
 trekoon --toon sync resolve --all --use ours --dry-run
-trekoon --toon sync resolve --all --use ours
-trekoon --toon sync resolve --all --use theirs --entity <id>
-trekoon --toon sync resolve --all --use ours --entity <id> --field description
+trekoon --toon sync resolve --all --use theirs --entity <id> --dry-run
+trekoon --toon sync resolve --all --use ours --entity <id> --field description --dry-run
 ```
 
 ## Worktrees And Destructive Recovery
