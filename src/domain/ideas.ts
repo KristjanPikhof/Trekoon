@@ -105,7 +105,7 @@ function openIdea(db: Database, ideaId: string, expectedRevision?: number): Idea
   if (idea.status !== "open") {
     throw new DomainError({
       code: "invalid_state",
-      message: idea.epicId ? `Idea already planned in epic ${idea.epicId}.` : "Idea is archived.",
+      message: idea.status === "planned" ? `Idea already planned in epic ${idea.epicId}.` : "Idea is archived.",
       details: { ideaId, status: idea.status, epicId: idea.epicId, taskIds: idea.taskIds },
     });
   }
@@ -187,13 +187,50 @@ export function updateIdea(db: Database, cwd: string, ideaId: string, patch: {
   });
 }
 
+function archive(db: Database, cwd: string, idea: IdeaRecord): IdeaRecord {
+  db.query("UPDATE ideas SET status = 'archived', updated_at = ?, revision = revision + 1 WHERE id = ?")
+    .run(changeTime(db, idea), idea.id);
+  return recordChange(db, cwd, idea.id, "idea.archived");
+}
+
 export function archiveIdea(db: Database, cwd: string, ideaId: string, expectedRevision?: number): IdeaRecord {
-  return write(db, cwd, () => {
-    const current = openIdea(db, ideaId, expectedRevision);
-    db.query("UPDATE ideas SET status = 'archived', updated_at = ?, revision = revision + 1 WHERE id = ?")
-      .run(changeTime(db, current), ideaId);
-    return recordChange(db, cwd, ideaId, "idea.archived");
-  });
+  return write(db, cwd, () => archive(db, cwd, openIdea(db, ideaId, expectedRevision)));
+}
+
+export interface ArchiveTask {
+  id: string;
+  title: string;
+  status: string;
+  revision: number;
+}
+
+export interface EpicArchiveAssessment {
+  tasks: ArchiveTask[];
+  finishedIdeas: IdeaRecord[];
+  unfinishedIdeas: (IdeaRecord & { unfinishedTaskIds: string[] })[];
+  unlinkedTasks: ArchiveTask[];
+}
+
+export function assessIdeaCoverage(ideas: readonly IdeaRecord[], tasks: ArchiveTask[]): EpicArchiveAssessment {
+  const linked = new Set(ideas.flatMap(idea => idea.taskIds));
+  const finished = new Set(tasks.filter(task => task.status === "done" || task.status === "accepted").map(task => task.id));
+  const finishedIdeas: IdeaRecord[] = [];
+  const unfinishedIdeas: EpicArchiveAssessment["unfinishedIdeas"] = [];
+  for (const idea of ideas) {
+    if (idea.status !== "planned") continue;
+    const unfinishedTaskIds = idea.taskIds.filter(id => !finished.has(id));
+    if (idea.taskIds.length && !unfinishedTaskIds.length) finishedIdeas.push(idea);
+    else unfinishedIdeas.push({ ...idea, unfinishedTaskIds });
+  }
+  return { tasks, finishedIdeas, unfinishedIdeas, unlinkedTasks: tasks.filter(task => !linked.has(task.id) && !finished.has(task.id)) };
+}
+
+/** Assess again inside the epic write transaction, never use a client's preview. */
+export function archiveFinishedIdeas(db: Database, cwd: string, assessment: EpicArchiveAssessment): IdeaRecord[] {
+  if (!db.inTransaction) {
+    throw new DomainError({ code: "invalid_state", message: "Archive ideas inside the epic transaction." });
+  }
+  return assessment.finishedIdeas.map(idea => archive(db, cwd, idea));
 }
 
 /** The caller supplies the authenticated author separately from the request body. */

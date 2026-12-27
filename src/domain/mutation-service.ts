@@ -7,7 +7,7 @@ import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
 import { appendEventWithGitContext, withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
-import { linkIdeasToEpic } from "./ideas";
+import { archiveFinishedIdeas, assessIdeaCoverage, linkIdeasToEpic, listIdeas, type EpicArchiveAssessment } from "./ideas";
 import { ENTITY_OPERATIONS } from "./mutation-operations";
 import { TrackerDomain, validateStatusTransition } from "./tracker-domain";
 import {
@@ -310,6 +310,22 @@ export class MutationService {
     }
   }
 
+  assessEpicArchive(epicId: string): EpicArchiveAssessment {
+    return this.#db.transaction(() => {
+      const pilot = this.#domain.readPilotOverview(epicId, true);
+      const reviewed = new Map(pilot?.tasks.map(task => [task.id, task]));
+      const tasks = this.#domain.listTasks(epicId).map(({ id, title, status, version }) => {
+        const work = reviewed.get(id);
+        return { id, title, status: work ? boardPilotState(work) : status, revision: work?.revision ?? version };
+      });
+      return assessIdeaCoverage(listIdeas(this.#db, { epicId }), tasks);
+    })();
+  }
+
+  #archiveCompletedIdeas(epicId: string): void {
+    archiveFinishedIdeas(this.#db, this.#cwd, this.assessEpicArchive(epicId));
+  }
+
   updateEpic(
     id: string,
     input: { title?: string | undefined; description?: string | undefined; status?: string | undefined },
@@ -321,6 +337,7 @@ export class MutationService {
       }
       const epic = this.#domain.updateEpic(id, input);
       this.#emitEpicUpdated(epic);
+      if (input.status === "done") this.#archiveCompletedIdeas(id);
       return epic;
     });
   }
@@ -397,6 +414,7 @@ export class MutationService {
 
       const epic = this.#domain.getEpicOrThrow(id);
       this.#emitEpicUpdated(epic);
+      if (input.status === "done") this.#archiveCompletedIdeas(id);
       return epic;
     });
   }
@@ -427,6 +445,8 @@ export class MutationService {
       const plan = this.#domain.planStatusCascade("epic", id, status);
       this.#assertCascadeNotBlocked(plan);
       this.#applyStatusCascadePlan(plan);
+      // The cascade may write the epic before its tasks.
+      if (status === "done") this.#archiveCompletedIdeas(id);
       return plan;
     });
   }

@@ -6,10 +6,11 @@ import { readConversationActivity } from "../../src/board/conversation-activity"
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { type BoardSnapshot, buildBoardSnapshot } from "../../src/board/snapshot";
+import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
 import { loadPilot } from "../../src/pilot/workflow";
-import { openTrekoonDatabase } from "../../src/storage/database";
+import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
 import { openFixture } from "../pilot/fixture";
 import { openWorksheetFixture } from "./worksheet-fixture";
 
@@ -153,5 +154,32 @@ test("reopening a lead-accepted result invalidates closure and rechecks dependen
     expect(after.state.tasks[id]?.verdicts).toEqual(work.verdicts);
     expect(after.state.tasks[f.ids.preview]?.rechecks?.[id]).toBeTruthy();
     expect(() => f.call(f.lead, "close", { input: {} })).toThrow(/accept every promised result/);
+  } finally { f.close(); }
+});
+
+test("archive previews assess shared tasks independently as manual acceptance changes", async () => {
+  const f = openFixture();
+  try {
+    const service = new MutationService(f.db, f.cwd);
+    const { api, ui, docs } = f.graph.pilot!.tasks;
+    const a = createIdea(f.db, f.cwd, { title: "API only" });
+    const b = createIdea(f.db, f.cwd, { title: "Full feature" });
+    writeTransaction(f.db, () => linkIdeasToEpic(f.db, f.cwd, f.id, [
+      { ideaId: a.id, revision: 1, taskIds: [api!.id] },
+      { ideaId: b.id, revision: 1, taskIds: [api!.id, ui!.id] },
+    ]));
+    const preview = () => service.assessEpicArchive(f.id);
+    const set = async (id: string, status: string) => {
+      const current = preview().tasks.find(task => task.id === id)!;
+      expect((await board(f, id).patch(status, current.revision, id + status)).status).toBe(200);
+    };
+    await set(api!.id, "accepted");
+    const partial = { finishedIdeas: [{ id: a.id }], unfinishedIdeas: [{ id: b.id, unfinishedTaskIds: [ui!.id] }],
+      unlinkedTasks: [{ id: docs!.id }] };
+    expect(preview()).toMatchObject(partial);
+    await set(ui!.id, "accepted");
+    expect(preview()).toMatchObject({ finishedIdeas: [{ id: b.id }, { id: a.id }], unfinishedIdeas: [], unlinkedTasks: [{ id: docs!.id }] });
+    await set(ui!.id, "reopened");
+    expect(preview()).toMatchObject(partial);
   } finally { f.close(); }
 });

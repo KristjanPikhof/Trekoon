@@ -587,7 +587,7 @@ export class TrackerDomain {
     const normalizedTaskId: string = assertNonEmpty("id", id);
     this.getTaskOrThrow(normalizedTaskId);
     if (this.#db.query("SELECT 1 FROM idea_tasks WHERE task_id = ? LIMIT 1").get(normalizedTaskId)) {
-      throw new DomainError({ code: "invalid_state", message: "Cannot delete a task linked to a planned idea." });
+      throw new DomainError({ code: "invalid_state", message: "Cannot delete a task linked to a planned idea or an archived idea." });
     }
 
     const plan = this.planTaskDeletion(normalizedTaskId);
