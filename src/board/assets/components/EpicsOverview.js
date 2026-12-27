@@ -72,15 +72,18 @@ export function updateEpicCopyFeedback(container, feedback) {
   }
 }
 
-function epicRow(epic, selected = false) {
+function epicRow(epic, selected = false, { directory = false } = {}) {
   const { completed = 0, total = 0 } = epic.progress ?? {};
   const name = escapeHtml(epic.title);
-  return `<button class="frame-epic" data-open-epic="${escapeHtml(epic.id)}" title="${name}" ${selected ? 'aria-current="page"' : ""}>
+  const meter = total ? `<span class="frame-meter" aria-hidden="true"><i style="width:${100 * completed / total}%"></i></span>` : "";
+  const count = `<span class="frame-count" aria-label="${progressText(epic)}">${completed}/${total}</span>`;
+  const body = directory
+    ? `<span class="frame-epic-info"><strong>${name}</strong><small>${summary(epic)}</small></span>
+      <span class="frame-epic-progress">${meter}${count}</span>`
+    : `<span class="frame-epic-info"><strong>${name}</strong><small>${summary(epic)}</small>${meter}</span>${count}`;
+  return `<button type="button" class="frame-epic" data-open-epic="${escapeHtml(epic.id)}" title="${name}" ${selected ? 'aria-current="page"' : ""}>
     <span class="frame-symbol">${frameIcon(epic.pilot ? "layers" : "folder")}</span>
-    <span class="frame-epic-info"><strong>${name}</strong><small>${summary(epic)}</small>
-      ${total ? `<span class="frame-meter" aria-hidden="true"><i style="width:${100 * completed / total}%"></i></span>` : ""}
-    </span>
-    <span class="frame-count" aria-label="${progressText(epic)}">${completed}/${total}</span>
+    ${body}
   </button>`;
 }
 
@@ -144,6 +147,28 @@ export function createEpicSidebar() {
   };
 }
 
+function plural(count, singular) {
+  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+}
+
+function directorySummary({ archive, active, planned, archived, searchQuery }) {
+  if (archive) {
+    return plural(archived.length, searchQuery ? "matching archived epic" : "archived epic");
+  }
+  if (searchQuery) {
+    const total = active.length + planned.length + archived.length;
+    const shown = active.length + planned.length + Math.min(archived.length, 4);
+    return shown < total
+      ? `${shown} of ${total} matching epics`
+      : plural(shown, "matching epic");
+  }
+  return [
+    active.length && `${active.length} active`,
+    planned.length && `${planned.length} planned`,
+    archived.length && `${archived.length} archived`,
+  ].filter(Boolean).join(" · ") || "0 epics";
+}
+
 function renderGroup(title, epics, plannedLinks, archive = false) {
   const row = epic => {
     const archived = inArchive(epic);
@@ -151,7 +176,7 @@ function renderGroup(title, epics, plannedLinks, archive = false) {
     const action = !archived || plannedLinks.has(epic.id)
       ? `<button type="button" class="board-inline-action" data-archive-epic="${escapeHtml(epic.id)}"
           aria-label="${archived ? "Review ideas for" : "Archive"} ${escapeHtml(epic.title)}">${frameIcon("archive")}${label}</button>` : "";
-    return `<div class="frame-epic-row">${epicRow(epic)}${archive ? "" : epicCopyButton(epic)}${action}</div>`;
+    return `<div class="frame-epic-row">${epicRow(epic, false, { directory: true })}${archive ? "" : epicCopyButton(epic)}${action}</div>`;
   };
   return epics.length
     ? `<section><h2>${title}</h2>${epics.map(row).join("")}</section>`
@@ -167,8 +192,13 @@ function render({ store }) {
     renderGroup("Recently archived", archived.slice(0, 4), plannedLinks),
   ].join("");
   return `<section class="frame-directory">
-    <button data-${archive ? 'nav="epics"' : 'pane="archive"'}>${frameIcon(archive ? "grid" : "archive")}${archive ? "All epics" : "Search archive"}</button>
-    ${groups || `<p>${store.searchQuery ? "No matching epics." : archive ? "No archived epics yet." : "No epics yet."}</p>`}
+    <div class="frame-directory-panel">
+      <header class="frame-directory-head">
+        <span class="frame-directory-title" role="status">${frameIcon(archive ? "archive" : "list")}${directorySummary({ archive, active, planned, archived, searchQuery: store.searchQuery })}</span>
+        <button type="button" class="frame-directory-switch" data-${archive ? 'nav="epics"' : 'pane="archive"'}>${frameIcon(archive ? "grid" : "archive")}${archive ? "All epics" : "Search archive"}</button>
+      </header>
+      ${groups || `<p class="frame-directory-empty">${store.searchQuery ? "No matching epics." : archive ? "No archived epics yet." : "No epics yet."}</p>`}
+    </div>
   </section>`;
 }
 

@@ -89,6 +89,59 @@ test("the chooser shows each current and planned epic and the four most recent c
   }
   expect(html).not.toContain("Epic 2");
   expect(html).toContain('data-pane="archive"');
+  expect(html).toContain('class="frame-directory-head"');
+  expect(html).toContain("1 active · 1 planned · 6 archived");
+  expect(html).toContain('class="frame-directory-switch" data-pane="archive"');
+  for (const [, row] of rows) {
+    expect(row).toContain('class="frame-epic-progress"');
+    expect(row).toMatch(/class="frame-copy"[\s\S]*?<\/button>\s*<span class="sr-only" aria-live="polite"><\/span>/);
+  }
+});
+
+test("directory header and rows preserve summary text, sibling actions, and empty states", () => {
+  const activeHtml = overview("conversation", "epic 1");
+  expect(activeHtml).toContain("1 matching epic");
+  expect(activeHtml).toContain('class="frame-directory-switch" data-pane="archive"');
+  const cappedHtml = overview("conversation", "epic");
+  expect(cappedHtml).toContain("6 of 8 matching epics");
+  const archiveHtml = overview("archive");
+  expect(archiveHtml).toContain("6 archived epics");
+  expect(archiveHtml).toContain('class="frame-directory-switch" data-nav="epics"');
+  const archiveFiltered = overview("archive", "epic 2");
+  expect(archiveFiltered).toContain("1 matching archived epic");
+  const archiveEmpty = overview("archive", "epic 1");
+  expect(archiveEmpty).toContain("0 matching archived epics");
+  expect(archiveEmpty).toContain('<p class="frame-directory-empty">No matching epics.</p>');
+  const emptyContainer = { innerHTML: "" };
+  createEpicsOverview().mount(emptyContainer).update({ store: { pane: "conversation", searchQuery: "", snapshot: { epics: [] } } });
+  expect(emptyContainer.innerHTML).toContain("0 epics");
+  expect(emptyContainer.innerHTML).toContain('<p class="frame-directory-empty">No epics yet.</p>');
+});
+
+test("directory styles use full width, clean dividers, unified row hover, and 44px touch targets", async () => {
+  const css = await Bun.file(new URL("../../src/board/assets/styles/board.css", import.meta.url)).text();
+  const directoryRule = css.match(/\.frame-directory \{([^}]+)\}/)?.[1] ?? "";
+  expect(directoryRule).not.toContain("max-width: 860px");
+  expect(directoryRule).not.toContain("margin-inline: auto");
+  expect(css).toContain('.frame-main > [data-slot="epics-overview"] {container-type: inline-size}');
+  expect(css).toContain(".frame-directory-panel {");
+  expect(css).toContain(".frame-directory-head {");
+  expect(css).toMatch(/\.frame-epic-row \{[^}]*padding-inline: 0 12px;[^}]*border-bottom: 1px solid var\(--line\);[^}]*border-radius: 0;/s);
+  expect(css).not.toMatch(/\.frame-epic-row \{[^}]*border-top:/s);
+  expect(css).not.toMatch(/\.frame-epic-row \{[^}]*border-radius: 6px/s);
+  expect(css).toContain(".frame-epic-row:hover {background: var(--panel)}");
+  expect(css).toContain(".frame-epic-row:has(> .frame-epic:active) {background: var(--board-pressed)}");
+  expect(css).toContain("#board-shell .frame-epic-row .frame-epic:is(:hover, :active) {background: transparent}");
+  expect(css).toContain(".frame-copy:is(:hover, :active) .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}");
+  expect(css).toContain(".frame-copy:active .board-inline-icon {background: var(--board-pressed)}");
+  const touchBlock = css.slice(css.indexOf("@media (max-width: 760px), (pointer: coarse) {")).split("\n}")[0] ?? "";
+  expect(touchBlock).toContain("#board-shell .frame-copy {width: 44px; height: 44px; min-width: 44px; min-height: 44px}");
+  expect(touchBlock).toContain("#board-shell .frame-directory-switch {min-height: 44px; padding-inline: 12px}");
+  expect(touchBlock).toMatch(/\.frame-epic-row \[data-archive-epic\] \{[^}]*flex: 0 1 auto;[^}]*max-width: 100%;[^}]*min-height: 44px;/);
+  const narrowBlock = css.slice(css.indexOf("@container (max-width: 640px) {")).split("\n}")[0] ?? "";
+  expect(narrowBlock).toContain(".frame-directory {");
+  expect(narrowBlock).toContain(".frame-epic-row {flex-wrap: wrap;");
+  expect(narrowBlock).toMatch(/#board-shell \.frame-epic-row \.frame-epic \{[^}]*flex: 1 0 100%;[^}]*min-height: 44px;/s);
 });
 
 test("a searchable archive includes older completions and excludes ongoing work", () => {

@@ -2,6 +2,19 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.7.2
+
+### Changed
+
+- **All epics** and **Archived epics** now fill the full main pane inside a bordered panel with a header bar for the summary count and the **Search archive** or **All epics** switch. Rows use straight dividers, keep the progress bar next to its count, and stack when the pane narrows.
+
+### Fixed
+
+- Fixed hover and press highlights across board views in light and dark themes. Tabs no longer clash with bottom borders, inline links underline without gray boxes, and the project breadcrumb, sidebar section headers, brand button, and active or primary toolbar buttons now respond on hover.
+- **Ideas** rows highlight across the full row, including the checkbox, with one consistent fill for checked and unchecked items.
+- Epic directory rows highlight as a single row instead of stacking a second fill over the title, and **Copy** highlights only its square icon. When **Recently archived** trims search matches, the header count shows how many matching epics are visible out of the total.
+- On phones and touchscreens, drawer navigation buttons (**All epics**, **Ideas**, **Search archive**) are at least 44px tall, and focus outlines on task and idea modal buttons stay inside the toolbar instead of clipping at the edge.
+
 ## 10.7.1
 
 ### Added

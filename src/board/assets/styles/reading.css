@@ -83,9 +83,12 @@ button, input, textarea, select, summary {font-family: inherit}
   border-color: var(--accent);
   color: var(--board-on-accent);
 }
-.reader-shell .board-inline-action, .frame-copy:hover .board-inline-icon {
+.reader-shell .board-inline-action, .frame-copy:is(:hover, :active) .board-inline-icon {
   border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
   border-radius: 6px;
+}
+.frame-copy:active .board-inline-icon {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .reader-shell .board-inline-action {
   min-height: var(--inline-action-size);
@@ -154,11 +157,40 @@ button, input, textarea, select, summary {font-family: inherit}
   border-color: var(--accent);
   color: var(--accent);
 }
-.reader-shell :is(button, summary, [role="button"]):not(:disabled):hover {
+.reader-shell :is(button, summary, [role="button"]):where(:not(:disabled, .reader-link, .overview-link, .thread-link)):hover {
   background-color: var(--board-surface-3);
 }
-.reader-shell :is(button, summary, [role="button"]):not(:disabled):active {
+.reader-shell :is(button, summary, [role="button"]):where(:not(:disabled, .reader-link, .overview-link, .thread-link)):active {
   background-color: var(--board-pressed);
+}
+.reader-shell :is(.reader-link, .overview-link, .thread-link):not(:disabled):is(:hover, :active) {
+  background-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.reader-shell :is(.reader-link, .overview-link, .thread-link):not(:disabled):hover {
+  color: var(--board-accent-strong);
+}
+.reader-shell :is(.reader-link, .overview-link, .thread-link):not(:disabled):active {
+  color: color-mix(in srgb, var(--accent), var(--ink) 24%);
+}
+.reader-shell .board-inline-action:not(.board-detail-action--danger):not(:disabled):hover {
+  background-color: var(--picked);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+.reader-shell .board-inline-action:not(.board-detail-action--danger):not(:disabled):active {
+  background-color: color-mix(in srgb, var(--picked), var(--accent) 22%);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  color: var(--accent);
+}
+.reader-shell .board-detail-action--danger:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--board-danger) 14%, transparent);
+  color: var(--board-danger);
+}
+.reader-shell .board-detail-action--danger:not(:disabled):active {
+  background-color: color-mix(in srgb, var(--board-danger) 24%, transparent);
+  color: var(--board-danger);
 }
 .reader-shell :is(.board-button--primary, .thread-send):not(.board-button--destructive):not(:disabled):hover {
   background-color: var(--board-accent-strong);
@@ -233,7 +265,6 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-plan-inner li div {color: var(--muted); font-size: 13px}
 .reader-plan-inner li > div:has(+ div) {display: inline; margin-inline-start: 10px}
 .reader-plan-inner .overview-link {padding: 0; min-height: 24px; font-size: inherit; text-align: left; color: var(--accent)}
-.reader-plan-inner .overview-link:hover {text-decoration: underline}
 .reader-plan-inner .overview-result {margin-top: 20px; border-left: 3px solid var(--amber); border-radius: 0 8px 8px 0; background: var(--panel); padding: 14px 18px}
 .overview-result[data-phase=closed] {border-left-color: var(--green)}
 .overview-result > h3 {margin-top: 0}
