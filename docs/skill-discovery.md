@@ -66,7 +66,7 @@ to the frontmatter, using the release version and supported CLI major.
 
 ```yaml
 metadata:
-  version: "10.6.0"
+  version: "10.7.0"
   cli-major: "10"
 ```
 

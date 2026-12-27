@@ -2,11 +2,11 @@
 
 All notable changes to Trekoon are documented in this file.
 
-## Unreleased
+## 10.7.0
 
 ### Added
 
-- Paste the [setup prompt](README.md#quick-start) into a coding agent to review and confirm setup in chat.
+- Paste the [setup prompt](README.md#quick-start) into a coding agent to install the CLI and skill with one confirmation. If you already use skills.sh, the agent can install just the missing CLI.
 - Run `trekoon skills status` to see detected agents, who manages each skill, broken links and whether the CLI or skill is older.
 
 ### Changed
