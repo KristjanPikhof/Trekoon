@@ -6,13 +6,14 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { runMigrate } from "../../src/commands/migrate";
 import { DomainError } from "../../src/domain/types";
@@ -574,62 +575,28 @@ describe("migration-version marker: probe skipped on second call", (): void => {
   });
 });
 
-describe("migration-version marker: stale marker falls back to probe", (): void => {
-  test("marker older than DB triggers probe and still succeeds", async (): Promise<void> => {
-    const workspace: string = createWorkspace();
-    // First pass: create DB + marker.
-    const storage = openTrekoonDatabase(workspace);
-    storage.close();
+describe("migration-version marker: schema probe", () => {
+  for (const missing of [false, true]) {
+    const behavior = missing ? "a missing marker requires a probe" : "a matching marker skips the probe even with an older timestamp";
+    test(behavior, () => {
+      const workspace = createWorkspace();
+      openTrekoonDatabase(workspace).close();
+      const marker = join(workspace, ".trekoon", "migration-version");
+      if (missing) rmSync(marker);
+      else utimesSync(marker, 1, 1);
 
-    const markerPath = join(workspace, ".trekoon", "migration-version");
-    const dbPath = join(workspace, ".trekoon", "trekoon.db");
-
-    // Make the marker appear older than the DB by back-dating it.
-    const oldTime = new Date(Date.now() - 5000);
-    const { utimesSync } = await import("node:fs");
-    utimesSync(markerPath, oldTime, oldTime);
-
-    // Verify the DB is now newer than the marker.
-    expect(statSync(dbPath).mtimeMs).toBeGreaterThan(statSync(markerPath).mtimeMs);
-
-    const db = new Database(dbPath);
-    db.exec("PRAGMA journal_mode = WAL;");
-    db.exec("PRAGMA foreign_keys = ON;");
-
-    try {
-      // Even with a stale marker the migration runner must succeed gracefully.
-      expect((): void => migrateDatabase(db)).not.toThrow();
-      expect(readCurrentMigrationVersionReadOnly(db)).toBe(LATEST_MIGRATION_VERSION);
-    } finally {
-      db.close(false);
-    }
-  });
-});
-
-describe("migration-version marker: missing marker falls back to probe", (): void => {
-  test("absent marker causes normal probe without throwing", (): void => {
-    const workspace: string = createWorkspace();
-    const storage = openTrekoonDatabase(workspace);
-    storage.close();
-
-    const markerPath = join(workspace, ".trekoon", "migration-version");
-    const dbPath = join(workspace, ".trekoon", "trekoon.db");
-
-    // Delete the marker.
-    rmSync(markerPath);
-    expect(existsSync(markerPath)).toBe(false);
-
-    const db = new Database(dbPath);
-    db.exec("PRAGMA journal_mode = WAL;");
-    db.exec("PRAGMA foreign_keys = ON;");
-
-    try {
-      expect((): void => migrateDatabase(db)).not.toThrow();
-      expect(readCurrentMigrationVersionReadOnly(db)).toBe(LATEST_MIGRATION_VERSION);
-    } finally {
-      db.close(false);
-    }
-  });
+      const db = new Database(join(workspace, ".trekoon", "trekoon.db"));
+      const queries = spyOn(db, "query");
+      try {
+        migrateDatabase(db);
+        expect(queries.mock.calls.some(([sql]) => sql.includes("schema_migrations"))).toBe(missing);
+        expect(readCurrentMigrationVersionReadOnly(db)).toBe(LATEST_MIGRATION_VERSION);
+      } finally {
+        queries.mockRestore();
+        db.close(false);
+      }
+    });
+  }
 });
 
 describe("migration-version marker: malformed marker falls back to probe", (): void => {
