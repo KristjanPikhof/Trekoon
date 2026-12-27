@@ -107,6 +107,7 @@ export function createBoardActions(options) {
   let searchTimer = null;
   let pendingSearch = null;
   let copyFeedbackTimer = null;
+  let copyRequest = 0;
 
   const syncSearchInputToState = () => {
     const input = globalThis.document?.querySelector("#board-search-input");
@@ -126,37 +127,11 @@ export function createBoardActions(options) {
     }
   };
 
-  const clearCopyFeedback = ({ rerenderBoard = true } = {}) => {
-    if (copyFeedbackTimer !== null) {
-      clearTimeout(copyFeedbackTimer);
-      copyFeedbackTimer = null;
-    }
-
-    if (!store.copyFeedback) {
-      return;
-    }
-
+  function clearCopyFeedback() {
+    clearTimeout(copyFeedbackTimer);
     store.copyFeedback = null;
-    if (rerenderBoard) {
-      rerender();
-    }
-  };
-
-  const scheduleCopyFeedbackClear = (epicId) => {
-    if (copyFeedbackTimer !== null) {
-      clearTimeout(copyFeedbackTimer);
-    }
-
-    copyFeedbackTimer = setTimeout(() => {
-      copyFeedbackTimer = null;
-      if (store.copyFeedback?.epicId !== epicId) {
-        return;
-      }
-
-      store.copyFeedback = null;
-      rerender();
-    }, 1800);
-  };
+    rerender();
+  }
 
   const commitSearch = (nextSearch, options) => {
     cancelPendingSearch({ syncInput: false });
@@ -271,35 +246,30 @@ export function createBoardActions(options) {
       flushBeforeTransition();
       transition({ view, pane: "tools" });
     },
+    dismissNotice() {
+      if (store.copyFeedback?.error) return clearCopyFeedback();
+      store.notice = null;
+      rerender();
+    },
     async copyEpicId(epicId) {
-      const normalizedEpicId = typeof epicId === "string" ? epicId.trim() : "";
-
-      if (!normalizedEpicId) {
-        clearCopyFeedback({ rerenderBoard: false });
-        store.notice = {
-          type: "error",
-          title: "Copy failed",
-          message: "Epic UUID is unavailable.",
-        };
-        rerender();
-        return;
-      }
-
+      const id = typeof epicId === "string" ? epicId.trim() : "";
+      const request = ++copyRequest;
+      let feedback;
       try {
-        await copyTextToClipboard(normalizedEpicId);
-        store.copyFeedback = {
-          epicId: normalizedEpicId,
-        };
-        scheduleCopyFeedbackClear(normalizedEpicId);
+        await copyTextToClipboard(id);
+        feedback = { epicId: id };
       } catch {
-        clearCopyFeedback({ rerenderBoard: false });
-        store.notice = {
+        feedback = { error: {
           type: "error",
           title: "Copy failed",
-          message: "Could not copy the epic UUID.",
-        };
+          message: id ? "Could not copy the epic ID. Allow clipboard access and try again." : "Epic ID is unavailable.",
+        } };
       }
-
+      // A permission prompt can settle after a later copy has already finished.
+      if (request !== copyRequest) return;
+      clearTimeout(copyFeedbackTimer);
+      store.copyFeedback = feedback;
+      if (feedback.epicId) copyFeedbackTimer = setTimeout(clearCopyFeedback, 1800);
       rerender();
     },
     selectTask(taskId, subtaskId = null, pane = store.pane, selectedRevision = null) {

@@ -104,8 +104,9 @@ pass before a PR can land.
 - **Shells:** commands should work on macOS and Linux without special
   handling.
 
-See `AGENTS.md` for board UI conventions: component lifecycle, delegated
-events, overlay accessibility, and the client mutation queue.
+Use the [board design guide](docs/design.md) to choose a button style and check
+the result. See [AGENTS.md](AGENTS.md) for component lifecycle, delegated
+events, overlay accessibility and the client mutation queue.
 
 ## Working on storage or sync code
 

@@ -85,6 +85,7 @@ export function orderEpicsNewestFirst(epics) {
  * @typedef {object} BoardState
  * @property {"epics"|"tasks"|"ideas"} screen
  * @property {string|null} selectedEpicId
+ * @property {string|null} lastOpenedEpicId
  * @property {object|null} selectedEpic
  * @property {object|null} selectedIdea
  * @property {string|null} selectedIdeaId
@@ -193,6 +194,7 @@ function deriveBoardState(state) {
   }) : [];
   return {
     ...selection,
+    lastOpenedEpicId: state.lastOpenedEpicId,
     ideaStatus,
     visibleIdeas,
     searchQuery,
@@ -356,6 +358,10 @@ export function createStore(initialSnapshot) {
     const reconciled = reconcileBoardState(merged);
     const previousEpic = state.screen === "tasks" ? state.selectedEpicId : null;
     const nextEpic = reconciled.screen === "tasks" ? reconciled.selectedEpicId : null;
+    // Back can restore a directory URL from before the latest epic was opened.
+    const lastOpened = nextEpic ?? state.lastOpenedEpicId ?? reconciled.selectedEpicId;
+    reconciled.lastOpenedEpicId = lastOpened && state.snapshot.epics.some(epic => epic.id === lastOpened)
+      ? lastOpened : null;
     visits.update(state, nextEpic);
     if (state.screen !== reconciled.screen && !nextEpic && !("search" in patch)) reconciled.search = "";
     if (previousEpic !== nextEpic) {

@@ -1,7 +1,7 @@
 import { IDEA_STATUSES, searchContext } from "../state/utils.js";
 import { createSimpleComponent } from "./Component.js";
 import { frameIcon } from "./FrameIcon.js";
-import { epicStatus, progressText } from "./EpicsOverview.js";
+import { epicCopyButton, epicStatus, progressText } from "./EpicsOverview.js";
 import { escapeHtml } from "./helpers.js";
 
 const TABS = [
@@ -31,22 +31,21 @@ function render({ theme, screen }) {
     </header>`;
 }
 
-function renderTabs(state, rail = false) {
+function renderTabs(state) {
   const current = state.pane === "tools" ? state.view : state.pane;
   return TABS.map(([label, icon, key]) => {
     const action = ["list", "kanban"].includes(key) ? "data-view" : "data-pane";
-    const glyph = rail ? frameIcon(icon) : tabLabel(icon, label);
-    return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}
-      ${rail ? `aria-label="Open ${label}" title="${label}"` : ""}>${glyph}</button>`;
+    return `<button ${action}="${key}" ${current === key ? 'aria-current="page"' : ""}>${tabLabel(icon, label)}</button>`;
   }).join("");
 }
 
 export function createRail() {
-  return createSimpleComponent(state => `
-    <button data-nav="epics" aria-label="All epics" title="All epics" ${state.screen === "epics" && state.pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
-    <button data-nav="ideas" aria-label="Ideas" title="Ideas" ${state.screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
-    ${state.screen === "tasks" ? renderTabs(state, true) : ""}
-    <hr><button data-pane="archive" aria-label="Archived epics" title="Archived epics" ${state.pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
+  return createSimpleComponent(({ screen, pane, lastOpenedEpicId }) => `
+    <button data-nav="epics" aria-label="All epics" title="All epics" ${screen === "epics" && pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
+    <button ${lastOpenedEpicId ? `data-open-epic="${escapeHtml(lastOpenedEpicId)}"` : "disabled"}
+      aria-label="Last opened epic" title="Last opened epic" ${screen === "tasks" ? 'aria-current="page"' : ""}>${frameIcon("layers")}</button>
+    <button data-nav="ideas" aria-label="Ideas" title="Ideas" ${screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
+    <hr><button data-pane="archive" aria-label="Archive" title="Archive" ${screen === "epics" && pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);
 }
 
 function renderHeading({ state, workspaceName }) {
@@ -58,6 +57,7 @@ function renderHeading({ state, workspaceName }) {
     <span class="frame-slash">/</span>
     <span class="frame-symbol">${frameIcon(epic ? "layers" : ideas ? "idea" : "grid")}</span>
     <h1 tabindex="-1" title="${title}">${title}</h1>
+    ${epic ? epicCopyButton(epic) : ""}
     ${epic ? '<div class="frame-progress" role="status" aria-atomic="true"><span class="frame-state"></span><span></span></div>' : ""}
   </div>
   ${ideas ? `<nav class="frame-tabs" aria-label="Idea status">${Object.entries(IDEA_STATUSES).map(([key, label]) =>

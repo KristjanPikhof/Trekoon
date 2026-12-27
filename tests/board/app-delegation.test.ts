@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
+// @ts-expect-error Browser modules are plain JavaScript.
+import { renderIdeaShell } from "../../src/board/assets/components/IdeaModal.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createDelegation } from "../../src/board/assets/runtime/delegation.js";
 
@@ -12,20 +14,26 @@ import { createBoardActions } from "../../src/board/assets/state/actions.js";
 import { createStore } from "../../src/board/assets/state/store.js";
 
 const originalWindow = globalThis.window;
+const originalDocument = globalThis.document;
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
 function delegate(actions: object) {
   const listeners = new Map<string, EventListener>();
   const root = { addEventListener(type: string, handler: EventListener) { listeners.set(type, handler); } };
-  globalThis.window = { addEventListener() {} } as unknown as Window & typeof globalThis;
+  globalThis.window = root as unknown as Window & typeof globalThis;
   createDelegation(root, actions);
-  return (event: string, target: object) => {
+  return (event: string, target: object, init: object = {}) => {
     const preventDefault = mock();
-    listeners.get(event)!({ target, preventDefault } as unknown as Event);
+    listeners.get(event)!({ target, preventDefault, ...init } as unknown as Event);
     return preventDefault;
   };
 }
 
 afterEach(() => {
+  if (originalDocument) globalThis.document = originalDocument;
+  else Reflect.deleteProperty(globalThis, "document");
+  if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+  else Reflect.deleteProperty(navigator, "clipboard");
   if (originalWindow === undefined) {
     Reflect.deleteProperty(globalThis, "window");
     return;
@@ -35,6 +43,87 @@ afterEach(() => {
 });
 
 describe("board app delegated action wiring", () => {
+  test("copy targets a row or header once and preserves search and selection on success or denial", async () => {
+    const first = "b48ff295-0479-494e-a601-3d8b33358297";
+    const second = "998001af-1e4a-41f0-98ab-e438a53691fa";
+    const model = createStore({ epics: [first, second].map(id => ({ id, title: "Ship " + id })) });
+    const actions = createBoardActions({ model, rerender() {} });
+    const writes: string[] = [];
+    let denied = false;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      async writeText(id: string) {
+        writes.push(id);
+        if (denied) throw new Error("Denied");
+      },
+    } });
+    const copyEpicId = mock((id: string) => actions.copyEpicId(id));
+    const emit = delegate({ copyEpicId, openEpic: actions.openEpic });
+    const copy = async (id: string, reject = false) => {
+      denied = reject;
+      const state = model.getBoardState();
+      const count = writes.length;
+      emit("click", { closest: (key: string) => key === "[data-copy-epic-id]" ? { dataset: { copyEpicId: id } } : null });
+      await copyEpicId.mock.results.at(-1)?.value;
+      expect(writes.slice(count)).toEqual([id]);
+      expect(model.getBoardState()).toBe(state);
+      if (reject) expect(model.store.copyFeedback.error).toMatchObject({ type: "error", title: "Copy failed" });
+      else expect(model.store.copyFeedback).toEqual({ epicId: id });
+      expect(model.store.notice).toBeNull();
+    };
+    model.syncState({ screen: "epics", selectedEpicId: second, search: "ship" });
+    await copy(first);
+    await copy(second);
+    await copy(first, true);
+    expect(model.store).toMatchObject({ screen: "epics", selectedEpicId: second, search: "ship" });
+    emit("click", { closest: (key: string) => key === "[data-open-epic]" ? { dataset: { openEpic: first } } : null });
+    expect(model.store).toMatchObject({ screen: "tasks", selectedEpicId: first });
+    for (const change of [() => actions.setPane("plan"), () => actions.setView("list"),
+      () => actions.setView("kanban"), () => actions.setPane("conversation")]) {
+      change();
+      await copy(first);
+      await copy(first, true);
+    }
+  });
+
+  test("a delayed clipboard denial cannot erase newer feedback or a pending Retry", async () => {
+    const model = createStore({ epics: [] });
+    const actions = createBoardActions({ model, rerender() {} });
+    const retry = { type: "error", message: "Failed to save", retryLabel: "Retry", retryMutationId: "save" };
+    model.store.notice = retry;
+    const first = Promise.withResolvers<void>();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: (id: string) => id === "first" ? first.promise : Promise.resolve(),
+    } });
+    const pending = actions.copyEpicId("first");
+    await actions.copyEpicId("second");
+    first.reject(new Error("Denied"));
+    await pending;
+    expect(model.store.copyFeedback).toEqual({ epicId: "second" });
+    await actions.copyEpicId("first");
+    expect(model.store.copyFeedback.error.title).toBe("Copy failed");
+    expect(model.store.notice).toBe(retry);
+    actions.dismissNotice();
+    expect(model.store.copyFeedback).toBeNull();
+    expect(model.store.notice).toBe(retry);
+  });
+
+  test("clipboard fallback removes its temporary field and restores focus even when copying throws", async () => {
+    const focus = mock();
+    const remove = mock();
+    const field = { setAttribute() {}, style: {}, focus() {}, select() {}, setSelectionRange() {}, remove };
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    globalThis.document = {
+      activeElement: { focus }, body: { append() {} }, createElement: () => field,
+      execCommand() { throw new Error("Denied"); },
+    } as unknown as Document;
+    const model = createStore({ epics: [] });
+    await createBoardActions({ model, rerender() {} }).copyEpicId("first");
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(model.store.copyFeedback.epicId).toBeUndefined();
+    expect(model.store.copyFeedback.error.type).toBe("error");
+  });
+
   test("Ideas routes row activation and selection independently, including while another write is queued", () => {
     const actions = {
       isMutating: () => true, openIdea: mock(), selectIdea: mock(), submitIdea: mock(), showIdeas: mock(),
@@ -92,6 +181,46 @@ describe("board app delegated action wiring", () => {
     expect(actions.closeIdea).not.toHaveBeenCalled();
     emit("click", backdrop);
     expect(actions.closeIdea).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["MacIntel", "⌘+Enter", "Meta+Enter"],
+    ["macOS", "⌘+Enter", "Meta+Enter"],
+    ["Win32", "Ctrl+Enter", "Control+Enter"],
+    ["Linux x86_64", "Ctrl+Enter", "Control+Enter"],
+  ])("only the shown %s shortcut submits the idea comment form once", (platform, hint, shortcut) => {
+    const shell = renderIdeaShell(platform);
+    expect(shell).toContain(`<kbd id="idea-shortcut">${hint}</kbd>`);
+    const keys = shell.match(/aria-keyshortcuts="([^"]+)"/)?.[1];
+    expect(keys).toBe(shortcut);
+    const submit = mock();
+    const emit = delegate({ ideaModal: { submit }, handleKeydown: mock() });
+    const send = { disabled: false, getAttribute: (name: string) => name === "aria-keyshortcuts" ? keys : null };
+    const form = {
+      dataset: { ideaForm: "comment" }, closest: () => null, querySelector: () => send,
+      requestSubmit(button: object) { expect(button).toBe(send); emit("submit", form); },
+    };
+    const field = { form, name: "comment" };
+    const mac = shortcut === "Meta+Enter";
+    const press = (changes = {}, target: object = field) => emit("keydown", target, {
+      key: "Enter", metaKey: mac, ctrlKey: !mac, ...changes,
+    });
+    expect(press({ metaKey: false, ctrlKey: false })).not.toHaveBeenCalled();
+    for (const changes of [
+      { metaKey: !mac, ctrlKey: mac }, { metaKey: true, ctrlKey: true }, { shiftKey: true }, { altKey: true },
+      { key: "a" }, { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true },
+    ]) expect(press(changes)).not.toHaveBeenCalled();
+    press({}, { form, name: "title" });
+    press({}, { ...field, form: { dataset: { ideaForm: "edit" } } });
+    press({}, { ...field, readOnly: true });
+    send.disabled = true;
+    press();
+    expect(submit).not.toHaveBeenCalled();
+    send.disabled = false;
+    expect(press()).toHaveBeenCalledTimes(1);
+    expect(press({ repeat: true })).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledWith("comment");
   });
 
   test("forwards shared workspace actions to delegation", () => {

@@ -33,11 +33,7 @@
 .thread-text code {white-space: pre-wrap; background: var(--hover); border-radius: 4px; padding: 1px 3px; font-size: .92em}
 .thread-panel .thread-link {display: inline; border: 0; padding: 2px 0; font-size: 12.5px; font-weight: 500; text-align: start; color: var(--accent); min-height: 24px; min-width: 0}
 .thread-words > .thread-link[data-task-id] {font-size: 1em; font-weight: 600}
-.thread-panel .thread-link[data-revision] {
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 6px;
-  padding: 2px 7px; font-size: 12px; font-weight: 550;
-}
-.thread-link:hover {text-decoration: underline}
+.thread-link:hover, .board-inline-action[data-revision]:hover {text-decoration: underline}
 .thread-connection, .thread-load, .thread-empty {padding: 10px 16px}
 .thread-history {margin-block: 2px; color: var(--muted)}
 .thread-history[open] {margin-bottom: 6px}
@@ -50,7 +46,11 @@
 .thread-change {border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-size: 12px; color: var(--muted)}
 .thread-change .thread-link {color: var(--text); font-size: 13px}
 .thread-change .thread-note {color: var(--accent); margin-inline-end: auto}
-.thread-compose {flex: none; margin: 8px 12px 12px; max-height: 47%; overflow-y: auto}
+/* Keep the feed visible and leave room for posting controls on short screens. */
+.thread-compose {
+  display: flex; flex-direction: column; flex: none; margin: 8px 12px 12px;
+  max-height: max(50%, min(220px, 100% - 60px)); overflow-y: auto;
+}
 .thread-compose, [data-pilot-steer] {
   border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 6px 12px 10px;
 }
@@ -61,6 +61,9 @@
 .reader-shell :is(.thread-compose, [data-pilot-steer]) textarea {
   display: block; width: 100%; margin: 8px 0; min-height: 44px; resize: vertical; padding: 2px 0;
   border: 0; background: transparent; color: var(--text); font: 13.5px/1.5 var(--font);
+}
+.reader-shell .thread-compose textarea {
+  field-sizing: content; min-height: calc(2lh + 4px); resize: none; overflow-y: auto; overscroll-behavior: contain;
 }
 .thread-mode {display: flex; gap: 16px; border-bottom: 1px solid var(--line)}
 .reader-shell :is(.thread-mode, .task-tabs) :is(button, label) {
@@ -77,8 +80,13 @@
   min-height: 34px; padding: 6px 12px; font-size: 12.5px; margin-inline-start: auto;
 }
 .thread-panel .thread-new button {padding: 4px 8px; min-height: 28px; font-size: 12px; border-radius: 6px}
-.thread-route {flex: 1 1 11rem; line-height: 1.35}
+.thread-route {
+  flex: 1 1 0; min-width: 0; line-height: 1.35; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .thread-feedback:not(:empty) {margin-top: 7px}
+.idea-post {display: flex; gap: 8px; align-items: center}
+.idea-post kbd {font: inherit; font-size: 12px; color: var(--muted); white-space: nowrap}
 .thread-new {position: absolute; top: 8px; z-index: 1; align-self: center}
 .task-conversation .thread-new {top: -38px; inset-inline-end: 12px}
 .task-conversation:has([data-thread-latest]:not([hidden])) > h3 {padding-inline-end: 116px}

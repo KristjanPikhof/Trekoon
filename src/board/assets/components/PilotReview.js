@@ -26,7 +26,7 @@ function line(label, html, tone = "") {
 }
 
 function jump(taskId, n, label) {
-  return `<button type="button" class="task-link" data-task-id="${escapeHtml(taskId)}" data-revision="${escapeHtml(n)}">${label} ${escapeHtml(n)}</button>`;
+  return `<button type="button" class="board-inline-action" data-task-id="${escapeHtml(taskId)}" data-revision="${escapeHtml(n)}">${label} ${escapeHtml(n)}</button>`;
 }
 
 function vote(review, historical, reason = review.reason) {
@@ -148,7 +148,7 @@ export function renderPilotTask(task, epicId, notice, draftRevision = task.revis
   return `<div class="task-review">
     <h3>Requirements &amp; evidence <span>${task.criteria.length}</span></h3>
     ${unsent && task.previousSubmission && !reasonShown ? earlierWarning(task) : ""}
-    ${unavailable ? '<p role="alert">Could not load submissions. <button type="button" class="task-link" data-retry-review>Retry</button></p>'
+    ${unavailable ? '<p role="alert">Could not load submissions. <button type="button" class="board-inline-action" data-retry-review>Retry</button></p>'
       : missing ? '<p role="status">Loading submissions…</p>' : ""}
     ${unsent || unavailable ? task.criteria.map((item, index) => requirement(task, item, index, null, false, unavailable)).join("") : ""}
     ${unavailable && task.submissionVerdict?.decision === "return"

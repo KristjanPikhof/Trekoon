@@ -10,7 +10,7 @@ import { openWorksheetFixture } from "./worksheet-fixture";
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { composerSubmitLabel, restoreEntryFocus, threadKey } from "../../src/board/assets/components/ConversationThread.js";
+import { composerSubmitLabel, restoreEntryFocus, threadKey, watchDraftSize } from "../../src/board/assets/components/ConversationThread.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
 import { renderTaskReadingSummary } from "../../src/board/assets/components/ReadingWorkspace.js";
@@ -45,6 +45,49 @@ test("drafts and retries are scoped by repository, epic and task across reloads"
   expect(threadKey(first)).not.toBe(threadKey(other));
   expect(threadKey(first)).not.toBe(threadKey({ ...first, task }));
   expect(threadKey({ ...first, task })).not.toBe(threadKey({ ...other, task }));
+});
+
+test("idea, task and epic drafts share the same growing field and half-pane limit", async () => {
+  const css = await Bun.file(new URL("../../src/board/assets/styles/conversation.css", import.meta.url)).text();
+  const form = css.match(/^\.thread-compose \{([^}]+)\}/m)?.[1];
+  const field = css.match(/^\.reader-shell \.thread-compose textarea \{([^}]+)\}/m)?.[1];
+  expect(form).toContain("flex-direction: column");
+  expect(form).toContain("max-height: max(50%,");
+  expect(field).toContain("field-sizing: content");
+  expect(field).toContain("overflow-y: auto");
+  expect(field).toContain("resize: none");
+  expect(css).toMatch(/^\.thread-route \{[^}]*-webkit-line-clamp: 2;/m);
+});
+
+test("a growing draft follows the latest comment only when already reading at the bottom", () => {
+  const original = globalThis.ResizeObserver;
+  let resize: () => void;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    const feed = { clientHeight: 300, scrollHeight: 800, scrollTop: 500 };
+    const editor = { matches: () => true };
+    let task = true;
+    watchDraftSize(editor, feed, () => task);
+    resize!();
+    feed.clientHeight = 280;
+    resize!();
+    expect(feed.scrollTop).toBe(800);
+    feed.scrollTop = 320;
+    feed.clientHeight = 260;
+    resize!();
+    expect(feed.scrollTop).toBe(320);
+    task = false;
+    feed.scrollTop = 540;
+    feed.clientHeight = 240;
+    resize!();
+    expect(feed.scrollTop).toBe(540);
+  } finally {
+    if (original) globalThis.ResizeObserver = original;
+    else Reflect.deleteProperty(globalThis, "ResizeObserver");
+  }
 });
 
 test("the composer names the action and recipient and preserves delivery and retry feedback", () => {
@@ -100,6 +143,7 @@ test("Activity matches displayed links, revision labels and progress without ind
   const find = (activitySearch: string): string =>
     renderConversationFeed({ epic, snapshot }, { messages: [], activity }, { activitySearch });
   expect(find("Prerequisite")).toContain('data-event-id="pause"');
+  expect(find("Revision 1")).toMatch(/class="board-inline-action"[^>]*data-revision="1"/);
   for (const query of ["Earlier revision", "Revision 1", "3/6 → 4/7 accepted", "print Passed", "fits a4"]) {
     expect(find(query)).toContain('data-event-id="first"');
   }

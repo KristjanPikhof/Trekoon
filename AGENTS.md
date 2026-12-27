@@ -24,6 +24,8 @@ For tracked work, use the [Trekoon skill](.agents/skills/trekoon/SKILL.md). Crea
 
 ## Board architecture
 
+Follow the [board design guide](docs/design.md) for button styles, touch targets and visual checks.
+
 ### Orchestrator and modules
 - `src/board/assets/app.js` is the orchestrator. Shared UI logic goes in component/state/runtime modules, not `app.js`.
 - Component lifecycle: `mount`, `update`, `unmount` for stateful UI.

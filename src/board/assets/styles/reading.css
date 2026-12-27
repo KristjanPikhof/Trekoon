@@ -27,8 +27,7 @@ button, input, textarea, select, summary {font-family: inherit}
 .reader-sectionhead h2, .reader-plan h2 {font-size: 1.2rem}
 .reader-plan h3 {color: var(--mute); font-size: .82rem; font-weight: 650; margin: 19px 0 4px}
 .reader-detail small {display: block; color: var(--mute); font-size: .81rem; font-weight: 450; margin-top: 2px}
-.reader-link {color: var(--accent); min-height: 44px}
-.reader-link {padding-inline: 0}
+.reader-link {color: var(--accent); min-height: var(--inline-action-size); padding: 0; font-size: 13px}
 .reader-detail {background: var(--side); border-radius: 10px; padding: 15px 18px; margin: 10px 0 18px}
 .reader-detail h2 {font-size: 1.3rem}
 .reader-detail p {color: var(--ink)}
@@ -83,6 +82,17 @@ button, input, textarea, select, summary {font-family: inherit}
   background: var(--accent);
   border-color: var(--accent);
   color: var(--board-on-accent);
+}
+.reader-shell .board-inline-action, .frame-copy:hover .board-inline-icon {
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 6px;
+}
+.reader-shell .board-inline-action {
+  min-height: var(--inline-action-size);
+  padding: 2px 7px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
 }
 .reader-shell :is(.board-button--destructive, .board-detail-action--danger) {
   background: var(--paper);

@@ -13,6 +13,7 @@
   --muted: var(--board-text-muted);
   --line: var(--board-border);
   --hover: var(--board-surface-3);
+  --inline-action-size: 24px;
   --accent: var(--board-accent);
   --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --dim: #a0a0a0;
@@ -718,6 +719,7 @@ textarea,
   overflow-y: auto;
 }
 #board-shell .frame-rail button {width: 34px; height: 34px; flex: none; border-radius: 9px}
+#board-shell .frame-rail button:disabled {background: transparent; opacity: .4}
 .frame-rail .frame-icon {width: 18px; height: 18px}
 #board-shell .frame-rail [aria-current="page"] {background: #51409a; color: white}
 .frame-rail hr {border: none; border-top: 1px solid var(--line); width: 55%; margin: 1px 0}
@@ -812,8 +814,8 @@ textarea,
 }
 .frame-epic .frame-count {font-size: 11px}
 .frame-epic .frame-symbol {margin-top: 2px; background: #4f789c}
-.frame-epic:nth-of-type(3n+2) .frame-symbol {background: #26866f}
-.frame-epic:nth-of-type(3n+3) .frame-symbol {background: #ac507b}
+:is(.frame-epic, .frame-epic-row):nth-of-type(3n+2) .frame-symbol {background: #26866f}
+:is(.frame-epic, .frame-epic-row):nth-of-type(3n+3) .frame-symbol {background: #ac507b}
 .frame-epic-info {flex: 1; min-width: 0}
 .frame-epic-info strong {font-weight: 520}
 .frame-epic-info small {display: block; color: var(--dim); font: 11.5px/17px var(--font); margin-top: 3px}
@@ -826,6 +828,20 @@ textarea,
 .frame-directory .frame-epic {border-top: 1px solid var(--line); padding-block: 13px}
 .frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
 .frame-directory .frame-epic .frame-count {font-size: 13px}
+.frame-epic-row {position: relative}
+.frame-epic-row:hover .frame-epic {background: var(--hover)}
+.frame-epic-row .frame-count {min-width: 36px; text-align: center}
+.frame-epic-row .frame-copy {position: absolute; top: 32px; right: 14px}
+#board-shell .frame-copy {width: var(--inline-action-size); height: var(--inline-action-size); flex: none}
+#board-shell .frame-copy:hover {background: transparent; color: var(--accent)}
+/* Keep the highlight compact even when the touch target grows. */
+.frame-copy:hover .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}
+#board-shell .frame-copy.is-copied {color: var(--green)}
+@media (max-width: 760px), (pointer: coarse) {
+  #board-shell .frame-epic-row .frame-epic {min-height: 80px}
+  .frame-epic-row .frame-count {min-width: 44px}
+  .frame-epic-row .frame-copy {right: 8px}
+}
 .frame-directory .frame-epic small {font-size: 13px}
 .frame-directory .frame-meter {max-width: 150px}
 .frame-directory > button {width: fit-content; margin-left: auto}
@@ -882,7 +898,8 @@ textarea,
 @media (max-width: 875px) {
   .frame-crumb {display: grid; grid-template-columns: 14px minmax(0,1fr); gap: 4px 7px; padding: 8px 11px}
   .frame-crumb .frame-symbol {align-self: start; margin-top: 2px}
-  .frame-progress {grid-column: 2; gap: 11px; font-size: 11.5px; flex-wrap: wrap}
+  .frame-crumb:has(.frame-copy) {grid-template-columns: 14px minmax(0,1fr) auto}
+  .frame-progress {grid-column: 2 / -1; gap: 11px; font-size: 11.5px; flex-wrap: wrap}
   .frame-tabs {gap: 10px; padding: 0 10px}
   #board-shell .frame-tabs button {font-size: 12px; height: 40px}
 }
@@ -912,8 +929,9 @@ textarea,
 #board-shell .task-tool, #board-shell .task-empty button {
   position: relative; display: inline-flex; gap: 5px; align-items: center; justify-content: center;
   font: 520 12px/1.2 var(--font); padding: 0 9px; min-width: 26px; min-height: 26px;
-  color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 20px;
+  color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px;
 }
+#board-shell :is(label.task-tool, .task-tool[data-toggle-accepted]) {border-radius: 20px}
 #board-shell .task-tool:hover, #board-shell .task-empty button:hover {background: var(--hover); color: var(--text)}
 #board-shell .task-tool.is-active {color: var(--accent); background: var(--picked); border-color: color-mix(in srgb, currentColor 36%, transparent)}
 #board-shell .task-tool::before {display: none}
@@ -921,7 +939,7 @@ textarea,
 .task-tool select {position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer}
 .task-tool:focus-within {outline: 2px solid var(--board-focus); outline-offset: 2px}
 .task-tool[data-toggle-accepted] {margin-left: auto}
-#board-shell :is(summary.task-tool, .task-tool[data-pane], .task-tool--primary, .task-tool--secondary) {border-radius: 6px; color: var(--text)}
+#board-shell :is(summary.task-tool, .task-tool--secondary) {color: var(--text)}
 #board-shell :is(.task-tool[data-pane], .task-tool--primary) {background: var(--text); color: var(--base)}
 #board-shell .task-tool:disabled {background: var(--line); color: var(--muted)}
 .task-toolbar details {display: flex}

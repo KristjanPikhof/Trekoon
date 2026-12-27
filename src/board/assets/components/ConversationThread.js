@@ -61,6 +61,35 @@ export function composerSubmitLabel(draft, person) {
   return draft.mode === "question" ? `Ask ${person}` : "Post comment";
 }
 
+export function watchDraftSize(editor, feed, newestLast = () => true) {
+  if (!globalThis.ResizeObserver) return;
+  const nativeSizing = globalThis.CSS?.supports?.("field-sizing: content");
+  let width, text, previousHeight;
+  function fit() {
+    if (nativeSizing) return;
+    const nextWidth = editor.clientWidth;
+    if (!nextWidth || (width === nextWidth && text === editor.value)) return;
+    width = nextWidth;
+    text = editor.value;
+    const top = editor.scrollTop;
+    editor.style.height = "auto";
+    editor.style.height = editor.scrollHeight + "px";
+    editor.scrollTop = top;
+  }
+  const observer = new ResizeObserver(() => {
+    // Keep the latest comment in view without moving readers who scrolled up.
+    const height = feed.clientHeight;
+    if (height && height < previousHeight && newestLast() && editor.matches(":focus")
+        && feed.scrollHeight - previousHeight - feed.scrollTop < 4) {
+      feed.scrollTop = feed.scrollHeight;
+    }
+    previousHeight = height;
+    if (!nativeSizing && editor.clientWidth !== width) requestAnimationFrame(fit);
+  });
+  observer.observe(feed);
+  return { fit, disconnect: () => observer.disconnect() };
+}
+
 export function createConversationThread({ api, model }) {
   let host, feed, form, editor, latest, announcement, loadStatus, connection, route, send, feedback;
   let scope = null;
@@ -72,6 +101,7 @@ export function createConversationThread({ api, model }) {
   let query = "";
   let newestSelector = "";
   let positionObserver;
+  let draftSize;
   let lastConnection = "";
   const drafts = new Map();
 
@@ -91,15 +121,16 @@ export function createConversationThread({ api, model }) {
     }
     editor.placeholder = question ? `Ask ${person} a question…` : "Write a comment…";
     editor.setAttribute("aria-label", question ? `Question for ${person} on ${destination}` : `Comment on ${destination}`);
-    route.textContent = question ? `To ${person} at their next check-in · ${destination}`
+    const unassigned = question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner;
+    route.textContent = question
+      ? `${unassigned ? "No task owner · " : ""}To ${person} at their next check-in · ${destination}`
       : `Comment on ${destination}`;
-    if (question && scope.task && recipient.kind === "lead" && !scope.epic.progress.tasks[scope.task.id].owner) {
-      route.textContent += " · No task owner";
-    }
+    route.title = route.textContent;
     send.textContent = composerSubmitLabel(draft, person);
     send.disabled = draft.sending || !draft.text.trim();
     feedback.textContent = draft.feedback;
     form.hidden = scope.epic.progress?.phase === "completed";
+    draftSize?.fit();
   }
 
   function paintFeed() {
@@ -243,7 +274,7 @@ export function createConversationThread({ api, model }) {
       host.innerHTML = `<p class="thread-connection" role="status" hidden></p>
         <span class="sr-only" data-thread-announcement role="status"></span>
         <div class="thread-new"><button type="button" data-thread-latest hidden>New updates</button></div>
-        <p class="thread-load" role="status"><span>Loading conversation…</span> <button data-thread-reload hidden type="button">Try again</button></p>
+        <p class="thread-load" role="status"><span>Loading conversation…</span> <button class="board-inline-action" data-thread-reload hidden type="button">Try again</button></p>
         <section class="thread-feed" aria-label="Conversation and decisions"></section>
         <form class="thread-compose" data-conversation-form aria-label="Compose a message">
           <div class="thread-mode" role="group" aria-label="Message type">
@@ -256,6 +287,7 @@ export function createConversationThread({ api, model }) {
       feed = host.querySelector(".thread-feed");
       form = host.querySelector("form");
       editor = form.querySelector("textarea");
+      draftSize = watchDraftSize(editor, feed, () => Boolean(scope?.task));
       latest = host.querySelector("[data-thread-latest]");
       announcement = host.querySelector("[data-thread-announcement]");
       loadStatus = host.querySelector(".thread-load");
@@ -335,6 +367,7 @@ export function createConversationThread({ api, model }) {
     },
     unmount() {
       ++request;
+      draftSize?.disconnect();
       positionObserver?.disconnect();
       window.removeEventListener("online", updateConnection);
       window.removeEventListener("offline", updateConnection);
