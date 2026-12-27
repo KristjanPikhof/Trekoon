@@ -17,8 +17,7 @@ another person. Name the files or interfaces the worker needs and the checks tha
 the outcome. Include docs, independent review or follow-up fixes where
 the feature calls for them.
 
-This is a complete one-task import. The epic description records current
-behavior. The task description records the result its worker owes.
+The epic `description` becomes `presentBehavior`. Describe a verified fact or the need if current behavior is unknown. Put requested changes in `pilot.outcome` and task descriptions. Never describe planned work as shipped.
 
 ```json
 {
