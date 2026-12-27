@@ -10,7 +10,7 @@ If `trekoon idea --help` is missing, check `trekoon --version` and use the CLI a
 trekoon --toon idea create "Remember board filters"
 ```
 
-For "save what we discussed", add `--description` with the known motivation, constraints, decisions and open questions. Ask only if the subject is unclear. Omit secrets. Return `data.idea.id` and the title, then stop.
+Save only the details the user gave for this idea. Leave unspecified choices open, even when a similar task settled them. For "save what we discussed", add `--description` with the known motivation, constraints, decisions and open questions. Ask only if the subject is unclear. Omit secrets. Return `data.idea.id` and the title, then stop.
 
 To append a requested comment, use `trekoon --toon idea comment <id> --text "..."`. It returns `data.comment.id`. Read the new revision before editing.
 
