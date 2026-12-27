@@ -31,7 +31,7 @@ Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shar
 | `/trekoon add idea <id> to epic <epic-id> for later` | Extend that reviewed epic and stop before assigning work. |
 | `/trekoon plan <goal>` | Save the outcome, task criteria, dependencies, and open questions. Return the epic ID. |
 | `/trekoon <id>` | Inspect progress. A task or subtask ID resolves to its epic. |
-| `/trekoon <epic-id> execute` | Start or resume execution. The lead returns when the epic is accepted or needs input. |
+| `/trekoon <epic-id> execute` or `$trekoon execute <epic-id>` in Codex | Start or resume execution. The lead returns when the epic is accepted or needs input. |
 | `/trekoon code-review: <scope>` | Review the code and report findings. |
 
 A backlog task saves as an open idea, and epics are only extended when asked. If the destination is unclear, ask whether to save an idea, create a new epic, or add to an existing one before taking a role or writing. Approving a design alone leaves the tracker unchanged.

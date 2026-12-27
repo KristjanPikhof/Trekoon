@@ -45,4 +45,4 @@ python3 tests/fixtures/pilot/evaluate_export.py /path/to/completed-feature-check
 
 The two baseline product-suite failures came from deletion-event tests that expected an empty payload. The implementation already supplied the parent ID for board updates. The corrected tests assert that ID. During separate skill validation, a disposable role file was printed. The lead rotated the role and verified that the old file was rejected. The skill now directs agents to inspect their assignment with `pilot resume`.
 
-The [trial protocol](../tests/fixtures/pilot/export-trial.md) and [executable evaluator](../tests/fixtures/pilot/evaluate_export.py) are in the repository.
+The [trial protocol](https://github.com/KristjanPikhof/Trekoon/blob/main/tests/fixtures/pilot/export-trial.md) and [executable evaluator](https://github.com/KristjanPikhof/Trekoon/blob/main/tests/fixtures/pilot/evaluate_export.py) are in the repository.

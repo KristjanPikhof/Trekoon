@@ -17,7 +17,7 @@ Load only the guides needed for the requested steps, in order. Respect the user'
 | `trekoon <id>`, "analyze this", "status?" | With a role, `pilot resume <epic-id> --summary`; otherwise `epic show <epic-id>` or `session --item <id>` | Progress and blockers. |
 | "What's ready?", "what blocks this task?", "What depends on this?" | `task ready`, `task brief <id>`, `epic waves <id>`, or `dep reverse <id>` | Read-only. |
 | "Open the board", "Export this epic" | `board open` or `epic export <id>` | Keep token private. |
-| `trekoon <id> execute`, "execute this", "continue", "work on my assignment", "fix returned task" | [Roles](reference/harness-primitives.md) and [execution](reference/execution.md) | Commit each verified subtask. |
+| `trekoon <id> execute`, `$trekoon execute <id>`, "execute this", "continue", "work on my assignment", "fix returned task" | [Roles](reference/harness-primitives.md) and [execution](reference/execution.md) | Commit each verified subtask. |
 | "Review this submission", "verify and close" | [Execution](reference/execution.md) | Only close if asked. |
 | "Did my submission go through?", "answer the board question" | [Handoffs](reference/harness-primitives.md) | Resume with the same role. |
 | "Sync branches", "resolve a conflict", `recoveryRequired` | [Sync and recovery](reference/sync.md) | Only apply an approved choice. |
