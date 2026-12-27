@@ -5,8 +5,6 @@ import {
   findUnknownOption,
   hasFlag,
   parseArgs,
-  parseCsvOption,
-  parseStrictNonNegativeInt,
   parseStrictPositiveInt,
   readEnumOption,
   readMissingOptionValue,
@@ -16,7 +14,7 @@ import {
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { searchScope } from "./search";
 import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
-import { listPage } from "./list";
+import { listPage, parseListOptions } from "./list";
 import {
   buildTaskReadiness,
   type TaskReadinessResult,
@@ -40,8 +38,6 @@ function formatTask(task: Pick<TaskRecord, "id" | "epicId" | "title" | "status" 
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
-const LIST_VIEW_MODES = ["table", "compact"] as const;
-const LIST_OPTIONS = ["epic", "e", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const BRIEF_OPTIONS = ["owner"] as const;
 const STANDARDS_FILENAME = "standards.md";
@@ -201,137 +197,11 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
     switch (subcommand) {
       case "list": {
-        const listUnknownOption = findUnknownOption(parsed, LIST_OPTIONS);
-        if (listUnknownOption !== undefined) {
-          return unknownOption("task.list", listUnknownOption, LIST_OPTIONS);
-        }
-
-        const unexpectedListPositionals = readUnexpectedPositionals(parsed, 1);
-        if (unexpectedListPositionals.length > 0) {
-          return failUnexpectedPositionals("task.list", unexpectedListPositionals);
-        }
-
-        const missingListOption =
-          readMissingOptionValue(parsed.missingOptionValues, "view") ??
-          readMissingOptionValue(parsed.missingOptionValues, "status", "s") ??
-          readMissingOptionValue(parsed.missingOptionValues, "limit", "l") ??
-          readMissingOptionValue(parsed.missingOptionValues, "cursor") ??
-          readMissingOptionValue(parsed.missingOptionValues, "epic", "e");
-        if (missingListOption !== undefined) {
-          return failMissingOptionValue("task.list", missingListOption);
-        }
-
-        const rawView: string | undefined = readOption(parsed.options, "view");
-        const view = readEnumOption(parsed.options, VIEW_MODES, "view");
-        const includeAll = hasFlag(parsed.flags, "all");
-        const rawStatuses = readOption(parsed.options, "status", "s");
-        const rawLimit = readOption(parsed.options, "limit", "l");
-        const rawCursor = readOption(parsed.options, "cursor");
-
-        if (rawView !== undefined && view === undefined) {
-          return failResult({
-            command: "task.list",
-            human: "Invalid --view value. Use: table, compact",
-            data: { view: rawView, allowedViews: LIST_VIEW_MODES },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --view value",
-            },
-          });
-        }
-
-        if (view !== undefined && view !== "table" && view !== "compact") {
-          return failResult({
-            command: "task.list",
-            human: "Invalid --view for task list. Use: table, compact",
-            data: { view, allowedViews: LIST_VIEW_MODES },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --view for task list",
-            },
-          });
-        }
-
-        if (includeAll && rawStatuses !== undefined) {
-          return failResult({
-            command: "task.list",
-            human: "Use either --all or --status, not both.",
-            data: { code: "invalid_input", flags: ["all", "status"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --status are mutually exclusive",
-            },
-          });
-        }
-
-        if (includeAll && rawLimit !== undefined) {
-          return failResult({
-            command: "task.list",
-            human: "Use either --all or --limit, not both.",
-            data: { code: "invalid_input", flags: ["all", "limit"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --limit are mutually exclusive",
-            },
-          });
-        }
-
-        if (includeAll && rawCursor !== undefined) {
-          return failResult({
-            command: "task.list",
-            human: "Use either --all or --cursor, not both.",
-            data: { code: "invalid_input", flags: ["all", "cursor"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --cursor are mutually exclusive",
-            },
-          });
-        }
-
-        const statuses = parseCsvOption(rawStatuses);
-        if (rawStatuses !== undefined && statuses !== undefined && statuses.length === 0) {
-          return failResult({
-            command: "task.list",
-            human: "Provide at least one status with --status.",
-            data: { code: "invalid_input", status: rawStatuses },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --status value",
-            },
-          });
-        }
-
-        const parsedLimit = parseStrictPositiveInt(rawLimit);
-        if (Number.isNaN(parsedLimit)) {
-          return failResult({
-            command: "task.list",
-            human: "Invalid --limit value. Use an integer >= 1.",
-            data: { code: "invalid_input", limit: rawLimit },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --limit value",
-            },
-          });
-        }
-
-        const parsedCursor = parseStrictNonNegativeInt(rawCursor);
-        if (Number.isNaN(parsedCursor)) {
-          return failResult({
-            command: "task.list",
-            human: "Invalid --cursor value. Use an integer >= 0.",
-            data: { code: "invalid_input", cursor: rawCursor },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --cursor value",
-            },
-          });
-        }
-
-        const epicId: string | undefined = readOption(parsed.options, "epic", "e");
-        const { items: tasks, meta } = listPage(domain.listTasks(epicId), {
-          includeAll, statuses, limit: parsedLimit, cursor: parsedCursor, view,
-        }, { epicId: epicId ?? null });
-        const listView = view ?? "table";
+        const options = parseListOptions("task", parsed);
+        if ("ok" in options) return options;
+        const epicId = readOption(parsed.options, "epic", "e");
+        const { items: tasks, meta } = listPage(domain.listTasks(epicId), options, { epicId: epicId ?? null });
+        const listView = options.view ?? "table";
         const human = tasks.length === 0 ? "No tasks found." : listView === "compact" ? tasks.map(formatTask).join("\n") : formatTaskListTable(tasks);
 
         return okResult({
