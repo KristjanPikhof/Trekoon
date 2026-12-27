@@ -52,9 +52,11 @@ Replace `<epic-id>` with the ID the agent returned. You can use it in a new chat
 
 Your agent acts as the **lead**. It assigns ready tasks to other agents, called **workers**, or takes a task itself. It checks the results and asks you for a decision if needed.
 
-Use `/trekoon brainstorm: <idea>` to discuss a design before planning, or `/trekoon code-review: <scope>` for a standalone code review.
+Use `/trekoon brainstorm: <idea>` to explore a design without saving, ask for a plan preview before creating an epic, or run `/trekoon code-review: <scope>` for a standalone review.
 
 ## Save an idea for later
+
+In chat, "save a task for the backlog" creates an open idea. To [extend an existing epic](docs/commands.md#amend-a-saved-pilot), say which one, for example `/trekoon add idea <idea-id> to epic <epic-id> for later`. The agent keeps the epic ID and leaves the new work unassigned.
 
 Open **Ideas** on the board, enter a title and choose **Add idea**. Open the row to edit the note or post a comment. Ideas belong to the repository and stay out of epic counts and assignments.
 

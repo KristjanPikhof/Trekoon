@@ -16,9 +16,10 @@ import {
   readOption,
   readUnexpectedPositionals,
 } from "./arg-parser";
-import { pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
+import { matchesIdeaSelection, pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
+import { currentPlan, type PilotOverview } from "../pilot/workflow";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
@@ -50,9 +51,13 @@ function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
 }
 
-function planOutput({ ideas, ...pilot }: PilotPlan, origin: "import" | "storage") {
+function planOutput(plan: PilotPlan, overview?: PilotOverview) {
+  // Use the public overview so revised criteria keep their redactions.
+  const { ideas, ...pilot } = overview
+    ? currentPlan(plan, Object.fromEntries(overview.tasks.map(task => [task.id, task])))
+    : plan;
   if (!ideas) return { pilot };
-  if (origin === "import") return { pilot, ideas };
+  if (!overview) return { pilot, ideas };
   // Stored plans contain only the original discussion revisions and task keys.
   return { pilot, ideas: { ...ideas, sources: resolveIdeaSources(ideas, pilot.tasks) } };
 }
@@ -65,7 +70,7 @@ function ideaLines(ideas?: IdeaSelection): string[] {
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
-const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary"] as const;
+const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary", "expect-ideas"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
@@ -316,7 +321,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
       }
       case "create": {
         const fromFile = readOption(parsed.options, "from-file");
-        const missingCreateOption = readMissingOptionValue(parsed.missingOptionValues, "from-file", "quality");
+        const missingCreateOption = readMissingOptionValue(parsed.missingOptionValues, "from-file", "quality", "expect-ideas");
         if (missingCreateOption !== undefined) {
           return failMissingOptionValue("epic.create", missingCreateOption);
         }
@@ -387,6 +392,15 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
+        const expected = readOption(parsed.options, "expect-ideas");
+        if (expected !== undefined) {
+          if (parsed.providedOptions.filter(key => key === "expect-ideas").length !== 1 ||
+            !matchesIdeaSelection(planResult.plan.pilot.ideas, expected)) {
+            return failBatchSpec("epic.create",
+              "Plan ideas do not match --expect-ideas. Make ideas.selectedIds match the exact requested IDs. No changes written.", {});
+          }
+        }
+
         // The parsed input contains stable task keys and no generated row IDs or timestamps.
         const fingerprint = createHash("sha256").update(JSON.stringify(planResult.plan)).digest("hex");
         if (qualityMode !== undefined) {
@@ -446,7 +460,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             human: humanLines.join("\n"),
             data: {
               dryRun: true, fingerprint,
-              ...(validated.pilot ? { ...planOutput(validated.pilot, "import"), readiness: pilotReadiness(validated.pilot) } : {}),
+              ...(validated.pilot ? { ...planOutput(validated.pilot), readiness: pilotReadiness(validated.pilot) } : {}),
               source: "file",
               epic: { title: validated.epic.title, status: validated.epic.status },
               counts: validated.result.counts,
@@ -487,7 +501,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           return failPlanImport(error, qualityReport, planResult.plan.pilot.ideas);
         }
 
-        const output = created.pilot ? planOutput(created.pilot, "import") : undefined;
+        const output = created.pilot ? planOutput(created.pilot) : undefined;
         if (summary) {
           const { id, version } = created.epic;
           const ready = pilotReadiness(planResult.plan.pilot);
@@ -655,50 +669,55 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
-        const pilot = readPilotPlan(database.db, epicId);
-        const overview = pilot ? domain.readPilotOverview(epicId) : null;
-        const pilotData = pilot && overview ? { ...planOutput(pilot, "storage"), readiness: overview.readiness } : {};
-        const coverage = pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "";
-        if (overview && view === undefined && !includeAll) {
-          const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
+        // Keep the plan and the version a lead will pass to amend on the same snapshot.
+        const { db } = database;
+        return domain.readTransaction(() => {
+          const pilot = readPilotPlan(db, epicId);
+          const overview = pilot ? domain.readPilotOverview(epicId) : null;
+          const archived = !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(epicId);
+          const pilotData = { archived, ...(pilot && overview ? { ...planOutput(pilot, overview), readiness: overview.readiness } : {}) };
+          const coverage = (archived ? "\nArchived on the board." : "") + (pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "");
+          if (overview && view === undefined && !includeAll) {
+            const next = reviewedNextCommand(readOrientationRole(db, context.cwd), epicId);
+            return okResult({
+              command: "epic.show",
+              human: formatPilotOverview(overview) + coverage + "\n" + next,
+              data: {
+                ...pilotData, epicId, version: overview.version,
+                tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
+                next,
+              },
+            });
+          }
+          const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
+
+          if (effectiveView === "compact") {
+            const epic = domain.getEpicOrThrow(epicId);
+
+            return okResult({
+              command: "epic.show",
+              human: formatEpic(epic) + coverage,
+              data: { epic, ...pilotData },
+            });
+          }
+
+          if (effectiveView === "tree") {
+            const tree = domain.buildEpicTree(epicId);
+
+            return okResult({
+              command: "epic.show",
+              human: formatEpicShowCompact(tree) + coverage,
+              data: { tree, ...pilotData },
+            });
+          }
+
+          const tree = domain.buildEpicTreeDetailed(epicId);
+
           return okResult({
             command: "epic.show",
-            human: formatPilotOverview(overview) + coverage + "\n" + next,
-            data: {
-              ...pilotData,epicId,version:overview.version,
-              tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
-              next,
-            },
-          });
-        }
-        const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
-
-        if (effectiveView === "compact") {
-          const epic = domain.getEpicOrThrow(epicId);
-
-          return okResult({
-            command: "epic.show",
-            human: formatEpic(epic) + coverage,
-            data: { epic, ...pilotData },
-          });
-        }
-
-        if (effectiveView === "tree") {
-          const tree = domain.buildEpicTree(epicId);
-
-          return okResult({
-            command: "epic.show",
-            human: formatEpicShowCompact(tree) + coverage,
+            human: (effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree)) + coverage,
             data: { tree, ...pilotData },
           });
-        }
-
-        const tree = domain.buildEpicTreeDetailed(epicId);
-
-        return okResult({
-          command: "epic.show",
-          human: (effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree)) + coverage,
-          data: { tree, ...pilotData },
         });
       }
       case "search":

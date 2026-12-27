@@ -15,6 +15,7 @@ test("lead checks keep all observations and identify every correction", () => {
 });
 
 test("lead checks reject stale, missing, ambiguous or unknown results", () => {
+  expect(() => leadChecks({ checks: { resume, denial } }, "current", criteria)).toThrow("Copy submissionId");
   expect(() => leadChecks({ submissionId: "old", checks: { resume, denial } }, "current", criteria)).toThrow("Stale");
   expect(() => check({ resume })).toThrow("denial");
   expect(() => check({ resume, denial, extra: resume })).toThrow("Unknown");

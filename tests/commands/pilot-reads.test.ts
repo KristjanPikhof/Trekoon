@@ -120,6 +120,12 @@ test("mixed projects offer runnable inspection or role-scoped commands in human,
     const task = old.createTask({ epicId: epic.id, title: "Legacy task", description: "Earlier work.", owner: "Ada" });
     const subtask = old.createSubtask({ taskId: task.id, title: "Legacy subtask", description: "Earlier work." });
     const worker = fixture.worker("api", "Mira");
+    const missing = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../../src/index.ts"), "--json", "pilot", "resume", fixture.id],
+      { cwd: fixture.cwd, env: { ...process.env, TREKOON_ROLE_FILE: "" } });
+    expect(JSON.parse(missing.stderr.toString())).toMatchObject({
+      error: { code: "permission_denied", message: expect.stringContaining("TREKOON_ROLE_FILE") },
+      data: { next: `trekoon --toon pilot resume ${fixture.id} --view guided` },
+    });
     const reviewedTask = worker.taskId!;
     const reviewedSubtask = new TrackerDomain(fixture.db).listSubtasks(reviewedTask)[0]!.id;
     const cli = (args: string[], flag: string, role = "") => {

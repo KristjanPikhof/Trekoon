@@ -83,23 +83,25 @@ For a terminal import, run `trekoon --toon idea show <idea-id>` for each selecti
 {"ideas":{"selectedIds":["A"],"sources":[{"ideaId":"A","revision":1,"taskKeys":["ui"]}]}}
 ```
 
-Include exactly the selected IDs, once each, and a matching source per ID. Supply at least one distinct task key per source. Use bare keys from this plan. [Several ideas](../.agents/skills/trekoon/reference/ideas.md) can share a task, and one idea can cover several tasks.
+Include each selected ID once with a matching source and at least one distinct bare task key from this plan. [Multiple ideas](../.agents/skills/trekoon/reference/plan-ideas.md) can share a task, and one idea can cover several tasks.
 
-Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview. Import the unchanged file. On `precondition_failed`, reread the discussions, account for changes and repeat the preview. If an idea is missing, archived or already planned, the whole import fails. Check existing links before retrying. A successful import saves one epic, marks the selected ideas planned and keeps their discussions. Compare the fingerprints and check `data.ideas.sources[].taskIds` in the result or `epic show`. Execution is a separate step.
+Pass the exact requested IDs via `--expect-ideas` on both [preview and import](#epic-create) (for example, `--expect-ideas A` or `--expect-ideas A,B`). Trekoon verifies the ID set; check that each decision matches task criteria yourself.
+
+Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview, and stop there if you only want a preview. Otherwise import the unchanged file. If `precondition_failed` occurs, reread the threads, confirm the updated scope, and preview again. Any missing, archived, or already-planned idea fails the whole import cleanly. On success, selected ideas move to Planned with their discussions intact; compare fingerprints and verify `data.ideas.sources[].taskIds` in the reply or `epic show`. Execution is a separate step.
 
 ## Pilot
 
 ### Upgrading from 9.1.0
 
-Pair the **10.5.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.5.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
+Pair the **10.6.0 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.6.0 for every writer, run `trekoon skills update` and check `trekoon --version`.
 
 Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17.
 
-Migration 19 lets archived ideas keep their epic and task links. Migration 20 stores explicit archive choices separately from epic status. Upgrading leaves existing records in place. If an older completed epic still has planned ideas, use [Review ideas](#archive-an-epic) on the board. See [rollback limits](#migrate-rollback).
+Migration 19 lets archived ideas keep their epic and task links. Migration 20 stores explicit archive choices separately from epic status. Migration 21 lets leads append idea sources while protecting the existing IDs, order, revisions and task keys. Upgrading leaves existing records in place. If an older completed epic still has planned ideas, use [Review ideas](#archive-an-epic) on the board. See [rollback limits](#migrate-rollback).
 
 If you used either release candidate, switch acceptance scripts to `pilot verify` with `--file checks.json`. In open epics, reopen tasks accepted without checks and verify fresh submissions before closing.
 
-Use `pilot resume` with the saved role. A pending text-only review still needs an explicit verdict on that submission. Historical closures keep their original proof. Reopened work must satisfy current checks. Older epics remain readable.
+Use `pilot resume <epic-id> --summary` with the saved role. If a reply was lost, check the assignment and submission ID before retrying. A pending text-only review still needs an explicit verdict on that submission. Historical closures keep their original proof. Reopened work must satisfy current checks. Older epics remain readable.
 
 To recover, stop all writers and preserve the current tracker, including any SQLite sidecars. Restore the pre-upgrade backup as `.trekoon/trekoon.db` in a clean directory, with no stale WAL or SHM files. Verify it with the matching old CLI and skill before returning it to service. Keep the private roles and proof files separately. Restoring a backup loses later tracker changes. Switching Git branches leaves the tracker in place.
 
@@ -192,7 +194,20 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-The lead can finish a draft or revise the task graph with `pilot amend <epic-id> --file revised.json --ref <epic-version> --text "Reason and scope approval"`. Read the current version with `epic show`. Use the same file format as creation. Keep the keys of tasks that continue. Omit `ideas` and keep every task linked to a planned or archived idea. Omit ordinary subtasks in the amendment, since existing steps stay with their parent. Removing a task from the file removes it from the active graph. Lead history retains the previous plan and the reason. A changed result requires fresh review for the task and its consumers.
+Only the lead can amend a reviewed epic. Check `epic show <epic-id> --view compact` for `data.epic.status` and `data.archived` first, and get approval before reopening or restoring an epic: amending a done epic reopens it, and amending an archived epic requires `--unarchive` to restore it to the active list.
+
+Read `epic show <epic-id>` for the current version and criteria (including `pilot criteria` changes) and `--all` for descriptions, then prepare a **full replacement** in the [creation format](#epic-create):
+
+- **Keep** retained task keys (including every key linked to earlier idea sources), criteria, constraints, decisions, questions, and dependencies. Omitting a task deletes it, and changed work or dependents need fresh review.
+- **Omit** generated IDs, task revisions, and subtasks (retained tasks keep their existing subtasks and verification).
+- **Add work safely:** pass `--preserve-tasks` to reject edits or removals on existing tasks, constraints, decisions, questions, and dependencies, and put new requirements on the added tasks. For approved edits to existing tasks, omit `--preserve-tasks` and explain the change and approval in `--text`.
+- **Add open ideas:** include only [the new selection](#plan-selected-ideas) in `ideas` and pass those exact IDs in `--expect-ideas`. Any hold, stale revision, or invalid mapping fails the whole amendment. Omit both `ideas` and `--expect-ideas` when not adding sources; previous sources always stay intact.
+
+```sh
+trekoon --toon pilot amend <epic-id> --file revised.json --ref <epic-version> --text "User requested CSV export for later" --preserve-tasks --expect-ideas A
+```
+
+Amendments write immediately. If the version changed or a reply went missing, inspect `epic show` and `idea show` before retrying. Run `pilot history <epic-id>` (without `--task`) as lead to read prior plans, reasons, answers, and closure proof.
 
 ## Board commands
 
@@ -428,7 +443,7 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Plans with holds can be saved only if they have no [idea sources](#plan-selected-ideas). Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
+For [selected ideas](#plan-selected-ideas), include `--expect-ideas <id,id>` on both commands. Inspect `data.pilot` and `data.readiness` on the dry-run. An unanswered question with an empty or omitted `tasks` list holds the whole plan. A question naming task keys holds just those tasks. For each task dependency, record the graph edge and the result that the consumer needs. Plans with holds can be saved only if they have no [idea sources](#plan-selected-ideas). Use [pilot amend](#amend-a-saved-pilot) to revise a saved plan.
 
 Compare `data.fingerprint` from the full preview and short confirmation. Inspect the saved epic before execution on mismatch. Omit `--summary` to keep the full import reply.
 
@@ -604,9 +619,7 @@ trekoon --toon sync resolve <conflict-id> --use ours|theirs [--dry-run]
 trekoon --toon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]
 ```
 
-Resolves a pending conflict. `--use ours` keeps the current DB value.
-`--use theirs` applies the source-branch value (or deletes the entity for
-delete conflicts).
+Add `--dry-run` to preview without writing. To apply an approved preview, rerun the same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged. `--use ours` keeps the current DB value and marks the conflict resolved; `--use theirs` applies the source-branch value (or deletes the entity for delete conflicts).
 
 - `--dry-run` previews the resolution without mutating the database
 - In human mode, `--use theirs` shows a 30-second confirmation prompt. Single-
@@ -645,6 +658,7 @@ trekoon --toon migrate rollback [--to-version <n>]
 
 Rolls back one version by default or down to `--to-version`. [Back up first](#migrate-backup). If a step would remove protected data or its safeguards, the entire rollback fails with `migration_down_unsupported`.
 
+- Rolling back migration 21 keeps all saved sources and restores the rule that prevents further additions.
 - Migration 20 requires an empty `epic_archives` table. Migration 19 requires that no archived idea retains an epic link.
 - Migration 18 requires that no reviewed plan has idea sources. Migration 17 requires an empty Ideas list across all statuses, including archived ideas.
 - Migrations 14 and 16 require no reviewed epics. Migration 15 requires no epic conversation messages.

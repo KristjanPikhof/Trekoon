@@ -66,7 +66,11 @@ export interface Message {
 
 export interface Workflow {
   requests?: Record<string, { signature: string; result: Record<string, unknown> }>;
-  planHistory?: { at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan }[];
+  planHistory?: {
+    at: number; actor: string; reason: string; plan: import("../planning/pilot-plan").PilotPlan;
+    answers?: Record<string, string>;
+    featureProof?: Record<string, string>; closure?: Workflow["closure"];
+  }[];
   tasks: Record<string, Work>;
   messages: Message[];
   history: { actor: string; action: string; task: string | null; detail: string; at: number; relatedTaskId?: string; messageId?: string; previousStatus?: string }[];
@@ -132,7 +136,7 @@ export function requireActor(
   throw new DomainError({
     code: "permission_denied",
     message:
-      "This role is missing, revoked or belongs to a different assignment. Resume with the current role file.",
+      "Role is missing, revoked, or for another assignment. Point TREKOON_ROLE_FILE to your current role file and run pilot resume.",
   });
 }
 

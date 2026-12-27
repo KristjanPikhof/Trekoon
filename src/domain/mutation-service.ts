@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { type Database } from "bun:sqlite";
 
 import { boardPilotState } from "../pilot/workflow";
-import { pilotReadiness, resolveIdeaSources, type PilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
+import { pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan, type PilotPlanInput } from "../planning/pilot-plan";
 import { withPilotWrite } from "../storage/pilot-guards";
 import { enrollPilotPlan } from "../storage/pilot-plan";
 import { writeTransaction } from "../storage/database";
@@ -237,6 +237,19 @@ export class MutationService {
     return this.#writeEpicGraph(input, true);
   }
 
+  linkPlanIdeas(epicId: string, plan: PilotPlan, ideas: IdeaSelection): ReturnType<typeof resolveIdeaSources> {
+    const readiness = pilotReadiness(plan);
+    if (readiness.status !== "ready") {
+      throw new DomainError({
+        code: "invalid_input", message: "Complete the pilot plan and resolve open questions before planning ideas.",
+        details: { readiness },
+      });
+    }
+    const sources = resolveIdeaSources(ideas, plan.tasks);
+    linkIdeasToEpic(this.#db, this.#cwd, epicId, sources);
+    return sources;
+  }
+
   #writeEpicGraph(input: EpicGraphInput, dryRun: boolean): CreatedEpicGraph {
     if (input.pilot && process.env.TREKOON_PILOT_ENROLL === "off") {
       throw new DomainError({ code: "permission_denied", message: "New pilot enrollment is disabled by TREKOON_PILOT_ENROLL." });
@@ -247,15 +260,7 @@ export class MutationService {
       // Link events refer to the graph, so preview the same event sequence before rolling it back.
       if (!dryRun || pilot?.ideas) this.#emitEpicGraphCreated(graph);
       if (pilot?.ideas) {
-        const readiness = pilotReadiness(pilot);
-        if (readiness.status !== "ready") {
-          throw new DomainError({
-            code: "invalid_input", message: "Complete the pilot plan and resolve open questions before planning ideas.",
-            details: { readiness },
-          });
-        }
-        const sources = resolveIdeaSources(pilot.ideas, pilot.tasks);
-        linkIdeasToEpic(this.#db, this.#cwd, graph.epic.id, sources);
+        const sources = this.linkPlanIdeas(graph.epic.id, pilot, pilot.ideas);
         // Only a committed graph can expose durable task IDs alongside the reviewed keys.
         if (!dryRun) {
           const ideas = { ...pilot.ideas, sources };

@@ -3416,6 +3416,25 @@ describe("sync command", (): void => {
     expect(oursData.wouldWrite).toBe("Local epic");
   });
 
+  for (const side of ["ours", "theirs"]) {
+    test(`applying the previewed ${side} resolution preserves its value`, async () => {
+      const { workspace: cwd, epicId, conflictId } = await setupConflictWorkspace("feature/preview-" + side);
+      const args = ["resolve", conflictId, "--use", side];
+      const preview = await runSync({ args: [...args, "--dry-run"], cwd, mode: "json" });
+      expect(preview.ok).toBeTrue();
+      expect((await runSync({ args, cwd, mode: "json" })).ok).toBeTrue();
+      const storage = openTrekoonDatabase(cwd);
+      try {
+        expect(storage.db.query("SELECT title FROM epics WHERE id = ?").get(epicId))
+          .toEqual({ title: (preview.data as { wouldWrite: string }).wouldWrite });
+        expect(storage.db.query("SELECT resolution FROM sync_conflicts WHERE id = ?").get(conflictId))
+          .toEqual({ resolution: side });
+      } finally {
+        storage.close();
+      }
+    });
+  }
+
   test("sync resolve --dry-run fails on nonexistent conflict", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     initializeRepository(workspace);

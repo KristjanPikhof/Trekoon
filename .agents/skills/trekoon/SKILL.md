@@ -1,30 +1,30 @@
 ---
 name: trekoon
-description: Capture and brainstorm Trekoon ideas or plan selected ideas. Plan, execute, and inspect Trekoon epics using lead review. Use for tracked work, dependencies, agent assignments, and progress.
+description: Use Trekoon for code review, status and dependencies, epic execution, task handoffs, sync and recovery, brainstorming, ideas and planning.
 ---
 
 # Trekoon
 
-Plan with a top-level `pilot` object. The lead assigns tasks, reviews evidence and closes the epic with proof of the agreed outcome.
+Route requests by intent and load only the guides needed for the requested steps, in order. Stay within the user's scope, reply length, and stopping point; treat CLI `next` suggestions as hints, not permission to run them. Run CLI commands with `trekoon --toon` (or `--json`), and write input files as JSON.
 
-| Request | What to do |
-| --- | --- |
-| `trekoon create idea <title>` or "save what we discussed as an idea" | [Save the idea](reference/ideas.md) and return its ID. A title is enough. |
-| `trekoon show idea <id>`, `comment on idea <id>` or `edit idea <id>` | [Read the discussion, append a comment or edit the requested fields](reference/ideas.md). |
-| `trekoon brainstorm idea <topic or idea-id>` | [Explore a new or existing idea](reference/ideas.md). Save only what the user approves. |
-| `trekoon plan idea <idea-id>` or a pasted request to plan selected ideas | [Read every selected discussion](reference/ideas.md), link the ideas to tasks in one epic and stop at its ID. |
-| `trekoon brainstorm: <topic>` | [Explore the design](reference/brainstorming.md). Plan when the user accepts it and requests a plan. |
-| `trekoon plan <goal>` | Follow [planning](reference/planning.md). Dry-run and import the same file. Report the epic ID, outcome and open decisions. Stop unless asked to execute. |
-| `trekoon <id>` or `analyze` | Read `epic show <epic-id>`. With a role, use `pilot resume <epic-id> --summary`. Resolve task or subtask IDs with `session --item <id>`. |
-| `trekoon <id> execute` | Read [roles and handoffs](reference/harness-primitives.md) and [execution](reference/execution.md). Continue until verified closure or a missing decision or input blocks all work. |
-| `trekoon code-review: <scope>` | Follow [code review](reference/code-review.md). Report findings. Fix them when asked. |
+| Request | Load or run | Notes |
+| --- | --- | --- |
+| `trekoon code-review`, `trekoon code-review: <scope>`, "review this branch" | [Code review](reference/code-review.md) | Report findings first; only fix if asked. |
+| `trekoon <id>`, "analyze this", "status?" | With a role, `pilot resume <epic-id> --summary`; otherwise `epic show <epic-id>` or `session --item <id>` | Progress and blockers. |
+| "What's ready?", "what blocks this task?", "What depends on this?" | `task ready`, `task brief <id>`, `epic waves <id>`, or `dep reverse <id>` | Read-only. |
+| "Open the board", "Export this epic" | `board open` or `epic export <id>` | Keep token private. |
+| `trekoon <id> execute`, "execute this", "continue", "work on my assignment", "fix returned task" | [Roles](reference/harness-primitives.md) and [execution](reference/execution.md) | Commit each verified subtask. |
+| "Review this submission", "verify and close" | [Execution](reference/execution.md) | Only close if asked. |
+| "Did my submission go through?", "answer the board question" | [Handoffs](reference/harness-primitives.md) | Resume with the same role. |
+| "Sync branches", "resolve a conflict", `recoveryRequired` | [Sync and recovery](reference/sync.md) | Only apply an approved choice. |
+| `trekoon brainstorm: <topic>`, "explore options" | [Brainstorming](reference/brainstorming.md) | Approving a design writes nothing. |
+| `trekoon create idea`, "save what we discussed", "a task for the backlog", "save for later", `show/comment/edit idea`, `trekoon brainstorm idea`, "Refine unplanned tasks" | [Ideas](reference/ideas.md) | Backlog tasks use `idea create` directly, even after an epic. Refine open ideas, not planned todo tasks. |
+| `trekoon plan idea <id>`, "plan these ideas" | [Selected ideas](reference/plan-ideas.md) | Link all selected ideas in one plan. |
+| `trekoon plan <goal>`, "create a new epic", "preview a plan" | [Planning](reference/planning.md) | Preview first; stop at epic ID. |
+| "Add this to the current epic", even for later | [Amendment](reference/planning.md#extend-an-epic) | Only extend the identified epic. |
 
-For “execute this”, use the agreed epic. Ask if the ID is unclear. Without a role, check `epic show <epic-id>`. If `data.pilot` is absent, inspect the saved tree with `--all` or use `epic export <epic-id>` for Markdown. Report remaining work and ask before creating a reviewed plan. Reference the original ID.
+## Destination and open decisions
 
-Use `trekoon --toon` for replies or `--json` when needed. Input files are JSON.
+Stop before saving on any preview or dry run. Handle each request on its own: do not borrow requirements from similar work or guess an epic from a reference, similar title, or recency. When the destination is unclear, ask before taking a role or writing ("Should I save an idea, create a new epic, or add to an existing one?") and name any likely epics.
 
-**Worker.** Claim once with `pilot claim <epic-id> --task <task> --summary`. In a Git checkout, follow the repository’s commit rules. Commit each verified subtask before starting the next. Test every criterion and submit the evidence and any full commit IDs using `data.template`. On return, use `pilot resume <epic-id> --summary`, fix the findings, retest and submit the new revision. Follow `data.guidance`. For extra steps, use `--view guided` on resume.
-
-**Lead.** Assign ready work and launch workers through the host. Check each submitted diff or artifact against the criteria and evidence. Use `pilot brief <epic-id> --task <task> --summary` and fill one `pass` or `fix` per criterion for `pilot verify`. Wake the same worker on return. Recheck every criterion on each revision until all pass. Then coordinate integration, test the whole feature, close with fresh proof and confirm the recorded revision.
-
-Keep tracker state in Trekoon. Follow the host’s Git rules. For `recoveryRequired` or a sync conflict, see [sync and recovery](reference/sync.md).
+Apply decisions already settled in discussions or the repo. When an open choice changes behavior, audience, or whether an action can be undone, explain the tradeoff, recommend an option, and ask once. Keep unrelated edits moving, hold a joint plan until answered, and keep earlier constraints and the original stopping point after the answer.

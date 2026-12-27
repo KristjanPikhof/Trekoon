@@ -2,6 +2,19 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.6.0
+
+### Added
+
+- Validate the exact idea selection on preview and save with `epic create --expect-ideas A,B`.
+- Leads can [add open ideas to a reviewed epic](docs/commands.md#amend-a-saved-pilot) with `pilot amend --expect-ideas`, block edits or removals on existing tasks with `--preserve-tasks`, and restore an archived epic during amendment with `--unarchive`.
+
+### Changed
+
+- Reorganized the bundled skill around a compact routing table and moved selected-idea planning into its own reference guide. Backlog requests save as open ideas by default, unclear destinations prompt before writing, and approving a design leaves the tracker unchanged.
+- Amending a done epic reopens it (archived epics require `--unarchive` so active work stays visible on the board), and lead history now preserves prior plans, answers, and closure proof. `epic show` reads from a single snapshot and exposes `data.archived` alongside current task criteria.
+- [Back up the tracker and update every writer](docs/commands.md#upgrading-from-910). Migration 21 lets amendments append new idea links while protecting existing sources, order, and discussion revisions.
+
 ## 10.5.0
 
 ### Added

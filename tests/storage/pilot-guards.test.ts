@@ -179,4 +179,25 @@ test("migration 18 protects existing idea sources even from a protocol 2 amendme
   const amended = JSON.stringify({ intent: "Clarify delivery", ideas });
   withPilotWrite(db, () => update.run(amended, epic.id));
   expect(db.query("SELECT plan FROM pilot_epics WHERE epic_id = ?").get(epic.id)).toEqual({ plan: amended });
+
+  const second = createIdea(db, cwd, { title: "Check both results" });
+  const addition = { ...source, ideaId: second.id };
+  const appended = { selectedIds: [idea.id, second.id], sources: [source, addition] };
+  const save = (ideas: unknown) => withPilotWrite(db, () => update.run(JSON.stringify({ ideas }), epic.id));
+  rollbackDatabase(db, 20);
+  expect(() => save(appended)).toThrow("idea sources");
+  migrateDatabase(db);
+  withPilotWrite(db, () => {
+    linkIdeasToEpic(db, cwd, epic.id, [{ ...addition, taskIds: [task.id] }]);
+    save(appended);
+  });
+  for (const replacement of [ideas, { ...appended, selectedIds: [second.id, idea.id] },
+    { ...appended, sources: [source, { ...addition, taskKeys: ["different"] }] }]) {
+    expect(() => save(replacement)).toThrow("idea sources");
+  }
+  rollbackDatabase(db, 20);
+  expect(() => save(ideas)).toThrow("idea sources");
+  expect(db.query("SELECT plan FROM pilot_epics WHERE epic_id = ?").get(epic.id)).toEqual({
+    plan: JSON.stringify({ ideas: appended }),
+  });
 });

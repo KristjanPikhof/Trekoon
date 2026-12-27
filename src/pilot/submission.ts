@@ -50,6 +50,7 @@ export function objectInput(value: unknown): Record<string, unknown> {
 /** A lead decision covers one exact submission, including criteria that passed on a previous attempt. */
 export function leadChecks(value: unknown, submissionId: string, criteria: readonly Criterion[]) {
   const input = objectInput(value);
+  if (input.submissionId == null) throw Error("Copy submissionId from data.template in the current pilot brief.");
   if (input.submissionId !== submissionId) throw Error("Stale checks. Read the current submission and verify it again.");
   const entries = objectInput(input.checks);
   const checks: Record<string, LeadCheck> = Object.create(null);

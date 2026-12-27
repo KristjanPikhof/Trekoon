@@ -38,7 +38,9 @@ Copying and previewing leave the ideas open. Saving the plan moves them to **Pla
 
 The agent saves a plan and returns the epic ID. For this feature, a useful acceptance criterion is that closing and reopening an article brings the reader back to the same paragraph. A recording of that journey could verify the result. If you still need to decide what should happen when a paragraph has been deleted, the plan can hold the affected task until you decide.
 
-Use `/trekoon brainstorm: <topic>` first if you want to discuss the design. Planning ends when you receive the ID unless you also asked for execution.
+Use `/trekoon brainstorm: <topic>` to explore a design without changing Trekoon, or ask for a preview to inspect a plan before saving. Planning stops once you receive the epic ID unless you also asked to execute.
+
+To add work to a reviewed epic, ask the agent to [extend that epic](commands.md#amend-a-saved-pilot) by ID. Asking to save a task for the backlog creates an open idea, even right after discussing an epic.
 
 ## Run the plan
 
@@ -94,18 +96,18 @@ The board runs on `127.0.0.1` using assets from the installed CLI. All linked wo
 
 Copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. Create the directory first with `mkdir -p .trekoon/plans`. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
 
-If you're planning saved ideas, include their [IDs, revisions and task keys](commands.md#plan-selected-ideas) in the file. Check the selection and resolve all holds before saving.
+For saved ideas, add their [IDs, revisions, and task keys](commands.md#plan-selected-ideas) to the file, resolve all holds first, and pass `--expect-ideas A,B` on **both** commands below (even for a single idea).
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
 ```
 
-Check the outcome, criteria, and readiness holds. When the plan matches what you agreed, import the same file:
+Check the outcome, criteria, holds, and (for ideas) `data.ideas` and `ready` status. Stop here for a preview, or import the unchanged file to save:
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary
 ```
 
-Compare the two fingerprints. On a mismatch inspect the saved plan before assigning work. Use `pilot claim <epic-id> --task <task> --summary` with the assigned role. Follow `data.guidance` and fill the returned `data.template` for submission. For step-by-step help, use `trekoon --toon pilot resume <epic-id> --view guided`.
+Compare fingerprints (if they differ, inspect with `trekoon --toon epic show <epic-id>`) and check idea task links. Planning stops here.
 
-Take the returned epic ID to the [lead and worker commands](commands.md#pilot) to issue the first lead role, claim the example task, and review the result. For storage recovery, backups, or sync across branches, see the [command reference](commands.md#storage-and-durability).
+When ready to execute, follow the [lead and worker commands](commands.md#pilot) to issue the lead role, assign the task, and review the result. For storage recovery, backups, or branch sync, see the [command reference](commands.md#storage-and-durability).

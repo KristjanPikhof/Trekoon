@@ -99,19 +99,33 @@ describe("skills command", (): void => {
     expect(lstatSync(secondData.installedDir).isSymbolicLink()).toBeFalse();
   });
 
-  test("installed skill routes idea requests separately from ordinary brainstorming and planning", () => {
+  test("installed skill maps chat requests to the right guides and lookup commands", () => {
     const cwd = createWorkspace();
     const { installedDir } = runWithTestHome(cwd, ["skills", "install"]).data as { installedDir: string };
     const skill = readFileSync(join(installedDir, "SKILL.md"), "utf8");
-    for (const prompt of ["trekoon create idea", "save what we discussed", "trekoon brainstorm idea", "trekoon plan idea"]) {
-      expect(skill.split("\n").find(line => line.includes(prompt))).toContain("(reference/ideas.md)");
+    const rows = skill.split("\n").filter(line => line.startsWith("| ")).map(line => line.split("|"));
+    const route = (prompt: string) => rows.find(([, request]) => request?.includes(prompt))?.[2];
+    expect(route("trekoon code-review")).toContain("(reference/code-review.md)");
+    expect(route("review this branch")).toContain("(reference/code-review.md)");
+    expect(route("Review this submission")).toContain("(reference/execution.md)");
+    expect(route("trekoon <id> execute")).toContain("(reference/harness-primitives.md)");
+    expect(route("trekoon <id> execute")).toContain("(reference/execution.md)");
+    expect(route("recoveryRequired")).toContain("(reference/sync.md)");
+    expect(route("analyze this")).toContain("session --item <id>");
+    expect(route("What depends on this?")).toContain("dep reverse <id>");
+    expect(route("trekoon brainstorm:")).toContain("(reference/brainstorming.md)");
+    expect(route("trekoon plan <goal>")).toContain("(reference/planning.md)");
+    expect(route("Add this to the current epic")).toContain("(reference/planning.md#extend-an-epic)");
+    for (const prompt of ["trekoon create idea", "save what we discussed", "trekoon brainstorm idea", "Refine unplanned tasks"]) {
+      expect(route(prompt)).toContain("(reference/ideas.md)");
     }
+    expect(route("trekoon plan idea")).toContain("(reference/plan-ideas.md)");
     const reference = (file: string) => readFileSync(join(installedDir, "reference", file), "utf8");
-    const ideas = reference("ideas.md");
-    for (const guide of ["brainstorming.md", "planning.md"]) {
-      expect(skill).toContain(`(reference/${guide})`);
-      expect(reference(guide)).toContain("(ideas.md)");
-      expect(ideas).toContain(`(${guide})`);
+    expect(reference("code-review.md")).toContain("(execution.md)");
+    expect(reference("ideas.md")).toContain("(plan-ideas.md)");
+    for (const [guide, ideas] of [["brainstorming.md", "ideas.md"], ["planning.md", "plan-ideas.md"]] as const) {
+      expect(reference(guide)).toContain(`(${ideas})`);
+      expect(reference(ideas)).toContain(`(${guide})`);
     }
   });
 

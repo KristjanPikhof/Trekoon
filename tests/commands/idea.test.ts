@@ -60,6 +60,7 @@ test("idea edit --clear-description preserves the title and discussion and check
   const posted = await idea("comment", id, "--text", ideaComment.text);
   const stale = await idea("edit", id, "--clear-description", "--revision", "1");
   expect(stale.error?.code).toBe("precondition_failed");
+  expect(stale.error?.message).toContain("confirm the revised change");
   const cleared = await idea("edit", id, "--clear-description", "--revision", "2", "--json");
   expect(cleared.data).toMatchObject({ idea: { id, title, description: "", revision: 3 } });
   const shown = await idea("show", id);

@@ -43,15 +43,23 @@ export function taskFor(p: Pilot, ref: string | undefined) {
   const [key, spec] = pair;
   return { key, spec, work: p.state.tasks[spec.id]! };
 }
+/** Include criteria revised since the last amendment, keeping all question indices intact. */
+export function currentPlan(
+  plan: PilotPlan,
+  byId: Readonly<Record<string, { criteria?: readonly Criterion[]; criteriaRevision: number }>>,
+): PilotPlan {
+  return {
+    ...plan,
+    tasks: Object.fromEntries(Object.entries(plan.tasks).map(([key, spec]) => {
+      const work = byId[spec.id]!;
+      return [key, { ...spec, criteria: work.criteria ?? spec.criteria, revision: work.criteriaRevision }];
+    })),
+  };
+}
 export function effectivePlan(p: Pilot): PilotPlan {
   return {
-    ...p.plan,
+    ...currentPlan(p.plan, p.state.tasks),
     questions: p.plan.questions.filter((_, i) => !Object.hasOwn(p.state.answers, String(i))),
-    tasks: Object.fromEntries(
-      Object.entries(p.plan.tasks).map((
-        [k, s],
-      ) => [k, { ...s, criteria: p.state.tasks[s.id]?.criteria ?? s.criteria }]),
-    ),
   };
 }
 function paused(work: Work): boolean {
@@ -292,7 +300,7 @@ export function buildPilotOverview(p: Pilot): PilotOverview {
     decisions: [...p.plan.decisions, ...Object.values(p.state.answers)],
     criteria: p.plan.criteria,
     version: p.row.version,
-    tasks: Object.entries(p.plan.tasks).map(([key, spec]) => {
+    tasks: Object.entries(plan.tasks).map(([key, spec]) => {
       const work = p.state.tasks[spec.id]!;
       const { edges, holds, blockers } = taskReadiness(p, key, work, planning);
       const current = currentSubmission(work);
@@ -304,7 +312,7 @@ export function buildPilotOverview(p: Pilot): PilotOverview {
         outcome: spec.outcome,
         state: currentState(work, blockers),
         revision: work.revision,
-        criteria: work.criteria ?? spec.criteria,
+        criteria: spec.criteria,
         blockers,
         holds,
         worker: work.worker?.name ?? null,
@@ -314,7 +322,7 @@ export function buildPilotOverview(p: Pilot): PilotOverview {
         submission: publicSubmission(current),
         previousSubmission: current ? null : publicSubmission(last),
         submissionNumber: work.submissions.length,
-        criteriaRevision: work.criteriaRevision,
+        criteriaRevision: spec.revision,
         submissionVerdict: work.verdicts.findLast(verdict => verdict.submissionId === last?.id) ?? null,
         feedbackHistory: work.verdicts.filter(verdict => verdict.decision === "return").map(verdict => ({
           submissionNumber: numbers.get(verdict.submissionId) ?? null, actor: verdict.actor,

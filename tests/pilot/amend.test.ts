@@ -1,7 +1,134 @@
-import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, spyOn, test } from "bun:test";
+
+import { runEpic } from "../../src/commands/epic";
+import { MutationService } from "../../src/domain/mutation-service";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
 import fixture from "../fixtures/pilot/session-renewal.json";
 import { readPilotOverview } from "../../src/pilot/workflow";
 import { approval, openFixture } from "./fixture";
+
+test("add-only amendments cannot silently release an unanswered task or epic hold", () => {
+  for (const tasks of [["ui"], []]) {
+    const plan = structuredClone(fixture);
+    plan.pilot.questions[0]!.tasks = tasks;
+    const f = openFixture(plan);
+    try {
+      const before = readPilotOverview(f.db, f.id)!;
+      const args = {
+        input: { ...plan, pilot: { ...plan.pilot, questions: [] } },
+        ref: String(before.version), text: "Remove the sign-in question.",
+      };
+      expect(() => f.call(f.lead, "amend", { ...args, preserveTasks: true })).toThrow("--preserve-tasks");
+      expect(readPilotOverview(f.db, f.id)).toEqual(before);
+      expect(f.call(f.lead, "amend", args).changedTasks).toEqual([]);
+      expect(readPilotOverview(f.db, f.id)!.readiness.status).toBe("ready");
+    } finally { f.close(); }
+  }
+});
+
+test("epic show keeps the plan and epic on one snapshot during a concurrent amendment", async () => {
+  for (const view of ["compact", "tree", "detail"]) {
+    const f = openFixture();
+    const before = readPilotOverview(f.db, f.id)!;
+    const read = spyOn(TrackerDomain.prototype, "getEpicOrThrow");
+    try {
+      // Commit on the fixture connection after the CLI reads the plan, before it reads the epic row.
+      read.mockImplementationOnce(function (this: TrackerDomain, id: string) {
+        read.mockRestore();
+        f.call(f.lead, "amend", {
+          ref: String(before.version), text: "Rename the feature.", input: { ...fixture, title: "Revised" },
+        });
+        return this.getEpicOrThrow(id);
+      });
+      const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id, "--view", view] });
+      expect(readPilotOverview(f.db, f.id)!.title).toBe("Revised");
+      expect(show.data).toMatchObject(view === "compact"
+        ? { epic: { title: before.title, version: before.version } }
+        : { tree: { title: before.title } });
+    } finally { read.mockRestore(); f.close(); }
+  }
+});
+
+test("epic show retains revised criteria when the lead adds work", async () => {
+  const f = openFixture();
+  try {
+    const criteria = [{ id: "guide", outcome: "Explain the sign-in flow.", proof: "Show both outcomes." }];
+    f.call(f.lead, "resolve", { ref: "0", text: "Open sign-in." });
+    f.call(f.lead, "criteria", { task: "docs", input: criteria, text: "Clarify the sign-in guide." });
+    const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id] });
+    expect(show.data).toMatchObject({ pilot: { tasks: { docs: { criteria, revision: 2 } } } });
+    const plan = structuredClone(fixture);
+    plan.pilot.tasks.docs.criteria = criteria;
+    plan.tasks.push({ key: "more", title: "Verify renewal", description: "Test a third case." });
+    Object.assign(plan.pilot.tasks, { more: plan.pilot.tasks.api });
+    const args = { input: plan, ref: String((show.data as { version: number }).version), text: "Include the third case." };
+    expect(f.call(f.lead, "amend", args).changedTasks).toEqual([]);
+    expect(readPilotOverview(f.db, f.id)!.tasks[2]).toMatchObject({ criteria, criteriaRevision: 2 });
+    expect(f.call(f.lead, "history").planHistory).toMatchObject([{
+      plan: { questions: fixture.pilot.questions, tasks: { docs: { criteria, revision: 2 } } },
+      answers: { "0": "Open sign-in." },
+    }]);
+  } finally { f.close(); }
+});
+
+test("reopening keeps closure proof in lead history, clears an explicit archive on request and preserves accepted work", async () => {
+  const plan = {
+    ...fixture, tasks: [fixture.tasks[2]!], deps: [],
+    pilot: { ...fixture.pilot, tasks: { docs: fixture.pilot.tasks.docs }, questions: [], deliverables: [] },
+  };
+  const f = openFixture(plan);
+  try {
+    const worker = f.worker("docs");
+    f.call(worker, "claim");
+    const submission = f.call(worker, "submit", { input: {
+      criteriaRevision: 1, summary: "Checked the guide", artifact: "guide-v1", evidence: { guide: "Both paths" },
+    } });
+    f.call(f.lead, "accept", approval("docs", submission.submission));
+    const proof = { journey: "./journey.log" };
+    writeFileSync(join(f.cwd, "journey.log"), "Renewal succeeds and denial opens sign-in.");
+    const done = f.call(f.lead, "close", { input: { version: f.call(f.lead, "resume").version,
+      revision: "integrated-v1", observed: "Renewal succeeds and denial opens sign-in.", proof } });
+    const writer = new MutationService(f.db, f.cwd);
+    const preview = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, preview.version, preview.fingerprint, [], "archive");
+    const show = () => runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id, "--view", "compact"] });
+    const before = readPilotOverview(f.db, f.id)!;
+    expect((await show()).data).toMatchObject({ archived: true, epic: { status: "done" } });
+    const args = { input: fixture, ref: String(before.version), text: "User requested reopening for the client and API.", unarchive: true };
+    const { unarchive: _, ...withoutUnarchive } = args;
+    expect(() => f.call(null, "amend", args)).toThrow();
+    expect(() => f.call(worker, "amend", args)).toThrow("lead");
+    expect(() => f.call(f.lead, "amend", { ...args, ref: "0" })).toThrow("plan changed");
+    expect(() => f.call(f.lead, "amend", withoutUnarchive)).toThrow("--unarchive");
+    expect(readPilotOverview(f.db, f.id)).toEqual(before);
+    expect((await show()).data).toMatchObject({ archived: true, epic: { status: "done" } });
+    f.call(f.lead, "amend", args);
+    expect((await show()).data).toMatchObject({ archived: false, epic: { status: "in_progress" } });
+    const after = readPilotOverview(f.db, f.id)!;
+    expect(after.closure).toBeUndefined();
+    expect(after.tasks[2]).toEqual(before.tasks[0]);
+    expect(f.call(f.lead, "history").planHistory).toMatchObject([{ featureProof: proof, closure: done.closure }]);
+  } finally { f.close(); }
+});
+
+test("amending an archived open epic also requires --unarchive", async () => {
+  const f = openFixture();
+  try {
+    const writer = new MutationService(f.db, f.cwd);
+    const preview = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, preview.version, preview.fingerprint, [], "archive-open");
+    const before = readPilotOverview(f.db, f.id)!;
+    const base = { input: { ...fixture, title: "Restored open epic" }, ref: String(before.version), text: "Restore archived work." };
+    expect(() => f.call(f.lead, "amend", base)).toThrow("--unarchive");
+    expect(readPilotOverview(f.db, f.id)).toEqual(before);
+    f.call(f.lead, "amend", { ...base, unarchive: true });
+    const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id, "--view", "compact"] });
+    expect(show.data).toMatchObject({ archived: false, epic: { title: "Restored open epic", status: "todo" } });
+  } finally { f.close(); }
+});
 
 test("a lead can finish a placeholder draft without replacing the epic or losing the approved intent", () => {
   const draft = structuredClone(fixture);
