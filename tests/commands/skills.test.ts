@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   cpSync,
   lstatSync,
   mkdtempSync,
@@ -1021,6 +1022,27 @@ describe("skills status", () => {
     run([...cli, "update"], nested);
     expect(skillDigest(home)).toBe(before);
     expect(JSON.parse(run([...cli, "status"], cwd)).data.entries[0].status).toBe("ok");
+  });
+
+  test("a nested CLI suggests a runnable link repair from either directory", async () => {
+    const { cwd, env, run } = workspace();
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd, env }).exitCode).toBe(0);
+    const nested = join(cwd, "packages/my reader");
+    const { cli: project } = await buildTestCli(join(nested, "node_modules/trekoon"));
+    chmodSync(project[0]!, 0o755);
+    symlinkSync(process.execPath, join(env.PATH, "bun"));
+    link(join(nested, cli), project[0]!);
+    run([...project, "install", "--link", "--editor", "claude"], nested);
+    const linkPath = join(cwd, ".claude/skills/trekoon");
+    for (const dir of [nested, cwd]) {
+      rmSync(linkPath);
+      const { entries } = JSON.parse(run([...project, "status"], dir)).data;
+      const { fixes } = entries.find((entry: { path: string }) => entry.path === linkPath);
+      const executable = dir === nested ? cli : '"./packages/my reader/node_modules/.bin/trekoon"';
+      expect(fixes).toEqual([`${executable} skills update --local`, `${executable} skills status`]);
+      expect(Bun.spawnSync(["/bin/sh", "-c", fixes.join(" && ")], { cwd: dir, env }).exitCode).toBe(0);
+      expect(realpathSync(linkPath)).toBe(join(cwd, shared));
+    }
   });
 
   test("freshly built dist and src load the same bundled skill and package version", async () => {

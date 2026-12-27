@@ -1,14 +1,14 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { failResult, okResult } from "../io/output";
 import type { CliResult } from "../runtime/command-types";
 import { CLI_VERSION } from "../runtime/version";
 import { resolveStoragePaths } from "../storage/path";
 import {
-  detectAgents, EDITOR_NAMES, editorSkillPath, inspectScope, inspectSkill, isHomeDirectory, needsLink, resolveBundledSkillDirPath,
-  skillDigest, usingProjectCli, type EditorName, type Scope, type SkillInspection, type SkillScope,
+  detectAgents, EDITOR_NAMES, editorSkillPath, inspectScope, inspectSkill, isHomeDirectory, needsLink, projectCliRoot,
+  resolveBundledSkillDirPath, skillDigest, type EditorName, type Scope, type SkillInspection, type SkillScope,
 } from "./skill-inventory";
 
 interface Versions {
@@ -46,12 +46,21 @@ type Entry = Omit<SkillInspection, "skillFile"> & Versions & {
   fixes: string[];
 };
 
-function suggest(scope: SkillScope, entry: Entry, anchor: Entry | undefined): string[] {
-  const local = scope.scope === "local";
-  const projectCli = "./node_modules/.bin/trekoon";
-  const cli = local && (entry.older === "cli" || existsSync(join(scope.root, projectCli))) ? projectCli : "trekoon";
+const PROJECT_CLI = "./node_modules/.bin/trekoon";
+
+function localCommand(cwd: string, root: string): string {
+  const path = join(root, PROJECT_CLI);
+  if (!existsSync(path)) return "trekoon";
+  const command = relative(cwd, path);
+  return Bun.$.escape(command.startsWith("../") ? command : "./" + command);
+}
+
+function suggest(cli: string, entry: Entry, anchor: Entry | undefined): string[] {
+  const local = entry.scope === "local";
+  if (entry.older === "cli") {
+    return local ? ["bun add -d trekoon", `${PROJECT_CLI} skills status`] : ["bun add -g trekoon", "trekoon skills status"];
+  }
   const recheck = `${cli} skills status`;
-  if (entry.older === "cli") return [local ? "bun add -d trekoon" : "bun add -g trekoon", recheck];
   if (entry.modified || anchor?.modified || (entry.status === "ok" && entry.older !== "skill")) return [];
   if (entry.manager === "skills.sh") return [`npx skills update ${local ? "-p" : "-g"} trekoon`, recheck];
   if (entry.manager === "trekoon") {
@@ -60,14 +69,14 @@ function suggest(scope: SkillScope, entry: Entry, anchor: Entry | undefined): st
   return [];
 }
 
-function scopeEntries(info: SkillScope, detected: readonly EditorName[], digest: string): Entry[] {
+function scopeEntries(info: SkillScope, detected: readonly EditorName[], digest: string, cli = "trekoon"): Entry[] {
   const { root, scope } = info;
   const entries: Entry[] = [];
   function add(label: string, path: string, required = false): void {
     const { skillFile, ...inspection } = inspectSkill(info, path, digest);
     if (!required && inspection.kind === "missing" && inspection.manager !== "trekoon") return;
     const entry: Entry = { scope, label, path, ...inspection, ...readVersions(skillFile), fixes: [] };
-    entry.fixes = suggest(info, entry, entries[0]);
+    entry.fixes = suggest(cli, entry, entries[0]);
     entries.push(entry);
   }
   add("anchor", info.anchor, true);
@@ -103,15 +112,17 @@ export function runSkillsStatus(cwd: string): CliResult {
     const digest = skillDigest(sourceDir);
     const detectedAgents = detectAgents();
     const root = resolveStoragePaths(cwd).worktreeRoot;
+    const project = projectCliRoot(root);
     const entries = scopeEntries(inspectScope(homedir(), "global"), detectedAgents, digest);
     // The global package has its own path even when both CLIs ship the same skill.
     const global = entries[0]!;
-    if (global.status === "stale" && global.inSync && usingProjectCli(root)) {
+    if (global.status === "stale" && global.inSync && project) {
       global.status = "ok";
       global.fixes = [];
     }
     if (!isHomeDirectory(root)) {
-      entries.push(...scopeEntries(inspectScope(root, "local"), detectedAgents, digest));
+      const cli = localCommand(cwd, project ?? root);
+      entries.push(...scopeEntries(inspectScope(root, "local"), detectedAgents, digest, cli));
     }
     const fixes = new Set(entries.map(entry => entry.fixes.join(" && ")).filter(Boolean));
     return okResult({

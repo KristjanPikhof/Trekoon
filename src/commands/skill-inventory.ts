@@ -50,12 +50,14 @@ export function isHomeDirectory(root: string): boolean {
   return root === home || (existsSync(home) && realpathSync(root) === realpathSync(home));
 }
 
-export function usingProjectCli(root: string): boolean {
+export function projectCliRoot(root: string): string | null {
   const bundle = resolveBundledSkillDirPath();
   const dependency = join("node_modules/trekoon", SHARED);
-  if (resolveLink(join(root, dependency)) === bundle) return true;
+  if (resolveLink(join(root, dependency)) === bundle) return root;
   // A workspace can install Trekoon below the Git root. HOME may itself be a checkout.
-  return bundle.endsWith(sep + dependency) && !isHomeDirectory(root) && bundle.startsWith(realpathSync(root) + sep);
+  const suffix = sep + dependency;
+  if (!bundle.endsWith(suffix) || isHomeDirectory(root) || !bundle.startsWith(realpathSync(root) + sep)) return null;
+  return bundle.slice(0, -suffix.length);
 }
 
 /** Include names, types and empty directories. Never descend into links or read devices. */

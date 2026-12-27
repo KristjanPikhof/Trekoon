@@ -8,7 +8,7 @@ import { resolveStoragePaths } from "../storage/path";
 import { findUnknownOption, parseArgs, readMissingOptionValue, type ParsedArgs } from "./arg-parser";
 import { applyPlan, planScope, SkillError, type InstallOptions, type SkillEntry } from "./skill-install";
 import {
-  detectAgents, EDITOR_NAMES, isHomeDirectory, resolveBundledSkillDirPath, skillDigest, usingProjectCli, type EditorName,
+  detectAgents, EDITOR_NAMES, isHomeDirectory, projectCliRoot, resolveBundledSkillDirPath, skillDigest, type EditorName,
 } from "./skill-inventory";
 import { runSkillsStatus } from "./skill-status";
 
@@ -93,7 +93,7 @@ function runChanges(cwd: string, install: InstallOptions | null, localOnly: bool
   const plans = [];
   const root = resolveStoragePaths(cwd).worktreeRoot;
   // A project dependency can disappear with node_modules. Never redirect a global link to it on update.
-  const updateGlobal = !install && !localOnly && !usingProjectCli(root);
+  const updateGlobal = !install && !localOnly && !projectCliRoot(root);
   if (install?.global || updateGlobal) {
     plans.push(planScope(homedir(), "global", digest, install, cwd));
   }
