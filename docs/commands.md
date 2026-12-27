@@ -6,7 +6,7 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 ## Command surface
 
 - `trekoon init`
-- `trekoon board <open>`
+- `trekoon board open [--reveal-token]`
 - `trekoon help [command]`
 - `trekoon quickstart`
 - `trekoon idea <create|list|show|edit|comment|archive>` (see [Ideas](#ideas))
@@ -15,7 +15,7 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
 - `trekoon task <list|show|brief|ready|search>`
 - `trekoon subtask <list|show|search>`
-- `trekoon dep <list|reverse>`
+- `trekoon dep <list|reverse> <id>`
 - `trekoon events prune [--dry-run] [--archive] [--retention-days <n>]`
 - `trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]`
 - `trekoon sync status [--from <branch>]`
@@ -47,6 +47,14 @@ trekoon quickstart --toon
 Trekoon uses long-form flags for commands and subcommands. Root help and version
 also accept `-h` and `-v`. Use canonical long option names such as
 `--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
+
+## Destructive commands
+
+Preview event pruning with `trekoon events prune --dry-run`. The default retention period is 90 days. Add `--retention-days <n>` to change it or `--archive` to keep a copy of the pruned rows in the database. Check the counts before removing `--dry-run`.
+
+Pass `--dry-run` as a bare flag on prune and [conflict resolution](#sync-resolve). A value such as `--dry-run true` is an error. For prune, sync pull or resolve, backup and rollback, supply each option once and omit extra arguments.
+
+`trekoon wipe --yes` deletes the shared `.trekoon` directory for every linked worktree. There is no dry run. Run `trekoon wipe` without confirmation to see the target and stop. A backup inside that directory will be deleted too.
 
 ## Skills
 
@@ -158,20 +166,20 @@ TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim "$epic" --task ui -
 TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit "$epic" --task ui --file submission.json
 ```
 
-For the example plan, a worker in a Git project could submit the following file. Use the current criteria revision from the brief, the real implementation commit, and the paths to the artifact and evidence you checked.
+For the example plan, a worker in a Git project could submit the following file. Use the criteria revision from the claim and the real implementation commit. For [downloadable evidence](#board-commands), create `.trekoon/evidence` and save the checked log there.
 
 ```json
 {
   "criteriaRevision": 1,
   "summary": "Renewing the session retried the saved request once.",
   "artifact": "./renewal-trace.json",
-  "evidence": {"resume": "./request-count.log"},
+  "evidence": {"resume": ".trekoon/evidence/request-count.log"},
   "commits": ["<full implementation commit SHA>"],
   "gaps": []
 }
 ```
 
-Set `submission` to the returned submission ID (`data.submission` in machine output). The lead runs `pilot brief "$epic" --task ui --summary` and inspects the revision and its evidence. Save the brief’s template as `checks.json`. Keep the actual submission ID. Give each criterion either a `pass` observation or a `fix` with the failure and correction.
+Set `submission` to the returned submission ID (`data.submission` in machine output). The lead runs `TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot brief "$epic" --task ui --summary` and inspects the revision and its evidence. Save the brief’s template as `checks.json`. Keep the actual submission ID. Give each criterion either a `pass` observation or a `fix` with the failure and correction.
 
 ```json
 {"submissionId":"<submission-id>","checks":{"resume":{"pass":"Two callbacks produced one retry."}}}
@@ -183,7 +191,7 @@ TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot verify "$epic" --task ui --
 
 A result like `{"fix":"Saw two retries. Send one and attach a fresh trace."}` returns the task with all corrections. Wake its worker. After resubmission, repeat every check on the new ID. When all results pass, Trekoon checks the evidence, review and other requirements before accepting.
 
-Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. After verifying the whole feature, run `pilot close "$epic" --file proof.json` and confirm the result with `pilot resume`. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
+Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":".trekoon/evidence/renewal-journey.log"}}`. Replace 8 with the supplied version. After verifying the whole feature, use the same lead role to run `trekoon --toon pilot close "$epic" --file proof.json` and confirm closure with `trekoon --toon pilot resume "$epic" --summary`. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
 
 For `submit`, the JSON object contains `criteriaRevision`, `summary`,
 `artifact`, `evidence` keyed by criterion ID, `commits` and `gaps`. Use
@@ -450,6 +458,16 @@ These apply to `epic list`, `task list`, and `subtask list`:
 - All rows and statuses: `--all`
 - `--all` is mutually exclusive with `--status`, `--limit`, and `--cursor`
 
+Scope `task list` with `--epic <id>` and `subtask list` with `--task <id>` or a positional task ID. All three lists accept `--s` for `--status` and `--l` for `--limit`. The parent options also accept `--e` for `--epic` and `--t` for `--task`. These short names need two dashes.
+
+### Ready tasks
+
+`trekoon task ready [--epic <id>] [--limit <n>]` lists all ready candidates unless you set a limit. The aliases `--e` and `--l` work here too.
+
+### Search
+
+`trekoon task search <task-id> "renewal" --fields title,description` searches the task and its subtasks. Use `epic search` for the entire epic or `subtask search` for one subtask. Search matches literal, case-sensitive text in both fields by default. Choose `--fields title` or `--fields description` to narrow it. All searches are read-only. Adding `--preview` gives the same result.
+
 ## Earlier epics and scripts
 
 Read an earlier epic with `epic show <id> --all`, inspect its dependencies with `epic waves <id>`, or save a Markdown copy with `epic export <id>`. If the epic has no `data.pilot`, its original ID, records and evidence remain available. To carry unfinished work forward, agree on the remaining scope and create a separate reviewed plan. The import returns a new epic ID.
@@ -465,7 +483,7 @@ Read an earlier epic with `epic show <id> --all`, inspect its dependencies with 
 
 ### Structured plans (`--from-file`)
 
-Use the [complete plan example](../.agents/skills/trekoon/reference/planning.md). Include the top-level `pilot` object with the agreed outcome, feature criteria, and task criteria. Save the JSON in `.trekoon/plans/plan.json`, then check it before importing the same file.
+Use the [complete plan example](../.agents/skills/trekoon/reference/planning.md). Include the top-level `pilot` object with the agreed outcome, feature criteria, and task criteria. Run `mkdir -p .trekoon/plans`, save the JSON in `.trekoon/plans/plan.json` and preview the file before importing it.
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
@@ -496,12 +514,12 @@ under [migrate backup](#migrate-backup).
 
 If validation fails, edit the reported field and repeat the dry-run. `--from-file <path>` accepts a regular file and enforces the plan-size cap. To read the same JSON through capped stdin, use `trekoon --toon epic create --from-file - < .trekoon/plans/plan.json`.
 
-Use `@key` for a reference declared in the same plan and a UUID for an existing item. Task and subtask keys share one namespace per plan. Unknown keys, missing fields and invalid statuses produce an issue at the affected path.
+Subtask parents and both endpoints of a dependency must use `@key` references declared in the same plan. Existing item UUIDs are invalid here. Task and subtask keys share one namespace per plan. Unknown keys, missing fields and invalid statuses produce an issue at the affected path.
 
-Machine output includes the saved epic, tasks, subtasks, dependencies, ID mappings and counts. With `--quality warn|strict`, it also includes `data.quality`.
+The full import response includes the saved epic, tasks, subtasks, dependencies, ID mappings and counts. With `--quality warn|strict`, it also includes `data.quality`.
 
 Dry-run validates the same graph as real create, including required fields,
-existing refs, unknown `@temp-key` refs, duplicate edges, and cycles. With
+unknown `@key` references, duplicate edges and cycles. With
 `--quality`, it also returns the semantic quality report. It returns per-spec
 `tempKey`/`title`/`status`/`owner`/`descriptionChars` plus total counts, and
 writes no rows or events.
@@ -595,7 +613,7 @@ output.
 trekoon session --epic <epic-id>
 ```
 
-Scopes readiness and opens the lead inbox for an ordinary epic. Add
+For a reviewed epic, this returns the goal, tasks and next step. For an ordinary epic, it scopes readiness and opens the lead inbox. Add
 `--owner <name>` to read that owner’s questions. `task brief <task-id> --owner <name>`
 shows questions for just that assignment. In a pilot, use `pilot resume` or
 `pilot brief` with your current role file.
@@ -630,7 +648,7 @@ trekoon --toon sync status [--from <branch>]
 ```
 
 Reports ahead/behind counts and pending conflicts against a source branch.
-Defaults to `--from main`.
+Defaults to `--from main`. Both `session` and `sync status` count pending conflicts for the current branch and worktree.
 
 ### `sync pull`
 
@@ -639,7 +657,7 @@ trekoon --toon sync pull --from <branch>
 ```
 
 Pulls tracker events from the source branch into the current worktree. Creates
-conflicts when the same field was modified on both sides. `--from` is required.
+conflicts when the same field was modified on both sides. Pulling from the current branch advances the cursor without applying changes or creating conflicts. `--from` is required.
 
 ### `sync resolve`
 
@@ -650,12 +668,11 @@ trekoon --toon sync resolve --all --use ours|theirs [--entity <id>] [--field <na
 
 Add `--dry-run` to preview without writing. To apply an approved preview, rerun the same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged. `--use ours` keeps the current DB value and marks the conflict resolved; `--use theirs` applies the source-branch value (or deletes the entity for delete conflicts).
 
-- `--dry-run` previews the resolution without mutating the database
 - In human mode, `--use theirs` shows a 30-second confirmation prompt. Single-
   conflict prompts include the field, current value, and incoming value.
 - In human mode, batch `sync resolve --all --use theirs` shows a count-only
   confirmation prompt (`Resolve N conflict(s) using ...? [y/N]`). `--use ours`
-  does not prompt. Toon mode skips all confirmation prompts.
+  does not prompt. JSON and TOON modes skip confirmation prompts.
 - `--all` batch-resolves all pending conflicts. `--entity` and `--field` narrow
   the batch. `--all` and a positional conflict ID are mutually exclusive.
 
@@ -707,8 +724,7 @@ is opened read-only, so a backup never mutates live state. Returns
 consumers. Backups stay inside `.trekoon/` and are gitignored along with the
 rest of the directory.
 
-`--retain <n>` keeps the last `n` timestamped backups; older siblings are
-pruned in the same call. Default is `10`. Backups created within the same
+`--retain <n>` keeps the new snapshot and up to `n - 1` previous backups, newest timestamps first. The default is `10`. Pruning skips files outside the generated timestamp format. Backups created within the same
 millisecond produce a deterministic collision error that names the existing
 file so operators can identify it.
 

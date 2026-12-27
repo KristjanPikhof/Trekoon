@@ -2,6 +2,19 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- Malformed wipe, prune, sync pull, conflict resolution, backup and rollback commands now fail before writing. Use `--dry-run` without a value for previews. Wipe requires exactly one `--yes` and has no preview.
+- Backup retention preserves the new snapshot and ignores files outside the generated timestamp format.
+- `session` and `sync status` count conflicts for the same branch and worktree. Recovery diagnostics also appear when the working directory is already the canonical path.
+
+### Changed
+
+- Epic exports now read dependencies in batches. List commands, sync, board forms and review tests share more of their implementation.
+- Help and quickstart cover supported aliases, local skill paths, session replies and board token visibility. The machine quickstart reports JSON support and the `update` alias.
+
 ## 10.7.2
 
 ### Changed

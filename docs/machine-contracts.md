@@ -1,7 +1,6 @@
 # Machine contracts
 
-Use `--toon` for agent loops. Use `--json` only when an integration explicitly
-requires JSON.
+Use `--toon` for compact agent replies or `--json` for JSON. Both accept the same JSON input files. Piped output defaults to JSON. In `quickstart`, `data.requiresToonForAgents` is false and `data.acceptedAliases` lists `update` for `skills update`.
 
 ## Base envelope
 
@@ -237,11 +236,11 @@ data:
   suggestions[]: { command, reason }
 ```
 
-With `--epic <id>`, a reviewed epic returns `epicId`, `goal`, `tasks` and `next`. For an earlier epic, `archivedEpic` identifies its saved status and blocked tasks. Use `--item <id>` to resolve a task or subtask to its parent epic.
+With `--epic <id>`, a reviewed epic returns `epicId`, `goal`, `tasks` and `next`. For an earlier epic, `archivedEpic` identifies its saved status and blocked tasks. With `--item <id>`, reviewed work returns `data.item` with `id`, `kind`, `parentEpicId`, `entity` and `suggestedNext`. The entity is an epic overview or a task brief. Earlier work includes readiness.
 
 In an unscoped session, `suggestions` lists up to three next actions based
 on recovery, sync and task readiness. `sync.git` contains only `branchName`
-and `headSha`.
+and `headSha`. `sync.pendingConflicts` is scoped to the current branch and worktree.
 
 The `next` task and its subtasks show the first line of each description,
 up to 200 Unicode code points. A longer line ends in an ellipsis.
@@ -269,7 +268,7 @@ On a reviewed epic, `pilot.tasks[]` exposes the override in `manualStatus` and `
 
 ### Epic archive
 
-Read `epics[].archived` for board membership. It is true for completed or explicitly archived epics. Archiving alone leaves `status`, `progress.phase` and the pilot review unchanged.
+Read `epics[].archived` for board membership. The board groups completed and explicitly archived epics together. In the CLI, `epic show` sets `data.archived` only for explicit archiving. Archiving alone leaves `status`, `progress.phase` and the pilot review unchanged.
 
 1. `GET /api/epics/{id}/archive` returns `data.epicId`, `version`, `fingerprint`, `tasks`, `finishedIdeas`, `unfinishedIdeas` and `unlinkedTasks`. Task rows contain `id`, `title`, `status` and `revision`. Unfinished idea summaries include `unfinishedTaskIds`. The unlinked list includes only unfinished tasks.
 2. Send the preview's `version` in `If-Match` and a body such as `{"fingerprint":"<preview fingerprint>","releaseIdeaIds":["<unfinished idea ID>"]}` to `PATCH /api/epics/{id}/archive`. Omit `releaseIdeaIds` or send `[]` to keep all unfinished ideas linked.
@@ -488,10 +487,10 @@ to a valid writable target.
 ok: false
 command: sync.resolve
 data:
-  reason: unsupported_entity_kind | disallowed_field | row_not_found
+  reason: unsupported_entity_kind | disallowed_field
   ...details
 error:
-  code: unsupported_entity_kind | disallowed_field | row_not_found
+  code: unsupported_entity_kind | disallowed_field
   message: <stable human-readable message>
 ```
 
@@ -502,10 +501,7 @@ Per-code details:
 - `disallowed_field`
   - `data.tableName`
   - `data.fieldName`
-- `row_not_found`
-  - `data.tableName`
-  - `data.entityKind`
-  - `data.entityId`
+Older replies can include `row_not_found` with `tableName`, `entityKind` and `entityId`. A missing target row no longer prevents resolution.
 
 ## Sync batch resolve — no_matching_conflicts error
 
@@ -591,17 +587,17 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `outside_home_target` | A global skill destination resolves outside the home directory. |
 | `outside_repo_target` | A project skill destination resolves outside the repository. |
 | `permission_denied` | The scoped role cannot perform the requested action, or file-system access was denied. |
-| `plan_decision_unresolved` | Plan quality: an implementation task leaves a choice unresolved instead of resolving it or creating a blocking decision task. |
+| `plan_decision_unresolved` | Historical plan check. An implementation task leaves a choice unresolved instead of resolving it or creating a blocking decision task. |
 | `plan_epic_contract_missing` | Plan quality: the epic lacks a required outcome or proof. |
 | `plan_source_not_durable` | Plan quality: a description depends on a temporary or machine-local source path. |
-| `plan_subtask_not_closeable` | Plan quality: a subtask lacks an explicit artifact or observable completion condition. |
+| `plan_subtask_not_closeable` | Historical plan check. A subtask lacks an explicit artifact or observable completion condition. |
 | `plan_task_contract_missing` | Plan quality: a task lacks an outcome, proof or prerequisite result. |
-| `plan_task_not_decomposed` | Plan quality: a behavior-changing task has no closeable subtask decomposition. |
-| `plan_verification_not_runnable` | Plan quality: verification is neither runnable nor an explicit manual or parent-linked proof. |
+| `plan_task_not_decomposed` | Historical plan check. A behavior-changing task has no closeable subtask decomposition. |
+| `plan_verification_not_runnable` | Historical plan check. Verification lacked a command, manual steps or a reference to the parent task’s proof. |
 | `precondition_failed` | The supplied version or discussion revision is stale. Check `currentVersion` and `providedVersion`. |
 | `precondition_required` | `If-Match` header is required on a PATCH route but was omitted. |
 | `repository_mismatch` | The board request names another repository. Reopen the original project's board. |
-| `row_not_found` | Sync resolve target row no longer exists in the database. |
+| `row_not_found` | Historical sync error for a missing target row. |
 | `skill_conflict` | Skill setup would overwrite protected files or links, or destinations overlap. |
 | `status_transition_invalid` | Requested status transition is not permitted by the status machine. |
 | `stream_unavailable` | SSE snapshot stream is not available (board not initialised or shutting down). |
