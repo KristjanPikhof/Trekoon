@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { createMockStorage } from "./mock-storage";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createApi } from "../../src/board/assets/state/api.js";
@@ -8,23 +9,6 @@ import { createStore } from "../../src/board/assets/state/store.js";
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { normalizeSnapshot, normalizeStatus } from "../../src/board/assets/state/utils.js";
-
-type StorageShape = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-  clear: () => void;
-};
-
-function createMockStorage(seed: Record<string, string> = {}): StorageShape {
-  const values = new Map(Object.entries(seed));
-  return {
-    clear() { values.clear(); },
-    getItem(key) { return values.get(key) ?? null; },
-    removeItem(key) { values.delete(key); },
-    setItem(key, value) { values.set(key, value); },
-  };
-}
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

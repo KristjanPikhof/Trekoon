@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { createMockStorage } from "./mock-storage";
 
 import { buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
 import { listConversation, postConversation, replyToConversation } from "../../src/domain/conversation";
@@ -11,32 +12,6 @@ import { openWorksheetFixture } from "./worksheet-fixture";
 import { createStore, orderEpicsNewestFirst } from "../../src/board/assets/state/store.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createEpicsOverview } from "../../src/board/assets/components/EpicsOverview.js";
-
-type StorageShape = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-  clear: () => void;
-};
-
-function createMockStorage(seed: Record<string, string> = {}): StorageShape {
-  const values = new Map(Object.entries(seed));
-
-  return {
-    clear() {
-      values.clear();
-    },
-    getItem(key) {
-      return values.get(key) ?? null;
-    },
-    removeItem(key) {
-      values.delete(key);
-    },
-    setItem(key, value) {
-      values.set(key, value);
-    },
-  };
-}
 
 const originalLocalStorage = globalThis.localStorage;
 
