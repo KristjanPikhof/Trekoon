@@ -441,7 +441,7 @@ describe("cli shell dispatch", (): void => {
   });
 
   test("surfaces machine-readable tracked storage mismatch data", async (): Promise<void> => {
-    const workspace = createWorkspace();
+    const workspace = realpathSync(createWorkspace());
     createCommittedGitRepository(workspace);
     mkdirSync(join(workspace, ".trekoon"), { recursive: true });
     const trackedFile = join(workspace, ".trekoon", "tracked.txt");
@@ -492,7 +492,7 @@ describe("cli shell dispatch", (): void => {
     expect(meta.storageRootDiagnostics?.operatorAction).toContain(
       `git -C '${realpathSync(workspace)}' rm --cached -- '.trekoon/tracked.txt'`,
     );
-    expect(meta.storageRootDiagnostics?.warnings.map((warning) => warning.code)).toEqual(["storage_root_diverged_from_cwd"]);
+    expect(meta.storageRootDiagnostics?.warnings.map((warning) => warning.code)).toEqual([]);
   });
 
   test("help diagnostics do not create shared storage or import legacy state", async (): Promise<void> => {

@@ -183,7 +183,8 @@ function withStorageRootDiagnostics(result: CliResult, cwd: string): CliResult {
   const resolutionDiagnostics = resultDiagnostics ?? resolveStorageResolutionDiagnostics(cwd);
 
   if (
-    !resolutionDiagnostics.legacyStateDetected
+    !resolutionDiagnostics.recoveryRequired
+    && !resolutionDiagnostics.legacyStateDetected
     && diagnostics.warnings.length === 0
     && diagnostics.errors.length === 0
     && resultDiagnostics === null
