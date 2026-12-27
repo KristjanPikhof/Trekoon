@@ -110,15 +110,12 @@ export function createConversationThread({ api, model, status }) {
     return scope.task ? scope.epic.progress.tasks[scope.task.id].questionRecipient : EPIC_LEAD;
   }
 
-  function command(draft) {
-    return scope.task && (draft.mode === "comment" || scope.epic.progress.phase === "completed") ? statusCommand(draft.text) : null;
-  }
-
   function paintComposer() {
-    if (!scope) return;
+    if (!scope) return null;
     const draft = drafts.get(scopeKey);
     const closed = scope.epic.progress?.phase === "completed";
     const question = !closed && draft.mode === "question";
+    const statusQuery = scope.task && !question ? statusCommand(draft.text) : null;
     const recipient = question ? draft.attempt?.post.expectedRecipient || address() : null;
     const person = recipient?.kind === "lead" ? "the epic lead" : recipient?.name;
     const destination = scope.task ? `task “${scope.task.title}”` : `epic “${scope.epic.title}”`;
@@ -136,10 +133,11 @@ export function createConversationThread({ api, model, status }) {
     send.textContent = composerSubmitLabel(draft, person);
     form.querySelector(".thread-mode").hidden = closed;
     send.hidden = closed;
-    send.disabled = closed || draft.sending || !draft.text.trim() || command(draft) !== null;
+    send.disabled = closed || draft.sending || !draft.text.trim() || statusQuery !== null;
     feedback.textContent = draft.feedback;
     form.hidden = closed && !scope.task;
     draftSize?.fit();
+    return statusQuery;
   }
 
   function paintFeed() {
@@ -231,8 +229,8 @@ export function createConversationThread({ api, model, status }) {
     }
     const key = scopeKey;
     saveDraft(key, draft);
-    paintComposer();
-    status.command(editor, scope.task, command(draft), () => {
+    const statusQuery = paintComposer();
+    status.command(editor, scope.task, statusQuery, () => {
       if (draft.text !== text || draft.mode !== mode) return;
       draft.text = "";
       saveDraft(key, draft);
@@ -246,7 +244,7 @@ export function createConversationThread({ api, model, status }) {
   function submit() {
     const key = scopeKey;
     const draft = drafts.get(key);
-    if (!scope || !draft || send.disabled || draft.sending || !draft.text.trim() || command(draft) !== null) return;
+    if (!scope || !draft || send.disabled) return;
     const epicId = scope.epic.id;
     const attempt = draft.attempt || {
       id: crypto.randomUUID(),
