@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+// @ts-expect-error Browser snapshot handling is a plain JavaScript module.
+import { applySnapshotDelta, normalizeSnapshot } from "../../src/board/assets/state/utils.js";
 import { readConversationActivity } from "../../src/board/conversation-activity";
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
@@ -116,6 +118,10 @@ test("S18 goes from 18 to 19 accepted and back without scoring six answers or by
     expect((await patch("reopened", work().revision)).status).toBe(200);
     expect((await patch("accepted", original.revision)).status).toBe(200);
     await compare("reopened", 18);
+    const latest = normalizeSnapshot(buildBoardSnapshot(new TrackerDomain(second.db)));
+    const delayed = normalizeSnapshot(applySnapshotDelta(latest, changes[0]));
+    expect(delayed.epics[0].counts.done).toBe(18);
+    expect(delayed.epics[0].progress.completed).toBe(18);
     expect(readConversationActivity(f.db, f.id).filter(e => e.manual)).toMatchObject([
       { taskId: id, actor: "board user", previousStatus: "returned", status: "accepted", progress: { before: 18, after: 19, total: 19 } },
       { taskId: id, actor: "board user", previousStatus: "accepted", status: "reopened", progress: { before: 19, after: 18, total: 19 } },

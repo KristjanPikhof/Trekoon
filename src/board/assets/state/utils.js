@@ -149,6 +149,7 @@ export function normalizeSnapshot(rawSnapshot, previous) {
       createdAt,
       updatedAt: normalizeTimestamp(task.updatedAt, createdAt),
       version: normalizeVersion(task.version),
+      ...(Number.isSafeInteger(task.revision) && { revision: task.revision }),
       blockedBy: [],
       blocks: [],
       subtasks: [],

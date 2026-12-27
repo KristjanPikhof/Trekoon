@@ -49,6 +49,7 @@ interface BoardSnapshotSubtask {
 interface BoardSnapshotTask {
   readonly id: string;
   readonly kind: "task";
+  readonly revision?: number;
   readonly epicId: string;
   readonly title: string;
   readonly description: string;
@@ -334,16 +335,15 @@ function mapSnapshotRecords(
 
   const pilots = new Map(epics.map(epic => [epic.id, domain.readPilotOverview(epic.id, true)]));
   // The raw pilot rows still drive automated review. Project manual decisions into the board counts only.
-  const overrides = new Map<string, BoardStatus>();
-  for (const pilot of pilots.values()) {
-    for (const { id, manualStatus } of pilot?.tasks ?? []) {
-      if (manualStatus) overrides.set(id, manualStatus === "accepted" ? "done" : manualStatus === "ready" ? "todo"
-        : manualStatus === "blocked" ? "blocked" : "in_progress");
-    }
-  }
+  const reviewed = new Map(Array.from(pilots.values()).flatMap(pilot => pilot?.tasks.map(work => [work.id, work] as const) ?? []));
   const snapshotTasks: BoardSnapshotTask[] = tasks.map(task => {
-    const status = overrides.get(task.id);
-    return mapSnapshotTask(status ? { ...task, status } : task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes);
+    const work = reviewed.get(task.id);
+    const manual = work?.manualStatus;
+    const status = !manual ? task.status : manual === "accepted" ? "done" : manual === "ready" ? "todo"
+      : manual === "blocked" ? "blocked" : "in_progress";
+    const row = mapSnapshotTask(work ? { ...task, status } : task, snapshotSubtasksByTaskId.get(task.id) ?? [], indexes);
+    // Pilot transitions can change the projected status without changing the raw task version.
+    return work ? { ...row, revision: work.revision } : row;
   });
   const snapshotTasksByEpicId = new Map<string, BoardSnapshotTask[]>();
   for (const task of snapshotTasks) {
