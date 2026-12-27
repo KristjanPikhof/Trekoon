@@ -16,7 +16,8 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { runSkills } from "../../src/commands/skills";
+import { parseArgs } from "../../src/commands/arg-parser";
+import { runSkills, SKILLS_USAGE } from "../../src/commands/skills";
 import { skillDigest } from "../../src/commands/skill-inventory";
 import { CLI_VERSION } from "../../src/runtime/version";
 import type { ToonEnvelope } from "../../src/runtime/command-types";
@@ -59,6 +60,36 @@ afterEach((): void => {
     }
   }
 });
+
+const shared = ".agents/skills/trekoon";
+const source = resolve(import.meta.dir, "../../src/index.ts");
+function workspace() {
+  const home = realpathSync(createWorkspace());
+  const cwd = realpathSync(createWorkspace());
+  const env = isolatedEnv(home);
+  mkdirSync(env.PATH);
+  symlinkSync(Bun.which("git")!, join(env.PATH, "git"));
+  function run(args = [source, "--json", "skills", "status"], directory = cwd, exitCode = 0) {
+    const result = Bun.spawnSync([process.execPath, ...args], { cwd: directory, env });
+    if (result.exitCode !== exitCode) throw new Error(result.stderr.toString() || result.stdout.toString());
+    return (exitCode ? result.stderr : result.stdout).toString();
+  }
+  function status(directory = cwd): { detectedAgents: string[]; entries: Array<{path: string; scope: string}> } {
+    return JSON.parse(run(undefined, directory)).data;
+  }
+  return { home, cwd, run, status, env, local: join(cwd, shared), global: join(home, shared) };
+}
+
+function link(path: string, target: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  symlinkSync(relative(dirname(path), target), path);
+}
+
+function receipt(root: string, baseline: string | null, paths: string[] = []) {
+  writeFileSync(join(root, ".agents/skills/.trekoon.json"), JSON.stringify({
+    version: 1, baseline, links: Object.fromEntries(paths.map(path => [relative(root, path), readlinkSync(path)])),
+  }));
+}
 
 describe("skills command", (): void => {
   test("install copies bundled dir to local and reruns idempotently", async (): Promise<void> => {
@@ -145,7 +176,7 @@ describe("skills command", (): void => {
     // Create a legacy symlink install (symlink era).
     const legacyDir = join(cwd, ".agents", "skills", "trekoon");
     mkdirSync(dirname(legacyDir), { recursive: true });
-    symlinkSync(relative(dirname(legacyDir), bundledSkillDir()), legacyDir, "dir");
+    symlinkSync(relative(realpathSync(dirname(legacyDir)), bundledSkillDir()), legacyDir, "dir");
 
     expect(lstatSync(legacyDir).isSymbolicLink()).toBeTrue();
 
@@ -167,84 +198,22 @@ describe("skills command", (): void => {
     expect(installedContents).toBe(sourceContents);
   });
 
-  test("install --link supports opencode, claude, codex, and pi destinations", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    const opencodeResult = await runSkills({
-      cwd,
-      mode: "json",
-      args: ["install", "--link", "--editor", "opencode"],
-    });
-
-    expect(opencodeResult.ok).toBeTrue();
-    const opencodeData = opencodeResult.data as {
-      installedDir: string;
-      linked: boolean;
-      linkPath: string;
-      linkTarget: string;
-    };
-    expect(opencodeData.linked).toBeTrue();
-    expect(opencodeData.linkPath).toBe(join(cwd, ".opencode", "skills", "trekoon"));
-    expect(opencodeData.linkTarget).toBe(opencodeData.installedDir);
-    expect(lstatSync(opencodeData.linkPath).isSymbolicLink()).toBeTrue();
-    expect(realpathSync(opencodeData.linkPath)).toBe(realpathSync(opencodeData.installedDir));
-
-    const claudeResult = await runSkills({
-      cwd,
-      mode: "json",
-      args: ["install", "--link", "--editor", "claude"],
-    });
-
-    expect(claudeResult.ok).toBeTrue();
-    const claudeData = claudeResult.data as {
-      installedDir: string;
-      linked: boolean;
-      linkPath: string;
-      linkTarget: string;
-    };
-    expect(claudeData.linked).toBeTrue();
-    expect(claudeData.linkPath).toBe(join(cwd, ".claude", "skills", "trekoon"));
-    expect(claudeData.linkTarget).toBe(claudeData.installedDir);
-    expect(lstatSync(claudeData.linkPath).isSymbolicLink()).toBeTrue();
-    expect(realpathSync(claudeData.linkPath)).toBe(realpathSync(claudeData.installedDir));
-
-    const codexResult = await runSkills({
-      cwd,
-      mode: "json",
-      args: ["install", "--link", "--editor", "codex"],
-    });
-
-    expect(codexResult.ok).toBeTrue();
-    const codexData = codexResult.data as {
-      installedDir: string;
-      linked: boolean;
-      linkPath: string;
-      linkTarget: string;
-    };
-    expect(codexData.linked).toBeTrue();
-    expect(codexData.linkPath).toBe(join(cwd, ".codex", "skills", "trekoon"));
-    expect(codexData.linkTarget).toBe(codexData.installedDir);
-    expect(lstatSync(codexData.linkPath).isSymbolicLink()).toBeTrue();
-    expect(realpathSync(codexData.linkPath)).toBe(realpathSync(codexData.installedDir));
-
-    const piResult = await runSkills({
-      cwd,
-      mode: "json",
-      args: ["install", "--link", "--editor", "pi"],
-    });
-
-    expect(piResult.ok).toBeTrue();
-    const piData = piResult.data as {
-      installedDir: string;
-      linked: boolean;
-      linkPath: string;
-      linkTarget: string;
-    };
-    expect(piData.linked).toBeTrue();
-    expect(piData.linkPath).toBe(join(cwd, ".pi", "skills", "trekoon"));
-    expect(piData.linkTarget).toBe(piData.installedDir);
-    expect(lstatSync(piData.linkPath).isSymbolicLink()).toBeTrue();
-    expect(realpathSync(piData.linkPath)).toBe(realpathSync(piData.installedDir));
+  test("explicit local links support all six destinations alongside a global install", () => {
+    const { cwd, home, global, local } = workspace();
+    const editors = ["opencode", "claude", "codex", "pi", "antigravity", "cursor"];
+    runWithTestHome(cwd, ["skills", "install", "-g", "--all"], home);
+    const before = skillDigest(home);
+    for (const editor of editors) {
+      const result = runWithTestHome(cwd, ["skills", "install", "--link", "--editor", editor], home);
+      const path = join(cwd, editor === "antigravity" ? ".agent" : `.${editor}`, "skills/trekoon");
+      expect(result.data).toMatchObject({ installedDir: local, linked: true, linkPath: path, linkTarget: local });
+      expect(lstatSync(path).isSymbolicLink()).toBeTrue();
+      expect(realpathSync(path)).toBe(local);
+    }
+    const updated = runWithTestHome(cwd, ["skills", "update", "--local"], home);
+    expect((updated.data as { entries: unknown[] }).entries).toHaveLength(7);
+    expect(skillDigest(home)).toBe(before);
+    expect(realpathSync(global)).toBe(bundledSkillDir());
   });
 
   test("install --link supports in-repo --to override and detects non-link conflicts", async (): Promise<void> => {
@@ -269,7 +238,7 @@ describe("skills command", (): void => {
     expect(linkedData.linkTarget).toBe(linkedData.installedDir);
     expect(realpathSync(linkedData.linkPath)).toBe(realpathSync(linkedData.installedDir));
 
-    // Non-link directory at link path should be replaced with symlink
+    // A user directory must stop the install before it creates an anchor.
     const replaceCwd = createWorkspace();
     const replacePath = join(replaceCwd, ".claude", "skills", "trekoon");
     mkdirSync(replacePath, { recursive: true });
@@ -281,12 +250,12 @@ describe("skills command", (): void => {
       args: ["install", "--link", "--editor", "claude"],
     });
 
-    expect(replaced.ok).toBeTrue();
-    const replacedData = replaced.data as { linked: boolean; linkPath: string; installedDir: string };
-    expect(replacedData.linked).toBeTrue();
-    expect(replacedData.linkPath).toBe(replacePath);
-    expect(lstatSync(replacePath).isSymbolicLink()).toBeTrue();
-    expect(resolve(dirname(replacePath), readlinkSync(replacePath))).toBe(replacedData.installedDir);
+    expect(replaced.ok).toBeFalse();
+    expect(replaced.error?.code).toBe("skill_conflict");
+    expect(replaced.human).toContain("user-managed");
+    expect(replaced.data).toMatchObject({ manager: "user", path: replacePath, kind: "directory" });
+    expect(readFileSync(join(replacePath, "SKILL.md"), "utf8")).toBe("stale copy");
+    expect(readdirSync(replaceCwd)).toEqual([".claude"]);
   });
 
   test("install --link rejects outside-repo link targets by default", async (): Promise<void> => {
@@ -381,8 +350,10 @@ describe("skills command", (): void => {
     expect(allowedData.outsideRepoOverrideFlag).toBe("--allow-outside-repo");
   });
 
-  test("install --global creates global anchor and editor symlinks", () => {
-    const testHome = createWorkspace();
+  test("install --global detects Claude and Codex and only creates the required Claude link", () => {
+    const testHome = realpathSync(createWorkspace());
+    mkdirSync(join(testHome, ".claude"));
+    mkdirSync(join(testHome, ".codex"));
     const cwd = createWorkspace();
     const globalAnchorPath = join(testHome, ".agents", "skills", "trekoon");
 
@@ -409,8 +380,9 @@ describe("skills command", (): void => {
     expect(lstatSync(globalAnchorPath).isSymbolicLink()).toBeTrue();
     expect(resolve(dirname(globalAnchorPath), readlinkSync(globalAnchorPath))).toBe(resolve(bundledSkillDir()));
 
-    // All four editors should be linked.
-    expect(data.editorLinks).toHaveLength(4);
+    expect(data.editorLinks.map(link => link.editor)).toEqual(["claude"]);
+    expect(readdirSync(testHome).sort()).toEqual([".agents", ".claude", ".codex"]);
+    expect(readdirSync(join(testHome, ".codex"))).toEqual([]);
     for (const link of data.editorLinks) {
       expect(link.action).toBe("created");
       expect(lstatSync(link.linkPath).isSymbolicLink()).toBeTrue();
@@ -449,68 +421,27 @@ describe("skills command", (): void => {
     expect(data.editorLinks[0]!.action).toBe("created");
   });
 
-  test("skills update probes and repairs all anchors and editor links", async (): Promise<void> => {
-    const cwd = createWorkspace();
-
-    // First install locally so we have a local anchor.
-    const installResult = await runSkills({
-      cwd,
-      mode: "json",
-      args: ["install"],
-    });
-    expect(installResult.ok).toBeTrue();
-
-    // Create .claude config dir so update creates a local editor link.
-    mkdirSync(join(cwd, ".claude"), { recursive: true });
-
-    // Create .pi config dir with a legacy directory (non-symlink).
-    const piLinkPath = join(cwd, ".pi", "skills", "trekoon");
-    mkdirSync(piLinkPath, { recursive: true });
-    writeFileSync(join(piLinkPath, "SKILL.md"), "not a symlink", "utf8");
-
-    const updated = runWithTestHome(cwd, ["skills", "update"]);
-
-    expect(updated.ok).toBeTrue();
+  test("update repairs recorded links, skips unselected agents and preserves unrelated skills", () => {
+    const { cwd, home, local } = workspace();
+    const claude = join(cwd, ".claude/skills/trekoon");
+    const cursor = join(cwd, ".cursor/skills/trekoon");
+    runWithTestHome(cwd, ["skills", "install", "--link", "--editor", "claude", "--editor", "cursor"], home);
+    rmSync(claude);
+    mkdirSync(join(cwd, ".opencode"));
+    const pi = join(cwd, ".pi/skills/trekoon");
+    mkdirSync(pi, { recursive: true });
+    writeFileSync(join(pi, "SKILL.md"), "personal");
+    const updated = runWithTestHome(cwd, ["skills", "update"], home);
     expect(updated.command).toBe("skills.update");
-
-    const updatedData = updated.data as {
-      sourceDir: string;
-      entries: Array<{
-        scope: string;
-        label: string;
-        path: string;
-        linkPath?: string;
-        expectedTarget: string;
-        status: string;
-        action: string;
-        currentTarget: string | null;
-      }>;
-    };
-
-    // Local anchor should be ok (already a correct directory copy from install).
-    const localAnchor = updatedData.entries.find((e) => e.scope === "local" && e.label === "anchor");
-    expect(localAnchor).toBeDefined();
-    expect(localAnchor!.action).toBe("ok");
-    expect(lstatSync(localAnchor!.path).isDirectory()).toBeTrue();
-    expect(lstatSync(localAnchor!.path).isSymbolicLink()).toBeFalse();
-
-    // Local claude editor link should be created (config dir exists, no prior link).
-    const localClaude = updatedData.entries.find((e) => e.scope === "local" && e.label === "claude");
-    expect(localClaude).toBeDefined();
-    expect(localClaude!.action).toBe("created");
-    expect(lstatSync(localClaude!.linkPath ?? localClaude!.path).isSymbolicLink()).toBeTrue();
-
-    // Local pi editor link should be migrated from legacy directory.
-    const localPi = updatedData.entries.find((e) => e.scope === "local" && e.label === "pi");
-    expect(localPi).toBeDefined();
-    expect(localPi!.status).toBe("legacy");
-    expect(localPi!.action).toBe("migrated");
-    expect(lstatSync(piLinkPath).isSymbolicLink()).toBeTrue();
-
-    // Local opencode should be skipped (no .opencode config dir).
-    const localOpencode = updatedData.entries.find((e) => e.scope === "local" && e.label === "opencode");
-    expect(localOpencode).toBeDefined();
-    expect(localOpencode!.action).toBe("skipped");
+    const { entries } = updated.data as { entries: Array<{ path: string; action: string }> };
+    expect(entries.find(e => e.path === local)?.action).toBe("ok");
+    expect(entries.find(e => e.path === claude)?.action).toBe("created");
+    expect(entries.find(e => e.path === cursor)?.action).toBe("ok");
+    expect(entries.find(e => e.path === pi)?.action).toBe("skipped");
+    expect(realpathSync(claude)).toBe(local);
+    expect(readFileSync(join(pi, "SKILL.md"), "utf8")).toBe("personal");
+    expect(readdirSync(join(cwd, ".opencode"))).toEqual([]);
+    expect(readdirSync(home)).toEqual(["bin"]);
   });
 
   test("skills update skips not-installed entries without error", async (): Promise<void> => {
@@ -535,10 +466,9 @@ describe("skills command", (): void => {
 
     // Create a legacy anchor symlink (from the old symlink era).
     const anchorPath = join(cwd, ".agents", "skills", "trekoon");
-    const wrongTarget = join(cwd, "wrong-target");
-    mkdirSync(wrongTarget, { recursive: true });
+    const oldTarget = join(cwd, "node_modules/trekoon", shared);
     mkdirSync(dirname(anchorPath), { recursive: true });
-    symlinkSync(relative(dirname(anchorPath), wrongTarget), anchorPath, "dir");
+    symlinkSync(relative(dirname(anchorPath), oldTarget), anchorPath, "dir");
 
     expect(lstatSync(anchorPath).isSymbolicLink()).toBeTrue();
 
@@ -613,7 +543,7 @@ describe("skills command", (): void => {
     };
     expect(unknownEditorData.code).toBe("invalid_input");
     expect(unknownEditorData.editor).toBe("unknown");
-    expect(unknownEditorData.allowedEditors).toEqual(["opencode", "claude", "codex", "pi"]);
+    expect(unknownEditorData.allowedEditors).toEqual(["opencode", "claude", "codex", "pi", "antigravity", "cursor"]);
 
     const editorWithoutLink = await runSkills({
       cwd,
@@ -700,39 +630,257 @@ describe("skills command", (): void => {
   });
 });
 
+describe("safe skill installation and updates", () => {
+  const editors = ["opencode", "claude", "codex", "pi", "antigravity", "cursor"];
+  const claude = ".claude/skills/trekoon";
+  const antigravity = ".gemini/config/skills/trekoon";
+  const receiptPath = ".agents/skills/.trekoon.json";
+
+  test("repeated --editor retains every value and keeps the original last-value accessor", () => {
+    const parsed = parseArgs(["install", "--editor", "claude", "--editor", "cursor"]);
+    expect(parsed.optionValues.get("editor")).toEqual(["claude", "cursor"]);
+    expect(parsed.options.get("editor")).toBe("cursor");
+  });
+
+  test("rejects unknown, empty, conflicting and malformed flags before writing, with current usage", async () => {
+    const { cwd, home, run } = workspace();
+    const before = [skillDigest(cwd), skillDigest(home)];
+    for (const bad of [
+      ["install", "-g", "--typo"], ["install", "--g"], ["install", "--global", "oops"], ["install", "--all"],
+      ["install", "--global", "--all", "--editor", "claude"], ["install", "--global", "--local"],
+      ["install", "--editor", "-g"], ["install", "-g", "--editor", "BAD", "--editor", "pi"],
+      ["install", "--link", "--editor", "--editor", "pi"], ["install", "--link", "--editor", "pi", "--to", "-g"],
+      ["install", "--link", "--editor", "pi", "--to", "a", "--to", "b"],
+      ["install", "--link", "--editor", "pi", "--editor", "cursor", "--to", "both"],
+      ["install", "--link", "false"], ["install", "--allow-outside-repo"], ["update", "--global"],
+      ["update", "--local", "maybe"], ["update", "--local", "--local"], ["update", "--unknown"],
+    ]) {
+      const result = await runSkills({ mode: "human", cwd, args: bad });
+      expect(result.ok).toBeFalse();
+      expect(result.human).toContain(SKILLS_USAGE);
+    }
+    expect(SKILLS_USAGE).toContain("update [--local]");
+    expect(SKILLS_USAGE).toContain("--all");
+    for (const editor of editors) expect(SKILLS_USAGE).toContain(editor);
+    const error = JSON.parse(run([source, "--json", "update", "--oops"], cwd, 1));
+    expect(error.error.message).toContain("Unknown option");
+    expect([skillDigest(cwd), skillDigest(home)]).toEqual(before);
+  });
+
+  test("no detected agents means just the global anchor, no new project links on update", () => {
+    const { cwd, home, global } = workspace();
+    const result = runWithTestHome(cwd, ["skills", "install", "-g"], home);
+    expect(result.data).toMatchObject({ selectedAgents: [], editorLinks: [] });
+    expect(realpathSync(global)).toBe(bundledSkillDir());
+    expect(readdirSync(home).sort()).toEqual([".agents", "bin"]);
+    for (const dir of [".claude", ".opencode"]) mkdirSync(join(cwd, dir));
+    mkdirSync(join(home, ".claude"));
+    const before = [skillDigest(home), skillDigest(cwd)];
+    runWithTestHome(cwd, ["skills", "update"], home);
+    expect([skillDigest(home), skillDigest(cwd)]).toEqual(before);
+  });
+
+  test("detected Antigravity, explicit selection and --all only add necessary global links", () => {
+    for (const [args, selectedAgents, linked] of [
+      [[], ["antigravity"], ["antigravity"]],
+      [["--editor", "claude", "--editor", "cursor", "--editor", "claude"], ["claude", "cursor"], ["claude"]],
+      [editors.flatMap(name => ["--editor", name]), editors, ["claude", "antigravity"]],
+      [["--all"], editors, ["claude", "antigravity"]],
+    ] as const) {
+      const { home, cwd, env, run, global } = workspace();
+      writeFileSync(join(env.PATH, "agy"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+      const result = JSON.parse(run([source, "--json", "skills", "install", "-g", ...args]));
+      expect(result.data.selectedAgents).toEqual(selectedAgents);
+      expect(result.data.editorLinks.map((e: {editor: string}) => e.editor)).toEqual(linked);
+      const record = JSON.parse(readFileSync(join(home, receiptPath), "utf8"));
+      expect(Object.keys(record.links)).toEqual([shared, ...linked.map(name => name === "claude" ? claude : antigravity)]);
+      for (const path of Object.keys(record.links)) {
+        const file = join(home, path);
+        expect(record.links[path]).toBe(readlinkSync(file));
+        expect(resolve(dirname(file), readlinkSync(file))).toBe(path === shared ? bundledSkillDir() : global);
+      }
+      for (const dir of [".pi", ".config", ".cursor", ".codex"]) expect(readdirSync(home)).not.toContain(dir);
+      expect(readdirSync(cwd)).toEqual([]);
+    }
+  });
+
+  test("user-managed copies, files and unrelated links survive install and update", async () => {
+    for (const kind of ["directory", "file", "link", "broken"]) {
+      const { cwd, local } = workspace();
+      mkdirSync(dirname(local), { recursive: true });
+      if (kind === "directory") cpSync(bundledSkillDir(), local, { recursive: true });
+      if (kind === "file") writeFileSync(local, "personal");
+      if (kind === "link" || kind === "broken") {
+        const other = join(cwd, "other");
+        if (kind === "link") mkdirSync(other);
+        link(local, other);
+      }
+      const before = skillDigest(cwd);
+      for (const args of [["install"], ["update", "--local"]]) {
+        const result = await runSkills({ cwd, mode: "human", args });
+        expect(result.ok).toBeFalse();
+        expect(result.error?.code).toBe("skill_conflict");
+        expect(result.human).toContain("user-managed");
+        expect(result.data).toMatchObject({ manager: "user", path: local });
+        expect(skillDigest(cwd)).toBe(before);
+      }
+    }
+  });
+
+  test("skills.sh locks win over managed receipts in both scopes and prevent partial updates", () => {
+    for (const scope of ["local", "global"]) {
+      const { cwd, home, run } = workspace();
+      const flags = scope === "global" ? ["-g", "--all"] : ["--link", "--editor", "claude"];
+      run([source, "--json", "skills", "install", ...flags]);
+      const lock = scope === "global" ? join(home, ".agents/.skill-lock.json") : join(cwd, "skills-lock.json");
+      writeFileSync(lock, JSON.stringify({ skills: { trekoon: { source: "other/trekoon" } } }));
+      const before = [skillDigest(home), skillDigest(cwd)];
+      for (const args of [["install", ...flags], ["update"]]) {
+        const err = JSON.parse(run([source, "--json", "skills", ...args], cwd, 1));
+        expect(err.data).toMatchObject({ code: "skill_conflict", manager: "skills.sh" });
+        expect(err.error.message).toContain("skills.sh");
+        expect([skillDigest(home), skillDigest(cwd)]).toEqual(before);
+      }
+    }
+  });
+
+  test("preflight leaves both scopes untouched on selected destination conflicts and repointed links", () => {
+    const { cwd, home, run } = workspace();
+    const collision = join(home, antigravity);
+    mkdirSync(collision, { recursive: true });
+    writeFileSync(join(collision, "SKILL.md"), "personal");
+    const before = skillDigest(home);
+    const err = JSON.parse(run([source, "--json", "skills", "install", "-g", "--all"], cwd, 1));
+    expect(err.data).toMatchObject({ manager: "user", path: collision, kind: "directory" });
+    expect(skillDigest(home)).toBe(before);
+    run([source, "--json", "skills", "install", "-g", "--editor", "claude"]);
+    run([source, "--json", "skills", "install", "--link", "--editor", "claude"]);
+    rmSync(join(home, claude));
+    rmSync(join(cwd, claude));
+    link(join(cwd, claude), join(cwd, "user/node_modules/trekoon", shared));
+    const prior = [skillDigest(home), skillDigest(cwd)];
+    const failure = JSON.parse(run([source, "--json", "update"], cwd, 1));
+    expect(failure.data).toMatchObject({ path: join(cwd, claude), kind: "link", manager: "user" });
+    expect([skillDigest(home), skillDigest(cwd)]).toEqual(prior);
+  });
+
+  test("local SKILL.md and reference edits, deletions and additions block install and update", async () => {
+    for (const path of ["SKILL.md", "reference/execution.md", "extra.md", "reference/deleted.md"]) {
+      const { cwd, local } = workspace();
+      expect((await runSkills({ cwd, mode: "json", args: ["install"] })).ok).toBeTrue();
+      if (path === "reference/deleted.md") rmSync(join(local, "reference/planning.md"));
+      else writeFileSync(join(local, path), "my edits");
+      const before = skillDigest(cwd);
+      for (const args of [["install"], ["update", "--local"]]) {
+        const result = await runSkills({ cwd, mode: "human", args });
+        expect(result.ok).toBeFalse();
+        expect(result.human).toContain("local edits");
+        expect(result.data).toMatchObject({ code: "skill_conflict", manager: "trekoon", modified: true });
+        expect(skillDigest(cwd)).toBe(before);
+      }
+    }
+  });
+
+  test("a guide-only release refreshes the managed tree on install and update, ignoring .DS_Store", async () => {
+    const { run, local, cwd, home } = workspace();
+    const pkg = realpathSync(createWorkspace());
+    const outdir = join(pkg, "dist");
+    expect((await Bun.build({ entrypoints: [source], outdir, target: "bun" })).success).toBeTrue();
+    cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
+    const bundle = join(pkg, shared);
+    cpSync(bundledSkillDir(), bundle, { recursive: true });
+    const cli = [join(outdir, "index.js"), "--json", "skills"];
+    run([...cli, "install"]);
+    const header = readFileSync(join(local, "SKILL.md"), "utf8");
+    const before = skillDigest(home);
+    for (const args of [["install"], ["update", "--local"]]) {
+      writeFileSync(join(local, ".DS_Store"), "metadata");
+      const guide = "reference/planning.md";
+      writeFileSync(join(bundle, guide), `changed for ${args[0]}`);
+      run([...cli, ...args]);
+      expect(readFileSync(join(local, guide), "utf8")).toBe(`changed for ${args[0]}`);
+      expect(readFileSync(join(local, "SKILL.md"), "utf8")).toBe(header);
+      expect(skillDigest(local)).toBe(skillDigest(bundle));
+      expect(JSON.parse(readFileSync(join(cwd, receiptPath), "utf8")).baseline).toBe(skillDigest(bundle));
+      expect(skillDigest(home)).toBe(before);
+    }
+  });
+
+  test("update repairs stale and broken global links, including missing selected agents only", () => {
+    const { cwd, home, global, run } = workspace();
+    const old = join(home, "previous");
+    cpSync(bundledSkillDir(), old, { recursive: true });
+    const selected = join(home, claude);
+    link(global, old);
+    link(selected, join(home, "missing"));
+    receipt(home, null, [global, selected]);
+    mkdirSync(join(home, ".gemini/antigravity"), { recursive: true });
+    const before = skillDigest(cwd);
+    const first = JSON.parse(run([source, "--json", "update"]));
+    expect(first.data.entries).toContainEqual(expect.objectContaining({ path: global, status: "stale", action: "repointed" }));
+    expect(first.data.entries).toContainEqual(expect.objectContaining({ path: selected, status: "broken", action: "repointed" }));
+    expect(realpathSync(global)).toBe(bundledSkillDir());
+    expect(realpathSync(selected)).toBe(bundledSkillDir());
+    expect(skillDigest(old)).toBe(skillDigest(bundledSkillDir()));
+    rmSync(global);
+    rmSync(selected);
+    run([source, "--json", "skills", "update"]);
+    expect(realpathSync(selected)).toBe(bundledSkillDir());
+    expect(readdirSync(join(home, ".gemini"))).toEqual(["antigravity"]);
+    expect(skillDigest(cwd)).toBe(before);
+  });
+
+  test("nested projects resolve the worktree root and keep custom --to links scoped to explicit installs", () => {
+    const { cwd, home, env, run, local } = workspace();
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd, env }).exitCode).toBe(0);
+    const nested = join(cwd, "nested");
+    mkdirSync(nested);
+    const args = [source, "--json", "skills", "install", "--link", "--editor", "pi", "--to", "custom"];
+    run(args, nested);
+    const custom = join(nested, "custom/trekoon");
+    expect(realpathSync(custom)).toBe(local);
+    expect(readdirSync(nested)).toEqual(["custom"]);
+    const path = join(cwd, receiptPath);
+    const record = JSON.parse(readFileSync(path, "utf8"));
+    expect(record.links["nested/custom/trekoon"]).toBe(readlinkSync(custom));
+    record.links[relative(cwd, join(home, "injected/trekoon"))] = "malicious";
+    writeFileSync(path, JSON.stringify(record));
+    const before = [skillDigest(home), skillDigest(cwd)];
+    run([source, "--json", "update", "--local"], nested);
+    expect([skillDigest(home), skillDigest(cwd)]).toEqual(before);
+    rmSync(custom);
+    run([source, "--json", "update", "--local"], nested);
+    expect(readdirSync(dirname(custom))).toEqual([]);
+    run(args, nested);
+    expect(realpathSync(custom)).toBe(local);
+  });
+
+  test("HOME collisions, anchor symlink escapes and overlapping --to paths fail before writes", () => {
+    const { cwd, home, run, global } = workspace();
+    run([source, "--json", "skills", "install", "-g"], home);
+    const before = skillDigest(home);
+    const result = JSON.parse(run([source, "--json", "update"], home));
+    expect(result.data.entries.every((e: {scope: string}) => e.scope === "global")).toBeTrue();
+    for (const args of [["install"], ["update", "--local"]]) {
+      run([source, "--json", "skills", ...args], home, 1);
+    }
+    for (const path of [".agents/skills", shared, join(shared, "reference"), ".agents/skills/.trekoon.json/child"]) {
+      run([source, "--json", "skills", "install", "--link", "--editor", "pi", "--to", path], cwd, 1);
+      expect(readdirSync(cwd)).toEqual([]);
+    }
+    symlinkSync(join(home, ".agents"), join(cwd, ".agents"));
+    for (const args of [["install"], ["install", "--link", "--editor", "pi", "--allow-outside-repo"], ["update", "--local"]]) {
+      run([source, "--json", "skills", ...args], cwd, 1);
+    }
+    expect(realpathSync(global)).toBe(bundledSkillDir());
+    expect(skillDigest(home)).toBe(before);
+    expect(readdirSync(cwd)).toEqual([".agents"]);
+  });
+});
+
 describe("skills status", () => {
-  const shared = ".agents/skills/trekoon";
   const major = Number(CLI_VERSION.split(".")[0]);
   const cli = "./node_modules/.bin/trekoon";
-  const source = resolve(import.meta.dir, "../../src/index.ts");
-  function workspace() {
-    const home = realpathSync(createWorkspace());
-    const cwd = realpathSync(createWorkspace());
-    const env = isolatedEnv(home);
-    mkdirSync(env.PATH);
-    symlinkSync(Bun.which("git")!, join(env.PATH, "git"));
-    function run(args = [source, "--json", "skills", "status"], directory = cwd, exitCode = 0) {
-      const result = Bun.spawnSync([process.execPath, ...args], { cwd: directory, env });
-      if (result.exitCode !== exitCode) throw new Error(result.stderr.toString() || result.stdout.toString());
-      return (exitCode ? result.stderr : result.stdout).toString();
-    }
-    function status(directory = cwd): { detectedAgents: string[]; entries: Array<{path: string; scope: string}> } {
-      return JSON.parse(run(undefined, directory)).data;
-    }
-    return { home, cwd, run, status, env, local: join(cwd, shared), global: join(home, shared) };
-  }
-
-  function link(path: string, target: string) {
-    mkdirSync(dirname(path), { recursive: true });
-    symlinkSync(relative(dirname(path), target), path);
-  }
-
-  function receipt(root: string, baseline: string | null, paths: string[] = []) {
-    writeFileSync(join(root, ".agents/skills/.trekoon.json"), JSON.stringify({
-      version: 1, baseline, links: Object.fromEntries(paths.map(path => [relative(root, path), readlinkSync(path)])),
-    }));
-  }
-
   function skill(path: string, version: string, cliMajor = version.split(".")[0]) {
     mkdirSync(path, { recursive: true });
     writeFileSync(join(path, "SKILL.md"), `---\nname: trekoon\nmetadata:\n  version: "${version}"\n  cli-major: "${cliMajor}"\n---\n`);

@@ -248,9 +248,9 @@ describe("cli shell dispatch", (): void => {
     expect(existsSync(data.installedPath)).toBeTrue();
   });
 
-  test("dispatches skills update and refreshes canonical artifact", async (): Promise<void> => {
+  test("dispatches skills update --local without inspecting global installs", async (): Promise<void> => {
     const workspace = createWorkspace();
-    const parsed = parseInvocation(["skills", "update"], { stdoutIsTTY: false });
+    const parsed = parseInvocation(["skills", "update", "--local"], { stdoutIsTTY: false });
 
     const result = await executeShell(parsed, workspace);
 
@@ -260,6 +260,7 @@ describe("cli shell dispatch", (): void => {
     const data = result.data as { sourceDir: string; entries: Array<{ scope: string; label: string }> };
     expect(existsSync(data.sourceDir)).toBeTrue();
     expect(data.entries.length).toBeGreaterThan(0);
+    expect(data.entries.every(entry => entry.scope === "local")).toBeTrue();
   });
 
   test("returns deterministic error for invalid skills invocation", async (): Promise<void> => {
