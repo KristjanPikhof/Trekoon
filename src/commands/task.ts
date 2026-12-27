@@ -455,7 +455,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "task",
-          human: "Usage: trekoon task <list|show|brief|ready|search>",
+          human: "Usage: trekoon task <list|show|brief|ready|search> [options]",
           data: {
             args: context.args,
           },

@@ -61,7 +61,7 @@ export async function runDep(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "dep",
-          human: "Usage: trekoon dep <list|reverse>",
+          human: "Usage: trekoon dep <list|reverse> <id>",
           data: {
             args: context.args,
           },

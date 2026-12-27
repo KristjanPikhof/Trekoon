@@ -50,13 +50,13 @@ describe("board command", (): void => {
 
     expect(result.ok).toBeFalse();
     expect(result.command).toBe("board.open");
-    expect(result.human).toBe("Board commands do not accept options yet.");
+    expect(result.human).toBe("Usage: trekoon board open [--reveal-token]");
     expect(result.data).toEqual({
       options: ["--port"],
     });
     expect(result.error).toEqual({
       code: "invalid_input",
-      message: "Board commands do not accept options",
+      message: "Only board open accepts the bare --reveal-token flag.",
     });
   });
 
@@ -70,7 +70,7 @@ describe("board command", (): void => {
     expect(result.ok).toBeFalse();
     expect(result.command).toBe("board");
     expect(result.error?.code).toBe("invalid_subcommand");
-    expect(result.human).toBe("Usage: trekoon board <open>");
+    expect(result.human).toBe("Usage: trekoon board open [--reveal-token]");
   });
 
   test("opens board server and reports fallback URL", async (): Promise<void> => {

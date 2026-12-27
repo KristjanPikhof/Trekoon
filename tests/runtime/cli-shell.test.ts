@@ -133,6 +133,9 @@ describe("cli shell dispatch", (): void => {
     expect(result.human).toContain("Install once for detected agents\ntrekoon skills install -g");
     expect(result.human).toContain("In each Git repository\ntrekoon init\ntrekoon skills status");
     expect(result.human).toContain("~/.agents/skills/trekoon/reference/planning.md");
+    expect(result.human).toContain("mkdir -p .trekoon/plans");
+    expect(result.human).toContain(" .agents/skills/trekoon/reference/planning.md");
+    expect(result.data).toMatchObject({ requiresToonForAgents: false, acceptedAliases: ["update"] });
     const { bootstrapChecklist, machineExamples, powerUserCommands } = result.data as {
       bootstrapChecklist: string[]; machineExamples: string[]; powerUserCommands: string[];
     };
@@ -259,7 +262,7 @@ describe("cli shell dispatch", (): void => {
 
     expect(boardHelp.ok).toBeTrue();
     expect((boardHelp.data as { topic: string; text: string }).topic).toBe("board");
-    expect((boardHelp.data as { text: string }).text).toContain("trekoon board <open>");
+    expect((boardHelp.data as { text: string }).text).toContain("trekoon board open [--reveal-token]");
     expect((boardHelp.data as { text: string }).text).not.toContain("update");
 
     expect(boardUpdate.ok).toBeFalse();

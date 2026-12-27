@@ -27,7 +27,7 @@ let openBoardInBrowserImpl: OpenBoardInBrowserFn = openBoardInBrowser;
 function usageResult(): CliResult {
   return failResult({
     command: "board",
-    human: "Usage: trekoon board <open>",
+    human: "Usage: trekoon board open [--reveal-token]",
     data: {},
     error: {
       code: "invalid_subcommand",
@@ -76,13 +76,13 @@ export async function runBoard(context: CliContext): Promise<CliResult> {
   if (parsed.options.size > 0 || disallowedFlags.length > 0) {
     return failResult({
       command: subcommand ? `board.${subcommand}` : "board",
-      human: "Board commands do not accept options yet.",
+      human: "Usage: trekoon board open [--reveal-token]",
       data: {
         options: [...parsed.providedOptions].map((option) => `--${option}`),
       },
       error: {
         code: "invalid_input",
-        message: "Board commands do not accept options",
+        message: "Only board open accepts the bare --reveal-token flag.",
       },
     });
   }

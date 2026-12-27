@@ -175,7 +175,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "subtask",
-          human: "Usage: trekoon subtask <list|show|search>",
+          human: "Usage: trekoon subtask <list|show|search> [options]",
           data: {
             args: context.args,
           },

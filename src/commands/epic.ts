@@ -907,7 +907,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
       default:
         return failResult({
           command: "epic",
-          human: "Usage: trekoon epic <create|list|show|search|waves|export|reply>",
+          human: "Usage: trekoon epic <create|list|show|search|waves|export|reply> [options]",
           data: {
             args: context.args,
           },

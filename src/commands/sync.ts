@@ -48,7 +48,7 @@ function resolveSyncCommandId(subcommand: string | undefined, conflictsSubcomman
 function usage(message: string, command = "sync"): CliResult {
   return failResult({
     command,
-    human: `${message}\nUsage: trekoon sync <status|pull|resolve|conflicts> [options]`,
+    human: `${message}\nUsage: trekoon sync <status|pull|resolve|conflicts list|conflicts show> [options]`,
     data: { message },
     error: {
       code: "invalid_args",
