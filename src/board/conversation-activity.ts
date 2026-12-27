@@ -77,8 +77,9 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
   const plans = [...(state.planHistory ?? []).map(entry => entry.plan), plan];
   let revision = 0;
   let total = Object.keys(plans[0]!.tasks).length;
-  // A truncated history cannot establish an initial accepted count.
-  const complete = state.history[0]?.action === "lead" &&
+  // Board changes can precede the first lead. A missing lead entry after assignment means history is incomplete.
+  const first = state.history.find(event => event.action !== "manual status");
+  const complete = (first ? first.action === "lead" : !row.lead_hash) &&
     state.history.filter(event => event.action === "accept").length ===
       Object.values(state.tasks).reduce((n, work) => n + work.verdicts.filter(v => v.decision === "accept").length, 0);
 
@@ -180,7 +181,7 @@ export function pilotActivity(pilot: Pilot): BoardStatusChange[] {
       ...(checks && { checks }),
       ...(assignee && { assignee }), ...(decision && { decision }), ...(criterion && { criterion }),
       ...(relatedTaskId && { relatedTaskId }), ...(submissionNumber && { submissionNumber }),
-      ...(complete && (before !== completed() || previousTotal !== total) && {
+      ...(complete && (action === "accept" || before !== completed() || previousTotal !== total) && {
         progress: { before, after: completed(), total, ...(previousTotal !== total && { previousTotal }) },
       }),
     });
