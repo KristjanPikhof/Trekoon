@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
+import { resolveGitContext } from "../../src/sync/git-context";
 import { runSession } from "../../src/commands/session";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
@@ -65,6 +66,26 @@ async function seedReviewedTask(cwd: string, title: string, description: string,
 }
 
 describe("session command", (): void => {
+  test("only counts pending conflicts for this worktree and branch", async () => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+    const { worktreePath } = resolveGitContext(cwd);
+    const storage = openTrekoonDatabase(cwd);
+    try {
+      const insert = storage.db.query(`INSERT INTO sync_conflicts
+        (id, event_id, entity_kind, entity_id, field_name, created_at, updated_at, worktree_path, current_branch)
+        VALUES (?, 'event', 'task', 'task', 'title', 1, 1, ?, ?)`);
+      insert.run("local", worktreePath, "main");
+      insert.run("branch", worktreePath, "peer");
+      insert.run("worktree", worktreePath + "-peer", "main");
+    } finally {
+      storage.close();
+    }
+
+    const result = await runSession({ cwd, mode: "json", args: [] });
+    expect(result.data).toMatchObject({ sync: { pendingConflicts: 1 } });
+  });
+
   test("returns ok with diagnostics, sync, next and deps when tasks exist in git repo", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);

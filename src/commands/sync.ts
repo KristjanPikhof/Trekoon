@@ -8,7 +8,7 @@ import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { resolveStorageResolutionDiagnostics } from "../storage/database";
 import { assertValidSourceRef } from "../sync/branch-db";
-import { getSyncConflict, listSyncConflicts, syncPull, syncResolve, syncResolveAll, syncResolveAllPreview, syncResolvePreview, syncStatus } from "../sync/service";
+import { DEFAULT_SOURCE_BRANCH, getSyncConflict, listSyncConflicts, syncPull, syncResolve, syncResolveAll, syncResolveAllPreview, syncResolvePreview, syncStatus } from "../sync/service";
 import { type ResolvePreviewSummary, type SyncResolution } from "../sync/types";
 
 const STATUS_OPTIONS = ["from"] as const;
@@ -157,7 +157,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         return usage("sync status requires --from <branch> when provided.", "sync.status");
       }
 
-      const sourceBranch: string = readOption(parsed.options, "from") ?? "main";
+      const sourceBranch: string = readOption(parsed.options, "from") ?? DEFAULT_SOURCE_BRANCH;
       assertValidSourceRef(context.cwd, sourceBranch);
       const summary = syncStatus(context.cwd, sourceBranch);
 

@@ -1,7 +1,7 @@
 import { parseArgs, readOption } from "./arg-parser";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { unexpectedFailureResult } from "./error-utils";
-import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "./sync-helpers";
+import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "../sync/service";
 import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } from "./task-readiness";
 
 import { formatPilotBrief, formatPilotOverview } from "../pilot/presentation";
@@ -324,7 +324,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     }
 
     database = openTrekoonDatabase(context.cwd);
-    const syncSummary = resolveSyncStatus(database, context.cwd, DEFAULT_SOURCE_BRANCH);
+    const syncSummary = resolveSyncStatus(database.db, context.cwd, DEFAULT_SOURCE_BRANCH);
     const { storageMode, recoveryRequired, recoveryStatus } = database.diagnostics;
     const { ahead, behind, pendingConflicts, git } = syncSummary;
     const sessionInfo = {
