@@ -351,22 +351,23 @@ export function createDelegation(rootElement, actions) {
   // ---------------------------------------------------------------------------
   // Keyboard shortcuts (window-level)
   // ---------------------------------------------------------------------------
-  function handleKeydown(event) {
-    if (event.defaultPrevented || actions.sidebar?.keydown(event)) {
-      return;
-    }
+  function handleIdeaCommentShortcut(event) {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return false;
+    if (event.altKey || event.shiftKey || event.metaKey === event.ctrlKey) return false;
     const field = event.target;
-    if (field?.form?.dataset.ideaForm === "comment" && field.name === "comment"
-        && event.key === "Enter" && !event.isComposing && event.keyCode !== 229
-        && !event.altKey && !event.shiftKey && event.metaKey !== event.ctrlKey) {
-      const send = field.form.querySelector('[type="submit"]');
-      const shortcut = event.metaKey ? "Meta+Enter" : "Control+Enter";
-      if (send.getAttribute("aria-keyshortcuts") === shortcut) {
-        event.preventDefault();
-        if (!event.repeat && !field.readOnly && !send.disabled) field.form.requestSubmit(send);
-        return;
-      }
-    }
+    if (field?.form?.dataset.ideaForm !== "comment" || field.name !== "comment") return false;
+
+    const send = field.form.querySelector('[type="submit"]');
+    const shortcut = event.metaKey ? "Meta+Enter" : "Control+Enter";
+    if (send.getAttribute("aria-keyshortcuts") !== shortcut) return false;
+
+    event.preventDefault();
+    if (!event.repeat && !field.readOnly && !send.disabled) field.form.requestSubmit(send);
+    return true;
+  }
+
+  function handleKeydown(event) {
+    if (event.defaultPrevented || actions.sidebar?.keydown(event) || handleIdeaCommentShortcut(event)) return;
     actions.handleKeydown(event);
   }
 
