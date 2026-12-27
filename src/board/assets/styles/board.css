@@ -937,6 +937,7 @@ textarea,
 #board-shell .frame-copy.is-copied {color: var(--green)}
 @media (max-width: 760px), (pointer: coarse) {
   #epic-sidebar details > summary {min-height: 44px}
+  #epic-sidebar .frame-all {min-height: 44px}
   #board-shell .frame-copy {width: 44px; height: 44px; min-width: 44px; min-height: 44px}
   #board-shell .frame-directory-switch {min-height: 44px; padding-inline: 12px}
   .frame-epic-row [data-archive-epic] {flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: center; min-height: 44px; padding: 6px 10px}

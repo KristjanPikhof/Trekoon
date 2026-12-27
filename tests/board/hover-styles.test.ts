@@ -116,10 +116,11 @@ test("sidebar headers, brand, copy icons, and toolbar controls have clean hover 
 });
 
 test("broad frame hover excludes inline actions, copy, disabled, and current page while preserving accessibility", async () => {
-  const [board, reading, conversation] = await Promise.all([
+  const [board, reading, conversation, taskDetail] = await Promise.all([
     readStyle("board.css"),
     readStyle("reading.css"),
     readStyle("conversation.css"),
+    readStyle("task-detail.css"),
   ]);
 
   expect(board).toContain(
@@ -129,9 +130,12 @@ test("broad frame hover excludes inline actions, copy, disabled, and current pag
     '#board-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button:where(:not(:disabled, .board-inline-action, .frame-copy, [aria-current="page"])):active',
   );
   expect(board).toContain("#board-shell :is(.frame-top, .frame-body, #epic-sidebar) :is(button, summary, h1):focus-visible");
+  const touchBlock = board.slice(board.indexOf("@media (max-width: 760px), (pointer: coarse) {")).split("\n}")[0] ?? "";
+  expect(touchBlock).toContain("#epic-sidebar .frame-all {min-height: 44px}");
   expect(board).toContain("@media (forced-colors: active)");
   expect(reading).toContain(".reader-shell :is(button, a, summary, input, textarea, select, [tabindex]):focus-visible");
   expect(reading).toContain("@media (forced-colors: active)");
   expect(reading).toContain("@media (max-width: 760px), (pointer: coarse)");
   expect(conversation).toContain("@media (forced-colors: active)");
+  expect(taskDetail).toContain(".reader-shell .task-modal-toolbar button:focus-visible {outline-width: 2px; outline-offset: -2px}");
 });

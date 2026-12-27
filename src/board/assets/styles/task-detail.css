@@ -28,6 +28,7 @@
 }
 .reader-shell .task-modal-toolbar button:disabled {background: transparent; opacity: .35}
 .task-modal-toolbar button:hover:enabled {background: var(--hover); color: var(--text)}
+.reader-shell .task-modal-toolbar button:focus-visible {outline-width: 2px; outline-offset: -2px}
 .board-task-modal .frame-icon {width: 16px; height: 16px; flex: none}
 .task-tabs {display: none}
 .task-split {display: grid; grid-template-columns: 54% 46%; flex: 1; min-height: 0}
