@@ -211,8 +211,8 @@ export function createIdeaModal(actions) {
         details.mount(find("[data-idea-details]"));
         form = find('[data-idea-form="edit"]');
         composer = find('[data-idea-form="comment"]');
-        draftSize = watchDraftSize(composer.elements.comment);
         feed = find(".thread-feed");
+        draftSize = watchDraftSize(composer.elements.comment, feed);
         followLatest = true;
         draft = readIdeaDraft(snapshot.repositoryId, next.id, drafts);
       }

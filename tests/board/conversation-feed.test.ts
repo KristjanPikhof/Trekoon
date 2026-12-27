@@ -10,7 +10,7 @@ import { openWorksheetFixture } from "./worksheet-fixture";
 import { renderConversationFeed } from "../../src/board/assets/components/ConversationFeed.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { composerSubmitLabel, restoreEntryFocus, threadKey } from "../../src/board/assets/components/ConversationThread.js";
+import { composerSubmitLabel, restoreEntryFocus, threadKey, watchDraftSize } from "../../src/board/assets/components/ConversationThread.js";
 
 // @ts-expect-error Browser modules are plain JavaScript.
 import { renderTaskReadingSummary } from "../../src/board/assets/components/ReadingWorkspace.js";
@@ -56,6 +56,38 @@ test("idea, task and epic drafts share the same growing field and half-pane limi
   expect(field).toContain("field-sizing: content");
   expect(field).toContain("overflow-y: auto");
   expect(field).toContain("resize: none");
+  expect(css).toMatch(/^\.thread-route \{[^}]*-webkit-line-clamp: 2;/m);
+});
+
+test("a growing draft follows the latest comment only when already reading at the bottom", () => {
+  const original = globalThis.ResizeObserver;
+  let resize: () => void;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    const feed = { clientHeight: 300, scrollHeight: 800, scrollTop: 500 };
+    const editor = { matches: () => true };
+    let task = true;
+    watchDraftSize(editor, feed, () => task);
+    resize!();
+    feed.clientHeight = 280;
+    resize!();
+    expect(feed.scrollTop).toBe(800);
+    feed.scrollTop = 320;
+    feed.clientHeight = 260;
+    resize!();
+    expect(feed.scrollTop).toBe(320);
+    task = false;
+    feed.scrollTop = 540;
+    feed.clientHeight = 240;
+    resize!();
+    expect(feed.scrollTop).toBe(540);
+  } finally {
+    if (original) globalThis.ResizeObserver = original;
+    else Reflect.deleteProperty(globalThis, "ResizeObserver");
+  }
 });
 
 test("the composer names the action and recipient and preserves delivery and retry feedback", () => {
