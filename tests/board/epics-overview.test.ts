@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 
 // @ts-expect-error Browser modules are plain JavaScript.
-import { createEpicSidebar, createEpicsOverview } from "../../src/board/assets/components/EpicsOverview.js";
+import { createStore } from "../../src/board/assets/state/store.js";
+// @ts-expect-error Browser modules are plain JavaScript.
+import { archiveDialog } from "../../src/board/assets/components/EpicArchive.js";
+
+// @ts-expect-error Browser modules are plain JavaScript.
+import { createEpicSidebar, createEpicsOverview, epicStatus } from "../../src/board/assets/components/EpicsOverview.js";
 // @ts-expect-error Browser modules are plain JavaScript.
 import { sidebarSize } from "../../src/board/assets/runtime/sidebar.js";
 
@@ -63,13 +68,12 @@ test("the chooser shows each current and planned epic and the four most recent c
   const html = overview("conversation");
   expect(html).toContain("Active epics");
   expect(html.indexOf("Active epics")).toBeLessThan(html.indexOf("Planned"));
-  expect(html.indexOf("Planned")).toBeLessThan(html.indexOf("Recently completed"));
+  expect(html.indexOf("Planned")).toBeLessThan(html.indexOf("Recently archived"));
   expect(html.match(/data-open-epic=/g)).toHaveLength(6);
   const rows = [...html.matchAll(/<div class="frame-epic-row">([\s\S]*?)<\/div>/g)];
   expect(rows).toHaveLength(6);
   for (const [, row] of rows) {
     const buttons = row?.match(/<button[^>]*>[^]*?<\/button>/g) ?? [];
-    expect(buttons).toHaveLength(2);
     const id = buttons[0]?.match(/data-open-epic="(\d+)"/)?.[1];
     expect(id).toBeDefined();
     expect(buttons[0]).toContain("frame-count");
@@ -78,6 +82,10 @@ test("the chooser shows each current and planned epic and the four most recent c
     expect(buttons[1]).toContain(`data-copy-epic-id="${id}"`);
     expect(buttons[1]).toContain(`aria-label="Copy epic ID for Epic ${id}"`);
     expect(buttons[1]).not.toContain("data-open-epic");
+    if (id === "0" || id === "1") {
+      expect(buttons[2]).toContain(`data-archive-epic="${id}"`);
+      expect(buttons[2]).not.toContain("data-open-epic");
+    } else expect(buttons).toHaveLength(2);
   }
   expect(html).not.toContain("Epic 2");
   expect(html).toContain('data-pane="archive"');
@@ -136,4 +144,47 @@ test("the sidebar and directory compare the same epics and disclose dated closur
   const direct = sidebar("spring");
   expect(direct).toContain('data-pilot-section="archived" open');
   expect(direct).toMatch(/data-open-epic="spring"[^>]+aria-current="page"/);
+});
+
+test("unfinished archived epics stay searchable with real progress and never open by default", () => {
+  const epic = { id: "field", title: "Field work", createdAt: 20, archived: true,
+    progress: { phase: "current", completed: 1, total: 4, unit: "done" } };
+  const legacy = { ...epic, id: "old", title: "Old project", status: "done", archived: false,
+    progress: { ...epic.progress, phase: "completed" } };
+  const active = { ...epic, id: "open", title: "Current", archived: false, createdAt: 10 };
+  const { store } = createStore({ epics: [epic, legacy, active],
+    ideas: [{ id: "i", title: "Old idea", status: "planned", epicId: legacy.id, revision: 1 }] });
+  expect(store.selectedEpicId).toBe("open");
+  const host = { innerHTML: "" };
+  const view = createEpicsOverview().mount(host);
+  view.update({ store: { ...store, pane: "archive" } });
+  expect(host.innerHTML).toContain('aria-label="1/4 done"');
+  expect(host.innerHTML).toContain('data-archive-epic="old"');
+  expect(host.innerHTML).not.toContain('data-open-epic="open"');
+  for (const item of store.snapshot.epics.filter((e: { archived: boolean }) => e.archived)) {
+    expect(epicStatus(item).label).toBe("Archived · Unfinished");
+  }
+  view.update({ store: { ...store, pane: "archive", searchQuery: "field" } });
+  expect(host.innerHTML).toContain("Field work");
+  expect(host.innerHTML).not.toContain("Old project");
+});
+
+test("only unfinished ideas offer release, and stale or unlinked work cannot skip review", () => {
+  const epic = { title: "Paper & Ink" };
+  const task = { id: "t", title: "Print <copies>", status: "todo" };
+  const preview = { tasks: [task], unlinkedTasks: [task], unfinishedIdeas: [], finishedIdeas: [{ title: "Design & layout" }] };
+  const bare = archiveDialog(epic, preview, false);
+  expect(bare).toContain("Print &lt;copies&gt;");
+  expect(bare).not.toContain('type="checkbox"');
+  const finished = { ...preview, tasks: [{ ...task, status: "accepted" }], unlinkedTasks: [] };
+  expect(archiveDialog(epic, finished, false)).toBe("");
+  expect(archiveDialog(epic, finished, true)).toContain("This epic changed");
+  const mixed = archiveDialog(epic, { ...preview, unlinkedTasks: [], unfinishedIdeas: [
+    { id: "a", title: "First", unfinishedTaskIds: ["t"] }, { id: "b", title: "Second", unfinishedTaskIds: ["t"] },
+  ] }, false);
+  expect(mixed).toContain("Design &amp; layout");
+  expect(mixed.match(/data-release-idea=/g)).toHaveLength(2);
+  expect(mixed).toContain("data-release-all");
+  expect(mixed).not.toContain(" checked");
+  expect(mixed.match(/Print &lt;copies&gt;/g)).toHaveLength(2);
 });

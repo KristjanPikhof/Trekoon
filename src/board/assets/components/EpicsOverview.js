@@ -141,9 +141,15 @@ export function createEpicSidebar() {
   };
 }
 
-function renderGroup(title, epics, archive = false) {
-  const row = epic => archive ? epicRow(epic)
-    : `<div class="frame-epic-row">${epicRow(epic)}${epicCopyButton(epic)}</div>`;
+function renderGroup(title, epics, plannedLinks, archive = false) {
+  const row = epic => {
+    const archived = inArchive(epic);
+    const label = archived ? "Review ideas" : "Archive";
+    const action = !archived || plannedLinks.has(epic.id)
+      ? `<button type="button" class="board-inline-action" data-archive-epic="${escapeHtml(epic.id)}"
+          aria-label="${archived ? "Review ideas for" : "Archive"} ${escapeHtml(epic.title)}">${frameIcon("archive")}${label}</button>` : "";
+    return `<div class="frame-epic-row">${epicRow(epic)}${archive ? "" : epicCopyButton(epic)}${action}</div>`;
+  };
   return epics.length
     ? `<section><h2>${title}</h2>${epics.map(row).join("")}</section>`
     : "";
@@ -152,12 +158,14 @@ function renderGroup(title, epics, archive = false) {
 function render({ store }) {
   const archive = store.pane === "archive";
   const { active, planned, archived } = grouped(store.snapshot.epics.filter(epic => !store.searchQuery || epic.searchText.includes(store.searchQuery)));
-  const groups = archive ? renderGroup("Completed", archived, true) : [
-    renderGroup("Active epics", active), renderGroup("Planned", planned), renderGroup("Recently completed", archived.slice(0, 4)),
+  const plannedLinks = new Set(store.snapshot.ideas?.filter(idea => idea.status === "planned").map(idea => idea.epicId));
+  const groups = archive ? renderGroup("Archived", archived, plannedLinks, true) : [
+    renderGroup("Active epics", active, plannedLinks), renderGroup("Planned", planned, plannedLinks),
+    renderGroup("Recently archived", archived.slice(0, 4), plannedLinks),
   ].join("");
   return `<section class="frame-directory">
     <button data-${archive ? 'nav="epics"' : 'pane="archive"'}>${frameIcon(archive ? "grid" : "archive")}${archive ? "All epics" : "Search archive"}</button>
-    ${groups || `<p>${store.searchQuery ? "No matching epics." : archive ? "No completed epics yet." : "No epics yet."}</p>`}
+    ${groups || `<p>${store.searchQuery ? "No matching epics." : archive ? "No archived epics yet." : "No epics yet."}</p>`}
   </section>`;
 }
 

@@ -823,10 +823,12 @@ textarea,
 .frame-directory .frame-epic {border-top: 1px solid var(--line); padding-block: 13px}
 .frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
 .frame-directory .frame-epic .frame-count {font-size: 13px}
-.frame-epic-row {position: relative}
-.frame-epic-row:hover .frame-epic {background: var(--hover)}
+.frame-epic-row {display: flex; align-items: center; gap: 5px; border-top: 1px solid var(--line); border-radius: 6px}
+.frame-epic-row:hover {background: var(--hover)}
+.frame-epic-row .frame-epic {flex: 1; border: 0}
+.frame-epic-row [data-archive-epic] {flex: none; gap: 4px; white-space: nowrap}
+.frame-epic-row [data-archive-epic] svg {height: 14px; width: 14px}
 .frame-epic-row .frame-count {min-width: 36px; text-align: center}
-.frame-epic-row .frame-copy {position: absolute; top: 32px; right: 14px}
 #board-shell .frame-copy {width: var(--inline-action-size); height: var(--inline-action-size); flex: none}
 #board-shell .frame-copy:hover {background: transparent; color: var(--accent)}
 /* Keep the highlight compact even when the touch target grows. */
@@ -835,7 +837,7 @@ textarea,
 @media (max-width: 760px), (pointer: coarse) {
   #board-shell .frame-epic-row .frame-epic {min-height: 80px}
   .frame-epic-row .frame-count {min-width: 44px}
-  .frame-epic-row .frame-copy {right: 8px}
+  .frame-epic-row [data-archive-epic] svg {display: none}
 }
 .frame-directory .frame-epic small {font-size: 13px}
 .frame-directory .frame-meter {max-width: 150px}
@@ -875,6 +877,7 @@ textarea,
 .frame-state::before {content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%}
 .frame-state[data-phase="active"] {color: var(--blue)}
 .frame-state[data-phase="closed"] {color: var(--green)}
+.frame-state[data-phase="archived"] {color: var(--muted)}
 .frame-state[data-phase="pending"] {color: var(--amber)}
 .frame-tabs {padding-inline: 13px; gap: 12px; border-bottom: 1px solid var(--line)}
 #board-shell .frame-tabs button {height: 35px; position: relative; font-size: 12.5px; font-weight: 560; gap: 5px; padding: 0 3px}
