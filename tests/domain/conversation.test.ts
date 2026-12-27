@@ -7,7 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { buildBoardSnapshot } from "../../src/board/snapshot";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
-import { conversationVersions, listConversation, boardInbox, postConversation, replyToConversation } from "../../src/domain/conversation";
+import { conversationActivity, listConversation, boardInbox, postConversation, replyToConversation } from "../../src/domain/conversation";
 import { MutationService } from "../../src/domain/mutation-service";
 import { steerPilot } from "../../src/pilot/messages";
 import { createMigrationBackup } from "../../src/storage/backup";
@@ -61,7 +61,7 @@ test("reopens legacy briefs verbatim; durable posts, retries and answers survive
   try { expect(listConversation(backedUp, epicId)).toEqual([question, reply]); } finally { backedUp.close(); }
   pruneEvents(db, { now: Date.now() + 10 * 86400000, retentionDays: 1, archive: true });
   expect(listConversation(db, epicId)).toEqual([question, reply]);
-  expect(conversationVersions(db).get(epicId)).toBe(2);
+  expect(conversationActivity(db).epics.get(epicId)?.count).toBe(2);
   expect(() => rollbackDatabase(db, 14)).toThrow("irreversible");
 });
 

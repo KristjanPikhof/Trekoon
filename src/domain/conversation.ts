@@ -116,10 +116,6 @@ export function conversationActivity(db: Database) {
   return { epics, tasks };
 }
 
-export function conversationVersions(db: Database): Map<string, number> {
-  return new Map(Array.from(conversationActivity(db).epics, ([id, activity]) => [id, activity.count]));
-}
-
 function deliveryFor(question: ConversationMessage, actor: ConversationActor, taskOwner: string | null, pilot: Pilot | null): "addressed" | "lead_fallback" | null {
   if (actor.taskId && actor.taskId !== question.taskId) return null;
   const currentLead = actor.kind === "lead" && (!pilot || actor.name === pilot.row.lead_name);
