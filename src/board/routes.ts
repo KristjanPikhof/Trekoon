@@ -2,7 +2,7 @@ import { type Database } from "bun:sqlite";
 
 import { redactSensitive, safeErrorMessage } from "../commands/error-utils";
 import { BOARD_USER, listConversation, postConversation } from "../domain/conversation";
-import { archiveIdea, createIdea, getIdea, postIdeaComment, readIdeaThread, updateIdea, type IdeaRecord } from "../domain/ideas";
+import { archiveIdea, createIdea, getIdea, listIdeas, postIdeaComment, readIdeaThread, updateIdea, type IdeaRecord } from "../domain/ideas";
 import { MutationService, PreconditionFailedError } from "../domain/mutation-service";
 import { TrackerDomain } from "../domain/tracker-domain";
 import { DomainError } from "../domain/types";
@@ -864,6 +864,9 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
         return respondWithMutationDelta({}, { epicIds: [epicId], taskIds: [taskId] });
       }
 
+      const archivedIdeaIds = (epicId: string, status?: string) => status === "done"
+        ? listIdeas(context.db, { epicId, status: "archived" }).map(idea => idea.id) : [];
+
         const epicCascadeMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/epics\/([^/]+)\/cascade$/u) : null;
         if (epicCascadeMatch) {
           const epicId = epicCascadeMatch[1] ?? "";
@@ -880,6 +883,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
             plan,
           }, {
             epicIds: [epicId],
+            ideaIds: archivedIdeaIds(epicId, status),
             taskIds: plan.orderedChanges.filter((change) => change.kind === "task").map((change) => change.id),
             subtaskIds: plan.orderedChanges.filter((change) => change.kind === "subtask").map((change) => change.id),
           });
@@ -899,7 +903,7 @@ export function createBoardApiHandler(context: BoardRouteContext): (request: Req
           status: readOptionalString(body, "status"),
         };
         const epic = mutations.updateEpicWithIfMatch(epicId, ifMatch, epicInput);
-          return respondWithMutationDelta({ epic }, { epicIds: [epic.id] });
+          return respondWithMutationDelta({ epic }, { epicIds: [epic.id], ideaIds: archivedIdeaIds(epicId, epicInput.status) });
         }
 
       const taskMatch = request.method === "PATCH" ? url.pathname.match(/^\/api\/tasks\/([^/]+)$/u) : null;
