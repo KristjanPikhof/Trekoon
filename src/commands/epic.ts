@@ -25,7 +25,7 @@ import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
 import { searchScope } from "./search";
 import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
-import { listPage } from "./list";
+import { listPage, parseListOptions } from "./list";
 import { buildTaskReadiness } from "./task-readiness";
 
 import { MutationService } from "../domain/mutation-service";
@@ -75,18 +75,6 @@ const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as c
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
-
-function invalidEpicListInput(human: string, message: string, data: Record<string, unknown>): CliResult {
-  return failResult({
-    command: "epic.list",
-    human,
-    data,
-    error: {
-      code: "invalid_input",
-      message,
-    },
-  });
-}
 
 function formatEpicListTable(epics: readonly EpicRecord[]): string {
   const rows = epics.map((epic) => [epic.id, epic.title, epic.status]);
@@ -541,92 +529,10 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
       case "expand":
         return failBatchSpec("epic.expand", "Use trekoon pilot amend to change a reviewed plan.", {});
       case "list": {
-        const listUnknownOption = findUnknownOption(parsed, LIST_OPTIONS);
-        if (listUnknownOption !== undefined) {
-          return unknownOption("epic.list", listUnknownOption, LIST_OPTIONS);
-        }
-
-        const unexpectedListPositionals = readUnexpectedPositionals(parsed, 1);
-        if (unexpectedListPositionals.length > 0) {
-          return failUnexpectedPositionals("epic.list", unexpectedListPositionals);
-        }
-
-        const missingListOption =
-          readMissingOptionValue(parsed.missingOptionValues, "status", "s") ??
-          readMissingOptionValue(parsed.missingOptionValues, "limit", "l") ??
-          readMissingOptionValue(parsed.missingOptionValues, "cursor") ??
-          readMissingOptionValue(parsed.missingOptionValues, "view");
-        if (missingListOption !== undefined) {
-          return failMissingOptionValue("epic.list", missingListOption);
-        }
-
-        const includeAll: boolean = hasFlag(parsed.flags, "all");
-        const rawStatuses: string | undefined = readOption(parsed.options, "status", "s");
-        const rawLimit: string | undefined = readOption(parsed.options, "limit", "l");
-        const rawCursor: string | undefined = readOption(parsed.options, "cursor");
-        const rawView: string | undefined = readOption(parsed.options, "view");
-        const view = readEnumOption(parsed.options, VIEW_MODES, "view");
-        if (rawView !== undefined && view === undefined) {
-          return invalidEpicListInput("Invalid --view value. Use: table, compact", "Invalid --view value", {
-            view: rawView,
-            allowedViews: LIST_VIEW_MODES,
-          });
-        }
-
-        if (view !== undefined && view !== "table" && view !== "compact") {
-          return invalidEpicListInput("Invalid --view for epic list. Use: table, compact", "Invalid --view for epic list", {
-            view,
-            allowedViews: LIST_VIEW_MODES,
-          });
-        }
-
-        if (includeAll && rawStatuses !== undefined) {
-          return invalidEpicListInput("Use either --all or --status, not both.", "--all and --status are mutually exclusive", {
-            code: "invalid_input",
-            flags: ["all", "status"],
-          });
-        }
-
-        if (includeAll && rawLimit !== undefined) {
-          return invalidEpicListInput("Use either --all or --limit, not both.", "--all and --limit are mutually exclusive", {
-            code: "invalid_input",
-            flags: ["all", "limit"],
-          });
-        }
-
-        const statuses = parseCsvOption(rawStatuses);
-        if (rawStatuses !== undefined && statuses !== undefined && statuses.length === 0) {
-          return invalidEpicListInput("Invalid --status value. Provide at least one status.", "Invalid --status value", {
-            code: "invalid_input",
-            status: rawStatuses,
-          });
-        }
-
-        const limit = parseStrictPositiveInt(rawLimit);
-        if (Number.isNaN(limit)) {
-          return invalidEpicListInput("Invalid --limit value. Use an integer >= 1.", "Invalid --limit value", {
-            code: "invalid_input",
-            limit: rawLimit,
-          });
-        }
-
-        const cursor = parseStrictNonNegativeInt(rawCursor);
-        if (Number.isNaN(cursor)) {
-          return invalidEpicListInput("Invalid --cursor value. Use an integer >= 0.", "Invalid --cursor value", {
-            code: "invalid_input",
-            cursor: rawCursor,
-          });
-        }
-
-        if (includeAll && rawCursor !== undefined) {
-          return invalidEpicListInput("Use either --all or --cursor, not both.", "--all and --cursor are mutually exclusive", {
-            code: "invalid_input",
-            flags: ["all", "cursor"],
-          });
-        }
-
-        const { items: epics, meta } = listPage(domain.listEpics(), { includeAll, statuses, limit, cursor, view });
-        const listView = view ?? "table";
+        const options = parseListOptions("epic", parsed);
+        if ("ok" in options) return options;
+        const { items: epics, meta } = listPage(domain.listEpics(), options);
+        const listView = options.view ?? "table";
         const human = epics.length === 0 ? "No epics found." : listView === "compact" ? epics.map(formatEpic).join("\n") : formatEpicListTable(epics);
 
         return okResult({
