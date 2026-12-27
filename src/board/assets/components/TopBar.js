@@ -40,9 +40,9 @@ function renderTabs(state) {
 }
 
 export function createRail() {
-  return createSimpleComponent(({ screen, pane, selectedEpic }) => `
+  return createSimpleComponent(({ screen, pane, lastOpenedEpicId }) => `
     <button data-nav="epics" aria-label="All epics" title="All epics" ${screen === "epics" && pane !== "archive" ? 'aria-current="page"' : ""}>${frameIcon("house")}</button>
-    <button ${selectedEpic ? `data-open-epic="${escapeHtml(selectedEpic.id)}"` : "disabled"}
+    <button ${lastOpenedEpicId ? `data-open-epic="${escapeHtml(lastOpenedEpicId)}"` : "disabled"}
       aria-label="Last opened epic" title="Last opened epic" ${screen === "tasks" ? 'aria-current="page"' : ""}>${frameIcon("layers")}</button>
     <button data-nav="ideas" aria-label="Ideas" title="Ideas" ${screen === "ideas" ? 'aria-current="page"' : ""}>${frameIcon("idea")}</button>
     <hr><button data-pane="archive" aria-label="Archive" title="Archive" ${screen === "epics" && pane === "archive" ? 'aria-current="page"' : ""}>${frameIcon("archive")}</button>`);

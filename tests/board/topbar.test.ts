@@ -37,12 +37,17 @@ describe("board navigation and scoped search", () => {
     checkRail("All epics", null);
     actions.openEpic("a");
     checkRail("Last opened epic", "a");
+    // Back restores the directory's original URL, which may have no epic or an older one.
+    model.syncState({ screen: "epics", selectedEpicId: null });
+    checkRail("All epics", "a");
     actions.openEpic("b");
     for (const change of [() => actions.setPane("plan"), () => actions.setView("list"),
       () => actions.setView("kanban"), () => actions.setPane("conversation")]) {
       change();
       checkRail("Last opened epic", "b");
     }
+    model.syncState({ screen: "epics", selectedEpicId: "a" });
+    checkRail("All epics", "b");
     actions.showIdeas();
     checkRail("Ideas", "b");
     actions.setPane("archive");
