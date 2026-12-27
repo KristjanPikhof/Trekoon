@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
 
+// @ts-expect-error Board components are plain JavaScript.
+import { renderOverview } from "../../src/board/assets/components/Overview.js";
+// @ts-expect-error Board components are plain JavaScript.
+import { renderPilotTask } from "../../src/board/assets/components/PilotReview.js";
 // @ts-expect-error Browser snapshot handling is a plain JavaScript module.
 import { applySnapshotDelta, normalizeSnapshot } from "../../src/board/assets/state/utils.js";
 import { readConversationActivity } from "../../src/board/conversation-activity";
@@ -99,6 +103,15 @@ test("S18 goes from 18 to 19 accepted and back without scoring six answers or by
       expect(epic.progress).toMatchObject({ completed, total: 19 });
       expect(epic.counts.done).toBe(completed);
       expect(snapshot.counts.tasks.done).toBe(completed);
+      if (completed === 19) {
+        const view = renderOverview(epic, snapshot, { messages: [] });
+        expect(view).toContain("Checks pending");
+        expect(view).not.toContain("Awaiting lead closure");
+        expect(view).toContain("Sheet 18");
+        expect(view).toContain("Accepted on board · Returned in workflow");
+        const task = epic.pilot!.tasks.find(t => t.id === id)!;
+        expect(renderPilotTask(task, f.id, null, original.revision)).toContain("data-pilot-revision-alert");
+      }
       expect(work()).toMatchObject({ state: "returned", submissions: original.submissions, verdicts: original.verdicts,
         review: null, availableAt: null });
       expect(work().delivery).toBeUndefined();
@@ -201,6 +214,9 @@ test("archive previews assess shared tasks independently as manual acceptance ch
     expect(preview()).toMatchObject(partial);
     await set(ui!.id, "accepted");
     expect(preview()).toMatchObject({ finishedIdeas: [{ id: b.id }, { id: a.id }], unfinishedIdeas: [], unlinkedTasks: [{ id: docs!.id }] });
+    await set(ui!.id, "ready");
+    const snapshot = buildBoardSnapshot(new TrackerDomain(f.db));
+    expect(snapshot.epics[0]!.progress.tasks[ui!.id]?.isReady).toBe(false);
     await set(ui!.id, "reopened");
     expect(preview()).toMatchObject(partial);
   } finally { f.close(); }

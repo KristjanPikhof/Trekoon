@@ -93,10 +93,17 @@ function pendingQuestions(epic, tasks, messages) {
 function remaining(epic, tasks, nodes, messages) {
   const pilot = new Map(epic.pilot?.tasks.map(task => [task.id, task]));
   const pending = pendingQuestions(epic, tasks, messages);
-  const ready = [], active = [], attention = [], waiting = [];
+  const ready = [], active = [], attention = [], waiting = [], manual = [];
   for (const task of tasks.values()) {
     const p = epic.progress.tasks[task.id];
-    if (!p || ["done", "accepted"].includes(p.state)) continue;
+    if (!p) continue;
+    const workflow = pilot.get(task.id)?.workflowState;
+    if (workflow) {
+      const actual = workflow === "active" ? STATUS.in_progress : STATUS[workflow];
+      manual.push(`${link(task)}<div>${STATUS[p.state]} on board · ${actual} in workflow</div>`);
+      continue;
+    }
+    if (["done", "accepted"].includes(p.state)) continue;
     const review = pilot.get(task.id)?.review;
     const owner = esc(p.owner || "Unassigned");
     const reviewer = review?.reviewer;
@@ -122,7 +129,7 @@ function remaining(epic, tasks, nodes, messages) {
     } else if (p.state === "ready") ready.push(row);
     else active.push(`${row}<div>${{ assigned: "Assigned", draft: "Draft" }[p.state] || "In progress"}</div>`);
   }
-  return section("Needs a decision", pending) + section(epic.pilot ? "Ready to assign" : STATUS.todo, ready) +
+  return section("Manual status changes", manual) + section("Needs a decision", pending) + section(epic.pilot ? "Ready to assign" : STATUS.todo, ready) +
     section("Needs attention", attention) + section("Current work", active) + section("Waiting", waiting);
 }
 

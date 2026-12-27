@@ -15,6 +15,9 @@ export function epicStatus({ progress, status, pilot, archived }) {
   if (archived && progress?.phase !== "completed") return { phase: "archived", label: "Archived" };
   if (pilot?.closure || progress?.phase === "completed") return { phase: "closed", label: "Closed" };
   if (progress?.unit === "accepted" && progress.total && progress.completed === progress.total) {
+    if (pilot?.tasks?.some(task => task.manualStatus === "accepted")) {
+      return { phase: "pending", label: "Checks pending" };
+    }
     return { phase: "pending", label: "Awaiting lead closure" };
   }
   if (progress?.phase === "planned") return { phase: "planned", label: "Planned" };

@@ -49,7 +49,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
   const completed = pilot
     ? pilot.dependencies.filter(edge => !edge.held && edge.accepted).map(edge => edge.id)
     : resolved?.completedIds ?? [];
-  const isReady = isTaskReady(task.status, pilot?.state, unfinished.length);
+  const isReady = isTaskReady(task.status, pilot?.workflowState ?? pilot?.state, unfinished.length);
   const owner = pilot ? pilot.worker : task.owner;
   let state = pilot ? boardPilotState(pilot) : task.status;
   if (!pilot && task.status === "todo") state = isReady ? "ready" : "blocked";

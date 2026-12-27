@@ -156,6 +156,7 @@ export interface PilotOverview {
     outcome: string;
     state: string;
     manualStatus?: string;
+    workflowState?: string;
     revision: number;
     updatedAt?: number;
     publicReplyCount?: number;
@@ -237,6 +238,7 @@ function addPublicHistory(overview: PilotOverview, { plan, state }: Pilot): void
       task.holds.push(...overview.readiness.holds, ...overview.readiness.tasks[key] ?? []);
     }
     if (manual) {
+      task.workflowState = task.state;
       task.manualStatus = manual;
       task.state = manual;
     }
