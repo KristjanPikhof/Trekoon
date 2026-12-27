@@ -7,7 +7,7 @@ import type { CliContext, CliResult } from "../runtime/command-types";
 import { resolveStoragePaths } from "../storage/path";
 import { findUnknownOption, parseArgs, readMissingOptionValue, type ParsedArgs } from "./arg-parser";
 import { applyPlan, planScope, SkillError, type InstallOptions, type SkillEntry } from "./skill-install";
-import { detectAgents, EDITOR_NAMES, resolveBundledSkillDirPath, skillDigest, type EditorName } from "./skill-inventory";
+import { detectAgents, EDITOR_NAMES, resolveBundledSkillDirPath, skillDigest, usingProjectCli, type EditorName } from "./skill-inventory";
 import { runSkillsStatus } from "./skill-status";
 
 export const SKILLS_USAGE = [
@@ -89,11 +89,13 @@ function runChanges(cwd: string, install: InstallOptions | null, localOnly: bool
   }
   const digest = skillDigest(sourceDir);
   const plans = [];
-  if (!localOnly && (!install || install.global)) {
+  const root = resolveStoragePaths(cwd).worktreeRoot;
+  // A project dependency can disappear with node_modules. Never redirect a global link to it on update.
+  const updateGlobal = !install && !localOnly && !usingProjectCli(root);
+  if (install?.global || updateGlobal) {
     plans.push(planScope(homedir(), "global", digest, install, cwd));
   }
   if (!install?.global) {
-    const root = resolveStoragePaths(cwd).worktreeRoot;
     const sameHome = resolve(root) === resolve(homedir())
       || (lstatSync(homedir(), { throwIfNoEntry: false }) && realpathSync(root) === realpathSync(homedir()));
     if (!sameHome) plans.push(planScope(root, "local", digest, install, cwd));

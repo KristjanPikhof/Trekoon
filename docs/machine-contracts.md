@@ -58,7 +58,7 @@ Omit `--verbose` for the default envelope. The CLI rejects the retired global `-
 
 `skills.install` returns `sourcePath`, `selectedAgents[]` and `editorLinks[]`. Each link reports `editor`, `linkPath`, `linkTarget` and `action` (`created`, `refreshed` or `already_ok`). Agents that read the shared directory directly may have no link. Global installs include `global: true`, `sourceDir`, `globalAnchorPath` and `globalAnchorAction`. Project installs include `installedDir`, `installedPath`, `linked`, the first `linkPath` and `linkTarget` (or `null`), `outsideRepoLink`, `outsideRepoOverrideUsed` and `outsideRepoOverrideFlag`.
 
-`skills.update` (also `trekoon update`) returns `sourceDir` and `entries[]`. Each entry includes `scope`, `label`, `path`, `manager`, `currentTarget`, `expectedTarget`, the pre-update `status` (including `not_installed` or `legacy`) and `action` (`ok`, `created`, `repointed`, `migrated` or `skipped`). With `--local`, entries cover the project only.
+`skills.update` (also `trekoon update`) returns `sourceDir` and `entries[]`. Each entry includes `scope`, `label`, `path`, `manager`, `currentTarget`, `expectedTarget`, the pre-update `status` (including `not_installed` or `legacy`) and `action` (`ok`, `created`, `repointed`, `migrated` or `skipped`). With `--local` or a project CLI, entries cover the project only.
 
 On `skill_conflict`, check `error.message` and any `data.path`, `kind`, `manager`, `modified` and `currentTarget` before retrying. For `outside_home_target` or `outside_repo_target`, inspect `linkRoot`, `effectiveTargetRoot`, `repoRoot` and `overrideFlag`. Only a project editor link can have a non-null override.
 

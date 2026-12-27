@@ -12,7 +12,7 @@ All notable changes to Trekoon are documented in this file.
 ### Changed
 
 - `trekoon skills install -g` detects Claude Code, Antigravity, Codex, OpenCode, Pi and Cursor. Repeat `--editor` to choose agents or use `--all` for all six.
-- Use `trekoon skills update --local` to refresh only the repository copy and its links.
+- Use `trekoon skills update --local` to refresh only the repository copy and its links. The project CLI does this by default.
 
 ### Fixed
 

@@ -468,8 +468,8 @@ const SESSION_HELP = [
 ].join("\n");
 
 const SKILLS_UPDATE_HELP = [
-  "  Update global and project installs and repair links managed by Trekoon.",
-  "  Use --local for this project only. Trekoon preserves local edits and other",
+  "  The global CLI checks both installs. Use --local or the project's CLI",
+  "  to update only this project. Trekoon preserves local edits and other",
   "  installers' files. Check conflicts with trekoon skills status.",
 ].join("\n");
 

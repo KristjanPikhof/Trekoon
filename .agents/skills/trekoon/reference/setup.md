@@ -24,6 +24,6 @@ With matching CLI majors, different versions are compatible. A major mismatch is
 | Trekoon-managed skill | `trekoon --toon skills update` | `./node_modules/.bin/trekoon --toon skills update --local` |
 | skills.sh skill | `npx skills update -g trekoon` | `npx skills update -p trekoon` |
 
-If only a global CLI is available, refresh a Trekoon-managed project copy with `trekoon --toon skills update --local`. Unscoped `skills update` checks both installed scopes. Use it only when both are in scope. To repair just the global Trekoon install, rerun `trekoon --toon skills install -g` with the approved agents.
+The project CLI updates only this repository. The global CLI checks both installed scopes by default. With the global CLI, use `trekoon --toon skills update --local` for just this project. To repair just the global Trekoon install, rerun `trekoon --toon skills install -g` with the approved agents.
 
 Recheck `skills status` with the same executable and verify link health separately from version compatibility.

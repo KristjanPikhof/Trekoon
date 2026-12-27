@@ -45,6 +45,10 @@ export function resolveBundledSkillDirPath(): string {
   return resolve(import.meta.dir, basename(import.meta.dir) === "dist" ? ".." : "../..", SHARED);
 }
 
+export function usingProjectCli(root: string): boolean {
+  return resolveLink(join(root, "node_modules/trekoon", SHARED)) === resolveBundledSkillDirPath();
+}
+
 /** Include names, types and empty directories. Never descend into links or read devices. */
 export function skillDigest(dir: string): string {
   if (!lstatSync(dir).isDirectory()) throw new Error(`Expected a skill directory at ${dir}`);

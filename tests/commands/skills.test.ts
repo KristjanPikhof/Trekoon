@@ -982,6 +982,36 @@ describe("skills status", () => {
     }
   });
 
+  test("a global CLI can repair project links without a local executable", () => {
+    const { cwd, run, status } = workspace();
+    run([source, "--json", "skills", "install", "--link", "--editor", "claude"]);
+    rmSync(join(cwd, ".claude/skills/trekoon"));
+    expect(status().entries).toContainEqual(expect.objectContaining({
+      scope: "local", status: "missing", fixes: ["trekoon skills update --local", "trekoon skills status"],
+    }));
+  });
+
+  test("a project CLI recognizes a matching global package and never redirects its links", async () => {
+    const { home, cwd, run, global } = workspace();
+    const pkg = join(cwd, "node_modules/trekoon");
+    const outdir = join(pkg, "dist");
+    expect((await Bun.build({ entrypoints: [source], outdir, target: "bun" })).success).toBeTrue();
+    cpSync(resolve(import.meta.dir, "../../package.json"), join(outdir, "package.json"));
+    cpSync(bundledSkillDir(), join(pkg, shared), { recursive: true });
+    const target = join(home, "node_modules/trekoon", shared);
+    cpSync(bundledSkillDir(), target, { recursive: true });
+    link(global, target);
+    receipt(home, null, [global]);
+    const project = [join(outdir, "index.js"), "--json", "skills"];
+    run([...project, "install"]);
+    const before = skillDigest(home);
+    expect(JSON.parse(run([...project, "status"])).data.entries[0]).toMatchObject({
+      scope: "global", status: "ok", inSync: true, fixes: [],
+    });
+    run([...project, "update"]);
+    expect(skillDigest(home)).toBe(before);
+  });
+
   test("freshly built dist and src load the same bundled skill and package version", async () => {
     const { home, global, run } = workspace();
     const outdir = join(home, "package/dist");
@@ -1136,6 +1166,7 @@ describe("skills status", () => {
   ] as const) {
     test(`${compatibility} older ${older} (${version}) uses owner- and scope-specific fixes`, () => {
       const { home, cwd, global, local, status } = workspace();
+      link(join(cwd, cli), process.execPath);
       const target = join(home, "older-bundle");
       skill(target, version);
       link(global, target);

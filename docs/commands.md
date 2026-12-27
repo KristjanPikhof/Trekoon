@@ -70,8 +70,8 @@ trekoon skills install --link --editor claude --to .claude/skills
 
 Run `trekoon skills status` first. If the CLI is older, upgrade it and check again. For an older skill, use its installer.
 
-- `trekoon skills update` refreshes existing global and project installs and repairs links managed by Trekoon. A global install alone leaves the project untouched.
-- Use `trekoon skills update --local` for just the project. With a [project CLI](ai-agents.md#install-the-skill), run `./node_modules/.bin/trekoon skills update --local`.
+- With the global CLI, `trekoon skills update` refreshes existing installs and repairs links managed by Trekoon. A global install alone leaves the project untouched.
+- Use `trekoon skills update --local` for just the project. The [project CLI](ai-agents.md#install-the-skill) already limits updates to this repository.
 - For skills.sh, run `npx skills update -g trekoon` globally or `npx skills update -p trekoon` in the project.
 
 Trekoon checks the full directory, including `reference/`. If it reports a conflict, review the named path and keep any edits before retrying. It won't overwrite a user-managed copy, local edits or another installer's files.

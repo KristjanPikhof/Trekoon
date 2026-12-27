@@ -8,7 +8,7 @@ import { CLI_VERSION } from "../runtime/version";
 import { resolveStoragePaths } from "../storage/path";
 import {
   detectAgents, EDITOR_NAMES, editorSkillPath, inspectScope, inspectSkill, needsLink, resolveBundledSkillDirPath,
-  skillDigest, type EditorName, type Scope, type SkillInspection, type SkillScope,
+  skillDigest, usingProjectCli, type EditorName, type Scope, type SkillInspection, type SkillScope,
 } from "./skill-inventory";
 
 interface Versions {
@@ -48,7 +48,8 @@ type Entry = Omit<SkillInspection, "skillFile"> & Versions & {
 
 function suggest(scope: SkillScope, entry: Entry, anchor: Entry | undefined): string[] {
   const local = scope.scope === "local";
-  const cli = local ? "./node_modules/.bin/trekoon" : "trekoon";
+  const projectCli = "./node_modules/.bin/trekoon";
+  const cli = local && (entry.older === "cli" || existsSync(join(scope.root, projectCli))) ? projectCli : "trekoon";
   const recheck = `${cli} skills status`;
   if (entry.older === "cli") return [local ? "bun add -d trekoon" : "bun add -g trekoon", recheck];
   if (entry.modified || anchor?.modified || (entry.status === "ok" && entry.older !== "skill")) return [];
@@ -103,6 +104,12 @@ export function runSkillsStatus(cwd: string): CliResult {
     const detectedAgents = detectAgents();
     const root = resolveStoragePaths(cwd).worktreeRoot;
     const entries = scopeEntries(inspectScope(homedir(), "global"), detectedAgents, digest);
+    // The global package has its own path even when both CLIs ship the same skill.
+    const global = entries[0]!;
+    if (global.status === "stale" && global.inSync && usingProjectCli(root)) {
+      global.status = "ok";
+      global.fixes = [];
+    }
     if (!existsSync(homedir()) || realpathSync(root) !== realpathSync(homedir())) {
       entries.push(...scopeEntries(inspectScope(root, "local"), detectedAgents, digest));
     }
