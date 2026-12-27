@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { publicPilotData } from "../io/public-text";
-import { STATUS_TRANSITIONS } from "../pilot/record";
-import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS } from "../pilot/workflow";
+import { loadPilot, type Pilot, PUBLIC_TASK_ACTIONS, STATUS_TRANSITIONS } from "../pilot/workflow";
 import { publicCheckReason } from "./public-text";
 
 const SUBMISSION_ACTIONS = new Set(["submit", "review", "accept", "return"]);

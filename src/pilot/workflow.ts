@@ -203,9 +203,14 @@ export function boardPilotState(task: PilotOverview["tasks"][number]): string {
   return task.state;
 }
 
+// The same workflow transitions supersede manual decisions in current state and in history.
+export const STATUS_TRANSITIONS = new Set([
+  "assign", "self", "claim", "submit", "accept", "return", "reopen", "criteria", "plan changed", "removed",
+  "paused", "prerequisite reopened", "continue", "inherited assignment",
+]);
+
 export const PUBLIC_TASK_ACTIONS = new Set([
-  "assign", "self", "claim", "reviewer", "submit", "review", "accept", "return", "reopen", "criteria", "plan changed",
-  "manual status", "paused", "prerequisite reopened", "continue", "verified subtask", "delivered", "removed", "inherited assignment",
+  ...STATUS_TRANSITIONS, "manual status", "reviewer", "review", "verified subtask", "delivered",
 ]);
 
 // Keep role messages and access receipts out of the board, including its change timestamps.

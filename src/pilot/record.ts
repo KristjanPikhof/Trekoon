@@ -4,12 +4,7 @@ import { withPilotWrite } from "../storage/pilot-guards";
 import { withTransactionEventContext } from "../sync/event-writes";
 import { resolveGitContext } from "../sync/git-context";
 import { assign, type Work } from "./state";
-import { loadPilot, type Pilot } from "./workflow";
-
-export const STATUS_TRANSITIONS = new Set([
-  "assign", "self", "claim", "submit", "accept", "return", "reopen", "criteria", "plan changed", "removed",
-  "paused", "prerequisite reopened", "continue", "inherited assignment",
-]);
+import { loadPilot, type Pilot, STATUS_TRANSITIONS } from "./workflow";
 
 export function note(p: Pilot, actor: string, action: string, task: string | null, detail: string,
   link?: { relatedTaskId: string } | { messageId: string } | { previousStatus: string }): void {
