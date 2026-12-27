@@ -102,6 +102,8 @@ test("directory header and rows preserve summary text, sibling actions, and empt
   const activeHtml = overview("conversation", "epic 1");
   expect(activeHtml).toContain("1 matching epic");
   expect(activeHtml).toContain('class="frame-directory-switch" data-pane="archive"');
+  const cappedHtml = overview("conversation", "epic");
+  expect(cappedHtml).toContain("6 of 8 matching epics");
   const archiveHtml = overview("archive");
   expect(archiveHtml).toContain("6 archived epics");
   expect(archiveHtml).toContain('class="frame-directory-switch" data-nav="epics"');
@@ -121,6 +123,7 @@ test("directory styles use full width, clean dividers, unified row hover, and 44
   const directoryRule = css.match(/\.frame-directory \{([^}]+)\}/)?.[1] ?? "";
   expect(directoryRule).not.toContain("max-width: 860px");
   expect(directoryRule).not.toContain("margin-inline: auto");
+  expect(css).toContain('.frame-main > [data-slot="epics-overview"] {container-type: inline-size}');
   expect(css).toContain(".frame-directory-panel {");
   expect(css).toContain(".frame-directory-head {");
   expect(css).toMatch(/\.frame-epic-row \{[^}]*padding-inline: 0 12px;[^}]*border-bottom: 1px solid var\(--line\);[^}]*border-radius: 0;/s);
@@ -129,12 +132,14 @@ test("directory styles use full width, clean dividers, unified row hover, and 44
   expect(css).toContain(".frame-epic-row:hover {background: var(--panel)}");
   expect(css).toContain(".frame-epic-row:has(> .frame-epic:active) {background: var(--board-pressed)}");
   expect(css).toContain("#board-shell .frame-epic-row .frame-epic:is(:hover, :active) {background: transparent}");
-  expect(css).toContain(".frame-copy:hover .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}");
+  expect(css).toContain(".frame-copy:is(:hover, :active) .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}");
+  expect(css).toContain(".frame-copy:active .board-inline-icon {background: var(--board-pressed)}");
   const touchBlock = css.slice(css.indexOf("@media (max-width: 760px), (pointer: coarse) {")).split("\n}")[0] ?? "";
   expect(touchBlock).toContain("#board-shell .frame-copy {width: 44px; height: 44px; min-width: 44px; min-height: 44px}");
   expect(touchBlock).toContain("#board-shell .frame-directory-switch {min-height: 44px; padding-inline: 12px}");
-  expect(touchBlock).toMatch(/\.frame-epic-row \[data-archive-epic\] \{[^}]*min-height: 44px;/);
-  const narrowBlock = css.slice(css.indexOf("@media (max-width: 640px) {\n  .frame-directory")).split("\n}")[0] ?? "";
+  expect(touchBlock).toMatch(/\.frame-epic-row \[data-archive-epic\] \{[^}]*flex: 0 1 auto;[^}]*max-width: 100%;[^}]*min-height: 44px;/);
+  const narrowBlock = css.slice(css.indexOf("@container (max-width: 640px) {")).split("\n}")[0] ?? "";
+  expect(narrowBlock).toContain(".frame-directory {");
   expect(narrowBlock).toContain(".frame-epic-row {flex-wrap: wrap;");
   expect(narrowBlock).toMatch(/#board-shell \.frame-epic-row \.frame-epic \{[^}]*flex: 1 0 100%;[^}]*min-height: 44px;/s);
 });

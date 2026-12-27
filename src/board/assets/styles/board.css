@@ -599,6 +599,7 @@ textarea,
   overflow: auto;
   overscroll-behavior: contain;
 }
+.frame-main > [data-slot="epics-overview"] {container-type: inline-size}
 .frame-main :is([data-slot="reader"], [data-slot="tools"], [data-slot="workspace"]) {height: 100%; overflow: auto}
 .frame-main [data-slot="workspace"] {min-width: 0; min-height: 0}
 .frame-icon {
@@ -629,6 +630,10 @@ textarea,
 }
 #board-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button:where(:not(:disabled, .board-inline-action, .frame-copy, [aria-current="page"])):hover {
   background: var(--hover);
+  color: var(--text);
+}
+#board-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button:where(:not(:disabled, .board-inline-action, .frame-copy, [aria-current="page"])):active {
+  background: var(--board-pressed);
   color: var(--text);
 }
 #board-shell :is(.frame-top, .frame-body, #epic-sidebar) :is(button, summary, h1):focus-visible {
@@ -809,7 +814,7 @@ textarea,
 }
 #epic-sidebar details > summary:hover {color: var(--text)}
 #epic-sidebar button[aria-current] {background: var(--hover); color: var(--text)}
-#epic-sidebar .frame-epic, .frame-directory .frame-epic {
+#epic-sidebar .frame-epic {
   width: 100%;
   padding: 8px 8px 8px 9px;
   align-items: start;
@@ -899,6 +904,8 @@ textarea,
   padding: 12px 8px 12px 10px;
   border: 0;
   border-radius: 0;
+  font-size: 13px;
+  line-height: 18px;
 }
 .frame-directory .frame-epic .frame-symbol {align-self: start; margin-top: 3px}
 .frame-directory .frame-epic strong {font-size: 14px; color: var(--text)}
@@ -925,23 +932,17 @@ textarea,
 #board-shell .frame-copy {width: var(--inline-action-size); height: var(--inline-action-size); flex: none}
 #board-shell .frame-copy:is(:hover, :active) {background: transparent; color: var(--accent)}
 /* Keep the highlight compact even when the touch target grows. */
-.frame-copy:hover .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}
-.frame-copy:active .board-inline-icon {
-  box-sizing: content-box;
-  padding: 3px;
-  background: var(--board-pressed);
-  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  border-radius: 6px;
-}
+.frame-copy:is(:hover, :active) .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}
+.frame-copy:active .board-inline-icon {background: var(--board-pressed)}
 #board-shell .frame-copy.is-copied {color: var(--green)}
 @media (max-width: 760px), (pointer: coarse) {
   #epic-sidebar details > summary {min-height: 44px}
   #board-shell .frame-copy {width: 44px; height: 44px; min-width: 44px; min-height: 44px}
   #board-shell .frame-directory-switch {min-height: 44px; padding-inline: 12px}
-  .frame-epic-row [data-archive-epic] {white-space: normal; text-align: center; min-height: 44px; padding: 6px 10px}
+  .frame-epic-row [data-archive-epic] {flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: center; min-height: 44px; padding: 6px 10px}
   .frame-epic-row [data-archive-epic] svg {display: none}
 }
-@media (max-width: 640px) {
+@container (max-width: 640px) {
   .frame-directory {padding: 8px 8px 20px}
   .frame-directory-panel {padding: 12px 10px 16px}
   .frame-directory-head {gap: 8px; padding-bottom: 10px}
@@ -1018,9 +1019,8 @@ textarea,
   z-index: -1;
   background: transparent;
 }
-#board-shell .frame-tabs button:hover {background: transparent; color: var(--text)}
+#board-shell .frame-tabs button:is(:hover, :active) {background: transparent; color: var(--text)}
 #board-shell .frame-tabs button:hover::before {background: var(--hover)}
-#board-shell .frame-tabs button:active {background: transparent; color: var(--text)}
 #board-shell .frame-tabs button:active::before {background: var(--board-pressed)}
 #board-shell .frame-tabs button[aria-current] {color: var(--text)}
 .frame-tabs [aria-current]::after {content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: currentColor}

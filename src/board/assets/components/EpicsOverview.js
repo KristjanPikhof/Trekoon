@@ -147,15 +147,20 @@ export function createEpicSidebar() {
   };
 }
 
+function plural(count, singular) {
+  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+}
+
 function directorySummary({ archive, active, planned, archived, searchQuery }) {
   if (archive) {
-    return searchQuery
-      ? `${archived.length} matching archived epic${archived.length === 1 ? "" : "s"}`
-      : `${archived.length} archived epic${archived.length === 1 ? "" : "s"}`;
+    return plural(archived.length, searchQuery ? "matching archived epic" : "archived epic");
   }
   if (searchQuery) {
+    const total = active.length + planned.length + archived.length;
     const shown = active.length + planned.length + Math.min(archived.length, 4);
-    return `${shown} matching epic${shown === 1 ? "" : "s"}`;
+    return shown < total
+      ? `${shown} of ${total} matching epics`
+      : plural(shown, "matching epic");
   }
   return [
     active.length && `${active.length} active`,

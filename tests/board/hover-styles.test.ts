@@ -20,9 +20,8 @@ test("primary, composer, and modal tab bars use inset ::before hover highlights"
   expect(board).toMatch(/\.frame-tabs \{[^}]*gap: 4px;/);
   expect(board).toMatch(/#board-shell \.frame-tabs button \{[^}]*min-height: 35px;[^}]*position: relative;[^}]*isolation: isolate;/s);
   expect(board).toMatch(/#board-shell \.frame-tabs button::before \{[^}]*inset: 4px 0 6px;[^}]*z-index: -1;/s);
-  expect(board).toContain("#board-shell .frame-tabs button:hover {background: transparent; color: var(--text)}");
+  expect(board).toContain("#board-shell .frame-tabs button:is(:hover, :active) {background: transparent; color: var(--text)}");
   expect(board).toContain("#board-shell .frame-tabs button:hover::before {background: var(--hover)}");
-  expect(board).toContain("#board-shell .frame-tabs button:active {background: transparent; color: var(--text)}");
   expect(board).toContain("#board-shell .frame-tabs button:active::before {background: var(--board-pressed)}");
 
   // Ensure the 44px touch target rule appears after the 875px min-height: 40px override.
@@ -34,9 +33,8 @@ test("primary, composer, and modal tab bars use inset ::before hover highlights"
   expect(conversation).toMatch(/\.thread-mode \{[^}]*gap: 4px;/);
   expect(conversation).toMatch(/\.reader-shell :is\(\.thread-mode, \.task-tabs\) button \{[^}]*position: relative; isolation: isolate;/s);
   expect(conversation).toMatch(/\.reader-shell :is\(\.thread-mode, \.task-tabs\) button::before \{[^}]*inset: 4px 0;[^}]*z-index: -1;/s);
-  expect(conversation).toContain(".reader-shell :is(.thread-mode, .task-tabs) button:not(:disabled):hover {background: transparent; color: var(--text)}");
+  expect(conversation).toContain(".reader-shell :is(.thread-mode, .task-tabs) button:not(:disabled):is(:hover, :active) {background: transparent; color: var(--text)}");
   expect(conversation).toContain(".reader-shell :is(.thread-mode, .task-tabs) button:not(:disabled):hover::before {background: var(--hover)}");
-  expect(conversation).toContain(".reader-shell :is(.thread-mode, .task-tabs) button:not(:disabled):active {background: transparent; color: var(--text)}");
   expect(conversation).toContain(".reader-shell :is(.thread-mode, .task-tabs) button:not(:disabled):active::before {background: var(--board-pressed)}");
 
   expect(taskDetail).toContain(".task-tabs {display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-inline: 12px}");
@@ -63,15 +61,19 @@ test("inline text-link buttons stay text-only on hover and inline actions keep a
   expect(reading).toContain(
     '.reader-shell :is(button, summary, [role="button"]):where(:not(:disabled, .reader-link, .overview-link, .thread-link)):active',
   );
-  expect(reading).toMatch(/\.reader-shell :is\(\.reader-link, \.overview-link\):not\(:disabled\):hover \{[^}]*background-color: transparent;[^}]*color: var\(--board-accent-strong\);[^}]*text-decoration: underline;/s);
-  expect(reading).toMatch(/\.reader-shell :is\(\.reader-link, \.overview-link\):not\(:disabled\):active \{[^}]*background-color: transparent;/s);
+  expect(reading).toMatch(/\.reader-shell \.board-inline-action, \.frame-copy:is\(:hover, :active\) \.board-inline-icon \{[^}]*border: 1px solid color-mix\(in srgb, var\(--accent\) 32%, transparent\);[^}]*border-radius: 6px;/s);
+  expect(reading).toMatch(/\.frame-copy:active \.board-inline-icon \{[^}]*border-color: color-mix\(in srgb, var\(--accent\) 55%, transparent\);/s);
+  expect(reading).toMatch(/\.reader-shell :is\(\.reader-link, \.overview-link, \.thread-link\):not\(:disabled\):is\(:hover, :active\) \{[^}]*background-color: transparent;[^}]*text-decoration: underline;/s);
+  expect(reading).toMatch(/\.reader-shell :is\(\.reader-link, \.overview-link, \.thread-link\):not\(:disabled\):hover \{[^}]*color: var\(--board-accent-strong\);/s);
+  expect(reading).toMatch(/\.reader-shell :is\(\.reader-link, \.overview-link, \.thread-link\):not\(:disabled\):active \{[^}]*color: color-mix\(in srgb, var\(--accent\), var\(--ink\) 24%\);/s);
   expect(reading).toMatch(/\.reader-shell \.board-inline-action:not\(\.board-detail-action--danger\):not\(:disabled\):hover \{[^}]*background-color: var\(--picked\);[^}]*color: var\(--accent\);/s);
   expect(reading).toMatch(/\.reader-shell \.board-detail-action--danger:not\(:disabled\):hover \{[^}]*color: var\(--board-danger\);/s);
+  expect(reading).toMatch(/\.reader-shell \.board-detail-action--danger:not\(:disabled\):active \{[^}]*background-color: color-mix\(in srgb, var\(--board-danger\) 24%, transparent\);[^}]*color: var\(--board-danger\);/s);
 
   expect(conversation).toContain(".board-inline-action[data-revision]:hover {text-decoration: underline}");
-  expect(conversation).toMatch(/\.reader-shell \.thread-link:not\(:disabled\):hover \{[^}]*background-color: transparent;[^}]*text-decoration: underline;/s);
-  expect(conversation).toMatch(/\.reader-shell \.thread-link:not\(:disabled\):active \{[^}]*background-color: transparent;/s);
-  expect(conversation).toContain(".reader-shell .thread-change .thread-link:not(:disabled):hover {\n  color: var(--accent);\n}");
+  expect(conversation).not.toContain(".reader-shell .thread-link:not(:disabled):hover");
+  expect(conversation).not.toContain(".reader-shell .thread-link:not(:disabled):active");
+  expect(conversation).toMatch(/\.reader-shell \.thread-change \.thread-link:not\(:disabled\):hover\s*\{\s*color: var\(--accent\);?\s*\}/);
 });
 
 test("sidebar headers, brand, copy icons, and toolbar controls have clean hover and active rules", async () => {
@@ -84,8 +86,10 @@ test("sidebar headers, brand, copy icons, and toolbar controls have clean hover 
 
   expect(board).toContain("#board-shell .frame-epic-row .frame-epic:is(:hover, :active) {background: transparent}");
   expect(board).toContain("#board-shell .frame-copy:is(:hover, :active) {background: transparent; color: var(--accent)}");
-  expect(board).toContain(".frame-copy:hover .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}");
-  expect(board).toMatch(/\.frame-copy:active \.board-inline-icon \{[^}]*box-sizing: content-box;[^}]*padding: 3px;[^}]*background: var\(--board-pressed\);/s);
+  expect(board).toContain(".frame-copy:is(:hover, :active) .board-inline-icon {box-sizing: content-box; padding: 3px; background: var(--hover)}");
+  expect(board).toContain(".frame-copy:active .board-inline-icon {background: var(--board-pressed)}");
+  expect(board).not.toMatch(/#epic-sidebar \.frame-epic,\s*\.frame-directory \.frame-epic/);
+  expect(board).toMatch(/\.frame-directory \.frame-epic \{[^}]*font-size: 13px;[^}]*line-height: 18px;/s);
 
   const brandBase = board.indexOf("#board-shell .frame-top .frame-brand {");
   const brandHover = board.indexOf("#board-shell .frame-top .frame-brand:hover {");
@@ -120,6 +124,9 @@ test("broad frame hover excludes inline actions, copy, disabled, and current pag
 
   expect(board).toContain(
     '#board-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button:where(:not(:disabled, .board-inline-action, .frame-copy, [aria-current="page"])):hover',
+  );
+  expect(board).toContain(
+    '#board-shell :where(.frame-top, .frame-rail, #epic-sidebar, .frame-directory, [data-slot="heading"]) button:where(:not(:disabled, .board-inline-action, .frame-copy, [aria-current="page"])):active',
   );
   expect(board).toContain("#board-shell :is(.frame-top, .frame-body, #epic-sidebar) :is(button, summary, h1):focus-visible");
   expect(board).toContain("@media (forced-colors: active)");
