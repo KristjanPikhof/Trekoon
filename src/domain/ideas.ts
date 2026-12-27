@@ -111,7 +111,8 @@ function openIdea(db: Database, ideaId: string, expectedRevision?: number): Idea
   }
   if (expectedRevision !== undefined && expectedRevision !== idea.revision) {
     throw new DomainError({
-      code: "precondition_failed", message: "The idea changed. Read the latest discussion with idea show <idea-id> and confirm the revised change with the user before retrying.",
+      code: "precondition_failed",
+      message: `The idea changed (now revision ${idea.revision}). Read the latest discussion with idea show ${ideaId} and confirm the revised change before retrying.`,
       details: { ideaId, currentVersion: idea.revision, providedVersion: expectedRevision },
     });
   }
