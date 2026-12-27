@@ -76,7 +76,7 @@ export function parseInvocation(argv: readonly string[], options: ParseInvocatio
 
   for (let index = 0; index < argv.length; index += 1) {
     const token: string | undefined = argv[index];
-    if (!token) {
+    if (token === undefined) {
       continue;
     }
 

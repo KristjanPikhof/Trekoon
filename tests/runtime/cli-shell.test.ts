@@ -320,6 +320,23 @@ describe("cli shell dispatch", (): void => {
     expect(typeof data.latestVersion).toBe("number");
   });
 
+  test("an empty shell argument cannot turn into a destructive command", async () => {
+    const cwd = createWorkspace();
+    const database = resolveStoragePaths(cwd).databaseFile;
+    expect((await executeShell(parseInvocation(["init"]), cwd)).ok).toBeTrue();
+    for (const args of [
+      ["events", "prune", ""],
+      ["migrate", "rollback", ""],
+      ["sync", "resolve", "--all", "", "--use", "ours"],
+      ["wipe", "--yes", ""],
+    ]) {
+      const result = await executeShell(parseInvocation(args), cwd);
+      expect(result.ok).toBeFalse();
+      expect(result.error?.code).toBe(args[0] === "wipe" ? "invalid_input" : "invalid_args");
+      expect(existsSync(database)).toBeTrue();
+    }
+  });
+
   test("dispatches events prune command", async (): Promise<void> => {
     const workspace = createWorkspace();
     const parsed = parseInvocation(["events", "prune", "--dry-run"], { stdoutIsTTY: false });

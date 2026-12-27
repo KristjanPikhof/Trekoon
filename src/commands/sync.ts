@@ -248,7 +248,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
 
       const rawResolution: string | undefined = readOption(parsed.options, "use");
 
-      if (batchAll && conflictId) {
+      if (batchAll && conflictId !== undefined) {
         return usage("sync resolve --all cannot be combined with a positional conflict ID.", "sync.resolve");
       }
 
