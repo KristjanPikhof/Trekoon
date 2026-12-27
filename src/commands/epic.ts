@@ -19,7 +19,7 @@ import {
 import { matchesIdeaSelection, pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
 import { formatPilotOverview } from "../pilot/presentation";
-import type { PilotOverview } from "../pilot/workflow";
+import { currentPlan, type PilotOverview } from "../pilot/workflow";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
 import { parseEpicFilePlan } from "./epic-from-file";
@@ -51,15 +51,11 @@ function formatEpic(epic: EpicRecord): string {
   return `${epic.id} | ${epic.title} | ${epic.status}`;
 }
 
-function planOutput({ ideas, ...pilot }: PilotPlan, overview?: PilotOverview) {
-  // pilot criteria can revise a task between amendments. Show the version a lead should retain.
-  if (overview) {
-    const current = new Map(overview.tasks.map(task => [task.id, task]));
-    pilot.tasks = Object.fromEntries(Object.entries(pilot.tasks).map(([key, spec]) => {
-      const task = current.get(spec.id)!;
-      return [key, { ...spec, criteria: task.criteria, revision: task.criteriaRevision }];
-    }));
-  }
+function planOutput(plan: PilotPlan, overview?: PilotOverview) {
+  // Use the public overview so revised criteria keep their redactions.
+  const { ideas, ...pilot } = overview
+    ? currentPlan(plan, Object.fromEntries(overview.tasks.map(task => [task.id, task])))
+    : plan;
   if (!ideas) return { pilot };
   if (!overview) return { pilot, ideas };
   // Stored plans contain only the original discussion revisions and task keys.

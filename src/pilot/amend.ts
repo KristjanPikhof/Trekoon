@@ -59,7 +59,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   if (file.subtaskSpecs.length) {
     throw Error("Omit subtasks from the amendment. Plan subtasks at epic creation or add a task with verification criteria in this amendment. Existing subtasks on retained tasks keep their IDs and verification.");
   }
-  const old = currentPlan(p);
+  const old = currentPlan(p.plan, p.state.tasks);
   const answers = p.state.answers;
   function checkPreserved(key: string) {
     if (args.preserveTasks && Object.hasOwn(old.tasks, key)) {
