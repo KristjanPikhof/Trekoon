@@ -98,17 +98,35 @@ test("reopening keeps closure proof in lead history, clears an explicit archive 
     const before = readPilotOverview(f.db, f.id)!;
     expect((await show()).data).toMatchObject({ archived: true, epic: { status: "done" } });
     const args = { input: fixture, ref: String(before.version), text: "User requested reopening for the client and API.", unarchive: true };
+    const { unarchive: _, ...withoutUnarchive } = args;
     expect(() => f.call(null, "amend", args)).toThrow();
     expect(() => f.call(worker, "amend", args)).toThrow("lead");
     expect(() => f.call(f.lead, "amend", { ...args, ref: "0" })).toThrow("plan changed");
+    expect(() => f.call(f.lead, "amend", withoutUnarchive)).toThrow("--unarchive");
     expect(readPilotOverview(f.db, f.id)).toEqual(before);
-    expect((await show()).data).toMatchObject({ archived: true });
+    expect((await show()).data).toMatchObject({ archived: true, epic: { status: "done" } });
     f.call(f.lead, "amend", args);
     expect((await show()).data).toMatchObject({ archived: false, epic: { status: "in_progress" } });
     const after = readPilotOverview(f.db, f.id)!;
     expect(after.closure).toBeUndefined();
     expect(after.tasks[2]).toEqual(before.tasks[0]);
     expect(f.call(f.lead, "history").planHistory).toMatchObject([{ featureProof: proof, closure: done.closure }]);
+  } finally { f.close(); }
+});
+
+test("amending an archived open epic also requires --unarchive", async () => {
+  const f = openFixture();
+  try {
+    const writer = new MutationService(f.db, f.cwd);
+    const preview = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, preview.version, preview.fingerprint, [], "archive-open");
+    const before = readPilotOverview(f.db, f.id)!;
+    const base = { input: { ...fixture, title: "Restored open epic" }, ref: String(before.version), text: "Restore archived work." };
+    expect(() => f.call(f.lead, "amend", base)).toThrow("--unarchive");
+    expect(readPilotOverview(f.db, f.id)).toEqual(before);
+    f.call(f.lead, "amend", { ...base, unarchive: true });
+    const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id, "--view", "compact"] });
+    expect(show.data).toMatchObject({ archived: false, epic: { title: "Restored open epic", status: "todo" } });
   } finally { f.close(); }
 });
 

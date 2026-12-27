@@ -170,7 +170,7 @@ const PILOT_HELP = [
   "                             Keep all source tasks. Omit subtasks. To add open ideas, supply only",
   "                             new sources and --expect-ideas <id,id>. See epic --help.",
   "                             Use --preserve-tasks to reject edits or removals of existing tasks.",
-  "                             A done epic reopens. Add --unarchive for an explicit board archive.",
+  "                             A done epic reopens. An archived epic requires --unarchive.",
   "                             Lead history without --task keeps prior plans, answers and proof.",
   "criteria | resolve           Revise task criteria or answer a plan question.",
   "reopen | continue | subtask  Update work within an assigned scope.",

@@ -48,6 +48,10 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     throw Error("The plan changed. Read epic show and pass its version with --ref.");
   }
   if (!meaningful(args.text)) throw Error("Record why the plan changed and who approved any change to scope.");
+  const archived = !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(p.row.epic_id);
+  if (archived && !args.unarchive) {
+    throw Error("This epic is archived on the board. Confirm restoring it and pass --unarchive.");
+  }
   const parsed = parseEpicFilePlan(JSON.stringify(args.input) ?? "null");
   if (!parsed.ok) throw Error(parsed.issues.map((i) => i.path + " " + i.message).join("\n"));
   const file = parsed.plan;
@@ -166,7 +170,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
   delete p.state.closure;
   p.plan = revised;
   if (additions) mutations.linkPlanIdeas(p.row.epic_id, effectivePlan(p), additions);
-  if (args.unarchive) db.query("DELETE FROM epic_archives WHERE epic_id=?").run(p.row.epic_id);
+  if (archived) db.query("DELETE FROM epic_archives WHERE epic_id=?").run(p.row.epic_id);
   db.query("UPDATE pilot_epics SET plan=? WHERE epic_id=?").run(JSON.stringify(revised), p.row.epic_id);
   mutations.updateEpic(p.row.epic_id, {
     title: file.title,

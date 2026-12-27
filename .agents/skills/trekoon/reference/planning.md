@@ -63,7 +63,7 @@ Compare fingerprints. If they differ, inspect the saved epic with `trekoon --too
 
 ## Extend an epic
 
-Use the named or clearly identified epic. For a preview, read the plan, show the proposed changes and stop before role setup. Check `epic show <id> --view compact` for `data.epic.status` and `data.archived`. If done or archived, explain the effect and ask before reopening unless already requested. Amending a done epic reopens it and moves the previous proof to lead history. For a board archive, add `--unarchive` to restore it to the active list.
+Use the named or clearly identified epic. For a preview, read the plan, show the proposed changes and stop before role setup. Check `epic show <id> --view compact` for `data.epic.status` and `data.archived`. If done or archived, explain the effect and ask before reopening unless already requested. Amending a done epic reopens it and moves the previous proof to lead history. Amending an archived epic requires `--unarchive` to restore it to the active list.
 
 Before saving, run `pilot resume <id> --summary`. An epic summary with `data.lead` and `data.tasks` confirms lead access even with a launcher-supplied role. A task brief grants no amendment access. Never issue another role from a scoped session. Only an unscoped operator without an existing lead should use [lead setup](execution.md). If blocked, report missing access and keep the target.
 

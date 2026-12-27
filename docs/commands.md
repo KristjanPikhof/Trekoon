@@ -194,7 +194,7 @@ Operators can set `TREKOON_PILOT_ENROLL=off` to disable new lead-reviewed import
 
 ### Amend a saved pilot
 
-Only the lead can amend a reviewed epic. Use `epic show <epic-id> --view compact` to check `data.epic.status` and `data.archived`. Amending a done epic reopens it. An explicit board archive stays in place unless you add `--unarchive`. Get approval before reopening or restoring an epic.
+Only the lead can amend a reviewed epic. Use `epic show <epic-id> --view compact` to check `data.epic.status` and `data.archived`. Amending a done epic reopens it. Amending an archived epic requires `--unarchive` to restore it to the active list. Get approval before reopening or restoring an epic.
 
 Read `epic show <epic-id>` for the current version and criteria, including changes made with `pilot criteria`. Use `--all` for descriptions. Prepare a **full replacement** in the [creation format](#epic-create). Keep task keys, including every key in earlier idea sources. Omit generated IDs, task revisions and subtasks. Retained tasks keep their subtasks and verification. Omitting a task deletes it. Changed requirements and dependent work need fresh review.
 
