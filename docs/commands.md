@@ -228,7 +228,8 @@ width applies again when the window is wide enough.
 
 - Every `board open` session gets a unique token
 - On launch, the server exchanges `?token={token}` for an HttpOnly
-  `trekoon_board_session` cookie and redirects to the URL without the token
+  `trekoon_board_session_<port>` cookie and redirects to the URL without the token.
+  Each board uses its own port so you can reload several projects in one browser.
 - Board API requests must authenticate with the session cookie,
   `Authorization: Bearer {token}`, or `x-trekoon-token` header
 - API routes reject token query parameters

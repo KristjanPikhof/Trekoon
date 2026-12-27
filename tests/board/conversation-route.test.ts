@@ -68,6 +68,7 @@ test("response redaction keeps ordinary prose and safe links while hiding creden
       "Authorization: Basic PRIVATE-MARKER",
       "Authorization: Bearer PRIVATE-MARKER",
       "trekoon_board_session=SYNTHETIC-CREDENTIAL",
+      "trekoon_board_session_31415=SYNTHETIC-CREDENTIAL",
       'Proof at "/Users/fake/Paper Studio/PRIVATE-MARKER/test.txt" is local.',
       'Read "/Users/fake/Paper Studio/PRIVATE-MARKER.txt". Then continue.',
       "See `/home/example/Paper Studio/PRIVATE-MARKER.txt` or '/tmp/Paper Studio/PRIVATE-MARKER.txt'!",
