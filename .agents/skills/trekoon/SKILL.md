@@ -9,6 +9,8 @@ Before requesting access, taking a role or writing, identify what the user wants
 
 If a task has no clear destination or the targets conflict, ask once and wait. “Should I save an idea for later, create a new epic or add this to an existing epic?” Name the candidates if known. Keep the original request when applying the answer.
 
+When planning or refining, check the request, corrections, discussion and project facts. Apply settled decisions. If an open choice changes what happens, who it affects or what can be undone, explain the tradeoff, recommend an option and ask one question. Continue independent work but hold the entire joint plan until the user answers. Resume only the requested step with the full selection and earlier constraints intact.
+
 | Request | What to do |
 | --- | --- |
 | `trekoon create idea <title>`, "save what we discussed as an idea" or a backlog item or task for later | [Save an open idea](reference/ideas.md) unless the user chose another destination. Return its ID and stop. A title is enough. |

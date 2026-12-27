@@ -24,9 +24,9 @@ trekoon --toon idea comment <idea-id> --text "Save filters per repository."
 
 A comment returns `data.comment.id`. Read `idea show` again for the updated revision.
 
-## Brainstorm only when asked
+## Explore an idea
 
-For "brainstorm a new idea" or `brainstorm idea <idea-id>`, read the existing thread first if there is one. Use [brainstorming](brainstorming.md) steps 1 through 5. Show the proposed note or change and ask whether to save it. If declined, write nothing. On approval, create the new idea, append a comment, or edit the existing note as agreed:
+For "brainstorm a new idea" or `brainstorm idea <idea-id>`, read any existing thread and [explore the options](brainstorming.md). Show the proposed note or change and ask whether to save it. If declined, write nothing. On approval, create the new idea, append a comment, or edit the existing note as agreed:
 
 ```sh
 trekoon --toon idea edit <idea-id> --description "Keep filters per repository." --revision <n>
