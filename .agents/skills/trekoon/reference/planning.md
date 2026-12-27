@@ -52,7 +52,9 @@ Save the JSON in `.trekoon/plans/plan.json`. The input file stays in JSON whethe
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
 ```
 
-Check the outcome, task instructions, proof and holds against the request. Keep the preview's `data.fingerprint`. Once the plan matches, import the unchanged file.
+Strict validation checks structure. Compare the preview against the original request and discussions, independently of your JSON. Match each requirement, exclusion and correction to a task and a concrete check. Verify the current behavior is factual. For example, a Reset task can link the right idea yet omit keeping sort order. Fix gaps and preview again. Never drop a held item or weaken validation.
+
+For selected ideas, pass `--expect-ideas <id,id>` from the original selection on both commands. Check revisions, mappings and ready status. Keep `data.fingerprint`. Stop here for preview requests. To save, import the unchanged file.
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --summary

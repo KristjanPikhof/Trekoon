@@ -65,7 +65,7 @@ function ideaLines(ideas?: IdeaSelection): string[] {
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
 const LIST_VIEW_MODES = ["table", "compact"] as const;
 export const EPIC_PLAN_MAX_BYTES = 1024 * 1024;
-const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary"] as const;
+const CREATE_OPTIONS = ["from-file", "dry-run", "quality", "summary", "expect-ideas"] as const;
 const LIST_OPTIONS = ["status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
@@ -316,7 +316,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
       }
       case "create": {
         const fromFile = readOption(parsed.options, "from-file");
-        const missingCreateOption = readMissingOptionValue(parsed.missingOptionValues, "from-file", "quality");
+        const missingCreateOption = readMissingOptionValue(parsed.missingOptionValues, "from-file", "quality", "expect-ideas");
         if (missingCreateOption !== undefined) {
           return failMissingOptionValue("epic.create", missingCreateOption);
         }
@@ -385,6 +385,16 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
               message: "Invalid --from-file plan",
             },
           });
+        }
+
+        const expected = readOption(parsed.options, "expect-ideas")?.split(",").map(id => id.trim());
+        if (expected) {
+          const selected = new Set(planResult.plan.pilot.ideas?.selectedIds);
+          if (parsed.providedOptions.filter(key => key === "expect-ideas").length !== 1 ||
+            selected.size !== expected.length || !expected.every(id => selected.delete(id))) {
+            return failBatchSpec("epic.create",
+              "The plan must include exactly the requested ideas. Compare ideas.selectedIds and sources with --expect-ideas <id,id>. No changes written.", {});
+          }
         }
 
         // The parsed input contains stable task keys and no generated row IDs or timestamps.

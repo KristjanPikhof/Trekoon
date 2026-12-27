@@ -57,6 +57,30 @@ function plan(...sources: IdeaSource[]) {
   };
 }
 
+test("an independent selection catches missing, extra and substituted ideas before preview or import", async () => {
+  const { first, second, other, snapshot, strict } = fixture();
+  const both = plan(source(first, "api"), source(second, "ui"));
+  const { ideas, ...standalone } = both;
+  const expected = ["--expect-ideas", [second.id, first.id].join(",")];
+  const before = snapshot();
+  for (const flags of [["--dry-run"], []]) {
+    for (const input of [standalone, plan(source(first, "api")), plan(...ideas.sources, source(other, "ui")),
+      plan(source(other, "ui"), source(first, "api"))]) {
+      expect((await strict(input, ...expected, ...flags)).error?.message).toContain("--expect-ideas");
+    }
+    for (const args of [["--expect-ideas"], ["--expect-ideas", first.id + "," + first.id], [...expected, ...expected]]) {
+      expect((await strict(both, ...args, ...flags)).ok).toBeFalse();
+    }
+  }
+  expect((await strict(standalone, "--dry-run")).ok).toBeTrue();
+  const preview = await strict(both, ...expected, "--dry-run");
+  expect(preview.data).toMatchObject({ ideas });
+  expect(snapshot()).toEqual(before);
+  const saved = await strict(both, ...expected, "--summary");
+  expect(saved.data).toMatchObject({ ideas, fingerprint: (preview.data as { fingerprint: string }).fingerprint });
+  expect(snapshot().counts).toMatchObject({ epics: 1, idea_tasks: 2 });
+});
+
 test("strict previews fingerprint the exact discussion revision and task coverage; a single-source summary keeps the real links", async () => {
   const { cwd, db, first, second, snapshot, strict, show } = fixture();
   const single = plan(source(first, "api"));

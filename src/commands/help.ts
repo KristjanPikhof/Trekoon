@@ -197,6 +197,7 @@ const EPIC_HELP = [
   "",
   "From selected ideas (ready plans only):",
   "  Read each open discussion with trekoon --toon idea show <idea-id>.",
+  "  On preview and import pass --expect-ideas <id,id> from the request to catch missing or extra ideas.",
   "  Add ideas beside pilot with selectedIds and one source per ID in sources:",
   '  {"ideas":{"selectedIds":["A"],"sources":[{"ideaId":"A","revision":1,"taskKeys":["ui"]}]}}',
   "  Substitute the actual ID, revision and bare task keys. On a stale revision,",
