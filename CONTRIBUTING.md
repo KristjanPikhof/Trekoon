@@ -105,8 +105,8 @@ pass before a PR can land.
   handling.
 
 Use the [board design guide](docs/design.md) to choose a button style and check
-the result. See [AGENTS.md](AGENTS.md) for component lifecycle, delegated
-events, overlay accessibility and the client mutation queue.
+the result. See [src/board/AGENTS.md](src/board/AGENTS.md) for component lifecycle, delegated
+events, overlay accessibility, and the client mutation queue.
 
 ## Working on storage or sync code
 
