@@ -7,13 +7,13 @@ All notable changes to Trekoon are documented in this file.
 ### Added
 
 - Check the exact idea selection on preview and save with `epic create --expect-ideas A,B`. Use the IDs from the request.
-- Leads can [add open ideas to a reviewed epic](docs/commands.md#amend-a-saved-pilot) with `pilot amend --expect-ideas`. Use `--preserve-tasks` to protect existing work and `--unarchive` to restore an explicitly archived epic.
+- Leads can [add open ideas to a reviewed epic](docs/commands.md#amend-a-saved-pilot) with `pilot amend --expect-ideas`. Use `--preserve-tasks` to block edits or removals on existing tasks and `--unarchive` to restore an archived epic.
 
 ### Changed
 
-- The bundled skill saves backlog tasks as open ideas and asks when the destination is unclear. It checks unresolved decisions during planning and refinement. Approving a design leaves the tracker unchanged.
-- Amending a done epic reopens it. Lead history keeps the previous plan, answers and closure proof. `epic show` reports explicit board archives and the latest task criteria.
-- [Back up the tracker and update every writer](docs/commands.md#upgrading-from-910). Migration 21 allows new idea links while preserving each earlier source and its discussion revision.
+- The bundled skill routes lookups, code reviews, brainstorming, idea edits, planning, and execution from a compact routing table and splits selected-idea planning into its own reference guide. Backlog tasks save as open ideas by default, unclear destinations prompt before taking a role or writing, and design approval alone leaves the tracker unchanged.
+- Amending a done epic reopens it, and amending an explicitly archived epic requires `--unarchive` so active work stays visible on the board. Lead history keeps the previous plan, answers, and closure proof. `epic show` reads from one snapshot and reports board archive state alongside the latest task criteria.
+- [Back up the tracker and update every writer](docs/commands.md#upgrading-from-910). Migration 21 allows appending new idea links while preserving each earlier source, order, and discussion revision.
 
 ## 10.5.0
 
