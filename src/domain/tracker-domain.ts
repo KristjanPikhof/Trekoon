@@ -35,7 +35,7 @@ import { conversationActivity } from "./conversation";
 import { listIdeas, type IdeaRecord } from "./ideas";
 import { assertNonEmpty, normalizeOwner } from "./validation";
 import { searchNodes, type SearchResult } from "./search";
-import { loadCascadeDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
+import { loadDependencyTargetStatuses, planStatusCascade as planStatusCascadeImpl } from "./cascade-planner";
 import { DEPENDENCY_GATED_STATUSES } from "./dependency-rules";
 import {
   type BatchValidationReader,
@@ -951,7 +951,7 @@ export class TrackerDomain {
         buildEpicTreeDetailed: (id) => this.buildEpicTreeDetailed(id),
         buildTaskTreeDetailed: (id) => this.buildTaskTreeDetailed(id),
         listDependenciesBySourceIds: (ids) => this.listDependenciesBySourceIds(ids),
-        loadDependencyTargetStatuses: (ids) => loadCascadeDependencyTargetStatuses(this.#db, ids),
+        loadDependencyTargetStatuses: (ids) => loadDependencyTargetStatuses(this.#db, ids),
       },
       rootKind,
       rootId,
@@ -1253,64 +1253,26 @@ export class TrackerDomain {
   batchResolveDependencyStatuses(
     taskIds: readonly string[],
   ): Map<string, ResolvedPrerequisites> {
-    type DepStatusRow = {
-      source_id: string;
-      depends_on_id: string;
-      depends_on_kind: "task" | "subtask";
-      dep_status: string | null;
-    };
-
     const result = new Map<string, ResolvedPrerequisites>();
-
-    if (taskIds.length === 0) {
-      return result;
-    }
-
-    // Pre-populate so every requested ID has an entry, even with no deps.
     for (const taskId of taskIds) {
       result.set(taskId, { totalDependencies: 0, completedIds: [], blockers: [] });
     }
 
-    // Batch-fetch all dependency rows with their target statuses using chunked
-    // IN queries with JOINs.  ceil(N/999) queries instead of N.
-    for (let offset = 0; offset < taskIds.length; offset += SQLITE_MAX_VARIABLES) {
-      const chunkIds = taskIds.slice(offset, offset + SQLITE_MAX_VARIABLES);
-      const inPlaceholders: string = chunkIds.map(() => "?").join(", ");
+    for (const row of loadDependencyTargetStatuses(this.#db, taskIds)) {
+      const entry = result.get(row.sourceId);
+      if (!entry) continue;
 
-      const rows = this.#db
-        .query(
-          `SELECT d.source_id, d.depends_on_id, d.depends_on_kind,
-                  COALESCE(t.status, s.status) AS dep_status
-           FROM dependencies d
-           LEFT JOIN tasks t ON d.depends_on_kind = 'task' AND d.depends_on_id = t.id
-           LEFT JOIN subtasks s ON d.depends_on_kind = 'subtask' AND d.depends_on_id = s.id
-           WHERE d.source_id IN (${inPlaceholders})
-           ORDER BY d.created_at ASC, d.id ASC;`,
-        )
-        .all(...chunkIds) as DepStatusRow[];
-
-      for (const row of rows) {
-        const entry = result.get(row.source_id);
-        if (entry === undefined) {
-          continue;
-        }
-
-        entry.totalDependencies += 1;
-
-        // Skip orphaned dependency rows (target deleted).
-        if (row.dep_status === null) {
-          continue;
-        }
-
-        if (row.dep_status === "done") {
-          entry.completedIds.push(row.depends_on_id);
-        } else {
-          entry.blockers.push({
-            id: row.depends_on_id,
-            kind: row.depends_on_kind,
-            status: row.dep_status,
-          });
-        }
+      // Count orphaned dependencies without treating them as blockers.
+      entry.totalDependencies += 1;
+      if (row.dependsOnStatus === null) continue;
+      if (row.dependsOnStatus === "done") {
+        entry.completedIds.push(row.dependsOnId);
+      } else {
+        entry.blockers.push({
+          id: row.dependsOnId,
+          kind: row.dependsOnKind,
+          status: row.dependsOnStatus,
+        });
       }
     }
 
