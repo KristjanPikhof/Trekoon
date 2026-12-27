@@ -226,7 +226,7 @@ describe("mutation queue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  test("retries createSubtask with a stable client request id", async () => {
+  test("sends the subtask request ID as the idempotency key and clears retry on success", async () => {
     const fetchMock = mock(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       data: {
@@ -259,7 +259,7 @@ describe("mutation queue", () => {
     expect(headers.get("x-trekoon-idempotency-key")).toBe(firstBody.clientRequestId);
   });
 
-  test("uses stable idempotency keys for delete retries", async () => {
+  test("uses distinct idempotency keys for subtask and dependency deletion", async () => {
     const fetchMock = mock(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       data: {
