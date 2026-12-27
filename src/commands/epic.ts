@@ -675,54 +675,53 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
 
         // Keep the plan and the version a lead will pass to amend on the same snapshot.
         const { db } = database;
-        const { pilot, overview, archived } = db.transaction(() => {
+        return domain.readTransaction(() => {
           const pilot = readPilotPlan(db, epicId);
           const overview = pilot ? domain.readPilotOverview(epicId) : null;
           const archived = !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(epicId);
-          return { pilot, overview, archived };
-        })();
-        const pilotData = { archived, ...(pilot && overview ? { ...planOutput(pilot, overview), readiness: overview.readiness } : {}) };
-        const coverage = (archived ? "\nArchived on the board." : "") + (pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "");
-        if (overview && view === undefined && !includeAll) {
-          const next = reviewedNextCommand(readOrientationRole(database.db, context.cwd), epicId);
+          const pilotData = { archived, ...(pilot && overview ? { ...planOutput(pilot, overview), readiness: overview.readiness } : {}) };
+          const coverage = (archived ? "\nArchived on the board." : "") + (pilot?.ideas ? "\n" + ideaLines(pilot.ideas).join("\n") : "");
+          if (overview && view === undefined && !includeAll) {
+            const next = reviewedNextCommand(readOrientationRole(db, context.cwd), epicId);
+            return okResult({
+              command: "epic.show",
+              human: formatPilotOverview(overview) + coverage + "\n" + next,
+              data: {
+                ...pilotData, epicId, version: overview.version,
+                tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
+                next,
+              },
+            });
+          }
+          const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
+
+          if (effectiveView === "compact") {
+            const epic = domain.getEpicOrThrow(epicId);
+
+            return okResult({
+              command: "epic.show",
+              human: formatEpic(epic) + coverage,
+              data: { epic, ...pilotData },
+            });
+          }
+
+          if (effectiveView === "tree") {
+            const tree = domain.buildEpicTree(epicId);
+
+            return okResult({
+              command: "epic.show",
+              human: formatEpicShowCompact(tree) + coverage,
+              data: { tree, ...pilotData },
+            });
+          }
+
+          const tree = domain.buildEpicTreeDetailed(epicId);
+
           return okResult({
             command: "epic.show",
-            human: formatPilotOverview(overview) + coverage + "\n" + next,
-            data: {
-              ...pilotData,epicId,version:overview.version,
-              tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
-              next,
-            },
-          });
-        }
-        const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
-
-        if (effectiveView === "compact") {
-          const epic = domain.getEpicOrThrow(epicId);
-
-          return okResult({
-            command: "epic.show",
-            human: formatEpic(epic) + coverage,
-            data: { epic, ...pilotData },
-          });
-        }
-
-        if (effectiveView === "tree") {
-          const tree = domain.buildEpicTree(epicId);
-
-          return okResult({
-            command: "epic.show",
-            human: formatEpicShowCompact(tree) + coverage,
+            human: (effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree)) + coverage,
             data: { tree, ...pilotData },
           });
-        }
-
-        const tree = domain.buildEpicTreeDetailed(epicId);
-
-        return okResult({
-          command: "epic.show",
-          human: (effectiveView === "table" ? formatEpicShowTable(tree) : formatEpicShowDetailed(tree)) + coverage,
-          data: { tree, ...pilotData },
         });
       }
       case "search":

@@ -1,10 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 import { runEpic } from "../../src/commands/epic";
 import { MutationService } from "../../src/domain/mutation-service";
+import { TrackerDomain } from "../../src/domain/tracker-domain";
 import fixture from "../fixtures/pilot/session-renewal.json";
 import { readPilotOverview } from "../../src/pilot/workflow";
 import { approval, openFixture } from "./fixture";
@@ -25,6 +26,29 @@ test("add-only amendments cannot silently release an unanswered task or epic hol
       expect(f.call(f.lead, "amend", args).changedTasks).toEqual([]);
       expect(readPilotOverview(f.db, f.id)!.readiness.status).toBe("ready");
     } finally { f.close(); }
+  }
+});
+
+test("epic show keeps the plan and epic on one snapshot during a concurrent amendment", async () => {
+  for (const view of ["compact", "tree", "detail"]) {
+    const f = openFixture();
+    const before = readPilotOverview(f.db, f.id)!;
+    const read = spyOn(TrackerDomain.prototype, "getEpicOrThrow");
+    try {
+      // Commit on the fixture connection after the CLI reads the plan, before it reads the epic row.
+      read.mockImplementationOnce(function (this: TrackerDomain, id: string) {
+        read.mockRestore();
+        f.call(f.lead, "amend", {
+          ref: String(before.version), text: "Rename the feature.", input: { ...fixture, title: "Revised" },
+        });
+        return this.getEpicOrThrow(id);
+      });
+      const show = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id, "--view", view] });
+      expect(readPilotOverview(f.db, f.id)!.title).toBe("Revised");
+      expect(show.data).toMatchObject(view === "compact"
+        ? { epic: { title: before.title, version: before.version } }
+        : { tree: { title: before.title } });
+    } finally { read.mockRestore(); f.close(); }
   }
 });
 
