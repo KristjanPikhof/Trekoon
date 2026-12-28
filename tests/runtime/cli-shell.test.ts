@@ -214,6 +214,9 @@ describe("cli shell dispatch", (): void => {
     expect(syncData.topic).toBe("sync");
     expect(syncData.text).toContain("conflicts list");
     expect(syncData.text).toContain("resolve <conflict-id> --use ours|theirs");
+    expect(syncData.text).toContain("--mode all");
+    expect(syncData.text).toContain("--all and --dry-run take no value");
+    expect(syncData.text).toContain("trekoon sync resolve <conflict-id> --use theirs --dry-run");
 
     expect(skillsData.topic).toBe("skills");
     expect(skillsData.text).toContain("Local install (default):");
