@@ -1,4 +1,5 @@
 import { parseArgs, readUnexpectedPositionals } from "./arg-parser";
+import { optionLabel } from "./error-utils";
 
 import { resolveBoardAssetRoot, type BoardAssetRoot, type ResolveBoardAssetRootOptions } from "../board/asset-root";
 import { openBoardInBrowser, type OpenBrowserResult } from "../board/open-browser";
@@ -78,7 +79,7 @@ export async function runBoard(context: CliContext): Promise<CliResult> {
       command: subcommand ? `board.${subcommand}` : "board",
       human: "Usage: trekoon board open [--reveal-token]",
       data: {
-        options: [...parsed.providedOptions].map((option) => `--${option}`),
+        options: parsed.providedOptions.map(optionLabel),
       },
       error: {
         code: "invalid_input",

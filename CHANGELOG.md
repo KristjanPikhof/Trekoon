@@ -8,7 +8,7 @@ All notable changes to Trekoon are documented in this file.
 
 - Malformed wipe, prune, sync pull, conflict resolution, backup and rollback commands now fail before writing. Use `--dry-run` without a value for previews. Wipe requires exactly one `--yes` and has no preview.
 - Concurrent backups with `--retain 1` could leave no snapshots. Backups now run one at a time across linked worktrees. Pruning keeps the new snapshot and ignores files outside the generated timestamp format.
-- `wipe` and `events prune` hide inline values when reporting unknown options.
+- CLI errors hide inline values when reporting unknown options. Event pruning previews show how many rows would change without claiming they were archived.
 - `session` and `sync status` count conflicts for the same branch and worktree. Recovery diagnostics also appear when the working directory is already the canonical path.
 
 ### Changed

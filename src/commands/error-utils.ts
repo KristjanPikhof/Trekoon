@@ -156,9 +156,14 @@ export function safeErrorMessage(error: unknown, fallback: string): string {
   return message === null ? fallback : sanitizeErrorMessage(message);
 }
 
-export function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
+export function optionLabel(option: string): string {
   const [name = "", inlineValue] = option.split("=", 2);
-  const label = `--${redactSensitive(name)}${inlineValue === undefined ? "" : "=REDACTED"}`;
+  return `--${redactSensitive(name)}${inlineValue === undefined ? "" : "=REDACTED"}`;
+}
+
+export function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
+  const label = optionLabel(option);
+  const [name = ""] = option.split("=", 1);
   const suggestions = suggestOptions(name, allowedOptions).map((suggestion) => `--${suggestion}`);
   const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
   return failResult({

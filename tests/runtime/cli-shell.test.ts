@@ -342,6 +342,22 @@ describe("cli shell dispatch", (): void => {
     expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
   });
 
+  test("custom option errors hide inline values and keep their existing codes", async () => {
+    const cwd = createWorkspace();
+    for (const [command, code] of [
+      ["skills status", "invalid_args"], ["update", "invalid_args"], ["migrate backup", "unknown_option"],
+      ["board open", "invalid_input"], ["pilot resume missing", "invalid_input"],
+    ] as const) {
+      const result = await executeShell(parseInvocation([...command.split(" "), "--typo=private value=extra"]), cwd);
+      expect(result.error?.code).toBe(code);
+      for (const mode of ["human", "json", "toon"] as const) {
+        expect(renderShellResult(result, mode)).not.toMatch(/private value|=extra/);
+      }
+      expect(renderShellResult(result, "json")).toContain("--typo=REDACTED");
+    }
+    expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
+  });
+
   test("an empty shell argument cannot turn into a destructive command", async () => {
     const cwd = createWorkspace();
     const database = resolveStoragePaths(cwd).databaseFile;

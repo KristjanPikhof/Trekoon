@@ -6,6 +6,7 @@ import { failResult, okResult } from "../io/output";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { resolveStoragePaths } from "../storage/path";
 import { findUnknownOption, parseArgs, readMissingOptionValue, type ParsedArgs } from "./arg-parser";
+import { optionLabel } from "./error-utils";
 import { applyPlan, planScope, SkillError, type InstallOptions, type SkillEntry } from "./skill-install";
 import {
   detectAgents, EDITOR_NAMES, isHomeDirectory, projectCliRoot, resolveBundledSkillDirPath, skillDigest, type EditorName,
@@ -153,7 +154,7 @@ export async function runSkills(context: CliContext): Promise<CliResult> {
     return invalidArgs(`Unknown skills subcommand '${subcommand}'.`);
   }
   const unknown = findUnknownOption(parsed, OPTIONS[subcommand]);
-  if (unknown !== undefined) return invalidArgs(`Unknown option for skills ${subcommand}: --${unknown}`);
+  if (unknown !== undefined) return invalidArgs(`Unknown option for skills ${subcommand}: ${optionLabel(unknown)}`);
   if (parsed.positional.length > 1) return invalidArgs(`Unexpected positional arguments for skills ${subcommand}.`);
   const single = parsed.providedOptions.filter(key => key !== "editor");
   if (new Set(single).size !== single.length) return invalidArgs("Only --editor can be repeated.");

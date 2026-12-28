@@ -1,5 +1,5 @@
 import { findUnknownOption, hasDuplicateOption, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
-import { safeErrorMessage, sqliteBusyFailure } from "./error-utils";
+import { optionLabel, safeErrorMessage, sqliteBusyFailure } from "./error-utils";
 
 import { DomainError } from "../domain/types";
 import { failResult, okResult } from "../io/output";
@@ -27,11 +27,12 @@ function usage(message: string): CliResult {
 }
 
 function unknownOptionResult(command: string, option: string): CliResult {
-  const message = `Unknown option --${option}.`;
+  const label = optionLabel(option);
+  const message = `Unknown option ${label}.`;
   return failResult({
     command,
     human: message,
-    data: { option: `--${option}` },
+    data: { option: label },
     error: {
       code: "unknown_option",
       message,

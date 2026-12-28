@@ -37,6 +37,8 @@ metadata:
 
 Omit `--verbose` for the default envelope. The CLI rejects the retired global `--compact` option.
 
+Pass option values as separate arguments. When reporting an unknown option like `--typo=value`, the CLI shows `--typo=REDACTED`. This applies to messages and structured option fields, including commands that return `invalid_args` or `invalid_input`.
+
 ## Skills
 
 `quickstart` lists one-time global skill installation, repository initialization and status in `data.bootstrapChecklist`. Both `machineExamples` and `powerUserCommands` include alternative install and update commands. The `alignedSkill` path is relative to the home directory or project root.
@@ -615,7 +617,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `unauthorized` | Request lacks valid authentication credentials. |
 | `unhandled_command` | Reserved for compatibility with earlier CLI versions. |
 | `unknown_command` | Top-level command token is not recognised. |
-| `unknown_option` | The command doesn't recognise the option. For `wipe` and `events prune`, `data.option` and `error.message` replace inline values with `REDACTED`. |
+| `unknown_option` | The command doesn't recognise the option. |
 | `unsupported_entity_kind` | Sync resolve encountered an entity kind that the writer does not handle. |
 | `update_failed` | Trekoon couldn't read, copy or relink the skill during an update. |
 | `wrong_entity_type` | Operation requires a specific entity kind but a different kind was supplied. |
