@@ -59,10 +59,10 @@ function usage(message: string, command = "sync"): CliResult {
 
 function statusMessage(sourceBranch: string, ahead: number, behind: number, conflicts: number): string {
   return [
-    `Sync status against '${sourceBranch}'`,
+    `Tracker events compared with '${sourceBranch}'`,
     `Ahead: ${ahead}`,
     `Behind: ${behind}`,
-    `Pending conflicts: ${conflicts}`,
+    `Pending conflicts on this branch and worktree: ${conflicts}`,
   ].join("\n");
 }
 
@@ -105,7 +105,7 @@ function formatTheirsConfirmation(preview: ResolvePreviewSummary): string {
   return [
     `Resolve conflict ${preview.conflictId} using theirs?`,
     `  Field: ${preview.fieldName}`,
-    `  Current (ours): ${JSON.stringify(preview.oursValue)}`,
+    `  Recorded (ours): ${JSON.stringify(preview.oursValue)}`,
     `  Incoming (theirs): ${JSON.stringify(preview.theirsValue)}`,
     "Confirm? [y/N] ",
   ].join("\n");
@@ -194,7 +194,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
       const summary = syncPull(context.cwd, sourceBranch);
 
       const humanLines = [
-        `Pulled from '${summary.sourceBranch}'`,
+        `Tracker events from '${summary.sourceBranch}'`,
         `Scanned events: ${summary.scannedEvents}`,
         `Applied events: ${summary.appliedEvents}`,
         `Created conflicts: ${summary.createdConflicts}`,
@@ -204,7 +204,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         ...summary.diagnostics.errorHints,
       ];
       if (summary.sameBranch) {
-        humanLines.push(`Same-branch mode: already on '${summary.sourceBranch}', no sync needed`);
+        humanLines.push("Same branch. Only the sync cursor can advance.");
       }
 
       return okResult({
@@ -338,11 +338,11 @@ export async function runSync(context: CliContext): Promise<CliResult> {
             `[dry-run] Would resolve ${preview.conflictId} using ${preview.resolution}.`,
             `Entity: ${preview.entityKind} ${preview.entityId}`,
             `Field: ${preview.fieldName}`,
-            `Ours: ${JSON.stringify(preview.oursValue)}`,
+            `Recorded (ours): ${JSON.stringify(preview.oursValue)}`,
             `Theirs: ${JSON.stringify(preview.theirsValue)}`,
             preview.resolution === "theirs"
               ? `Would write: ${JSON.stringify(preview.wouldWrite)}`
-              : `Field stays: ${JSON.stringify(preview.wouldWrite)} (no entity write)`,
+              : "The entity will stay unchanged.",
           ].join("\n"),
           data: preview,
         });
@@ -376,7 +376,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         if (resolveError instanceof Error && resolveError.message.includes("already resolved")) {
           return failResult({
             command: "sync.resolve",
-            human: `Conflict '${conflictId}' was resolved by another process while waiting for confirmation.`,
+            human: `Conflict '${conflictId}' is no longer pending.`,
             data: { conflictId, resolution, reason: "already_resolved" },
             error: { code: "already_resolved", message: resolveError.message },
           });
@@ -445,7 +445,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
             `Entity: ${conflict.entityKind} ${conflict.entityId}`,
             `Field: ${conflict.fieldName}`,
             `Resolution: ${conflict.resolution}`,
-            `Ours: ${JSON.stringify(conflict.oursValue)}`,
+            `Recorded (ours): ${JSON.stringify(conflict.oursValue)}`,
             `Theirs: ${JSON.stringify(conflict.theirsValue)}`,
           ].join("\n"),
           data: {
