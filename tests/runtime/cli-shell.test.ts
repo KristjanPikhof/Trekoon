@@ -156,10 +156,14 @@ describe("cli shell dispatch", (): void => {
 
   test("quickstart separates one-time global setup from repo init and gives agents other skill options", async () => {
     const result = await executeShell(parseInvocation(["quickstart"]), createWorkspace());
-    expect(result.human).toContain("Install once for detected agents\ntrekoon skills install -g");
+    expect(result.human).toContain("Global        trekoon skills install -g");
     expect(result.human).toContain("In each Git repository\ntrekoon init\ntrekoon skills status");
     expect(result.human).toContain("~/.agents/skills/trekoon/reference/planning.md");
     expect(result.human).toContain("mkdir -p .trekoon/plans");
+    expect(result.human).toContain("./node_modules/.bin/trekoon skills install");
+    expect(result.human).toContain("/trekoon code-review");
+    const { planningFlow, executionLoop } = result.data as { planningFlow: string[]; executionLoop: string[] };
+    for (const command of [...planningFlow, ...executionLoop]) expect(result.human).toContain(command);
     expect(result.human).toContain(" .agents/skills/trekoon/reference/planning.md");
     expect(result.data).toMatchObject({ requiresToonForAgents: false, acceptedAliases: ["update"] });
     const { bootstrapChecklist, machineExamples, powerUserCommands } = result.data as {

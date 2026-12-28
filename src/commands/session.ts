@@ -107,7 +107,7 @@ function buildSessionSuggestions(
   if (suggestions.length < MAX_SUGGESTIONS && epicCount === 0) {
     suggestions.push({
       command: "trekoon --toon quickstart",
-      reason: "No epics found — create your first epic with quickstart",
+      reason: "No epics found. See how to plan your first epic.",
     });
   }
 
