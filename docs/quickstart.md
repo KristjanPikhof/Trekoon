@@ -118,4 +118,4 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 
 Compare fingerprints (if they differ, inspect with `trekoon --toon epic show <epic-id>`) and check idea task links. Planning stops here.
 
-When ready to execute, follow the [lead and worker commands](commands.md#pilot) to issue the lead role, assign the task, and review the result. For storage recovery, backups, or branch sync, see the [command reference](commands.md#storage-and-durability).
+When ready to execute, follow the [lead and worker commands](commands.md#pilot) to issue the lead role, assign the task, and review the result. See [storage recovery](commands.md#upgrading-from-910), [backups](commands.md#migrate-backup) or [branch sync](commands.md#sync-commands) for maintenance.
