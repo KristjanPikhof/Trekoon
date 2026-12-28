@@ -161,6 +161,10 @@ export function optionLabel(option: string): string {
   return `--${redactSensitive(name)}${inlineValue === undefined ? "" : "=REDACTED"}`;
 }
 
+export function commandLabel(command: string): string {
+  return command.startsWith("--") ? optionLabel(command.slice(2)) : redactSensitive(command);
+}
+
 export function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
   const label = optionLabel(option);
   const [name = ""] = option.split("=", 1);

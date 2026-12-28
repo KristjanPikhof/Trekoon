@@ -15,6 +15,8 @@ data: <payload>
 Most subcommand IDs are dot-namespaced (`task.list`, `sync.pull`). Root-level
 commands use single tokens (`help`, `init`, `quickstart`, `wipe`, `version`).
 
+`trekoon help <command>` and `trekoon <command> --help` return `data.topic`, `data.text` and `data.version`. Root help uses `topic: null`. An unknown topic returns `ok: false` and `error.code: unknown_command`.
+
 `meta.storageRootDiagnostics` can appear even at the repository root. Check it for warnings, legacy databases and `recoveryRequired`. If recovery is required, stop writes and follow `operatorAction`. These diagnostics are independent of `--verbose`.
 
 ### Envelope metadata (`--verbose`)

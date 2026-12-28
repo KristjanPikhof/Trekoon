@@ -1,41 +1,46 @@
-import { okResult } from "../io/output";
+import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { CLI_VERSION } from "../runtime/version";
+import { commandLabel } from "./error-utils";
 import { MIGRATE_USAGE } from "./migrate";
 import { SKILLS_USAGE } from "./skills";
 
 const ROOT_HELP = [
-  "Trekoon - AI-first local issue tracker",
+  "Trekoon - Local task tracking for coding agents",
   `Version: ${CLI_VERSION}`,
   "",
-  "Usage:",
-  "  trekoon [global-options] <command> [command-options]",
+  "Usage: trekoon [global-options] <command> [command-options]",
+  "Try trekoon quickstart or trekoon help <command>.",
+  "",
+  "Get started:",
+  "  help         Show all commands or help for one command",
+  "  quickstart   Walk through planning and reviewing a feature",
+  "  skills       Check agent setup with trekoon skills status",
+  "  update       Alias for skills update [--local]",
+  "  init         Set up shared tracker storage in a Git repository",
+  "  board        Open the local board",
+  "",
+  "Plan and track work:",
+  "  idea         Capture and discuss ideas before planning work",
+  "  epic         Import plans, inspect epics, export and reply",
+  "  pilot        Assign, submit, review and resume work on an epic",
+  "  session      Check tracker health, conflicts and next steps",
+  "  task         Inspect tasks, briefs, blockers and readiness",
+  "  subtask      List, show and search subtasks",
+  "  dep          Inspect dependencies and downstream tasks",
+  "",
+  "Maintain the tracker:",
+  "  sync         Replay local tracker events and resolve conflicts",
+  "  events       Prune old sync events",
+  "  migrate      Check schema versions, back up or roll back",
+  "  wipe         Delete shared .trekoon data and backups (requires --yes)",
   "",
   "Global options:",
-  "  --json       Structured JSON output (default for non-TTY stdout)",
-  "  --toon       TOON-encoded output (explicit opt-in; preferred for agents)",
-  "  --verbose    Include envelope metadata (contractVersion, requestId) in machine output",
-  "  --help, -h   Show help for root or a command",
-  "  --version, -v Print CLI version",
-  "",
-  "Commands:",
-  "  help         Show help for root or a command",
-  "  init         Create or re-bootstrap .trekoon storage",
-  "  quickstart   Plan a feature and run it through lead review",
-  "  wipe         Delete repo-wide .trekoon state (requires --yes)",
-  "  board        Open the local board",
-  "  idea         Capture and discuss ideas before planning work",
-  "  epic         Import reviewed plans, inspect epics, export and reply",
-  "  pilot        Assign, submit, review and resume an enrolled epic",
-  "  task         Inspect tasks, briefs, blockers, and readiness",
-  "  subtask      List, show, and search subtasks",
-  "  dep          Inspect dependencies and downstream dependents",
-  "  events       Prune old sync event log rows",
-  "  migrate      Check schema version, roll back migrations, or snapshot a backup",
-  "  session      Agent orientation (diagnostics + sync + next task + suggestions)",
-  "  sync         Pull events and resolve conflicts across branches",
-  "  skills       Inspect, install or update the skill (try trekoon skills status)",
-  "  update       Alias for skills update [--local]",
+  "  --json        JSON output (default when piped)",
+  "  --toon        Compact TOON output for agents",
+  "  --verbose     Include contractVersion and requestId in machine output",
+  "  --help, -h    Show help",
+  "  --version, -v Print the CLI version",
 ].join("\n");
 
 const INIT_HELP = [
@@ -523,18 +528,18 @@ const COMMAND_HELP: Record<string, string> = {
   help: "Usage: trekoon help [command] [--json|--toon]",
 };
 
-export function resolveHelpText(topic: string | null): string {
-  if (!topic) {
-    return ROOT_HELP;
-  }
-
-  return COMMAND_HELP[topic] ?? `Unknown command for help: ${topic}`;
-}
-
 export async function runHelp(context: CliContext): Promise<CliResult> {
-  const topic: string | null = context.args[0] ?? null;
-  const text: string = resolveHelpText(topic);
-
+  const topic = context.args[0] ?? null;
+  if (topic !== null && !Object.hasOwn(COMMAND_HELP, topic)) {
+    const label = commandLabel(topic);
+    const message = `Unknown help topic '${label}'. Run 'trekoon --help' to list commands.`;
+    return failResult({
+      command: "help", human: message,
+      data: { topic: label, version: CLI_VERSION },
+      error: { code: "unknown_command", message },
+    });
+  }
+  const text = topic === null ? ROOT_HELP : COMMAND_HELP[topic]!;
   return okResult({
     command: "help",
     human: text,

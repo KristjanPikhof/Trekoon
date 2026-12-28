@@ -109,6 +109,30 @@ describe("cli shell dispatch", (): void => {
     expect(data.text).toContain("trekoon skills status");
   });
 
+  test("both help forms cover every registered command and reject unknown topics", async () => {
+    const cwd = createWorkspace();
+    const run = (...args: string[]) => executeShell(parseInvocation(args), cwd);
+    const unknown = await run("missing");
+    const { supportedCommands } = unknown.data as { supportedCommands: string[] };
+    const root = await run("--help");
+    for (const command of supportedCommands) {
+      expect(root.human).toContain(`  ${command} `);
+      const help = await run("help", command);
+      expect(help.ok).toBeTrue();
+      expect(help.data).toMatchObject({ topic: command, text: help.human, version: CLI_VERSION });
+      expect(await run(command, "--help")).toEqual(help);
+    }
+    for (const topic of ["missing", "constructor", "--typo=sample"]) {
+      for (const args of [["help", topic], [topic, "--help"], [topic]]) {
+        const result = await run(...args);
+        expect(result.error?.code).toBe("unknown_command");
+        expect(result.human).toContain("trekoon --help");
+        expect(JSON.stringify(result)).not.toContain("sample");
+      }
+    }
+    expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
+  });
+
   test("advertises idea actions and routes both forms of idea help without creating storage", async () => {
     const cwd = createWorkspace();
     const root = await executeShell(parseInvocation(["--help"]), cwd);

@@ -1,4 +1,5 @@
 import { runBoard } from "../commands/board";
+import { commandLabel } from "../commands/error-utils";
 import { runHelp } from "../commands/help";
 import { runDep } from "../commands/dep";
 import { runEpic } from "../commands/epic";
@@ -252,18 +253,13 @@ export async function executeShell(parsed: ParsedInvocation, cwd: string = proce
 
   const runCommand = COMMANDS.get(parsed.command);
   if (!runCommand) {
+    const label = commandLabel(parsed.command);
     return withStorageRootDiagnostics(
       failResult({
-      command: "shell",
-      human: `Unknown command: ${parsed.command}\nRun 'trekoon --help' for usage.`,
-      data: {
-        command: parsed.command,
-        supportedCommands: [...COMMANDS.keys()],
-      },
-      error: {
-        code: "unknown_command",
-        message: `Unknown command '${parsed.command}'`,
-      },
+        command: "shell",
+        human: `Unknown command: ${label}\nRun 'trekoon --help' for usage.`,
+        data: { command: label, supportedCommands: [...COMMANDS.keys()] },
+        error: { code: "unknown_command", message: `Unknown command '${label}'` },
       }),
       cwd,
     );
