@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { Database } from "bun:sqlite";
 
 import { DomainError } from "../domain/types";
+import { writeTransaction } from "./database";
 import { LATEST_MIGRATION_VERSION, readCurrentMigrationVersionReadOnly } from "./migrations";
 import { resolveStoragePaths } from "./path";
 
@@ -66,7 +67,7 @@ function pruneOlderBackups(backupPath: string, keepCount: number): string[] {
       unlinkSync(path);
       pruned.push(path);
     } catch (error) {
-      // Another backup can finish pruning the same file first.
+      // A file removed externally no longer counts toward retention.
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
@@ -75,7 +76,6 @@ function pruneOlderBackups(backupPath: string, keepCount: number): string[] {
 
 export function createMigrationBackup(options: CreateMigrationBackupOptions): MigrateBackupResult {
   const cwd: string = options.cwd;
-  const now: Date = options.now ?? new Date();
   const retainRaw: number = options.retain ?? DEFAULT_BACKUP_RETENTION;
   const retainCount: number =
     Number.isFinite(retainRaw) && retainRaw > 0 ? Math.floor(retainRaw) : Number.POSITIVE_INFINITY;
@@ -90,6 +90,17 @@ export function createMigrationBackup(options: CreateMigrationBackupOptions): Mi
     });
   }
 
+  // Serialize creation and pruning across worktrees without locking the live DB.
+  // Keep the lock file in place. SQLite releases the lock even on process exit.
+  const lock = new Database(resolve(storagePaths.storageDir, "backup.lock"), { create: true });
+  try {
+    return writeTransaction(lock, () => snapshotAndPrune(databaseFile, options.now ?? new Date(), retainCount));
+  } finally {
+    lock.close(false);
+  }
+}
+
+function snapshotAndPrune(databaseFile: string, now: Date, retainCount: number): MigrateBackupResult {
   const timestamp: string = isoTimestampForFilename(now);
   const storageDir: string = dirname(databaseFile);
   const backupFilename = `${BACKUP_FILENAME_PREFIX}${timestamp}`;

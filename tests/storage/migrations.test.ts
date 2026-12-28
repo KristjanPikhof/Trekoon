@@ -301,6 +301,29 @@ describe("storage backup: createMigrationBackup", (): void => {
     expect(readFileSync(manual, "utf8")).toBe("saved");
   });
 
+  test("a competing backup cannot prune the only snapshot while retention is in progress", () => {
+    const cwd = createWorkspace();
+    openTrekoonDatabase(cwd).close();
+    const first = createMigrationBackup({ cwd, now: new Date("2026-05-03"), retain: 1 });
+    const lock = new Database(join(cwd, ".trekoon", "backup.lock"), { create: true });
+    try {
+      lock.exec("BEGIN IMMEDIATE");
+      const peer = Bun.spawnSync([process.execPath, join(import.meta.dir, "../../src/index.ts"),
+        "--json", "migrate", "backup", "--retain", "1"], { cwd });
+      expect(peer.exitCode).toBe(1);
+      expect(JSON.parse(peer.stderr.toString()).error.code).toBe("database_busy");
+      expect(existsSync(first.backupPath)).toBeTrue();
+      expect(listBackups(cwd)).toHaveLength(1);
+    } finally {
+      lock.close(false);
+    }
+
+    const next = createMigrationBackup({ cwd, retain: 1 });
+    expect(next.prunedPaths).toEqual([first.backupPath]);
+    expect(next.retainedCount).toBe(1);
+    expect(existsSync(next.backupPath)).toBeTrue();
+  }, 10_000);
+
   test("retain default is 10", (): void => {
     const workspace: string = createWorkspace();
     const storage = openTrekoonDatabase(workspace);
