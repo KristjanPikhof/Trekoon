@@ -7,7 +7,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { SKILLS_USAGE } from "../../src/commands/skills";
-import { executeShell, parseInvocation } from "../../src/runtime/cli-shell";
+import { executeShell, parseInvocation, renderShellResult } from "../../src/runtime/cli-shell";
 import { CLI_VERSION } from "../../src/runtime/version";
 import { migrateDatabase } from "../../src/storage/migrations";
 import { resolveLegacyWorktreeDatabaseFile, resolveStoragePaths } from "../../src/storage/path";
@@ -321,6 +321,22 @@ describe("cli shell dispatch", (): void => {
     const data = result.data as { currentVersion: number; latestVersion: number };
     expect(typeof data.currentVersion).toBe("number");
     expect(typeof data.latestVersion).toBe("number");
+  });
+
+  test("unknown options keep suggestions without printing inline values", async () => {
+    const cwd = createWorkspace();
+    for (const args of [["wipe", "--token=sample"], ["events", "prune", "--dryrun=sample with spaces=extra"]]) {
+      const result = await executeShell(parseInvocation(args), cwd);
+      expect(result.error?.code).toBe("unknown_option");
+      for (const mode of ["human", "json", "toon"] as const) {
+        const output = renderShellResult(result, mode);
+        expect(output).toContain("REDACTED");
+        expect(output).not.toContain("sample");
+        expect(output).not.toContain("extra");
+      }
+      if (args[0] === "events") expect(result.data).toMatchObject({ suggestions: ["--dry-run"] });
+    }
+    expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
   });
 
   test("an empty shell argument cannot turn into a destructive command", async () => {
