@@ -6,6 +6,8 @@ Linked worktrees share `<sharedStorageRoot>/.trekoon/trekoon.db`. Switching bran
 
 Start with `trekoon --toon sync status --from main`. Substitute the local branch that recorded the events. Ahead and behind count tracker events. Pending conflicts belong to the current branch and worktree, regardless of `--from`.
 
+With `TREKOON_ROLE_FILE` set, keep the role in place. You can inspect status and conflicts. Ask the repository operator to run pulls, resolution previews, writes and backups.
+
 Only when authorized, run `trekoon --toon sync pull --from main` with that source. This replays local events without fetching Git changes. On the same branch it only advances the cursor. Check `data.diagnostics.errorHints`.
 
 [Ideas](ideas.md), comments and task links are already shared. Pull skips their recorded event IDs. For quarantined events, use `trekoon --toon sync conflicts list --mode all`. Report invalid `__apply__` or `__payload__` rows separately. Only pending conflicts can be resolved.

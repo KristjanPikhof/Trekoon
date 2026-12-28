@@ -4,6 +4,8 @@ At the Git root, check `bun --version` (1.2 or later), `command -v trekoon` and 
 
 For each available CLI, check `--version` and run `trekoon --toon skills status` or `./node_modules/.bin/trekoon --toon skills status`. An older CLI may need an upgrade in the same scope to support `skills status`. Report other inspection failures and stop.
 
+With `TREKOON_ROLE_FILE` set, keep the role in place. Use `skills status` for inspection and leave changes to a repository operator.
+
 Even on success, inspect `data.entries` by scope, path, manager, link target and compatibility. A missing project copy is normal with a working global install. Show all planned changes together and wait for confirmation before installing or repairing anything.
 
 ## Missing CLI, skill or agent link
