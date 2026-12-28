@@ -606,7 +606,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `unauthorized` | Request lacks valid authentication credentials. |
 | `unhandled_command` | Reserved for compatibility with earlier CLI versions. |
 | `unknown_command` | Top-level command token is not recognised. |
-| `unknown_option` | An option flag passed to the command is not recognised. |
+| `unknown_option` | The command doesn't recognise the option. For `wipe` and `events prune`, `data.option` and `error.message` replace inline values with `REDACTED`. |
 | `unsupported_entity_kind` | Sync resolve encountered an entity kind that the writer does not handle. |
 | `update_failed` | Trekoon couldn't read, copy or relink the skill during an update. |
 | `wrong_entity_type` | Operation requires a specific entity kind but a different kind was supplied. |

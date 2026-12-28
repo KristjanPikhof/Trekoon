@@ -728,6 +728,10 @@ rest of the directory.
 millisecond produce a deterministic collision error that names the existing
 file so operators can identify it.
 
+Linked worktrees share `.trekoon/backup.lock`. If a backup can't acquire the
+lock within three seconds, it returns `database_busy` without pruning any files.
+Leave the lock file in place and retry after the other backup finishes.
+
 To restore from a backup: stop any process holding the DB, then copy the
 backup file over `.trekoon/trekoon.db`.
 
