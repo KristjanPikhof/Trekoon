@@ -12,7 +12,7 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon idea <create|list|show|edit|comment|archive>` (see [Ideas](#ideas))
 - `trekoon epic <create|list|show|search|waves|export|reply>`
 - `trekoon --toon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
-- `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
+- `trekoon session [--epic <epic-id> [--owner <name>] | --item <id>]`
 - `trekoon task <list|show|brief|ready|search>`
 - `trekoon subtask <list|show|search>`
 - `trekoon dep <list|reverse> <id>`
