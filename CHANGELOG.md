@@ -2,6 +2,12 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.7.4
+
+### Changed
+
+- `npm run release` runs the type check and tests while you sign in to npm. Publishing waits for both to finish successfully.
+
 ## 10.7.3
 
 ### Fixed

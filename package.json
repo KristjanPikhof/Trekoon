@@ -1,6 +1,6 @@
 {
   "name": "trekoon",
-  "version": "10.7.3",
+  "version": "10.7.4",
   "description": "Repo-local task tracking for AI agents. Plan a feature, assign work, and review the evidence before accepting it.",
   "keywords": [
     "ai",
@@ -47,7 +47,7 @@
     "test": "bun test ./tests",
     "lint": "bunx tsc --noEmit",
     "prepublishOnly": "bun run lint && bun run test",
-    "release": "npm login --auth-type=web && npm publish"
+    "release": "bun scripts/release.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.3.11",

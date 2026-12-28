@@ -91,9 +91,10 @@ pass before a PR can land.
 ## Publishing to npm
 
 Check the version in `package.json`, then run `npm run release` from the repo
-root. Sign in through the browser when npm prompts you. Trekoon runs the
-type check and full test suite before npm publishes that version publicly.
-If any step fails, the release stops.
+root. The type check and full test suite run in the background while you
+sign in through the browser. If you cancel or either step fails, the release
+stops. Once both succeed, npm publishes publicly and may ask you to approve
+the upload in the browser.
 
 Already signed in? Run `npm publish` to skip login. Use `npm publish --dry-run`
 to run the checks and preview the package without uploading it.
