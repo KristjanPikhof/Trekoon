@@ -475,12 +475,13 @@ describe("sync command", (): void => {
     expect((pullResult.data as { diagnostics: { malformedPayloadEvents: number } }).diagnostics.malformedPayloadEvents).toBe(1);
     expect((pullResult.data as { diagnostics: { applyRejectedEvents: number } }).diagnostics.applyRejectedEvents).toBe(0);
     expect((pullResult.data as { diagnostics: { quarantinedEvents: number } }).diagnostics.quarantinedEvents).toBe(1);
-    expect((pullResult.data as { diagnostics: { errorHints: string[] } }).diagnostics.errorHints).toContain(
-      "Malformed event payloads were quarantined; inspect sync conflicts with field '__payload__'.",
-    );
-    expect((pullResult.data as { diagnostics: { errorHints: string[] } }).diagnostics.errorHints).not.toContain(
-      "Some events were quarantined as invalid; inspect sync conflicts with field '__apply__'.",
-    );
+    const { diagnostics } = pullResult.data as { diagnostics: { errorHints: string[] } };
+    expect(diagnostics.errorHints.join(" ")).toContain("sync conflicts list --mode all");
+    expect(diagnostics.errorHints.join(" ")).toContain("__payload__");
+    expect(diagnostics.errorHints.join(" ")).not.toContain("__apply__");
+    const list = await runSync({ args: ["conflicts", "list", "--mode", "all"], cwd: workspace, mode: "human" });
+    expect(list.human).toContain("__payload__");
+    expect(list.human).toContain("invalid");
 
     const storage = openTrekoonDatabase(workspace);
     try {

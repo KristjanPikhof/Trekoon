@@ -398,11 +398,11 @@ function buildSyncErrorHints(diagnostics: {
   const hints: string[] = [];
 
   if (diagnostics.malformedPayloadEvents > 0) {
-    hints.push("Malformed event payloads were quarantined; inspect sync conflicts with field '__payload__'.");
+    hints.push("Run 'trekoon sync conflicts list --mode all' to inspect malformed events (__payload__).");
   }
 
   if (diagnostics.applyRejectedEvents > 0) {
-    hints.push("Some events were quarantined as invalid; inspect sync conflicts with field '__apply__'.");
+    hints.push("Run 'trekoon sync conflicts list --mode all' to inspect rejected events (__apply__).");
   }
 
   if (diagnostics.conflictEvents > 0) {
