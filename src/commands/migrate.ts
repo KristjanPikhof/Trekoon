@@ -8,7 +8,12 @@ import { createMigrationBackup, DEFAULT_BACKUP_RETENTION } from "../storage/back
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 import { describeMigrations, rollbackDatabase } from "../storage/migrations";
 
-const MIGRATE_USAGE = "Usage: trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]";
+export const MIGRATE_USAGE = [
+  "Usage:",
+  "  trekoon migrate status",
+  "  trekoon migrate backup [--retain <n>]",
+  "  trekoon migrate rollback [--to-version <n>]",
+].join("\n");
 
 const STATUS_OPTIONS: readonly string[] = [];
 const ROLLBACK_OPTIONS: readonly string[] = ["to-version"];

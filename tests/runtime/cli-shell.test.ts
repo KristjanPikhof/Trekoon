@@ -209,7 +209,11 @@ describe("cli shell dispatch", (): void => {
 
     expect(migrateData.topic).toBe("migrate");
     expect(migrateData.text).toContain("rollback");
-    expect(migrateData.text).toContain("trekoon migrate rollback --to-version 1");
+    expect(migrateData.text).toContain("trekoon migrate backup [--retain <n>]");
+    expect(migrateData.text).toContain("trekoon migrate rollback [--to-version <n>]");
+    expect(migrateData.text).toContain("backup.lock");
+    const missing = await executeShell(parseInvocation(["migrate"]), workspace);
+    expect(missing.human).toContain(migrateData.text.split("\n\n")[0]!);
 
     expect(syncData.topic).toBe("sync");
     expect(syncData.text).toContain("conflicts list");

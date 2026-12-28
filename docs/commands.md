@@ -17,7 +17,9 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon subtask <list|show|search>`
 - `trekoon dep <list|reverse> <id>`
 - `trekoon events prune [--dry-run] [--archive] [--retention-days <n>]`
-- `trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]`
+- `trekoon migrate status`
+- `trekoon migrate backup [--retain <n>]`
+- `trekoon migrate rollback [--to-version <n>]`
 - `trekoon sync status [--from <branch>]`
 - `trekoon sync pull --from <branch>`
 - `trekoon sync resolve <conflict-id> --use ours|theirs [--dry-run]`
@@ -687,7 +689,7 @@ trekoon --toon sync conflicts show <conflict-id>
 trekoon --toon migrate status
 ```
 
-Reports `currentVersion`, `latestVersion`, and pending migration count.
+Shows the current and latest schema versions and the number of pending migrations. Machine output includes the full `applied` and `pending` lists.
 
 ### `migrate rollback`
 
@@ -710,23 +712,15 @@ trekoon --toon migrate backup
 trekoon --toon migrate backup --retain 5
 ```
 
-Snapshots `.trekoon/trekoon.db` to a timestamped sibling file
-(`trekoon.db.backup-<ISO8601>`) using SQLite `VACUUM INTO`. The source database
-is opened read-only, so a backup never mutates live state. Returns
-`backupPath`, `bytes`, `migrationVersion`, and `latestVersion` for machine
-consumers. Backups stay inside `.trekoon/` and are gitignored along with the
-rest of the directory.
+Trekoon opens the shared database read-only and uses SQLite `VACUUM INTO` to save a snapshot beside it, for example `.trekoon/trekoon.db.backup-2026-05-02T13-45-30-123Z`. Save the returned `backupPath` for recovery.
 
-`--retain <n>` keeps the new snapshot and up to `n - 1` previous backups, newest timestamps first. The default is `10`. Pruning skips files outside the generated timestamp format. Backups created within the same
-millisecond produce a deterministic collision error that names the existing
-file so operators can identify it.
+`--retain <n>` takes a positive integer (default `10`). It keeps the new snapshot and up to `n - 1` previous backups, newest timestamps first. Pruning skips files outside the generated timestamp format. If the timestamp already exists, the command returns `backup_already_exists` and leaves the existing file intact.
 
 Linked worktrees share `.trekoon/backup.lock`. If a backup can't acquire the
 lock within three seconds, it returns `database_busy` without pruning any files.
 Leave the lock file in place and retry after the other backup finishes.
 
-To restore from a backup: stop any process holding the DB, then copy the
-backup file over `.trekoon/trekoon.db`.
+To restore, follow the [recovery steps](#upgrading-from-910) so stale SQLite sidecars cannot affect the restored database.
 
 ## Storage and durability
 
@@ -738,7 +732,7 @@ PRAGMAs are tuned for read+write throughput:
 - `synchronous = NORMAL` — paired with WAL per the
   [SQLite recommendation](https://www.sqlite.org/wal.html#performance_considerations).
   On a hard kernel/OS crash, the last few unfsynced transactions may be lost,
-  but the database file itself never corrupts. To restore the pre-tuning
+  even if the database remains consistent. To restore the pre-tuning
   behaviour (`synchronous = FULL`), set `TREKOON_SQLITE_DURABILITY=full`
   before invoking any `trekoon` command.
 - `temp_store = MEMORY`, `mmap_size = 256 MiB`, `wal_autocheckpoint = 1000` —
@@ -747,9 +741,7 @@ PRAGMAs are tuned for read+write throughput:
   `TREKOON_SQLITE_CACHE_MIB=<N>` (non-negative integer) when memory is
   constrained.
 
-These pragmas apply per open connection. Recovery path on suspected
-corruption: `trekoon migrate backup`, then copy a known-good backup over
-`.trekoon/trekoon.db`.
+These settings apply per connection. If you suspect corruption, stop writers and follow the [recovery steps](#upgrading-from-910) with a known-good backup.
 
 ### Storage location edge cases
 

@@ -1,6 +1,7 @@
 import { okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { CLI_VERSION } from "../runtime/version";
+import { MIGRATE_USAGE } from "./migrate";
 import { SKILLS_USAGE } from "./skills";
 
 const ROOT_HELP = [
@@ -368,31 +369,31 @@ const EVENTS_HELP = [
 ].join("\n");
 
 const MIGRATE_HELP = [
-  "Usage: trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]",
+  MIGRATE_USAGE,
   "",
-  "Subcommands:",
-  "  status                Show current schema version, latest version, and pending count.",
-  "  rollback [--to-version <n>]  Roll back migrations. Defaults to one version back.",
-  "  backup [--retain <n>] Snapshot .trekoon/trekoon.db to a timestamped sibling file",
-  "                        before any manual migration recovery.",
-  "                        --retain keeps the new snapshot and the most recent backups",
-  "                        with generated timestamps (default 10). Other names are left alone.",
+  "  status    Show the current and latest schema versions and pending count.",
+  "  backup    Save a snapshot beside the shared .trekoon/trekoon.db.",
+  "            --retain takes a positive count including the new backup",
+  "            (default 10). Only generated timestamp names are pruned.",
+  "            If the lock times out after three seconds (database_busy),",
+  "            retry later. Leave .trekoon/backup.lock in place.",
+  "  rollback  Undo one migration or stop at --to-version (zero or higher).",
+  "            Back up first. Pass each option once, without extra arguments.",
   "",
-  "Notes:",
+  "Rollback limits:",
   "  Migrations 0004, 0005, and 0006 are irreversible (ALTER TABLE / data cleanup).",
-  "  Migration 0012 drops only its new indexes on rollback; the deduplicated dependency",
-  "  edges it removed cannot be restored without a backup.",
+  "  Rolling back 0012 drops its indexes. Restoring duplicate dependencies",
+  "  requires a backup.",
   "  Reviewed epics block rollback of 0014 and 0016. Messages block 0015.",
   "  Saved ideas block 0017. Plans with idea sources block 0018.",
   "  Archived ideas with epic links block 0019. Explicit epic archives block 0020.",
-  "  A blocked rollback returns migration_down_unsupported. Take a backup first.",
+  "  Rolling back 0021 preserves idea links but blocks adding more.",
+  "  A blocked rollback returns migration_down_unsupported.",
   "",
   "Examples:",
   "  trekoon migrate status",
-  "  trekoon migrate rollback",
-  "  trekoon migrate rollback --to-version 1",
-  "  trekoon migrate backup",
   "  trekoon migrate backup --retain 5",
+  "  trekoon migrate rollback --to-version 20",
 ].join("\n");
 
 const SYNC_HELP = [

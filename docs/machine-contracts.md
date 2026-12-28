@@ -350,6 +350,12 @@ data:
 
 Use `--owner` to include the named owner’s board questions for this task.
 
+## Migrations and backups
+
+- `migrate.status` returns `currentVersion`, `latestVersion`, `applied[]` and `pending[]`. Use the length of `pending` for the count.
+- `migrate.backup` returns `backupPath`, `bytes`, `timestamp`, `migrationVersion`, `latestVersion`, `retain`, `retainedCount` and `prunedPaths[]`. The [backup lock](commands.md#migrate-backup) can cause `database_busy` before any snapshot is created.
+- `migrate.rollback` returns `fromVersion`, `toVersion`, `rolledBack` and `rolledBackMigrations[]`.
+
 ## Event pruning and wipe
 
 `events.prune` reports `retentionDays`, `cutoffTimestamp`, `dryRun`, `archive`, `candidateCount`, `archivedCount`, `deletedCount` and `staleCursorCount`. On a dry run, check `candidateCount`. Both write counts stay zero even with `--archive`.
@@ -566,7 +572,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `already_resolved` | Conflict was resolved by another process before this write. |
 | `ambiguous_legacy_state` | A legacy (pre-`.trekoon`) worktree-local layout was detected; Trekoon never auto-resolves it. Follow the guidance message (snapshot or remove the stale files, then rerun `init`). |
 | `backpressure` | SSE snapshot stream disconnected a slow client whose queued bytes exceeded the hard limit. |
-| `backup_already_exists` | A backup file already exists at the target path; overwrite was not requested. |
+| `backup_already_exists` | A snapshot already exists at that timestamp. Retry with a new timestamp. |
 | `backup_database_missing` | Source database file not found when attempting to create a backup. |
 | `backup_failed` | Backup operation failed (I/O or copy error). |
 | `cancelled` | Operation was cancelled by the user (e.g. confirmation prompt rejected). |
@@ -612,7 +618,7 @@ plan-quality issue codes surfaced in `epic create` `data.quality.issues[].code`.
 | `skill_conflict` | Skill setup would overwrite protected files or links, or destinations overlap. |
 | `status_transition_invalid` | Requested status transition is not permitted by the status machine. |
 | `stream_unavailable` | SSE snapshot stream is not available (board not initialised or shutting down). |
-| `sync_failed` | Sync pull or push operation failed. |
+| `sync_failed` | A sync command failed. |
 | `tracked_ignored_mismatch` | Worktree is tracked by Trekoon but its path is in `.gitignore`, or vice-versa. |
 | `unauthorized` | Request lacks valid authentication credentials. |
 | `unhandled_command` | Reserved for compatibility with earlier CLI versions. |
