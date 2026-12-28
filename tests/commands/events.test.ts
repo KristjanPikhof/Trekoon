@@ -73,7 +73,7 @@ describe("events command", (): void => {
     seedOldEvent(workspace, now);
 
     const result = await runEvents({
-      args: ["prune", "--dry-run", "--retention-days", "90"],
+      args: ["prune", "--dry-run", "--archive", "--retention-days", "90"],
       cwd: workspace,
       mode: "toon",
     });
@@ -84,6 +84,9 @@ describe("events command", (): void => {
     expect(data.dryRun).toBeTrue();
     expect(data.candidateCount).toBe(1);
     expect(data.deletedCount).toBe(0);
+    expect(result.data).toMatchObject({ archive: true, archivedCount: 0 });
+    expect(result.human).toContain("Would archive and delete: 1");
+    expect(result.human).not.toContain("were kept");
   });
 
   test("supports archival prune", async (): Promise<void> => {
