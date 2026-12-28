@@ -273,7 +273,7 @@ describe("cli shell dispatch", (): void => {
     const wipeData = wipeHelp.data as { topic: string; text: string };
 
     expect(initData.topic).toBe("init");
-    expect(initData.text).toContain("re-bootstraps the repo-scoped .trekoon");
+    expect(initData.text).toContain("Initialize .trekoon");
     expect(initData.text).toContain("Keep .trekoon gitignored");
 
     expect(quickstartData.topic).toBe("quickstart");

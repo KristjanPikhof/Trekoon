@@ -47,9 +47,7 @@ trekoon --toon quickstart
 trekoon quickstart --toon
 ```
 
-Trekoon uses long-form flags for commands and subcommands. Root help and version
-also accept `-h` and `-v`. Use canonical long option names such as
-`--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
+Use `trekoon help <command>` or `trekoon <command> --help` for the same guide. Help and version also accept `-h` and `-v`. `skills install` accepts `-g` for `--global`. Pass values as separate arguments, for example `--from-file plan.json`.
 
 ## Destructive commands
 
@@ -443,8 +441,7 @@ trekoon --json board open
 
 ## Human views
 
-List and show commands default to table output in human mode. Use
-`--view compact` for pipe-friendly output.
+In a terminal, lists and task details default to tables. `epic show` opens the current overview for a reviewed epic. Use `--view compact` for a shorter view. Piping output selects JSON by default.
 
 - `epic list`, `task list`, `subtask list` support `--view table|compact`
 - `epic show`, `task show` support `--view table|compact|tree|detail`
