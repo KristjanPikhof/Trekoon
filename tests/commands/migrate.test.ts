@@ -27,6 +27,15 @@ afterEach((): void => {
 });
 
 describe("migrate command", (): void => {
+  test("rejects extra arguments before backup or rollback opens a database", async () => {
+    const cwd = createWorkspace();
+    for (const args of [["backup", "junk"], ["rollback", "junk"], ["rollback", "--dry-run"], ["rollback", "--to-version", "no"]]) {
+      const result = await runMigrate({ args, cwd, mode: "json" });
+      expect(result.ok).toBeFalse();
+      expect(await Bun.file(resolveStoragePaths(cwd).databaseFile).exists()).toBeFalse();
+    }
+  });
+
   test("returns migration status for initialized workspace", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     const storage = openTrekoonDatabase(workspace);

@@ -36,7 +36,7 @@ export function parseArgs(args: readonly string[]): ParsedArgs {
 
   for (let index = 0; index < args.length; index += 1) {
     const token: string | undefined = args[index];
-    if (!token) {
+    if (token === undefined) {
       continue;
     }
 
@@ -239,6 +239,10 @@ function levenshteinDistance(source: string, target: string): number {
 
 function normalizeOption(option: string): string {
   return option.startsWith(LONG_PREFIX) ? option.slice(LONG_PREFIX.length) : option;
+}
+
+export function hasDuplicateOption({ providedOptions }: ParsedArgs): boolean {
+  return new Set(providedOptions).size !== providedOptions.length;
 }
 
 export function findUnknownOption(parsed: ParsedArgs, allowedOptions: readonly string[]): string | undefined {

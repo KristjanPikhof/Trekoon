@@ -156,20 +156,31 @@ export function safeErrorMessage(error: unknown, fallback: string): string {
   return message === null ? fallback : sanitizeErrorMessage(message);
 }
 
+export function optionLabel(option: string): string {
+  const [name = "", inlineValue] = option.split("=", 2);
+  return `--${redactSensitive(name)}${inlineValue === undefined ? "" : "=REDACTED"}`;
+}
+
+export function commandLabel(command: string): string {
+  return command.startsWith("--") ? optionLabel(command.slice(2)) : redactSensitive(command);
+}
+
 export function unknownOption(command: string, option: string, allowedOptions: readonly string[]): CliResult {
-  const suggestions = suggestOptions(option, allowedOptions).map((suggestion) => `--${suggestion}`);
+  const label = optionLabel(option);
+  const [name = ""] = option.split("=", 1);
+  const suggestions = suggestOptions(name, allowedOptions).map((suggestion) => `--${suggestion}`);
   const suggestionMessage = suggestions.length > 0 ? ` Did you mean ${suggestions.join(" or ")}?` : "";
   return failResult({
     command,
-    human: `Unknown option --${option}.${suggestionMessage}`,
+    human: `Unknown option ${label}.${suggestionMessage}`,
     data: {
-      option: `--${option}`,
+      option: label,
       allowedOptions: allowedOptions.map((option) => `--${option}`),
       suggestions,
     },
     error: {
       code: "unknown_option",
-      message: `Unknown option --${option}`,
+      message: `Unknown option ${label}`,
     },
   });
 }

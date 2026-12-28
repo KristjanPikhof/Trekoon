@@ -327,7 +327,7 @@ export function collectStatusCascadeBlockers(
  * never exceeds SQLite's binding cap, preserving the deterministic
  * `(created_at ASC, id ASC)` row order the blocker pass relies on.
  */
-export function loadCascadeDependencyTargetStatuses(
+export function loadDependencyTargetStatuses(
   db: Database,
   sourceIds: readonly string[],
 ): readonly CascadeDependencyTargetStatusRow[] {

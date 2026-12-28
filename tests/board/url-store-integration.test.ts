@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createMockStorage } from "./mock-storage";
 
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createBoardActions } from "../../src/board/assets/state/actions.js";
@@ -9,13 +10,6 @@ import { syncUrlHash } from "../../src/board/assets/state/url.js";
 // @ts-expect-error Untyped browser asset modules are exercised directly in tests.
 import { createBoardScroll } from "../../src/board/assets/runtime/board-scroll.js";
 import { openIdea, plannedIdea } from "../fixtures/ideas";
-
-type StorageShape = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-  clear: () => void;
-};
 
 type MockWindow = {
   location: {
@@ -30,25 +24,6 @@ type MockWindow = {
   addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void;
   removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void;
 };
-
-function createMockStorage(seed: Record<string, string> = {}): StorageShape {
-  const values = new Map(Object.entries(seed));
-
-  return {
-    clear() {
-      values.clear();
-    },
-    getItem(key) {
-      return values.get(key) ?? null;
-    },
-    removeItem(key) {
-      values.delete(key);
-    },
-    setItem(key, value) {
-      values.set(key, value);
-    },
-  };
-}
 
 function createMockDocument(searchInput: HTMLInputElement | null = null) {
   return {
@@ -883,7 +858,7 @@ describe("board URL/store integration", () => {
     actions.updateSearch("first");
     top = 180;
     lane.scrollTop = 320;
-    actions.selectEpic("epic-2");
+    actions.openEpic("epic-2");
     expect(lane.scrollTop).toBe(0);
     expect(model.store).toMatchObject({ view: "kanban", search: "", boardOptions: { filter: "all" } });
     lane.scrollTop = 110;

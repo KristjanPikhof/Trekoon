@@ -6,6 +6,8 @@ import { Readable } from "node:stream";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { initializeRepository, runGit } from "../fixtures/git";
+
 import { runSync } from "../../src/commands/sync";
 import {
   MutationService,
@@ -34,34 +36,6 @@ function createWorkspace(): string {
   const workspace: string = mkdtempSync(join(tmpdir(), "trekoon-sync-command-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): string {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const stdout: string = new TextDecoder().decode(command.stdout).trim();
-  const stderr: string = new TextDecoder().decode(command.stderr).trim();
-
-  if (command.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-
-  return stdout;
-}
-
-function initializeRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# test repo\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "init repository"]);
 }
 
 function createBranchWorktree(workspace: string, branch: string): string {
@@ -501,12 +475,13 @@ describe("sync command", (): void => {
     expect((pullResult.data as { diagnostics: { malformedPayloadEvents: number } }).diagnostics.malformedPayloadEvents).toBe(1);
     expect((pullResult.data as { diagnostics: { applyRejectedEvents: number } }).diagnostics.applyRejectedEvents).toBe(0);
     expect((pullResult.data as { diagnostics: { quarantinedEvents: number } }).diagnostics.quarantinedEvents).toBe(1);
-    expect((pullResult.data as { diagnostics: { errorHints: string[] } }).diagnostics.errorHints).toContain(
-      "Malformed event payloads were quarantined; inspect sync conflicts with field '__payload__'.",
-    );
-    expect((pullResult.data as { diagnostics: { errorHints: string[] } }).diagnostics.errorHints).not.toContain(
-      "Some events were quarantined as invalid; inspect sync conflicts with field '__apply__'.",
-    );
+    const { diagnostics } = pullResult.data as { diagnostics: { errorHints: string[] } };
+    expect(diagnostics.errorHints.join(" ")).toContain("sync conflicts list --mode all");
+    expect(diagnostics.errorHints.join(" ")).toContain("__payload__");
+    expect(diagnostics.errorHints.join(" ")).not.toContain("__apply__");
+    const list = await runSync({ args: ["conflicts", "list", "--mode", "all"], cwd: workspace, mode: "human" });
+    expect(list.human).toContain("__payload__");
+    expect(list.human).toContain("invalid");
 
     const storage = openTrekoonDatabase(workspace);
     try {
@@ -3342,6 +3317,15 @@ describe("sync command", (): void => {
       storage.close();
     }
   }
+
+  test("rejects malformed previews before resolving a pending conflict", async () => {
+    const { workspace: cwd, conflictId } = await setupConflictWorkspace("feature/bad-preview");
+    const args = ["resolve", conflictId, "--use", "ours"];
+    for (const extra of [["--dry-run", "true"], ["--all", "false"], ["--use", "theirs"], ["junk"]]) {
+      expect((await runSync({ args: [...args, ...extra], cwd, mode: "json" })).ok).toBeFalse();
+    }
+    expect((await runSync({ args: [...args, "--dry-run"], cwd, mode: "json" })).ok).toBeTrue();
+  });
 
   test("sync resolve --dry-run returns preview without mutating", async (): Promise<void> => {
     const { workspace, epicId, conflictId } = await setupConflictWorkspace("feature/dry-run");

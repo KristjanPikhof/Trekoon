@@ -1,8 +1,10 @@
-import { copyFileSync, mkdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
+
+import { initializeRepository, runGit } from "../fixtures/git";
 
 import { buildBoardSnapshot } from "../../src/board/snapshot";
 import { runEpic } from "../../src/commands/epic";
@@ -25,34 +27,6 @@ function createWorkspace(): string {
   return workspace;
 }
 
-function runGit(cwd: string, args: readonly string[]): string {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const stdout: string = new TextDecoder().decode(command.stdout).trim();
-  const stderr: string = new TextDecoder().decode(command.stderr).trim();
-
-  if (command.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-
-  return stdout;
-}
-
-function seedRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# worktree shared state\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "seed repo"]);
-}
-
 function createBranchWorktree(workspace: string, branch: string): string {
   const worktreePath: string = createWorkspace();
   runGit(workspace, ["worktree", "add", "-b", branch, worktreePath, "main"]);
@@ -72,8 +46,8 @@ describe("integration worktree shared state", (): void => {
   test("a title and its comments follow the repository across worktrees without adding work", () => {
     const cwd = createWorkspace();
     const other = createWorkspace();
-    seedRepository(cwd);
-    seedRepository(other);
+    initializeRepository(cwd);
+    initializeRepository(other);
     const peer = createBranchWorktree(cwd, "discuss");
     const main = openTrekoonDatabase(cwd);
     const before = buildBoardSnapshot(new TrackerDomain(main.db)).counts;
@@ -107,7 +81,7 @@ describe("integration worktree shared state", (): void => {
 
   test("reuses one shared database across popup-fresh and sidepanel worktrees", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initMain = await runInit({
       args: [],
@@ -250,7 +224,7 @@ describe("integration worktree shared state", (): void => {
 
 test("a linked worktree and a restored backup recover the same pilot plan after event pruning", async () => {
   const cwd = createWorkspace();
-  seedRepository(cwd);
+  initializeRepository(cwd);
   const fixture = join(import.meta.dir, "../fixtures/pilot/session-renewal.json");
   const created = await runEpic({ cwd, mode: "toon", args: ["create", "--from-file", fixture] });
   expect(created.ok).toBe(true);

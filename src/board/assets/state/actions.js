@@ -224,7 +224,6 @@ export function createBoardActions(options) {
       api.patchIdea(idea.id, idea.revision, { status: "archived" }, options);
     },
     openEpic,
-    selectEpic: openEpic,
     showEpics() {
       flushBeforeTransition();
       transition({

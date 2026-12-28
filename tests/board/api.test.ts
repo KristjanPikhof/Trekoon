@@ -31,6 +31,23 @@ type Notice = {
   retryMutationId?: string;
 } | null;
 
+function createEmptyModel() {
+  const emptySnapshot: Snapshot = { epics: [], tasks: [], subtasks: [], dependencies: [] };
+  return {
+    store: {
+      snapshot: emptySnapshot,
+      notice: null as Notice,
+      isMutating: false,
+    },
+    replaceSnapshot(snapshot: Snapshot) {
+      this.store.snapshot = snapshot;
+    },
+    applySnapshotDelta(delta: Snapshot) {
+      this.store.snapshot = { ...this.store.snapshot, ...delta };
+    },
+  };
+}
+
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
@@ -164,20 +181,7 @@ describe("mutation queue", () => {
   });
 
   test("cleans up queue state when optimistic updates throw", async () => {
-    const emptySnapshot: Snapshot = { epics: [], tasks: [], subtasks: [], dependencies: [] };
-    const model = {
-      store: {
-        snapshot: emptySnapshot,
-        notice: null as Notice,
-        isMutating: false,
-      },
-      replaceSnapshot(snapshot: Snapshot) {
-        this.store.snapshot = snapshot;
-      },
-      applySnapshotDelta(delta: Snapshot) {
-        this.store.snapshot = { ...this.store.snapshot, ...delta };
-      },
-    };
+    const model = createEmptyModel();
     const queue = createMutationQueue(model, () => {});
 
     queue.enqueue({
@@ -205,20 +209,7 @@ describe("mutation queue", () => {
     }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const emptySnapshot: Snapshot = { epics: [], tasks: [], subtasks: [], dependencies: [] };
-    const model = {
-      store: {
-        snapshot: emptySnapshot,
-        notice: null as Notice,
-        isMutating: false,
-      },
-      replaceSnapshot(snapshot: Snapshot) {
-        this.store.snapshot = snapshot;
-      },
-      applySnapshotDelta(delta: Snapshot) {
-        this.store.snapshot = { ...this.store.snapshot, ...delta };
-      },
-    };
+    const model = createEmptyModel();
     const api = createApi(model, { rerender: () => {}, requestTimeoutMs: 10 });
 
     api.patchTask("task-1", { title: "Retry me" }, (snapshot: Snapshot) => snapshot);
@@ -235,7 +226,7 @@ describe("mutation queue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  test("retries createSubtask with a stable client request id", async () => {
+  test("sends the subtask request ID as the idempotency key and clears retry on success", async () => {
     const fetchMock = mock(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       data: {
@@ -251,20 +242,7 @@ describe("mutation queue", () => {
     })));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const emptySnapshot: Snapshot = { epics: [], tasks: [], subtasks: [], dependencies: [] };
-    const model = {
-      store: {
-        snapshot: emptySnapshot,
-        notice: null as Notice,
-        isMutating: false,
-      },
-      replaceSnapshot(snapshot: Snapshot) {
-        this.store.snapshot = snapshot;
-      },
-      applySnapshotDelta(delta: Snapshot) {
-        this.store.snapshot = { ...this.store.snapshot, ...delta };
-      },
-    };
+    const model = createEmptyModel();
     const api = createApi(model, { rerender: () => {} });
 
     api.createSubtask({ taskId: "task-1", title: "Write tests", description: "", status: "todo" }, (snapshot: Snapshot) => snapshot);
@@ -281,7 +259,7 @@ describe("mutation queue", () => {
     expect(headers.get("x-trekoon-idempotency-key")).toBe(firstBody.clientRequestId);
   });
 
-  test("uses stable idempotency keys for delete retries", async () => {
+  test("uses distinct idempotency keys for subtask and dependency deletion", async () => {
     const fetchMock = mock(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       data: {
@@ -298,20 +276,7 @@ describe("mutation queue", () => {
     })));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const emptySnapshot: Snapshot = { epics: [], tasks: [], subtasks: [], dependencies: [] };
-    const model = {
-      store: {
-        snapshot: emptySnapshot,
-        notice: null as Notice,
-        isMutating: false,
-      },
-      replaceSnapshot(snapshot: Snapshot) {
-        this.store.snapshot = snapshot;
-      },
-      applySnapshotDelta(delta: Snapshot) {
-        this.store.snapshot = { ...this.store.snapshot, ...delta };
-      },
-    };
+    const model = createEmptyModel();
     const api = createApi(model, { rerender: () => {} });
 
     api.deleteSubtask("subtask-1", (snapshot: Snapshot) => snapshot);
@@ -335,20 +300,7 @@ describe("mutation queue", () => {
     }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const emptySnapshot: Snapshot = { epics: [], tasks: [], subtasks: [], dependencies: [] };
-    const model = {
-      store: {
-        snapshot: emptySnapshot,
-        notice: null as Notice,
-        isMutating: false,
-      },
-      replaceSnapshot(snapshot: Snapshot) {
-        this.store.snapshot = snapshot;
-      },
-      applySnapshotDelta(delta: Snapshot) {
-        this.store.snapshot = { ...this.store.snapshot, ...delta };
-      },
-    };
+    const model = createEmptyModel();
     const api = createApi(model, { rerender: () => {}, requestTimeoutMs: 10 });
 
     api.addDependency("task-1", "task-2", (snapshot: Snapshot) => snapshot);

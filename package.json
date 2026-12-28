@@ -1,6 +1,6 @@
 {
   "name": "trekoon",
-  "version": "10.7.2",
+  "version": "10.7.3",
   "description": "Repo-local task tracking for AI agents. Plan a feature, assign work, and review the evidence before accepting it.",
   "keywords": [
     "ai",
@@ -36,7 +36,6 @@
     "bin",
     "docs/*.md",
     "src",
-    "src/board/assets",
     ".agents/skills/trekoon",
     "INSTALL.md",
     "README.md",

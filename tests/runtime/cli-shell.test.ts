@@ -7,7 +7,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { SKILLS_USAGE } from "../../src/commands/skills";
-import { executeShell, parseInvocation } from "../../src/runtime/cli-shell";
+import { executeShell, parseInvocation, renderShellResult } from "../../src/runtime/cli-shell";
 import { CLI_VERSION } from "../../src/runtime/version";
 import { migrateDatabase } from "../../src/storage/migrations";
 import { resolveLegacyWorktreeDatabaseFile, resolveStoragePaths } from "../../src/storage/path";
@@ -90,6 +90,8 @@ describe("cli shell dispatch", (): void => {
     expect(data.text).toContain("--all");
     expect(data.text).toContain("Copies the full skill directory into .agents/skills/trekoon");
     expect(data.text).toContain("trekoon skills update --local");
+    expect(data.text).toContain("./node_modules/.bin/trekoon skills install --link --editor claude");
+    expect(data.text).toContain("skills.sh");
     const alias = await executeShell(parseInvocation(["update", "--help"]), workspace);
     expect(alias.human).toContain("trekoon skills update [--local]");
     expect(alias.human).toContain("preserves local edits");
@@ -107,6 +109,30 @@ describe("cli shell dispatch", (): void => {
     expect(data.version).toBe(CLI_VERSION);
     expect(data.text).toContain(`Version: ${CLI_VERSION}`);
     expect(data.text).toContain("trekoon skills status");
+  });
+
+  test("both help forms cover every registered command and reject unknown topics", async () => {
+    const cwd = createWorkspace();
+    const run = (...args: string[]) => executeShell(parseInvocation(args), cwd);
+    const unknown = await run("missing");
+    const { supportedCommands } = unknown.data as { supportedCommands: string[] };
+    const root = await run("--help");
+    for (const command of supportedCommands) {
+      expect(root.human).toContain(`  ${command} `);
+      const help = await run("help", command);
+      expect(help.ok).toBeTrue();
+      expect(help.data).toMatchObject({ topic: command, text: help.human, version: CLI_VERSION });
+      expect(await run(command, "--help")).toEqual(help);
+    }
+    for (const topic of ["missing", "constructor", "--typo=sample"]) {
+      for (const args of [["help", topic], [topic, "--help"], [topic]]) {
+        const result = await run(...args);
+        expect(result.error?.code).toBe("unknown_command");
+        expect(result.human).toContain("trekoon --help");
+        expect(JSON.stringify(result)).not.toContain("sample");
+      }
+    }
+    expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
   });
 
   test("advertises idea actions and routes both forms of idea help without creating storage", async () => {
@@ -130,9 +156,16 @@ describe("cli shell dispatch", (): void => {
 
   test("quickstart separates one-time global setup from repo init and gives agents other skill options", async () => {
     const result = await executeShell(parseInvocation(["quickstart"]), createWorkspace());
-    expect(result.human).toContain("Install once for detected agents\ntrekoon skills install -g");
+    expect(result.human).toContain("Global        trekoon skills install -g");
     expect(result.human).toContain("In each Git repository\ntrekoon init\ntrekoon skills status");
     expect(result.human).toContain("~/.agents/skills/trekoon/reference/planning.md");
+    expect(result.human).toContain("mkdir -p .trekoon/plans");
+    expect(result.human).toContain("./node_modules/.bin/trekoon skills install");
+    expect(result.human).toContain("/trekoon code-review");
+    const { planningFlow, executionLoop } = result.data as { planningFlow: string[]; executionLoop: string[] };
+    for (const command of [...planningFlow, ...executionLoop]) expect(result.human).toContain(command);
+    expect(result.human).toContain(" .agents/skills/trekoon/reference/planning.md");
+    expect(result.data).toMatchObject({ requiresToonForAgents: false, acceptedAliases: ["update"] });
     const { bootstrapChecklist, machineExamples, powerUserCommands } = result.data as {
       bootstrapChecklist: string[]; machineExamples: string[]; powerUserCommands: string[];
     };
@@ -206,11 +239,18 @@ describe("cli shell dispatch", (): void => {
 
     expect(migrateData.topic).toBe("migrate");
     expect(migrateData.text).toContain("rollback");
-    expect(migrateData.text).toContain("trekoon migrate rollback --to-version 1");
+    expect(migrateData.text).toContain("trekoon migrate backup [--retain <n>]");
+    expect(migrateData.text).toContain("trekoon migrate rollback [--to-version <n>]");
+    expect(migrateData.text).toContain("backup.lock");
+    const missing = await executeShell(parseInvocation(["migrate"]), workspace);
+    expect(missing.human).toContain(migrateData.text.split("\n\n")[0]!);
 
     expect(syncData.topic).toBe("sync");
     expect(syncData.text).toContain("conflicts list");
     expect(syncData.text).toContain("resolve <conflict-id> --use ours|theirs");
+    expect(syncData.text).toContain("--mode all");
+    expect(syncData.text).toContain("--all and --dry-run take no value");
+    expect(syncData.text).toContain("trekoon sync resolve <conflict-id> --use theirs --dry-run");
 
     expect(skillsData.topic).toBe("skills");
     expect(skillsData.text).toContain("Local install (default):");
@@ -233,7 +273,7 @@ describe("cli shell dispatch", (): void => {
     const wipeData = wipeHelp.data as { topic: string; text: string };
 
     expect(initData.topic).toBe("init");
-    expect(initData.text).toContain("re-bootstraps the repo-scoped .trekoon");
+    expect(initData.text).toContain("Initialize .trekoon");
     expect(initData.text).toContain("Keep .trekoon gitignored");
 
     expect(quickstartData.topic).toBe("quickstart");
@@ -259,7 +299,7 @@ describe("cli shell dispatch", (): void => {
 
     expect(boardHelp.ok).toBeTrue();
     expect((boardHelp.data as { topic: string; text: string }).topic).toBe("board");
-    expect((boardHelp.data as { text: string }).text).toContain("trekoon board <open>");
+    expect((boardHelp.data as { text: string }).text).toContain("trekoon board open [--reveal-token]");
     expect((boardHelp.data as { text: string }).text).not.toContain("update");
 
     expect(boardUpdate.ok).toBeFalse();
@@ -318,6 +358,55 @@ describe("cli shell dispatch", (): void => {
     const data = result.data as { currentVersion: number; latestVersion: number };
     expect(typeof data.currentVersion).toBe("number");
     expect(typeof data.latestVersion).toBe("number");
+  });
+
+  test("unknown options keep suggestions without printing inline values", async () => {
+    const cwd = createWorkspace();
+    for (const args of [["wipe", "--token=sample"], ["events", "prune", "--dryrun=sample with spaces=extra"]]) {
+      const result = await executeShell(parseInvocation(args), cwd);
+      expect(result.error?.code).toBe("unknown_option");
+      for (const mode of ["human", "json", "toon"] as const) {
+        const output = renderShellResult(result, mode);
+        expect(output).toContain("REDACTED");
+        expect(output).not.toContain("sample");
+        expect(output).not.toContain("extra");
+      }
+      if (args[0] === "events") expect(result.data).toMatchObject({ suggestions: ["--dry-run"] });
+    }
+    expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
+  });
+
+  test("custom option errors hide inline values and keep their existing codes", async () => {
+    const cwd = createWorkspace();
+    for (const [command, code] of [
+      ["skills status", "invalid_args"], ["update", "invalid_args"], ["migrate backup", "unknown_option"],
+      ["board open", "invalid_input"], ["pilot resume missing", "invalid_input"],
+    ] as const) {
+      const result = await executeShell(parseInvocation([...command.split(" "), "--typo=private value=extra"]), cwd);
+      expect(result.error?.code).toBe(code);
+      for (const mode of ["human", "json", "toon"] as const) {
+        expect(renderShellResult(result, mode)).not.toMatch(/private value|=extra/);
+      }
+      expect(renderShellResult(result, "json")).toContain("--typo=REDACTED");
+    }
+    expect(existsSync(resolveStoragePaths(cwd).databaseFile)).toBeFalse();
+  });
+
+  test("an empty shell argument cannot turn into a destructive command", async () => {
+    const cwd = createWorkspace();
+    const database = resolveStoragePaths(cwd).databaseFile;
+    expect((await executeShell(parseInvocation(["init"]), cwd)).ok).toBeTrue();
+    for (const args of [
+      ["events", "prune", ""],
+      ["migrate", "rollback", ""],
+      ["sync", "resolve", "--all", "", "--use", "ours"],
+      ["wipe", "--yes", ""],
+    ]) {
+      const result = await executeShell(parseInvocation(args), cwd);
+      expect(result.ok).toBeFalse();
+      expect(result.error?.code).toBe(args[0] === "wipe" ? "invalid_input" : "invalid_args");
+      expect(existsSync(database)).toBeTrue();
+    }
   });
 
   test("dispatches events prune command", async (): Promise<void> => {
@@ -441,7 +530,7 @@ describe("cli shell dispatch", (): void => {
   });
 
   test("surfaces machine-readable tracked storage mismatch data", async (): Promise<void> => {
-    const workspace = createWorkspace();
+    const workspace = realpathSync(createWorkspace());
     createCommittedGitRepository(workspace);
     mkdirSync(join(workspace, ".trekoon"), { recursive: true });
     const trackedFile = join(workspace, ".trekoon", "tracked.txt");
@@ -492,7 +581,7 @@ describe("cli shell dispatch", (): void => {
     expect(meta.storageRootDiagnostics?.operatorAction).toContain(
       `git -C '${realpathSync(workspace)}' rm --cached -- '.trekoon/tracked.txt'`,
     );
-    expect(meta.storageRootDiagnostics?.warnings.map((warning) => warning.code)).toEqual(["storage_root_diverged_from_cwd"]);
+    expect(meta.storageRootDiagnostics?.warnings.map((warning) => warning.code)).toEqual([]);
   });
 
   test("help diagnostics do not create shared storage or import legacy state", async (): Promise<void> => {

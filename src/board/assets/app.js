@@ -609,6 +609,18 @@ export async function bootBoard(appElement) {
 
     const ideaModal = createIdeaModal(actions).mount(slots.ideaModal);
 
+    function clearSearch() {
+      actions.clearSearch();
+      slots.topbar.querySelector("#board-search-input")?.focus();
+    }
+
+    function confirmRemoval(opener, title, message, action) {
+      setOverlayOpener("confirm", opener);
+      pendingConfirm = { action };
+      confirmDialog.update({ open: true, title, message, confirmLabel: "Remove" });
+      syncOverlayEnvironment();
+    }
+
     // Event delegation
     createDelegation(appElement, {
       thread, status, archive,
@@ -618,16 +630,14 @@ export async function bootBoard(appElement) {
       },
       isMutating: () => model.store.isMutating,
       deleteSubtask: (id, opener) => {
-        setOverlayOpener("confirm", opener);
-        pendingConfirm = { action: () => actions.deleteSubtask(id), title: "Remove subtask", message: `Remove “${model.getSubtaskById(id)?.title || id}” from this task? This cannot be undone.` };
-        confirmDialog.update({ open: true, title: pendingConfirm.title, message: pendingConfirm.message, confirmLabel: "Remove", cancelLabel: "Cancel", tone: "destructive" });
-        syncOverlayEnvironment();
+        confirmRemoval(opener, "Remove subtask",
+          `Remove “${model.getSubtaskById(id)?.title || id}” from this task? This cannot be undone.`,
+          () => actions.deleteSubtask(id));
       },
       removeDependency: (src, dep, opener) => {
-        setOverlayOpener("confirm", opener);
-        pendingConfirm = { action: () => actions.removeDependency(src, dep), title: "Remove dependency", message: `Remove “${model.getTaskById(dep)?.title || model.getSubtaskById(dep)?.title || dep}” as a prerequisite?` };
-        confirmDialog.update({ open: true, title: pendingConfirm.title, message: pendingConfirm.message, confirmLabel: "Remove", cancelLabel: "Cancel", tone: "destructive" });
-        syncOverlayEnvironment();
+        confirmRemoval(opener, "Remove dependency",
+          `Remove “${model.getTaskById(dep)?.title || model.getSubtaskById(dep)?.title || dep}” as a prerequisite?`,
+          () => actions.removeDependency(src, dep));
       },
       openSubtask: (id, opener) => {
         setOverlayOpener("subtask", opener);
@@ -666,7 +676,7 @@ export async function bootBoard(appElement) {
           message: `“${idea.title}” and its comments will stay in Archived. You won’t be able to edit it or add comments.` });
         syncOverlayEnvironment();
       },
-      clearIdeaSearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input")?.focus(); },
+      clearIdeaSearch: clearSearch,
       copyProof,
       taskPane: taskModal.pane,
       retryReview: taskModal.retry,
@@ -728,7 +738,7 @@ export async function bootBoard(appElement) {
         if (repeated && revision) taskModal.focusRevision(revision);
       },
       updateSearch: (value) => actions.updateSearch(value),
-      clearActivitySearch: () => { actions.clearSearch(); slots.topbar.querySelector("#board-search-input")?.focus(); },
+      clearActivitySearch: clearSearch,
       steerPilot: (epicId, taskId, revision, instruction) => api.steerPilot(epicId, taskId, revision, instruction),
       submitTaskForm: (id, data) => actions.submitTaskForm(id, data),
       submitSubtaskForm: (id, data) => actions.submitSubtaskForm(id, data),

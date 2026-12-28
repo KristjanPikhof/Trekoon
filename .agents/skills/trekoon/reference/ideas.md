@@ -2,7 +2,7 @@
 
 If `TREKOON_ROLE_FILE` is set, keep it in place: scoped roles can only run `idea list` and `idea show`. Ask the repository operator for direct idea writes or epic imports. A lead can still [add open ideas to their own epic](planning.md#extend-an-epic).
 
-If `trekoon idea --help` is missing, check `trekoon --version` and make sure the CLI and skill come from the same package.
+If `trekoon idea --help` is missing, follow [setup and recovery](setup.md) to check CLI compatibility and the skill's installer.
 
 ## Save
 

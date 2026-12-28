@@ -973,6 +973,8 @@ describe("skills status", () => {
       `], directory);
       expect(human).toContain(`Trekoon CLI ${CLI_VERSION}`);
       expect(human).toContain("Detected agents: none");
+      expect(human).toContain("Global\n  shared skill");
+      expect(human).toContain("Project\n  shared skill");
       expect(human).toContain(local);
       expect(run([source, "--toon", "skills", "status"], directory)).toContain("command: skills.status");
       expect(status(directory).entries).toContainEqual(expect.objectContaining({

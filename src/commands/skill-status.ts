@@ -97,7 +97,10 @@ function formatEntry(entry: Entry): string {
   const health = [entry.manager, entry.status, entry.version, entry.kind !== "missing" && entry.compatibility,
     entry.older && `older ${entry.older}`, entry.modified && "local edits",
     entry.inSync === false && "differs from bundle"].filter(Boolean);
-  return `${entry.scope} ${entry.label} (${health.join(", ")}) ${entry.path}${entry.currentTarget ? ` -> ${entry.currentTarget}` : ""}`;
+  const scope = entry.scope === "global" ? "Global" : "Project";
+  const name = entry.label === "anchor" ? `\n${scope}\n  shared skill` : `  ${entry.label}`;
+  const target = entry.currentTarget ? `\n    -> ${entry.currentTarget}` : "";
+  return `${name} (${health.join(", ")})\n    ${entry.path}${target}`;
 }
 
 export function runSkillsStatus(cwd: string): CliResult {
@@ -133,7 +136,7 @@ export function runSkillsStatus(cwd: string): CliResult {
         `Detected agents: ${detectedAgents.join(", ") || "none"}`,
         ...entries.map(formatEntry),
         ...(entries.some(entry => entry.modified || entry.manager === "user")
-          ? ["Review user-managed files and local edits before replacing anything."] : []),
+          ? ["", "Review user-managed files and local edits before replacing anything."] : []),
         ...Array.from(fixes, fix => `Suggested: ${fix}`),
       ].join("\n"),
     });

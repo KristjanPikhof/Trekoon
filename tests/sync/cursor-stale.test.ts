@@ -130,17 +130,14 @@ describe("isCursorStale", (): void => {
       expect(isCursorStale(db, "0:", BRANCH)).toBe(false);
     });
 
-    test("returns false when cursor timestamp equals archive min ts with no newer events on branch", (): void => {
+    test("returns true when the cursor event survives only in the archive", (): void => {
       const db = openDb(createWorkspace());
 
-      // Only event is in archive, cursor at same ts — not predating min, no newer events.
       const archiveId = randomUUID();
       const archiveTs = 3000;
       insertArchivedEvent(db, { id: archiveId, createdAt: archiveTs });
 
-      // Cursor timestamp equals min ts and the event is gone → newerRow check:
-      // events >= 3000 in archive on BRANCH = the archive row itself, so it returns stale.
-      // Stale because event id is gone and there IS a row at >= cursor ts.
+      // The live event is gone and the archive still contains the cursor timestamp.
       const cursorToken = `${archiveTs}:${archiveId}`;
       expect(isCursorStale(db, cursorToken, BRANCH)).toBe(true);
     });

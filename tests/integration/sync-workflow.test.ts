@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
+
+import { initializeRepository, runGit } from "../fixtures/git";
 
 import { runInit } from "../../src/commands/init";
 import { runSync } from "../../src/commands/sync";
@@ -20,34 +22,6 @@ function createWorkspace(): string {
   const workspace: string = mkdtempSync(join(tmpdir(), "trekoon-integration-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): string {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  const stdout: string = new TextDecoder().decode(command.stdout).trim();
-  const stderr: string = new TextDecoder().decode(command.stderr).trim();
-
-  if (command.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-
-  return stdout;
-}
-
-function seedRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# integration repo\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "seed repo"]);
 }
 
 function createBranchWorktree(workspace: string, branch: string): string {
@@ -152,7 +126,7 @@ afterEach((): void => {
 describe("integration sync workflow", (): void => {
   test("init -> entity flow -> sync -> wipe", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],
@@ -280,7 +254,7 @@ describe("integration sync workflow", (): void => {
 
   test("pull applies valid events when malformed events exist", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const mainEpicId = randomUUID();
     const validTaskId = randomUUID();
@@ -365,7 +339,7 @@ describe("integration sync workflow", (): void => {
 
   test("pull replays canonical entity events once and stays idempotent on rerun", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],
@@ -424,7 +398,7 @@ describe("integration sync workflow", (): void => {
 
   test("pull replays one-shot epic create graph once and stays idempotent", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],
@@ -479,7 +453,7 @@ describe("integration sync workflow", (): void => {
 
   test("same-branch sync pull stores events and advances cursor without conflicts", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],
@@ -527,7 +501,7 @@ describe("integration sync workflow", (): void => {
 
   test("pull detects stale cursor after events have been pruned", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],
@@ -588,7 +562,7 @@ describe("integration sync workflow", (): void => {
 
   test("pull processes large histories in cursor batches", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],
@@ -644,7 +618,7 @@ describe("integration sync workflow", (): void => {
 
   test("fresh worktree sees shared tracker state and can pull main", async (): Promise<void> => {
     const workspace: string = createWorkspace();
-    seedRepository(workspace);
+    initializeRepository(workspace);
 
     const initResult = await runInit({
       args: [],

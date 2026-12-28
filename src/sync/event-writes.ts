@@ -121,8 +121,7 @@ export function appendEventWithGitContext(
   // row every call, so we only need it once per transaction. Inside a
   // transaction context the first call flips `gitPersisted` to `true` and
   // subsequent appends skip the redundant upsert. Single-event paths (no
-  // active transaction context) still upsert on every call — preserving
-  // existing behaviour for direct callers like sync-helpers.
+  // active transaction context) still upsert on every call.
   if (context === undefined) {
     persistGitContext(db, git, now);
   } else if (!context.gitPersisted) {

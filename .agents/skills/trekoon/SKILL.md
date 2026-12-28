@@ -2,7 +2,7 @@
 name: trekoon
 description: Use Trekoon for setup, code review, status and dependencies, epic execution, task handoffs, sync and recovery, brainstorming, ideas and planning.
 metadata:
-  version: "10.7.2"
+  version: "10.7.3"
   cli-major: "10"
 ---
 
@@ -17,10 +17,10 @@ Load only the guides needed for the requested steps, in order. Respect the user'
 | `trekoon <id>`, "analyze this", "status?" | With a role, `pilot resume <epic-id> --summary`; otherwise `epic show <epic-id>` or `session --item <id>` | Progress and blockers. |
 | "What's ready?", "what blocks this task?", "What depends on this?" | `task ready`, `task brief <id>`, `epic waves <id>`, or `dep reverse <id>` | Read-only. |
 | "Open the board", "Export this epic" | `board open` or `epic export <id>` | Keep token private. |
-| `trekoon <id> execute`, "execute this", "continue", "work on my assignment", "fix returned task" | [Roles](reference/harness-primitives.md) and [execution](reference/execution.md) | Commit each verified subtask. |
+| `trekoon <id> execute`, `$trekoon execute <id>`, "execute this", "continue", "work on my assignment", "fix returned task" | [Roles](reference/harness-primitives.md) and [execution](reference/execution.md) | Commit each verified subtask. |
 | "Review this submission", "verify and close" | [Execution](reference/execution.md) | Only close if asked. |
 | "Did my submission go through?", "answer the board question" | [Handoffs](reference/harness-primitives.md) | Resume with the same role. |
-| "Sync branches", "resolve a conflict", `recoveryRequired` | [Sync and recovery](reference/sync.md) | Only apply an approved choice. |
+| "Sync branches", "resolve a conflict", "back up the tracker", `recoveryRequired`, `wipe` | [Sync and recovery](reference/sync.md) | Only apply an approved choice. |
 | `trekoon brainstorm: <topic>`, "explore options" | [Brainstorming](reference/brainstorming.md) | Approving a design writes nothing. |
 | `trekoon create idea`, "save what we discussed", "a task for the backlog", "save for later", `show/comment/edit idea`, `trekoon brainstorm idea`, "Refine unplanned tasks" | [Ideas](reference/ideas.md) | Backlog tasks use `idea create` directly, even after an epic. Refine open ideas, not planned todo tasks. |
 | `trekoon plan idea <id>`, "plan these ideas" | [Selected ideas](reference/plan-ideas.md) | Link all selected ideas in one plan. |

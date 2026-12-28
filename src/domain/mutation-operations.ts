@@ -2,7 +2,6 @@ export const ENTITY_OPERATIONS = {
   epic: {
     created: "epic.created",
     updated: "epic.updated",
-    deleted: "epic.deleted",
   },
   task: {
     created: "task.created",

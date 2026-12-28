@@ -42,7 +42,7 @@ name exactly which behavior needs more proof.
 
 Use `proofKind` when a specific proof type matters (for example, `"proofKind":"file"` for a request trace). Tell the worker what to check and what result proves it; vague checks like "It works" or "Checked" are not enough.
 
-Save the JSON in `.trekoon/plans/plan.json`. The input file stays in JSON whether replies use `--toon` or `--json`.
+Use `@key` from this plan for subtask parents and both ends of each dependency. Run `mkdir -p .trekoon/plans` and save the JSON in `.trekoon/plans/plan.json`. The input file stays in JSON whether replies use `--toon` or `--json`.
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run

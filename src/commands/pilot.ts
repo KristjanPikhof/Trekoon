@@ -13,7 +13,7 @@ import { readRole } from "../pilot/role";
 import type { PilotOverview } from "../pilot/workflow";
 import type { CliContext, CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase } from "../storage/database";
-import { safeErrorMessage } from "./error-utils";
+import { optionLabel, safeErrorMessage } from "./error-utils";
 import { findUnknownOption, parseArgs } from "./arg-parser";
 
 const ACTIONS = new Set([
@@ -112,7 +112,7 @@ export async function runPilot(context: CliContext): Promise<CliResult> {
       throw Error("Use trekoon pilot <action> <epic-id>. See trekoon pilot --help.");
     }
     const unknown = findUnknownOption(parsed, action === "amend" ? AMEND_OPTIONS : OPTIONS);
-    if (unknown) throw Error("Unknown pilot option --" + unknown + ".");
+    if (unknown) throw Error(`Unknown pilot option ${optionLabel(unknown)}.`);
     const summary = parsed.flags.has("summary");
     if (parsed.options.has("summary") || (summary && !["self", "claim", "resume", "brief"].includes(action))) {
       throw Error("Use --summary without a value with pilot self, claim, resume or brief.");

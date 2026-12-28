@@ -5,8 +5,11 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { initializeRepository } from "../fixtures/git";
+
 import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
+import { resolveGitContext } from "../../src/sync/git-context";
 import { runSession } from "../../src/commands/session";
 import { openTrekoonDatabase } from "../../src/storage/database";
 
@@ -16,30 +19,6 @@ function createWorkspace(): string {
   const workspace = mkdtempSync(join(tmpdir(), "trekoon-session-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): void {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  if (command.exitCode !== 0) {
-    const stderr = new TextDecoder().decode(command.stderr).trim();
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-}
-
-function initializeRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# test repo\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "init repository"]);
 }
 
 afterEach((): void => {
@@ -65,6 +44,26 @@ async function seedReviewedTask(cwd: string, title: string, description: string,
 }
 
 describe("session command", (): void => {
+  test("only counts pending conflicts for this worktree and branch", async () => {
+    const cwd = createWorkspace();
+    initializeRepository(cwd);
+    const { worktreePath } = resolveGitContext(cwd);
+    const storage = openTrekoonDatabase(cwd);
+    try {
+      const insert = storage.db.query(`INSERT INTO sync_conflicts
+        (id, event_id, entity_kind, entity_id, field_name, created_at, updated_at, worktree_path, current_branch)
+        VALUES (?, 'event', 'task', 'task', 'title', 1, 1, ?, ?)`);
+      insert.run("local", worktreePath, "main");
+      insert.run("branch", worktreePath, "peer");
+      insert.run("worktree", worktreePath + "-peer", "main");
+    } finally {
+      storage.close();
+    }
+
+    const result = await runSession({ cwd, mode: "json", args: [] });
+    expect(result.data).toMatchObject({ sync: { pendingConflicts: 1 } });
+  });
+
   test("returns ok with diagnostics, sync, next and deps when tasks exist in git repo", async (): Promise<void> => {
     const cwd = createWorkspace();
     initializeRepository(cwd);

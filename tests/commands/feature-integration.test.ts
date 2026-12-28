@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
+
+import { initializeRepository } from "../fixtures/git";
 
 import { withLegacyMutations } from "../fixtures/legacy";
 import { runEpic } from "../../src/commands/epic";
@@ -19,30 +21,6 @@ function createWorkspace(): string {
   const workspace = mkdtempSync(join(tmpdir(), "trekoon-feature-integration-"));
   tempDirs.push(workspace);
   return workspace;
-}
-
-function runGit(cwd: string, args: readonly string[]): void {
-  const command = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-  if (command.exitCode !== 0) {
-    const stderr = new TextDecoder().decode(command.stderr).trim();
-    throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
-  }
-}
-
-function initializeRepository(workspace: string): void {
-  runGit(workspace, ["init", "-b", "main"]);
-  runGit(workspace, ["config", "user.email", "tests@trekoon.local"]);
-  runGit(workspace, ["config", "user.name", "Trekoon Tests"]);
-  writeFileSync(join(workspace, "README.md"), "# test repo\n");
-  writeFileSync(join(workspace, ".gitignore"), ".trekoon/\n");
-  runGit(workspace, ["add", "README.md", ".gitignore"]);
-  runGit(workspace, ["commit", "-m", "init repository"]);
 }
 
 function seedEpic(cwd: string, title: string, description: string): string {
@@ -349,49 +327,6 @@ describe("batch dep resolution correctness", (): void => {
 });
 
 describe("session suggestions", (): void => {
-  test("returns structured suggestions array of {command, reason} entries", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const epicId = seedEpic(cwd, "Suggest Epic", "desc");
-    seedTask(cwd, epicId, "Some task", "desc");
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    expect(Array.isArray(data.suggestions)).toBeTrue();
-    expect(data.suggestions.length).toBeLessThanOrEqual(3);
-    for (const suggestion of data.suggestions) {
-      expect(Object.keys(suggestion).sort()).toEqual(["command", "reason"]);
-    }
-  });
-
-  test("no epics path suggests quickstart", async (): Promise<void> => {
-    const cwd = createWorkspace();
-    initializeRepository(cwd);
-
-    const result = await runSession({
-      cwd,
-      mode: "toon",
-      args: [],
-    });
-    expect(result.ok).toBeTrue();
-
-    const data = result.data as {
-      suggestions: Array<{ command: string; reason: string }>;
-    };
-    const quickstartSuggestion = data.suggestions.find((s) => s.command === "trekoon --toon quickstart");
-    expect(quickstartSuggestion).toBeDefined();
-    expect(quickstartSuggestion?.reason).toContain("No epics found");
-  });
-
   test("an archived epic shows blocked tasks and points back to the requested epic", async () => {
     const cwd = createWorkspace();
     const epic = seedEpic(cwd, "Archived epic", "Earlier work.");

@@ -4,7 +4,7 @@ import { type Database } from "bun:sqlite";
 
 import { ENTITY_OPERATIONS } from "../domain/mutation-operations";
 import { openTrekoonDatabase, writeTransaction } from "../storage/database";
-import { countBranchEventsSince, queryBranchEventsSinceBatch } from "./branch-db";
+import { countBranchEventsSince, queryBranchEventsSinceBatch, type BranchEventRow as StoredEvent } from "./branch-db";
 import { nextEventTimestamp } from "./event-writes";
 import { persistGitContext, resolveGitContext } from "./git-context";
 import { DomainError } from "../domain/types";
@@ -122,19 +122,6 @@ export function isCursorStale(db: Database, cursorToken: string, sourceBranch: s
   return newerRow !== null;
 }
 
-interface StoredEvent {
-  readonly id: string;
-  readonly entity_kind: string;
-  readonly entity_id: string;
-  readonly operation: string;
-  readonly payload: string;
-  readonly git_branch: string | null;
-  readonly git_head: string | null;
-  readonly created_at: number;
-  readonly updated_at: number;
-  readonly version: number;
-}
-
 interface CursorRow {
   readonly owner_scope: string;
   readonly owner_worktree_path: string;
@@ -143,17 +130,7 @@ interface CursorRow {
   readonly last_event_at: number | null;
 }
 
-interface ConflictRow {
-  readonly id: string;
-  readonly event_id: string;
-  readonly entity_kind: string;
-  readonly entity_id: string;
-  readonly field_name: string;
-  readonly ours_value: string | null;
-  readonly theirs_value: string | null;
-  readonly resolution: string;
-  readonly created_at: number;
-  readonly updated_at: number;
+interface ConflictRow extends SyncConflictListItem {
   readonly worktree_path: string;
   readonly current_branch: string;
 }
@@ -313,7 +290,7 @@ function cursorIdForWorktree(worktreePath: string, sourceBranch: string): string
   return `${worktreePath}::${sourceBranch}`;
 }
 
-export function loadCursor(db: Database, worktreePath: string, sourceBranch: string): CursorRow | null {
+function loadCursor(db: Database, worktreePath: string, sourceBranch: string): CursorRow | null {
   return db
     .query(
       `
@@ -395,7 +372,7 @@ function countPendingConflicts(db: Database, scope: ConflictScope): number {
   return row?.count ?? 0;
 }
 
-export function countAhead(localDb: Database, currentBranch: string | null, sourceBranch: string): number {
+function countAhead(localDb: Database, currentBranch: string | null, sourceBranch: string): number {
   if (!currentBranch || currentBranch === sourceBranch) {
     return 0;
   }
@@ -421,11 +398,11 @@ function buildSyncErrorHints(diagnostics: {
   const hints: string[] = [];
 
   if (diagnostics.malformedPayloadEvents > 0) {
-    hints.push("Malformed event payloads were quarantined; inspect sync conflicts with field '__payload__'.");
+    hints.push("Run 'trekoon sync conflicts list --mode all' to inspect malformed events (__payload__).");
   }
 
   if (diagnostics.applyRejectedEvents > 0) {
-    hints.push("Some events were quarantined as invalid; inspect sync conflicts with field '__apply__'.");
+    hints.push("Run 'trekoon sync conflicts list --mode all' to inspect rejected events (__apply__).");
   }
 
   if (diagnostics.conflictEvents > 0) {
@@ -1029,13 +1006,11 @@ function applyConflictTheirsResolution(db: Database, conflict: ConflictRow): voi
       removeConflictsForEntityIds(db, "subtask", [conflict.entity_id], scope, conflict.id);
     }
     applyPendingDeleteCascadeResolution(db, conflict);
-    deleteSingleEntity(db, conflict.entity_kind, conflict.entity_id, { allowMissing: true });
+    deleteSingleEntity(db, conflict.entity_kind, conflict.entity_id);
     return;
   }
 
-  updateSingleField(db, conflict.entity_kind, conflict.entity_id, conflict.field_name, parseConflictValue(conflict.theirs_value), {
-    allowMissing: true,
-  });
+  updateSingleField(db, conflict.entity_kind, conflict.entity_id, conflict.field_name, parseConflictValue(conflict.theirs_value));
 }
 
 function applyIncomingResolutionEvent(
@@ -1594,25 +1569,27 @@ function storeEvent(db: Database, event: StoredEvent): void {
   );
 }
 
+export const DEFAULT_SOURCE_BRANCH = "main";
+
+export function resolveSyncStatus(db: Database, cwd: string, sourceBranch: string): SyncStatusSummary {
+  const git = resolveGitContext(cwd);
+  persistGitContext(db, git);
+  const sameBranch = git.branchName === sourceBranch;
+  const cursor = loadCursor(db, git.worktreePath, sourceBranch);
+  return {
+    sourceBranch,
+    ahead: countAhead(db, git.branchName, sourceBranch),
+    behind: sameBranch ? 0 : countBranchEventsSince(db, sourceBranch, cursor?.cursor_token ?? "0:"),
+    pendingConflicts: countPendingConflicts(db, scopeFromGitContext(git)),
+    sameBranch,
+    git,
+  };
+}
+
 export function syncStatus(cwd: string, sourceBranch: string): SyncStatusSummary {
   const storage = openTrekoonDatabase(cwd);
-  const git = resolveGitContext(cwd);
-
   try {
-    persistGitContext(storage.db, git);
-
-    const cursor = loadCursor(storage.db, git.worktreePath, sourceBranch);
-    const cursorToken: string = cursor?.cursor_token ?? "0:";
-    const onSourceBranch: boolean = git.branchName !== null && git.branchName === sourceBranch;
-
-    return {
-      sourceBranch,
-      ahead: countAhead(storage.db, git.branchName, sourceBranch),
-      behind: onSourceBranch ? 0 : countBranchEventsSince(storage.db, sourceBranch, cursorToken),
-      pendingConflicts: countPendingConflicts(storage.db, scopeFromGitContext(git)),
-      sameBranch: onSourceBranch,
-      git,
-    };
+    return resolveSyncStatus(storage.db, cwd, sourceBranch);
   } finally {
     storage.close();
   }
@@ -1628,72 +1605,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
     const cursorToken = cursor?.cursor_token ?? "0:";
     const staleCursor: boolean = cursor !== null && isCursorStale(storage.db, cursorToken, sourceBranch);
 
-    // Same-branch fast path: skip conflict detection when already on sourceBranch.
-    // Null branchName (detached HEAD) falls through to the normal path.
-    if (git.branchName !== null && git.branchName === sourceBranch) {
-      let lastToken: string | null = null;
-      let lastEventAt: number | null = cursor?.last_event_at ?? null;
-      let scannedEvents = 0;
-
-      // Chunked write transactions: each batch of SYNC_PULL_BATCH_SIZE
-      // events is committed in its own transaction so the write lock is
-      // never held across multiple batches. On crash, the cursor reflects
-      // the last fully-committed batch and the next pull resumes there.
-      while (true) {
-        const incomingEvents = queryBranchEventsSinceBatch(
-          storage.db,
-          sourceBranch,
-          lastToken ?? cursorToken,
-          SYNC_PULL_BATCH_SIZE,
-        ) as StoredEvent[];
-
-        if (incomingEvents.length === 0) {
-          break;
-        }
-
-        const batchResult = writeTransaction(storage.db, (): { token: string | null; eventAt: number | null } => {
-          let token: string | null = lastToken;
-          let eventAt: number | null = lastEventAt;
-          for (const incoming of incomingEvents) {
-            storeEvent(storage.db, incoming);
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
-          }
-          if (token) {
-            saveCursor(storage.db, git.worktreePath, sourceBranch, token, eventAt);
-          }
-          return { token, eventAt };
-        });
-
-        scannedEvents += incomingEvents.length;
-        lastToken = batchResult.token;
-        lastEventAt = batchResult.eventAt;
-
-        if (incomingEvents.length < SYNC_PULL_BATCH_SIZE) {
-          break;
-        }
-      }
-
-      return {
-        sourceBranch,
-        scannedEvents,
-        appliedEvents: 0,
-        createdConflicts: 0,
-        cursorToken: lastToken,
-        sameBranch: true,
-        diagnostics: {
-          malformedPayloadEvents: 0,
-          applyRejectedEvents: 0,
-          quarantinedEvents: 0,
-          conflictEvents: 0,
-          staleCursor,
-          errorHints: staleCursor
-            ? ["Stale cursor detected; some events may have been pruned. Consider a full rebuild."]
-            : [],
-        },
-      };
-    }
-
+    const sameBranch = git.branchName === sourceBranch;
     let appliedEvents = 0;
     let createdConflicts = 0;
     let malformedPayloadEvents = 0;
@@ -1701,7 +1613,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
     let quarantinedEvents = 0;
     let conflictEvents = 0;
     let lastToken: string | null = null;
-    let lastEventAt: number | null = cursor?.last_event_at ?? null;
     let scannedEvents = 0;
 
     // Per-pull memoization for "ours" field-value lookups. Reused across
@@ -1726,7 +1637,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         sourceBranch,
         lastToken ?? cursorToken,
         SYNC_PULL_BATCH_SIZE,
-      ) as StoredEvent[];
+      );
 
       if (incomingEvents.length === 0) {
         break;
@@ -1739,8 +1650,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         readonly applyRejectedDelta: number;
         readonly quarantinedDelta: number;
         readonly conflictEventsDelta: number;
-        readonly token: string | null;
-        readonly eventAt: number | null;
+        readonly token: string;
       }
 
       const batchResult: BatchResult = writeTransaction(storage.db, (): BatchResult => {
@@ -1750,8 +1660,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         let applyRejectedDelta = 0;
         let quarantinedDelta = 0;
         let conflictEventsDelta = 0;
-        let token: string | null = lastToken;
-        let eventAt: number | null = lastEventAt;
 
         function rejectEvent(incoming: StoredEvent): void {
           applyRejectedDelta += 1;
@@ -1761,14 +1669,17 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
         }
 
         for (const incoming of incomingEvents) {
+          if (sameBranch) {
+            storeEvent(storage.db, incoming);
+            continue;
+          }
+
           // Idea rows, comments and coverage are already shared. Never merge
           // an unrecognized event into an authored discussion or a plan.
           if (incoming.entity_kind === "idea") {
             if (!storage.db.query("SELECT 1 FROM idea_applied_events WHERE event_id = ?").get(incoming.id)) {
               rejectEvent(incoming);
             }
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
             continue;
           }
           // Immutable authored messages already committed in the shared repository database.
@@ -1778,8 +1689,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
           if (sharedMessage || storage.db.query("SELECT 1 FROM pilot_applied_events WHERE event_id = ?").get(incoming.id)) {
             // Pilot state is already shared across worktrees and this event
             // committed with the authorized write that produced it.
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
             continue;
           }
           if (incoming.operation === "resolve_conflict") {
@@ -1787,8 +1696,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
               appliedDelta += 1;
             }
             storeEvent(storage.db, incoming);
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
             continue;
           }
 
@@ -1807,8 +1714,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
               "invalid",
             );
             storeEvent(storage.db, incoming);
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
             continue;
           }
 
@@ -1816,8 +1721,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
 
           if (shouldWithholdDeleteCascadeEvent(storage.db, incoming, payload.fields, conflictScope)) {
             storeEvent(storage.db, incoming);
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
             continue;
           }
 
@@ -1829,8 +1732,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
               "Entity deleted on source branch", conflictScope);
             conflictEventsDelta += 1;
             storeEvent(storage.db, incoming);
-            token = cursorTokenFromEvent(incoming);
-            eventAt = incoming.created_at;
             continue;
           }
 
@@ -1878,13 +1779,12 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
           }
 
           storeEvent(storage.db, incoming);
-          token = cursorTokenFromEvent(incoming);
-          eventAt = incoming.created_at;
         }
 
-        if (token) {
-          saveCursor(storage.db, git.worktreePath, sourceBranch, token, eventAt);
-        }
+        // Every event in this nonempty batch was handled, including quarantined rows.
+        const last = incomingEvents.at(-1)!;
+        const token = cursorTokenFromEvent(last);
+        saveCursor(storage.db, git.worktreePath, sourceBranch, token, last.created_at);
 
         return {
           appliedDelta,
@@ -1894,7 +1794,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
           quarantinedDelta,
           conflictEventsDelta,
           token,
-          eventAt,
         };
       });
 
@@ -1906,7 +1805,6 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
       quarantinedEvents += batchResult.quarantinedDelta;
       conflictEvents += batchResult.conflictEventsDelta;
       lastToken = batchResult.token;
-      lastEventAt = batchResult.eventAt;
 
       if (incomingEvents.length < SYNC_PULL_BATCH_SIZE) {
         break;
@@ -1928,7 +1826,7 @@ export function syncPull(cwd: string, sourceBranch: string): PullSummary {
       appliedEvents,
       createdConflicts,
       cursorToken: lastToken,
-      sameBranch: false,
+      sameBranch,
       diagnostics: {
         malformedPayloadEvents,
         applyRejectedEvents,
@@ -1961,7 +1859,6 @@ function updateSingleField(
   entityId: string,
   fieldName: string,
   value: unknown,
-  options: { allowMissing?: boolean } = {},
 ): void {
   const tableName = tableForEntityKind(entityKind);
   if (!tableName) {
@@ -1983,24 +1880,15 @@ function updateSingleField(
 
   const now: number = Date.now();
   const normalizedValue = typeof value === "string" || value === null ? value : JSON.stringify(value);
-  const result = db
+  db
     .query(`UPDATE ${tableName} SET ${fieldName} = ?, updated_at = ?, version = version + 1 WHERE id = ?;`)
     .run(normalizedValue, now, entityId);
-
-  if (result.changes === 0 && !options.allowMissing) {
-    throw new DomainError({
-      code: "row_not_found",
-      message: `No row updated: entity '${entityKind}' with id '${entityId}' not found in table '${tableName}'`,
-      details: { tableName, entityKind, entityId },
-    });
-  }
 }
 
 function deleteSingleEntity(
   db: Database,
   entityKind: string,
   entityId: string,
-  options: { allowMissing?: boolean } = {},
 ): void {
   const tableName = tableForEntityKind(entityKind);
   if (!tableName) {
@@ -2011,15 +1899,7 @@ function deleteSingleEntity(
     });
   }
 
-  const result = db.query(`DELETE FROM ${tableName} WHERE id = ?;`).run(entityId);
-
-  if (result.changes === 0 && !options.allowMissing) {
-    throw new DomainError({
-      code: "row_not_found",
-      message: `No row deleted: entity '${entityKind}' with id '${entityId}' not found in table '${tableName}'`,
-      details: { tableName, entityKind, entityId },
-    });
-  }
+  db.query(`DELETE FROM ${tableName} WHERE id = ?;`).run(entityId);
 }
 
 function normalizeResolveAllFilters(filters: ResolveAllQueryFilters): ResolveAllFilters {
@@ -2055,9 +1935,8 @@ function appendResolutionEvent(
   gitHead: string | null,
   conflict: ConflictRow,
   resolution: SyncResolution,
-  timestamp?: number,
+  now: number,
 ): void {
-  const now: number = timestamp ?? nextEventTimestamp(db);
   const resolvedValue: string | null = resolution === "theirs" ? conflict.theirs_value : conflict.ours_value;
 
   db.query(

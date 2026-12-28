@@ -57,13 +57,23 @@ describe("events command", (): void => {
     expect(result.error?.code).toBe("invalid_args");
   });
 
+  test("malformed previews leave eligible history untouched", async () => {
+    const cwd = createWorkspace();
+    seedOldEvent(cwd, Date.now());
+    for (const flags of [["--dryrun"], ["--dry-run", "true"], ["--archive", "false"], ["--retention-days", "1", "--retention-days", "90"]]) {
+      expect((await runEvents({ args: ["prune", ...flags], cwd, mode: "json" })).ok).toBeFalse();
+    }
+    const preview = await runEvents({ args: ["prune", "--dry-run"], cwd, mode: "json" });
+    expect(preview.data).toMatchObject({ candidateCount: 1, deletedCount: 0 });
+  });
+
   test("supports dry-run prune", async (): Promise<void> => {
     const workspace: string = createWorkspace();
     const now: number = Date.now();
     seedOldEvent(workspace, now);
 
     const result = await runEvents({
-      args: ["prune", "--dry-run", "--retention-days", "90"],
+      args: ["prune", "--dry-run", "--archive", "--retention-days", "90"],
       cwd: workspace,
       mode: "toon",
     });
@@ -74,6 +84,9 @@ describe("events command", (): void => {
     expect(data.dryRun).toBeTrue();
     expect(data.candidateCount).toBe(1);
     expect(data.deletedCount).toBe(0);
+    expect(result.data).toMatchObject({ archive: true, archivedCount: 0 });
+    expect(result.human).toContain("Would archive and delete: 1");
+    expect(result.human).not.toContain("were kept");
   });
 
   test("supports archival prune", async (): Promise<void> => {

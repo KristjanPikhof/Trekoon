@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { createMockStorage } from "./mock-storage";
 
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { createStore } from "../../src/board/assets/state/store.js";
@@ -8,23 +9,6 @@ import { createBoardActions } from "../../src/board/assets/state/actions.js";
 import { shouldUseTaskModal } from "../../src/board/assets/components/helpers.js";
 // @ts-expect-error Untyped browser asset module is exercised directly in tests.
 import { normalizeSnapshot } from "../../src/board/assets/state/utils.js";
-
-type StorageShape = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-  clear: () => void;
-};
-
-function createMockStorage(seed: Record<string, string> = {}): StorageShape {
-  const values = new Map(Object.entries(seed));
-  return {
-    clear() { values.clear(); },
-    getItem(key) { return values.get(key) ?? null; },
-    removeItem(key) { values.delete(key); },
-    setItem(key, value) { values.set(key, value); },
-  };
-}
 
 const originalLocalStorage = globalThis.localStorage;
 
@@ -155,16 +139,6 @@ describe("task modal visibility actions", () => {
     actions.selectTask("task-1");
 
     actions.openEpic("epic-2");
-
-    expect(model.store.taskModalOpen).toBe(false);
-    expect(model.store.selectedTaskId).toBeNull();
-  });
-
-  test("selectEpic clears taskModalOpen", () => {
-    const { model, actions } = buildHarness();
-    actions.selectTask("task-1");
-
-    actions.selectEpic("epic-2");
 
     expect(model.store.taskModalOpen).toBe(false);
     expect(model.store.selectedTaskId).toBeNull();

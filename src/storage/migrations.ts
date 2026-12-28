@@ -1188,17 +1188,13 @@ export function migrateDatabase(db: Database): void {
 
   const latestVersion: number = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
-  // Marker fast path: skip ALL probe queries when the persisted marker file
-  // records the latest version and is newer than the DB file. This saves the
-  // schema_migrations SELECT on warm CLI starts.
+  // A current marker and matching SQLite user_version avoid the schema query.
   if (canSkipProbeViaMarker(db)) {
     migrateBoardIdempotencyState(db);
     return;
   }
 
-  // Schema fast path: avoid BEGIN EXCLUSIVE when schema is already current.
-  // This reduces startup lock contention while keeping the explicit
-  // transactional migration path for non-current/legacy schemas.
+  // A current schema still needs a locked recheck before stamping the header.
   if (isSchemaCurrentFastPath(db, latestVersion)) {
     migrateBoardIdempotencyState(db);
 

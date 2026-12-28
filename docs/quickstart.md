@@ -102,7 +102,7 @@ The board runs on `127.0.0.1` using assets from the installed CLI. All linked wo
 
 ## Run the same workflow from a terminal
 
-Copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. Create the directory first with `mkdir -p .trekoon/plans`. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
+Run `mkdir -p .trekoon/plans`, then copy the complete JSON example from the [planning guide](../.agents/skills/trekoon/reference/planning.md) into `.trekoon/plans/plan.json`. The installed guide is at `~/.agents/skills/trekoon/reference/planning.md` for global installs or `.agents/skills/trekoon/reference/planning.md` for a project install. The top-level `pilot` object holds the feature outcome and the criteria for accepting each task.
 
 For saved ideas, add their [IDs, revisions, and task keys](commands.md#plan-selected-ideas) to the file, resolve all holds first, and pass `--expect-ideas A,B` on **both** commands below (even for a single idea).
 
@@ -118,4 +118,4 @@ trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict
 
 Compare fingerprints (if they differ, inspect with `trekoon --toon epic show <epic-id>`) and check idea task links. Planning stops here.
 
-When ready to execute, follow the [lead and worker commands](commands.md#pilot) to issue the lead role, assign the task, and review the result. For storage recovery, backups, or branch sync, see the [command reference](commands.md#storage-and-durability).
+When ready to execute, follow the [lead and worker commands](commands.md#pilot) to issue the lead role, assign the task, and review the result. See [storage recovery](commands.md#upgrading-from-910), [backups](commands.md#migrate-backup) or [branch sync](commands.md#sync-commands) for maintenance.

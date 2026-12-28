@@ -1,18 +1,12 @@
 import {
   findUnknownOption,
-  hasFlag,
   parseArgs,
-  parseCsvOption,
-  parseStrictNonNegativeInt,
-  parseStrictPositiveInt,
-  readEnumOption,
-  readMissingOptionValue,
   readOption,
   readUnexpectedPositionals,
 } from "./arg-parser";
-import { listPage } from "./list";
+import { listPage, parseListOptions } from "./list";
 import { searchScope } from "./search";
-import { failMissingOptionValue, failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
+import { failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
 
 import { TrackerDomain } from "../domain/tracker-domain";
 import { type SubtaskRecord } from "../domain/types";
@@ -25,8 +19,6 @@ function formatSubtask(subtask: SubtaskRecord): string {
   return `${subtask.id} | task=${subtask.taskId} | ${subtask.title} | ${subtask.status}`;
 }
 
-const VIEW_MODES = ["table", "compact"] as const;
-const LIST_OPTIONS = ["task", "t", "status", "s", "limit", "l", "cursor", "all", "view"] as const;
 const SHOW_OPTIONS = [] as const;
 
 function formatSubtaskShowTable(subtask: SubtaskRecord, parentTask: { id: string; title: string }): string {
@@ -70,125 +62,11 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
 
     switch (subcommand) {
       case "list": {
-        const listUnknownOption = findUnknownOption(parsed, LIST_OPTIONS);
-        if (listUnknownOption !== undefined) {
-          return unknownOption("subtask.list", listUnknownOption, LIST_OPTIONS);
-        }
-
-        const unexpectedListPositionals = readUnexpectedPositionals(parsed, 2);
-        if (unexpectedListPositionals.length > 0) {
-          return failUnexpectedPositionals("subtask.list", unexpectedListPositionals);
-        }
-
-        const missingListOption =
-          readMissingOptionValue(parsed.missingOptionValues, "view") ??
-          readMissingOptionValue(parsed.missingOptionValues, "status", "s") ??
-          readMissingOptionValue(parsed.missingOptionValues, "limit", "l") ??
-          readMissingOptionValue(parsed.missingOptionValues, "cursor") ??
-          readMissingOptionValue(parsed.missingOptionValues, "task", "t");
-        if (missingListOption !== undefined) {
-          return failMissingOptionValue("subtask.list", missingListOption);
-        }
-
-        const rawView: string | undefined = readOption(parsed.options, "view");
-        const view = readEnumOption(parsed.options, VIEW_MODES, "view");
-        const includeAll = hasFlag(parsed.flags, "all");
-        const rawStatuses = readOption(parsed.options, "status", "s");
-        const rawLimit = readOption(parsed.options, "limit", "l");
-        const rawCursor = readOption(parsed.options, "cursor");
-
-        if (rawView !== undefined && view === undefined) {
-          return failResult({
-            command: "subtask.list",
-            human: "Invalid --view value. Use: table, compact",
-            data: { view: rawView, allowedViews: VIEW_MODES },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --view value",
-            },
-          });
-        }
-
-        if (includeAll && rawStatuses !== undefined) {
-          return failResult({
-            command: "subtask.list",
-            human: "Use either --all or --status, not both.",
-            data: { code: "invalid_input", flags: ["all", "status"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --status are mutually exclusive",
-            },
-          });
-        }
-
-        if (includeAll && rawLimit !== undefined) {
-          return failResult({
-            command: "subtask.list",
-            human: "Use either --all or --limit, not both.",
-            data: { code: "invalid_input", flags: ["all", "limit"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --limit are mutually exclusive",
-            },
-          });
-        }
-
-        if (includeAll && rawCursor !== undefined) {
-          return failResult({
-            command: "subtask.list",
-            human: "Use either --all or --cursor, not both.",
-            data: { code: "invalid_input", flags: ["all", "cursor"] },
-            error: {
-              code: "invalid_input",
-              message: "--all and --cursor are mutually exclusive",
-            },
-          });
-        }
-
-        const statuses = parseCsvOption(rawStatuses);
-        if (rawStatuses !== undefined && statuses !== undefined && statuses.length === 0) {
-          return failResult({
-            command: "subtask.list",
-            human: "Provide at least one status with --status.",
-            data: { code: "invalid_input", status: rawStatuses },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --status value",
-            },
-          });
-        }
-
-        const parsedLimit = parseStrictPositiveInt(rawLimit);
-        if (Number.isNaN(parsedLimit)) {
-          return failResult({
-            command: "subtask.list",
-            human: "Invalid --limit value. Use an integer >= 1.",
-            data: { code: "invalid_input", limit: rawLimit },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --limit value",
-            },
-          });
-        }
-
-        const parsedCursor = parseStrictNonNegativeInt(rawCursor);
-        if (Number.isNaN(parsedCursor)) {
-          return failResult({
-            command: "subtask.list",
-            human: "Invalid --cursor value. Use an integer >= 0.",
-            data: { code: "invalid_input", cursor: rawCursor },
-            error: {
-              code: "invalid_input",
-              message: "Invalid --cursor value",
-            },
-          });
-        }
-
-        const taskId: string | undefined = readOption(parsed.options, "task", "t") ?? parsed.positional[1];
-        const { items: subtasks, meta } = listPage(domain.listSubtasks(taskId), {
-          includeAll, statuses, limit: parsedLimit, cursor: parsedCursor, view,
-        }, { taskId: taskId ?? null });
-        const listView = view ?? "table";
+        const options = parseListOptions("subtask", parsed);
+        if ("ok" in options) return options;
+        const taskId = readOption(parsed.options, "task", "t") ?? parsed.positional[1];
+        const { items: subtasks, meta } = listPage(domain.listSubtasks(taskId), options, { taskId: taskId ?? null });
+        const listView = options.view ?? "table";
         const human =
           subtasks.length === 0
             ? "No subtasks found."
@@ -297,7 +175,7 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
       default:
         return failResult({
           command: "subtask",
-          human: "Usage: trekoon subtask <list|show|search>",
+          human: "Usage: trekoon subtask <list|show|search> [options]",
           data: {
             args: context.args,
           },

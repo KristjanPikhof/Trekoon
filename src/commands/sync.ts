@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 
-import { findUnknownOption, hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
+import { findUnknownOption, hasDuplicateOption, hasFlag, parseArgs, readMissingOptionValue, readOption } from "./arg-parser";
 import { safeErrorMessage, sqliteBusyFailure, unknownOption } from "./error-utils";
 
 import { DomainError } from "../domain/types";
@@ -8,7 +8,7 @@ import { failResult, okResult } from "../io/output";
 import { type CliContext, type CliResult } from "../runtime/command-types";
 import { resolveStorageResolutionDiagnostics } from "../storage/database";
 import { assertValidSourceRef } from "../sync/branch-db";
-import { getSyncConflict, listSyncConflicts, syncPull, syncResolve, syncResolveAll, syncResolveAllPreview, syncResolvePreview, syncStatus } from "../sync/service";
+import { DEFAULT_SOURCE_BRANCH, getSyncConflict, listSyncConflicts, syncPull, syncResolve, syncResolveAll, syncResolveAllPreview, syncResolvePreview, syncStatus } from "../sync/service";
 import { type ResolvePreviewSummary, type SyncResolution } from "../sync/types";
 
 const STATUS_OPTIONS = ["from"] as const;
@@ -48,7 +48,7 @@ function resolveSyncCommandId(subcommand: string | undefined, conflictsSubcomman
 function usage(message: string, command = "sync"): CliResult {
   return failResult({
     command,
-    human: `${message}\nUsage: trekoon sync <status|pull|resolve|conflicts> [options]`,
+    human: `${message}\nUsage: trekoon sync <status|pull|resolve|conflicts list|conflicts show> [options]`,
     data: { message },
     error: {
       code: "invalid_args",
@@ -59,10 +59,10 @@ function usage(message: string, command = "sync"): CliResult {
 
 function statusMessage(sourceBranch: string, ahead: number, behind: number, conflicts: number): string {
   return [
-    `Sync status against '${sourceBranch}'`,
+    `Tracker events compared with '${sourceBranch}'`,
     `Ahead: ${ahead}`,
     `Behind: ${behind}`,
-    `Pending conflicts: ${conflicts}`,
+    `Pending conflicts on this branch and worktree: ${conflicts}`,
   ].join("\n");
 }
 
@@ -105,7 +105,7 @@ function formatTheirsConfirmation(preview: ResolvePreviewSummary): string {
   return [
     `Resolve conflict ${preview.conflictId} using theirs?`,
     `  Field: ${preview.fieldName}`,
-    `  Current (ours): ${JSON.stringify(preview.oursValue)}`,
+    `  Recorded (ours): ${JSON.stringify(preview.oursValue)}`,
     `  Incoming (theirs): ${JSON.stringify(preview.theirsValue)}`,
     "Confirm? [y/N] ",
   ].join("\n");
@@ -141,6 +141,10 @@ export async function runSync(context: CliContext): Promise<CliResult> {
     return usage("Missing sync subcommand.");
   }
 
+  if ((subcommand === "resolve" || subcommand === "pull") && hasDuplicateOption(parsed)) {
+    return usage("Supply each sync option once.", resolvedCommand);
+  }
+
   try {
     if (subcommand === "status") {
       const statusUnknownOption = findUnknownOption(parsed, STATUS_OPTIONS);
@@ -153,7 +157,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         return usage("sync status requires --from <branch> when provided.", "sync.status");
       }
 
-      const sourceBranch: string = readOption(parsed.options, "from") ?? "main";
+      const sourceBranch: string = readOption(parsed.options, "from") ?? DEFAULT_SOURCE_BRANCH;
       assertValidSourceRef(context.cwd, sourceBranch);
       const summary = syncStatus(context.cwd, sourceBranch);
 
@@ -175,6 +179,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         return unknownOption("sync.pull", pullUnknownOption, PULL_OPTIONS);
       }
 
+      if (parsed.positional.length > 1) return usage("Unexpected arguments for sync pull.", "sync.pull");
       const missingFromOption = readMissingOptionValue(parsed.missingOptionValues, "from");
       if (missingFromOption !== undefined) {
         return usage("sync pull requires --from <branch>.", "sync.pull");
@@ -189,7 +194,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
       const summary = syncPull(context.cwd, sourceBranch);
 
       const humanLines = [
-        `Pulled from '${summary.sourceBranch}'`,
+        `Tracker events from '${summary.sourceBranch}'`,
         `Scanned events: ${summary.scannedEvents}`,
         `Applied events: ${summary.appliedEvents}`,
         `Created conflicts: ${summary.createdConflicts}`,
@@ -199,7 +204,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         ...summary.diagnostics.errorHints,
       ];
       if (summary.sameBranch) {
-        humanLines.push(`Same-branch mode: already on '${summary.sourceBranch}', no sync needed`);
+        humanLines.push("Same branch. Only the sync cursor can advance.");
       }
 
       return okResult({
@@ -213,6 +218,11 @@ export async function runSync(context: CliContext): Promise<CliResult> {
       const resolveUnknownOption = findUnknownOption(parsed, RESOLVE_OPTIONS);
       if (resolveUnknownOption !== undefined) {
         return unknownOption("sync.resolve", resolveUnknownOption, RESOLVE_OPTIONS);
+      }
+
+      if (parsed.positional.length > 2) return usage("Unexpected arguments for sync resolve.", "sync.resolve");
+      for (const flag of ["dry-run", "all"]) {
+        if (parsed.options.has(flag)) return usage(`--${flag} takes no value.`, "sync.resolve");
       }
 
       const conflictId: string | undefined = parsed.positional[1];
@@ -238,7 +248,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
 
       const rawResolution: string | undefined = readOption(parsed.options, "use");
 
-      if (batchAll && conflictId) {
+      if (batchAll && conflictId !== undefined) {
         return usage("sync resolve --all cannot be combined with a positional conflict ID.", "sync.resolve");
       }
 
@@ -328,11 +338,11 @@ export async function runSync(context: CliContext): Promise<CliResult> {
             `[dry-run] Would resolve ${preview.conflictId} using ${preview.resolution}.`,
             `Entity: ${preview.entityKind} ${preview.entityId}`,
             `Field: ${preview.fieldName}`,
-            `Ours: ${JSON.stringify(preview.oursValue)}`,
+            `Recorded (ours): ${JSON.stringify(preview.oursValue)}`,
             `Theirs: ${JSON.stringify(preview.theirsValue)}`,
             preview.resolution === "theirs"
               ? `Would write: ${JSON.stringify(preview.wouldWrite)}`
-              : `Field stays: ${JSON.stringify(preview.wouldWrite)} (no entity write)`,
+              : "The entity will stay unchanged.",
           ].join("\n"),
           data: preview,
         });
@@ -366,7 +376,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
         if (resolveError instanceof Error && resolveError.message.includes("already resolved")) {
           return failResult({
             command: "sync.resolve",
-            human: `Conflict '${conflictId}' was resolved by another process while waiting for confirmation.`,
+            human: `Conflict '${conflictId}' is no longer pending.`,
             data: { conflictId, resolution, reason: "already_resolved" },
             error: { code: "already_resolved", message: resolveError.message },
           });
@@ -435,7 +445,7 @@ export async function runSync(context: CliContext): Promise<CliResult> {
             `Entity: ${conflict.entityKind} ${conflict.entityId}`,
             `Field: ${conflict.fieldName}`,
             `Resolution: ${conflict.resolution}`,
-            `Ours: ${JSON.stringify(conflict.oursValue)}`,
+            `Recorded (ours): ${JSON.stringify(conflict.oursValue)}`,
             `Theirs: ${JSON.stringify(conflict.theirsValue)}`,
           ].join("\n"),
           data: {

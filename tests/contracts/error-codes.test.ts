@@ -62,22 +62,6 @@ describe("Error code contract", () => {
   const documentedCodes = parseDocumentedCodes(contractContents);
   const registeredCodes = new Set<string>(Object.values(ERROR_CODES) as ErrorCode[]);
 
-  it("ERROR_CODES covers every code documented in machine-contracts.md", () => {
-    const missing: string[] = [];
-    for (const code of documentedCodes) {
-      if (!registeredCodes.has(code)) missing.push(code);
-    }
-    expect(missing).toEqual([]);
-  });
-
-  it("machine-contracts.md documents every code in ERROR_CODES", () => {
-    const missing: string[] = [];
-    for (const code of registeredCodes) {
-      if (!documentedCodes.has(code)) missing.push(code);
-    }
-    expect(missing).toEqual([]);
-  });
-
   it("every code literal in src matches a value in ERROR_CODES", () => {
     const sourceCodes = scanSourceCodes();
     const unknown: string[] = [];

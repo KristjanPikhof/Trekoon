@@ -15,7 +15,7 @@ bun add -d trekoon
 ./node_modules/.bin/trekoon skills status
 ```
 
-Use `./node_modules/.bin/trekoon` for later commands in that project. For Claude Code, add `--link --editor claude` to the install command. If the agent finds several copies, check [which skill it loads](skill-discovery.md#agent-defaults).
+Use `./node_modules/.bin/trekoon` for later commands in that project. For Claude Code, add `--link --editor claude` to the install command. If the agent finds several copies, check [which skill it loads](skill-discovery.md#agent-defaults). For a missing CLI, broken link or stale reference file, follow the [setup and recovery guide](../.agents/skills/trekoon/reference/setup.md).
 
 Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shared database and upgrade every writer together. Follow the [update instructions](commands.md#skills) for the installer and scope shown by `skills status`.
 
@@ -31,7 +31,7 @@ Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shar
 | `/trekoon add idea <id> to epic <epic-id> for later` | Extend that reviewed epic and stop before assigning work. |
 | `/trekoon plan <goal>` | Save the outcome, task criteria, dependencies, and open questions. Return the epic ID. |
 | `/trekoon <id>` | Inspect progress. A task or subtask ID resolves to its epic. |
-| `/trekoon <epic-id> execute` | Start or resume execution. The lead returns when the epic is accepted or needs input. |
+| `/trekoon <epic-id> execute` or `$trekoon execute <epic-id>` in Codex | Start or resume execution. The lead returns when the epic is accepted or needs input. |
 | `/trekoon code-review: <scope>` | Review the code and report findings. |
 
 A backlog task saves as an open idea, and epics are only extended when asked. If the destination is unclear, ask whether to save an idea, create a new epic, or add to an existing one before taking a role or writing. Approving a design alone leaves the tracker unchanged.
@@ -86,4 +86,4 @@ If someone sends a reference from **Copy reference**, find the named submission 
 
 ## Working in linked Git worktrees
 
-Worktrees share `.trekoon/trekoon.db`. Switching branches preserves assignments and verdicts. Follow the host repository’s Git rules and include the implementation revisions in each submission. Use `trekoon --toon sync status` to inspect tracker sync. If diagnostics report `recoveryRequired`, follow the [sync and recovery guide](../.agents/skills/trekoon/reference/sync.md).
+Worktrees share `.trekoon/trekoon.db`. Switching branches preserves assignments and verdicts. Follow the host repository’s Git rules and include the implementation revisions in each submission. Use `trekoon --toon sync status` to inspect tracker events. For conflicts, backups or `recoveryRequired`, follow the [sync and recovery guide](../.agents/skills/trekoon/reference/sync.md).

@@ -6,23 +6,26 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 ## Command surface
 
 - `trekoon init`
-- `trekoon board <open>`
+- `trekoon board open [--reveal-token]`
 - `trekoon help [command]`
 - `trekoon quickstart`
 - `trekoon idea <create|list|show|edit|comment|archive>` (see [Ideas](#ideas))
 - `trekoon epic <create|list|show|search|waves|export|reply>`
 - `trekoon --toon pilot <action> <epic-id>` (see [Pilot](#pilot) for roles and actions)
-- `trekoon session [--epic <epic-id> [--owner <name>]] [--item <id>]`
+- `trekoon session [--epic <epic-id> [--owner <name>] | --item <id>]`
 - `trekoon task <list|show|brief|ready|search>`
 - `trekoon subtask <list|show|search>`
-- `trekoon dep <list|reverse>`
+- `trekoon dep <list|reverse> <id>`
 - `trekoon events prune [--dry-run] [--archive] [--retention-days <n>]`
-- `trekoon migrate <status|rollback|backup> [--to-version <n>] [--retain <n>]`
+- `trekoon migrate status`
+- `trekoon migrate backup [--retain <n>]`
+- `trekoon migrate rollback [--to-version <n>]`
 - `trekoon sync status [--from <branch>]`
 - `trekoon sync pull --from <branch>`
 - `trekoon sync resolve <conflict-id> --use ours|theirs [--dry-run]`
 - `trekoon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]`
-- `trekoon sync conflicts <list|show> [--mode pending|all]`
+- `trekoon sync conflicts list [--mode pending|all]`
+- `trekoon sync conflicts show <conflict-id>`
 - `trekoon skills status`
 - `trekoon skills install -g|--global [--editor <agent> ... | --all]`
 - `trekoon skills install [--link --editor <agent> ... [--to <path>] [--allow-outside-repo]]`
@@ -44,9 +47,15 @@ trekoon --toon quickstart
 trekoon quickstart --toon
 ```
 
-Trekoon uses long-form flags for commands and subcommands. Root help and version
-also accept `-h` and `-v`. Use canonical long option names such as
-`--from-file` and `--dry-run` in prompts, scripts, docs, and reusable examples.
+Use `trekoon help <command>` or `trekoon <command> --help` for the same guide. Help and version also accept `-h` and `-v`. `skills install` accepts `-g` for `--global`. Pass values as separate arguments, for example `--from-file plan.json`.
+
+## Destructive commands
+
+Preview event pruning with `trekoon events prune --dry-run`. The default retention period is 90 days. Add `--retention-days <n>` to change it or `--archive` to keep a copy of the pruned rows in the database. Trekoon keeps events at or after the oldest sync cursor, even when they exceed the retention period. Check the counts before removing `--dry-run`.
+
+Pass `--dry-run` as a bare flag on prune and [conflict resolution](#sync-resolve). `--archive` also takes no value. A value such as `--dry-run true` is an error. For prune, sync pull or resolve, backup and rollback, supply each option once and omit extra arguments.
+
+`trekoon wipe --yes` requires exactly one bare `--yes`. It deletes the shared `.trekoon` directory for every linked worktree. There is no dry run. Run `trekoon wipe` without confirmation to see the target and stop. A backup inside that directory will be deleted too.
 
 ## Skills
 
@@ -70,7 +79,7 @@ trekoon skills install --link --editor claude --to .claude/skills
 
 Run `trekoon skills status` first. If the CLI is older, upgrade it and check again. For an older skill, use its installer.
 
-- With the global CLI, `trekoon skills update` refreshes existing installs and repairs links managed by Trekoon. A global install alone leaves the project untouched.
+- With the global CLI, `trekoon skills update` checks both scopes. It refreshes Trekoon-managed copies and repairs known links. To add an agent or repair only the global install, use `trekoon skills install -g --editor <agent>`.
 - Use `trekoon skills update --local` for just the project. The [project CLI](ai-agents.md#install-the-skill) already limits updates to this repository.
 - For skills.sh, run `npx skills update -g trekoon` globally or `npx skills update -p trekoon` in the project.
 
@@ -122,7 +131,7 @@ Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview, 
 
 ### Upgrading from 9.1.0
 
-Pair the **10.7.2 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.7.2 for every writer, run `trekoon skills update` and check `trekoon --version`.
+Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install **10.7.3** for every writer and check `trekoon --version`. Run `trekoon skills status` and [update the skill](#update) with its original installer.
 
 Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17.
 
@@ -158,20 +167,20 @@ TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot claim "$epic" --task ui -
 TREKOON_ROLE_FILE="$roles/worker" trekoon --toon pilot submit "$epic" --task ui --file submission.json
 ```
 
-For the example plan, a worker in a Git project could submit the following file. Use the current criteria revision from the brief, the real implementation commit, and the paths to the artifact and evidence you checked.
+For the example plan, a worker in a Git project could submit the following file. Use the criteria revision from the claim and the real implementation commit. For [downloadable evidence](#board-commands), create `.trekoon/evidence` and save the checked log there.
 
 ```json
 {
   "criteriaRevision": 1,
   "summary": "Renewing the session retried the saved request once.",
   "artifact": "./renewal-trace.json",
-  "evidence": {"resume": "./request-count.log"},
+  "evidence": {"resume": ".trekoon/evidence/request-count.log"},
   "commits": ["<full implementation commit SHA>"],
   "gaps": []
 }
 ```
 
-Set `submission` to the returned submission ID (`data.submission` in machine output). The lead runs `pilot brief "$epic" --task ui --summary` and inspects the revision and its evidence. Save the brief’s template as `checks.json`. Keep the actual submission ID. Give each criterion either a `pass` observation or a `fix` with the failure and correction.
+Set `submission` to the returned submission ID (`data.submission` in machine output). The lead runs `TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot brief "$epic" --task ui --summary` and inspects the revision and its evidence. Save the brief’s template as `checks.json`. Keep the actual submission ID. Give each criterion either a `pass` observation or a `fix` with the failure and correction.
 
 ```json
 {"submissionId":"<submission-id>","checks":{"resume":{"pass":"Two callbacks produced one retry."}}}
@@ -183,7 +192,7 @@ TREKOON_ROLE_FILE="$roles/lead" trekoon --toon pilot verify "$epic" --task ui --
 
 A result like `{"fix":"Saw two retries. Send one and attach a fresh trace."}` returns the task with all corrections. Wake its worker. After resubmission, repeat every check on the new ID. When all results pass, Trekoon checks the evidence, review and other requirements before accepting.
 
-Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":"./renewal-journey.log"}}`. Replace 8 with the supplied version. After verifying the whole feature, run `pilot close "$epic" --file proof.json` and confirm the result with `pilot resume`. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
+Before closing, run `trekoon --toon pilot resume "$epic" --summary` with the lead role. Fill its template with the current version, tested revision, results and proof for each feature criterion. For example, `{"version":8,"revision":"run-v2","observed":"One request after renewal.","proof":{"journey":".trekoon/evidence/renewal-journey.log"}}`. Replace 8 with the supplied version. After verifying the whole feature, use the same lead role to run `trekoon --toon pilot close "$epic" --file proof.json` and confirm closure with `trekoon --toon pilot resume "$epic" --summary`. Include a file, verified external reference or full commit ID. When another task needs the accepted result, include a delivery target at acceptance or use `pilot deliver` before assigning the dependent work.
 
 For `submit`, the JSON object contains `criteriaRevision`, `summary`,
 `artifact`, `evidence` keyed by criterion ID, `commits` and `gaps`. Use
@@ -432,8 +441,7 @@ trekoon --json board open
 
 ## Human views
 
-List and show commands default to table output in human mode. Use
-`--view compact` for pipe-friendly output.
+In a terminal, lists and task details default to tables. `epic show` opens the current overview for a reviewed epic. Use `--view compact` for a shorter view. Piping output selects JSON by default.
 
 - `epic list`, `task list`, `subtask list` support `--view table|compact`
 - `epic show`, `task show` support `--view table|compact|tree|detail`
@@ -450,6 +458,16 @@ These apply to `epic list`, `task list`, and `subtask list`:
 - All rows and statuses: `--all`
 - `--all` is mutually exclusive with `--status`, `--limit`, and `--cursor`
 
+Scope `task list` with `--epic <id>` and `subtask list` with `--task <id>` or a positional task ID. All three lists accept `--s` for `--status` and `--l` for `--limit`. The parent options also accept `--e` for `--epic` and `--t` for `--task`. These short names need two dashes.
+
+### Ready tasks
+
+`trekoon task ready [--epic <id>] [--limit <n>]` lists all ready candidates unless you set a limit. The aliases `--e` and `--l` work here too.
+
+### Search
+
+`trekoon task search <task-id> "renewal" --fields title,description` searches the task and its subtasks. Use `epic search` for the entire epic or `subtask search` for one subtask. Search matches literal, case-sensitive text in both fields by default. Choose `--fields title` or `--fields description` to narrow it. All searches are read-only. Adding `--preview` gives the same result.
+
 ## Earlier epics and scripts
 
 Read an earlier epic with `epic show <id> --all`, inspect its dependencies with `epic waves <id>`, or save a Markdown copy with `epic export <id>`. If the epic has no `data.pilot`, its original ID, records and evidence remain available. To carry unfinished work forward, agree on the remaining scope and create a separate reviewed plan. The import returns a new epic ID.
@@ -465,7 +483,7 @@ Read an earlier epic with `epic show <id> --all`, inspect its dependencies with 
 
 ### Structured plans (`--from-file`)
 
-Use the [complete plan example](../.agents/skills/trekoon/reference/planning.md). Include the top-level `pilot` object with the agreed outcome, feature criteria, and task criteria. Save the JSON in `.trekoon/plans/plan.json`, then check it before importing the same file.
+Use the [complete plan example](../.agents/skills/trekoon/reference/planning.md). Include the top-level `pilot` object with the agreed outcome, feature criteria, and task criteria. Run `mkdir -p .trekoon/plans`, save the JSON in `.trekoon/plans/plan.json` and preview the file before importing it.
 
 ```sh
 trekoon --toon epic create --from-file .trekoon/plans/plan.json --quality strict --dry-run
@@ -496,12 +514,12 @@ under [migrate backup](#migrate-backup).
 
 If validation fails, edit the reported field and repeat the dry-run. `--from-file <path>` accepts a regular file and enforces the plan-size cap. To read the same JSON through capped stdin, use `trekoon --toon epic create --from-file - < .trekoon/plans/plan.json`.
 
-Use `@key` for a reference declared in the same plan and a UUID for an existing item. Task and subtask keys share one namespace per plan. Unknown keys, missing fields and invalid statuses produce an issue at the affected path.
+Subtask parents and both endpoints of a dependency must use `@key` references declared in the same plan. Existing item UUIDs are invalid here. Task and subtask keys share one namespace per plan. Unknown keys, missing fields and invalid statuses produce an issue at the affected path.
 
-Machine output includes the saved epic, tasks, subtasks, dependencies, ID mappings and counts. With `--quality warn|strict`, it also includes `data.quality`.
+The full import response includes the saved epic, tasks, subtasks, dependencies, ID mappings and counts. With `--quality warn|strict`, it also includes `data.quality`.
 
 Dry-run validates the same graph as real create, including required fields,
-existing refs, unknown `@temp-key` refs, duplicate edges, and cycles. With
+unknown `@key` references, duplicate edges and cycles. With
 `--quality`, it also returns the semantic quality report. It returns per-spec
 `tempKey`/`title`/`status`/`owner`/`descriptionChars` plus total counts, and
 writes no rows or events.
@@ -595,7 +613,7 @@ output.
 trekoon session --epic <epic-id>
 ```
 
-Scopes readiness and opens the lead inbox for an ordinary epic. Add
+For a reviewed epic, this returns the goal, tasks and next step. For an ordinary epic, it scopes readiness and opens the lead inbox. Add
 `--owner <name>` to read that owner’s questions. `task brief <task-id> --owner <name>`
 shows questions for just that assignment. In a pilot, use `pilot resume` or
 `pilot brief` with your current role file.
@@ -629,8 +647,7 @@ An unscoped `session` suggests up to three next actions based on recovery needs,
 trekoon --toon sync status [--from <branch>]
 ```
 
-Reports ahead/behind counts and pending conflicts against a source branch.
-Defaults to `--from main`.
+Ahead and behind count local tracker events. The source defaults to `main`. Use the branch name that recorded the events. Changing `--from` leaves the pending conflict count unchanged. Both `sync status` and an unscoped `session` count conflicts for the current branch and worktree.
 
 ### `sync pull`
 
@@ -638,8 +655,7 @@ Defaults to `--from main`.
 trekoon --toon sync pull --from <branch>
 ```
 
-Pulls tracker events from the source branch into the current worktree. Creates
-conflicts when the same field was modified on both sides. `--from` is required.
+Replays events recorded for the source branch in the shared database. It never fetches Git changes. Pulling from the current branch advances the cursor without applying changes or creating conflicts. Check `data.diagnostics` for quarantined events and stale cursors.
 
 ### `sync resolve`
 
@@ -648,16 +664,10 @@ trekoon --toon sync resolve <conflict-id> --use ours|theirs [--dry-run]
 trekoon --toon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]
 ```
 
-Add `--dry-run` to preview without writing. To apply an approved preview, rerun the same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged. `--use ours` keeps the current DB value and marks the conflict resolved; `--use theirs` applies the source-branch value (or deletes the entity for delete conflicts).
+Use a bare `--dry-run` to preview. `--use ours` marks the conflict resolved without changing the entity. `--use theirs` applies the incoming value or deletion. Inspect the live entity first because the saved conflict values may predate later edits.
 
-- `--dry-run` previews the resolution without mutating the database
-- In human mode, `--use theirs` shows a 30-second confirmation prompt. Single-
-  conflict prompts include the field, current value, and incoming value.
-- In human mode, batch `sync resolve --all --use theirs` shows a count-only
-  confirmation prompt (`Resolve N conflict(s) using ...? [y/N]`). `--use ours`
-  does not prompt. Toon mode skips all confirmation prompts.
-- `--all` batch-resolves all pending conflicts. `--entity` and `--field` narrow
-  the batch. `--all` and a positional conflict ID are mutually exclusive.
+- Human mode prompts for `theirs` only. You have 30 seconds to confirm the recorded values for one ID or the count for a batch. JSON and TOON skip the prompt.
+- Choose one ID or `--all`. Only batches accept `--entity` and `--field`. A separate batch command matches pending conflicts again. To apply only approved IDs, resolve them individually.
 
 ### `sync conflicts`
 
@@ -666,8 +676,7 @@ trekoon --toon sync conflicts list [--mode pending|all]
 trekoon --toon sync conflicts show <conflict-id>
 ```
 
-`list` defaults to `--mode pending`. Use `--mode all` to include resolved
-conflicts.
+`list` defaults to pending conflicts. Use `--mode all` to include resolved and invalid rows. Inspect quarantined `__apply__` and `__payload__` events with `show`. Only pending conflicts can be resolved.
 
 ## Migrate commands
 
@@ -677,7 +686,7 @@ conflicts.
 trekoon --toon migrate status
 ```
 
-Reports `currentVersion`, `latestVersion`, and pending migration count.
+Shows the current and latest schema versions and the number of pending migrations. Machine output includes the full `applied` and `pending` lists.
 
 ### `migrate rollback`
 
@@ -700,20 +709,15 @@ trekoon --toon migrate backup
 trekoon --toon migrate backup --retain 5
 ```
 
-Snapshots `.trekoon/trekoon.db` to a timestamped sibling file
-(`trekoon.db.backup-<ISO8601>`) using SQLite `VACUUM INTO`. The source database
-is opened read-only, so a backup never mutates live state. Returns
-`backupPath`, `bytes`, `migrationVersion`, and `latestVersion` for machine
-consumers. Backups stay inside `.trekoon/` and are gitignored along with the
-rest of the directory.
+Trekoon opens the shared database read-only and uses SQLite `VACUUM INTO` to save a snapshot beside it, for example `.trekoon/trekoon.db.backup-2026-05-02T13-45-30-123Z`. Save the returned `backupPath` for recovery.
 
-`--retain <n>` keeps the last `n` timestamped backups; older siblings are
-pruned in the same call. Default is `10`. Backups created within the same
-millisecond produce a deterministic collision error that names the existing
-file so operators can identify it.
+`--retain <n>` takes a positive integer (default `10`). It keeps the new snapshot and up to `n - 1` previous backups, newest timestamps first. Pruning skips files outside the generated timestamp format. If the timestamp already exists, the command returns `backup_already_exists` and leaves the existing file intact.
 
-To restore from a backup: stop any process holding the DB, then copy the
-backup file over `.trekoon/trekoon.db`.
+Linked worktrees share `.trekoon/backup.lock`. If a backup can't acquire the
+lock within three seconds, it returns `database_busy` without pruning any files.
+Leave the lock file in place and retry after the other backup finishes.
+
+To restore, follow the [recovery steps](#upgrading-from-910) so stale SQLite sidecars cannot affect the restored database.
 
 ## Storage and durability
 
@@ -725,7 +729,7 @@ PRAGMAs are tuned for read+write throughput:
 - `synchronous = NORMAL` — paired with WAL per the
   [SQLite recommendation](https://www.sqlite.org/wal.html#performance_considerations).
   On a hard kernel/OS crash, the last few unfsynced transactions may be lost,
-  but the database file itself never corrupts. To restore the pre-tuning
+  even if the database remains consistent. To restore the pre-tuning
   behaviour (`synchronous = FULL`), set `TREKOON_SQLITE_DURABILITY=full`
   before invoking any `trekoon` command.
 - `temp_store = MEMORY`, `mmap_size = 256 MiB`, `wal_autocheckpoint = 1000` —
@@ -734,9 +738,7 @@ PRAGMAs are tuned for read+write throughput:
   `TREKOON_SQLITE_CACHE_MIB=<N>` (non-negative integer) when memory is
   constrained.
 
-These pragmas apply per open connection. Recovery path on suspected
-corruption: `trekoon migrate backup`, then copy a known-good backup over
-`.trekoon/trekoon.db`.
+These settings apply per connection. If you suspect corruption, stop writers and follow the [recovery steps](#upgrading-from-910) with a known-good backup.
 
 ### Storage location edge cases
 
