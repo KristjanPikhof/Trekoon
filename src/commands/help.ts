@@ -76,11 +76,9 @@ const WIPE_HELP = [
   "Options:",
   "  --yes  Required. Pass it once, without a value. Wipe has no dry run.",
   "",
-  "This is a last-resort recovery tool. Don't use it to fix gitignore",
-  "issues or replace proper bootstrap diagnostics.",
-  "",
-  "Examples:",
-  "  trekoon wipe --yes",
+  "Use this last-resort recovery tool only to delete all tracker data.",
+  "Run trekoon wipe without --yes to see the target and stop.",
+  "Save any needed backups outside that directory before you proceed.",
 ].join("\n");
 
 const BOARD_HELP = [
@@ -355,17 +353,18 @@ const DEP_HELP = [
 const EVENTS_HELP = [
   "Usage: trekoon events prune [--dry-run] [--archive] [--retention-days <n>]",
   "",
-  "Cleans up old sync event log rows.",
+  "Remove old tracker events. Events at or after the oldest sync cursor stay.",
+  "Pass each option once. --dry-run and --archive take no value.",
   "",
   "Options:",
-  "  --dry-run             Preview counts without deleting. Pass this flag without a value.",
+  "  --dry-run             Count candidates without archiving or deleting.",
   "  --archive             Copy pruned rows to event_archive before deleting.",
   "  --retention-days <n>  Keep the last n days (positive integer, default 90).",
   "",
   "Examples:",
   "  trekoon events prune --dry-run",
-  "  trekoon events prune --retention-days 30",
-  "  trekoon events prune --archive",
+  "  trekoon events prune --retention-days 30 --archive --dry-run",
+  "  trekoon events prune --retention-days 30 --archive",
 ].join("\n");
 
 const MIGRATE_HELP = [

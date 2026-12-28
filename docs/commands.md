@@ -51,11 +51,11 @@ also accept `-h` and `-v`. Use canonical long option names such as
 
 ## Destructive commands
 
-Preview event pruning with `trekoon events prune --dry-run`. The default retention period is 90 days. Add `--retention-days <n>` to change it or `--archive` to keep a copy of the pruned rows in the database. Check the counts before removing `--dry-run`.
+Preview event pruning with `trekoon events prune --dry-run`. The default retention period is 90 days. Add `--retention-days <n>` to change it or `--archive` to keep a copy of the pruned rows in the database. Trekoon keeps events at or after the oldest sync cursor, even when they exceed the retention period. Check the counts before removing `--dry-run`.
 
-Pass `--dry-run` as a bare flag on prune and [conflict resolution](#sync-resolve). A value such as `--dry-run true` is an error. For prune, sync pull or resolve, backup and rollback, supply each option once and omit extra arguments.
+Pass `--dry-run` as a bare flag on prune and [conflict resolution](#sync-resolve). `--archive` also takes no value. A value such as `--dry-run true` is an error. For prune, sync pull or resolve, backup and rollback, supply each option once and omit extra arguments.
 
-`trekoon wipe --yes` deletes the shared `.trekoon` directory for every linked worktree. There is no dry run. Run `trekoon wipe` without confirmation to see the target and stop. A backup inside that directory will be deleted too.
+`trekoon wipe --yes` requires exactly one bare `--yes`. It deletes the shared `.trekoon` directory for every linked worktree. There is no dry run. Run `trekoon wipe` without confirmation to see the target and stop. A backup inside that directory will be deleted too.
 
 ## Skills
 

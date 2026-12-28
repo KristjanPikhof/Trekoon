@@ -348,6 +348,12 @@ data:
 
 Use `--owner` to include the named owner’s board questions for this task.
 
+## Event pruning and wipe
+
+`events.prune` reports `retentionDays`, `cutoffTimestamp`, `dryRun`, `archive`, `candidateCount`, `archivedCount`, `deletedCount` and `staleCursorCount`. On a dry run, check `candidateCount`. Both write counts stay zero even with `--archive`.
+
+`wipe` without `--yes` returns `confirmation_required` and `data.storageDir`. With confirmation, `data.wiped` tells you whether the directory existed. The [deletion](commands.md#destructive-commands) includes backups in that directory.
+
 ## Sync status and pull
 
 - `sync.status` returns `sourceBranch`, `sameBranch`, `ahead`, `behind`, `pendingConflicts` and `git` (`worktreePath`, `branchName`, `headSha`). Across branches, `ahead` counts events on the current branch and `behind` counts source events after this worktree's cursor. Both are zero on the same branch. Pending conflicts belong to the current branch and worktree.
