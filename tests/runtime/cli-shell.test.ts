@@ -90,6 +90,8 @@ describe("cli shell dispatch", (): void => {
     expect(data.text).toContain("--all");
     expect(data.text).toContain("Copies the full skill directory into .agents/skills/trekoon");
     expect(data.text).toContain("trekoon skills update --local");
+    expect(data.text).toContain("./node_modules/.bin/trekoon skills install --link --editor claude");
+    expect(data.text).toContain("skills.sh");
     const alias = await executeShell(parseInvocation(["update", "--help"]), workspace);
     expect(alias.human).toContain("trekoon skills update [--local]");
     expect(alias.human).toContain("preserves local edits");
