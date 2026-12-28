@@ -78,7 +78,7 @@ trekoon skills install --link --editor claude --to .claude/skills
 
 Run `trekoon skills status` first. If the CLI is older, upgrade it and check again. For an older skill, use its installer.
 
-- With the global CLI, `trekoon skills update` refreshes existing installs and repairs links managed by Trekoon. A global install alone leaves the project untouched.
+- With the global CLI, `trekoon skills update` checks both scopes. It refreshes Trekoon-managed copies and repairs known links. To add an agent or repair only the global install, use `trekoon skills install -g --editor <agent>`.
 - Use `trekoon skills update --local` for just the project. The [project CLI](ai-agents.md#install-the-skill) already limits updates to this repository.
 - For skills.sh, run `npx skills update -g trekoon` globally or `npx skills update -p trekoon` in the project.
 
@@ -130,7 +130,7 @@ Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview, 
 
 ### Upgrading from 9.1.0
 
-Pair the **10.7.3 CLI** with the skill bundled in that same package. Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install 10.7.3 for every writer, run `trekoon skills update` and check `trekoon --version`.
+Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install **10.7.3** for every writer and check `trekoon --version`. Run `trekoon skills status` and [update the skill](#update) with its original installer.
 
 Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17.
 

@@ -1,6 +1,6 @@
 # Set up Trekoon with a coding agent
 
-Ask once in chat before changing anything. Trekoon commands are noninteractive.
+Ask once in chat before changing anything. The setup commands below run without prompts.
 
 ## Check first
 
@@ -25,7 +25,7 @@ Offer these choices and wait for confirmation.
 3. If the skill still needs installation, use the confirmed scope.
    - Global setup uses `trekoon --toon skills install -g` to link `~/.agents/skills/trekoon` to the bundle. Only Claude Code and Antigravity IDE need extra global links. For custom selection, append one `--editor` per selected agent, for example `--editor claude --editor codex`. Include undetected agents only by explicit request.
    - Repository-only setup uses `./node_modules/.bin/trekoon --toon skills install` to copy the skill to `.agents/skills/trekoon`. For Claude Code, append `--link --editor claude` to the same command. Keep links inside the repo.
-4. If initialization was selected and the database is missing, run `trekoon --toon init` with the chosen CLI and check the returned database path.
+4. If initialization was selected and the database is missing, run `trekoon --toon init` with the chosen CLI and check `data.databaseFile`. If `meta.storageRootDiagnostics.recoveryRequired` is true at any step, stop writes and report `operatorAction`.
 
 ## Verify
 

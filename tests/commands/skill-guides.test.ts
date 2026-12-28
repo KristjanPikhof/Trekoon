@@ -54,6 +54,8 @@ test("recovery respects the installer, direction of drift and selected scope", (
     "trekoon --toon init", "trekoon --toon skills status", `${local} --toon skills status`,
     "user-managed", "local edits", "incompatible", "unknown", "CLI is older", "both installed scopes",
     "trekoon --toon skills update --local",
+    "trekoon --toon skills install -g", `${local} --toon skills install`, "--link --editor claude",
+    "data.entries", "inSync", "modified", "data.databaseFile", "sync.md#worktrees-and-destructive-recovery",
   ]) expect(setup).toContain(check);
   for (const [component, globalFix, localFix] of [
     ["CLI", "bun add -g trekoon", "bun add -d trekoon"],
