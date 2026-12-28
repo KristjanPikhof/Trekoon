@@ -15,8 +15,7 @@ data: <payload>
 Most subcommand IDs are dot-namespaced (`task.list`, `sync.pull`). Root-level
 commands use single tokens (`help`, `init`, `quickstart`, `wipe`, `version`).
 
-`meta.storageRootDiagnostics` appears when storage resolves from a
-non-canonical cwd.
+`meta.storageRootDiagnostics` can appear even at the repository root. Check it for warnings, legacy databases and `recoveryRequired`. If recovery is required, stop writes and follow `operatorAction`. These diagnostics are independent of `--verbose`.
 
 ### Envelope metadata (`--verbose`)
 
@@ -349,6 +348,12 @@ data:
 
 Use `--owner` to include the named owner’s board questions for this task.
 
+## Sync status and pull
+
+- `sync.status` returns `sourceBranch`, `sameBranch`, `ahead`, `behind`, `pendingConflicts` and `git` (`worktreePath`, `branchName`, `headSha`). Across branches, `ahead` counts events on the current branch and `behind` counts source events after this worktree's cursor. Both are zero on the same branch. Pending conflicts belong to the current branch and worktree.
+- `sync.pull` returns `sourceBranch`, `sameBranch`, `scannedEvents`, `appliedEvents`, `createdConflicts`, `cursorToken` and `diagnostics`. Check `diagnostics.errorHints`, `staleCursor` and `quarantinedEvents` even on success.
+- `sync.conflicts.list` returns `mode` and `conflicts[]` with fields such as `entity_id`, `field_name` and `resolution`. Use `--mode all` to see invalid events. `sync.conflicts.show` returns one `conflict` with `entityId`, `fieldName`, parsed values and the original `event` if available.
+
 ## Sync resolve dry-run
 
 ```bash
@@ -364,13 +369,13 @@ data:
   entityKind: epic|task|subtask
   entityId: <entity-id>
   fieldName: <conflicted field>
-  oursValue: <current DB value>
+  oursValue: <local value recorded when the conflict was detected>
   theirsValue: <source branch value>
-  wouldWrite: <value that would be written>
+  wouldWrite: <theirsValue for theirs, oursValue for ours>
   dryRun: true
 ```
 
-No mutation occurs. The conflict stays pending.
+The conflict stays pending. `ours` leaves the live entity untouched, even if it has changed since the conflict was recorded.
 
 ## Sync batch resolve
 
@@ -418,8 +423,7 @@ data:
   dryRun: true
 ```
 
-No mutation occurs. Returns `no_matching_conflicts` error when no pending
-conflicts match the filters.
+An empty match returns `no_matching_conflicts`. A preview does not reserve the IDs. A later `--all` command evaluates the filters again. To apply only the IDs in `matchedIds`, resolve them individually.
 
 ## Sync resolve hardening errors
 
@@ -463,8 +467,7 @@ error:
 
 ### Single resolve — already_resolved
 
-Returned when a conflict is still pending at preview time but another process
-resolves it before the confirmed write happens.
+Returned if the conflict is no longer pending when a single resolution runs.
 
 ```text
 ok: false

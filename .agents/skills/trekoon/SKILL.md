@@ -20,7 +20,7 @@ Load only the guides needed for the requested steps, in order. Respect the user'
 | `trekoon <id> execute`, `$trekoon execute <id>`, "execute this", "continue", "work on my assignment", "fix returned task" | [Roles](reference/harness-primitives.md) and [execution](reference/execution.md) | Commit each verified subtask. |
 | "Review this submission", "verify and close" | [Execution](reference/execution.md) | Only close if asked. |
 | "Did my submission go through?", "answer the board question" | [Handoffs](reference/harness-primitives.md) | Resume with the same role. |
-| "Sync branches", "resolve a conflict", `recoveryRequired` | [Sync and recovery](reference/sync.md) | Only apply an approved choice. |
+| "Sync branches", "resolve a conflict", "back up the tracker", `recoveryRequired`, `wipe` | [Sync and recovery](reference/sync.md) | Only apply an approved choice. |
 | `trekoon brainstorm: <topic>`, "explore options" | [Brainstorming](reference/brainstorming.md) | Approving a design writes nothing. |
 | `trekoon create idea`, "save what we discussed", "a task for the backlog", "save for later", `show/comment/edit idea`, `trekoon brainstorm idea`, "Refine unplanned tasks" | [Ideas](reference/ideas.md) | Backlog tasks use `idea create` directly, even after an epic. Refine open ideas, not planned todo tasks. |
 | `trekoon plan idea <id>`, "plan these ideas" | [Selected ideas](reference/plan-ideas.md) | Link all selected ideas in one plan. |

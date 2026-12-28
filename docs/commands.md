@@ -22,7 +22,8 @@ the quickest way to get started, read [Quickstart](quickstart.md) first.
 - `trekoon sync pull --from <branch>`
 - `trekoon sync resolve <conflict-id> --use ours|theirs [--dry-run]`
 - `trekoon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]`
-- `trekoon sync conflicts <list|show> [--mode pending|all]`
+- `trekoon sync conflicts list [--mode pending|all]`
+- `trekoon sync conflicts show <conflict-id>`
 - `trekoon skills status`
 - `trekoon skills install -g|--global [--editor <agent> ... | --all]`
 - `trekoon skills install [--link --editor <agent> ... [--to <path>] [--allow-outside-repo]]`
@@ -647,8 +648,7 @@ An unscoped `session` suggests up to three next actions based on recovery needs,
 trekoon --toon sync status [--from <branch>]
 ```
 
-Reports ahead/behind counts and pending conflicts against a source branch.
-Defaults to `--from main`. Both `session` and `sync status` count pending conflicts for the current branch and worktree.
+Ahead and behind count local tracker events. The source defaults to `main`. Use the branch name that recorded the events. Changing `--from` leaves the pending conflict count unchanged. Both `sync status` and an unscoped `session` count conflicts for the current branch and worktree.
 
 ### `sync pull`
 
@@ -656,8 +656,7 @@ Defaults to `--from main`. Both `session` and `sync status` count pending confli
 trekoon --toon sync pull --from <branch>
 ```
 
-Pulls tracker events from the source branch into the current worktree. Creates
-conflicts when the same field was modified on both sides. Pulling from the current branch advances the cursor without applying changes or creating conflicts. `--from` is required.
+Replays events recorded for the source branch in the shared database. It never fetches Git changes. Pulling from the current branch advances the cursor without applying changes or creating conflicts. Check `data.diagnostics` for quarantined events and stale cursors.
 
 ### `sync resolve`
 
@@ -666,15 +665,10 @@ trekoon --toon sync resolve <conflict-id> --use ours|theirs [--dry-run]
 trekoon --toon sync resolve --all --use ours|theirs [--entity <id>] [--field <name>] [--dry-run]
 ```
 
-Add `--dry-run` to preview without writing. To apply an approved preview, rerun the same command with only `--dry-run` removed, keeping the conflict ID, side, and filters unchanged. `--use ours` keeps the current DB value and marks the conflict resolved; `--use theirs` applies the source-branch value (or deletes the entity for delete conflicts).
+Use a bare `--dry-run` to preview. `--use ours` marks the conflict resolved without changing the entity. `--use theirs` applies the incoming value or deletion. Inspect the live entity first because the saved conflict values may predate later edits.
 
-- In human mode, `--use theirs` shows a 30-second confirmation prompt. Single-
-  conflict prompts include the field, current value, and incoming value.
-- In human mode, batch `sync resolve --all --use theirs` shows a count-only
-  confirmation prompt (`Resolve N conflict(s) using ...? [y/N]`). `--use ours`
-  does not prompt. JSON and TOON modes skip confirmation prompts.
-- `--all` batch-resolves all pending conflicts. `--entity` and `--field` narrow
-  the batch. `--all` and a positional conflict ID are mutually exclusive.
+- Human mode prompts for `theirs` only. You have 30 seconds to confirm the recorded values for one ID or the count for a batch. JSON and TOON skip the prompt.
+- Choose one ID or `--all`. Only batches accept `--entity` and `--field`. A separate batch command matches pending conflicts again. To apply only approved IDs, resolve them individually.
 
 ### `sync conflicts`
 
@@ -683,8 +677,7 @@ trekoon --toon sync conflicts list [--mode pending|all]
 trekoon --toon sync conflicts show <conflict-id>
 ```
 
-`list` defaults to `--mode pending`. Use `--mode all` to include resolved
-conflicts.
+`list` defaults to pending conflicts. Use `--mode all` to include resolved and invalid rows. Inspect quarantined `__apply__` and `__payload__` events with `show`. Only pending conflicts can be resolved.
 
 ## Migrate commands
 
