@@ -29,7 +29,7 @@ For a small change, read all six guides yourself. For larger or riskier changes,
 
 ## Give one verdict
 
-Before reporting, account for every assigned area. Run a focused check where practical. Compare the changed behavior with existing tests and user documentation, including unchanged files.
+Account for each area before reporting. Compare the latest requirement separately with code, tests and user documentation, including unchanged files. Flag stale instructions even when they match a bug in the code. Run a focused check where practical.
 
 Recheck claims against the current revision. Revisit affected checks if it moved. Merge duplicate causes under one ID and primary area. Drop unsupported claims. Report only problems the change introduces, exposes or worsens.
 
