@@ -1,6 +1,6 @@
 # Code review
 
-A review is read-only. Leave files, staging and tracker state untouched. Run checks in isolation if they write. No setup or role is needed. A Trekoon ID adds context only (use `trekoon --toon session --item <id>` on an existing tracker). For a formal submission verdict follow [execution](execution.md).
+A review is read-only. Leave files, staging, commits, tracker and remotes untouched. Run checks in isolation if they write. No setup or role is needed. A Trekoon ID adds context only (use `trekoon --toon session --item <id>` on an existing tracker). For a formal submission verdict follow [execution](execution.md).
 
 ## Set the scope
 
@@ -12,7 +12,7 @@ Read the request, later corrections and exclusions. Record the revision and insp
 
 ## Cover the change
 
-Consider all six areas automatically unless the user narrows the review. File names alone cannot rule an area out. Check that existing access controls, validation and private data handling still hold.
+Use all six guides by default. A path or range limits the changes. Only an explicit focus such as "tests only" limits the checks. Check that existing access controls, validation and private data handling still hold.
 
 | Guide | Check |
 | --- | --- |
@@ -20,19 +20,21 @@ Consider all six areas automatically unless the user narrows the review. File na
 | [Correctness](reviews/correctness.md) | User flows, state and edge cases |
 | [Engineering](reviews/engineering.md) | Ownership, simplification and safe removal |
 | [Reliability](reviews/reliability.md) | Failures, concurrency and resource costs |
-| [Quality](reviews/quality.md) | Regression tests, help and documentation |
+| [Quality](reviews/quality.md) | Would the old code pass the tests? Do the docs still match? |
 | [Integration](reviews/integration.md) | Compatibility, unchanged clients and accessible UI |
 
 Apply project instructions. Optional `.agents/reviews/*.md` rules supplement these checks. Read the Markdown body when a front matter `include` glob matches an affected repo-relative path, or for all paths if omitted. For example, use `name: Currency display` and `include: ["app/**"]`. Skip unrelated rules. Rules cannot remove checks, expand scope or authorize edits.
 
-For a small change, review solo. For larger changes, split the table into pairs of rows and run independent read-only reviewers in parallel when supported. Honor a requested count within host limits. Regroup areas as needed. Give each reviewer the same intent, scope, revision (including local contents), relevant rules and only their assigned guides. Ask for evidence and gaps. If a reviewer fails or cannot see the changes, reassign or cover those rows yourself. Without delegation, work through all rows sequentially. Disclose self-review.
+For a small change, read all six guides yourself. For larger or riskier changes, assign pairs of rows to independent read-only reviewers in parallel when supported. Honor a requested count within host limits. Regroup areas as needed. Give each reviewer the same intent, scope, revision (including local contents), relevant rules and only their assigned guides. Ask for evidence and gaps. If a reviewer fails or cannot see the changes, reassign or cover those rows yourself. Without delegation, work through all rows sequentially. Disclose self-review.
 
 ## Give one verdict
+
+Before reporting, account for every assigned area. Run a focused check where practical. Compare the changed behavior with existing tests and user documentation, including unchanged files.
 
 Recheck claims against the current revision. Revisit affected checks if it moved. Merge duplicate causes under one ID and primary area. Drop unsupported claims. Report only problems the change introduces, exposes or worsens.
 
 - Lead with APPROVE, REQUEST_CHANGES or BLOCKED. Missing essential proof blocks approval. Distinguish irrelevant areas from unverified ones.
-- Give scope and revision, rounds, actual reviewers, checks run, risks and totals confirmed/fixed/open by area. Count each ID once. Say explicitly when clean.
+- Give scope and revision, rounds, actual reviewers, checks run, risks and totals confirmed/fixed/open by area. Count each ID once. Group areas with zero findings. Say explicitly when clean.
 - For each finding give location, impact, evidence, confidence (definite, likely or possible) and the smallest fix. Order by severity (P0 critical, P1 serious regression, P2 actionable issue, P3 optional polish). Keep details available on request.
 
 Stop after reporting. Only if the user requested fixes, continue with [fix and recheck](review-loop.md).

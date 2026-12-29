@@ -13,7 +13,7 @@ Load only the guides needed for the requested steps, in order. Respect the user'
 | Request | Load or run | Notes |
 | --- | --- | --- |
 | Setup, missing CLI, skill conflicts or version drift | [Setup and recovery](reference/setup.md) | If the skill is present but the CLI is missing, offer to install it before resuming the request. Initialize only if requested. |
-| `trekoon code-review`, `trekoon code-review: <scope>`, "review this branch" | [Code review](reference/code-review.md) | Full read-only review by default. |
+| `trekoon code-review`, `trekoon code-review: <scope>`, "review this branch" | [Code review](reference/code-review.md) | Read-only. Use all six guides by default. Check tests and docs even if unchanged. |
 | `trekoon code-review and fix findings`, "review and fix" | [Code review](reference/code-review.md) and [fix and recheck](reference/review-loop.md) | Report findings before fixing them. |
 | `trekoon <id>`, "analyze this", "status?" | With a role, `pilot resume <epic-id> --summary`; otherwise `epic show <epic-id>` or `session --item <id>` | Progress and blockers. |
 | "What's ready?", "what blocks this task?", "What depends on this?" | `task ready`, `task brief <id>`, `epic waves <id>`, or `dep reverse <id>` | Read-only. |
