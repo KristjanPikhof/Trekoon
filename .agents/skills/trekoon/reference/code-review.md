@@ -1,6 +1,6 @@
 # Code review
 
-A review is read-only. Leave files, staging, commits, tracker and remotes untouched. Run checks in isolation if they write. No setup or role is needed. A Trekoon ID adds context only (use `trekoon --toon session --item <id>` on an existing tracker). For a formal submission verdict follow [execution](execution.md).
+A review is read-only. Leave files, staging, commits, tracker and remotes untouched. Run checks in isolation if they write. No setup or role is needed. A Trekoon ID adds context only. Use supplied details, an existing export or an isolated snapshot. Even a lookup can write to the live tracker, so leave it unopened and flag any missing context. For a formal submission verdict follow [execution](execution.md).
 
 ## Set the scope
 
