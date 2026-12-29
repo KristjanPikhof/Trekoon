@@ -2,6 +2,12 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- The Trekoon skill now considers all six review areas by default, assigns reviewers and checks the combined change during epic execution. Standalone reviews stay read-only unless you ask for fixes.
+
 ## 10.7.4
 
 ### Changed

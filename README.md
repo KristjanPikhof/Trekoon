@@ -50,7 +50,7 @@ trekoon skills install -g
 
 [skills.sh](https://skills.sh/) installs only the skill. You can replace the second command with `npx skills add KristjanPikhof/Trekoon -g`. If you already installed the skill that way, run just `bun add -g trekoon` for the CLI.
 
-Run `trekoon init` once in each Git repository. If your agent can't find the skill, run `trekoon skills status` and check the [agent guide](docs/ai-agents.md#install-the-skill).
+Run `trekoon init` once in each Git repository where you want to track work. If your agent can't find the skill, run `trekoon skills status` and check the [agent guide](docs/ai-agents.md#install-the-skill).
 
 ### Plan your first feature
 
@@ -67,7 +67,9 @@ Replace `<epic-id>` with the ID the agent returned. You can use it in a new chat
 
 Your agent acts as the **lead**. It assigns ready tasks to other agents, called **workers**, or takes a task itself. It checks the results and asks you for a decision if needed.
 
-Use `/trekoon brainstorm: <idea>` to explore a design without saving, ask for a plan preview before creating an epic, or run `/trekoon code-review: <scope>` for a standalone review.
+Use `/trekoon brainstorm: <idea>` to explore a design without saving, or ask for a plan preview before creating an epic.
+
+For a [read-only review](docs/ai-agents.md#request-a-code-review), send `/trekoon code-review` in chat. Use `/trekoon code-review: <scope>` to limit it to a path or commit range. Your agent chooses the reviewers. Neither request needs `trekoon init`.
 
 ## Save an idea for later
 
@@ -119,7 +121,7 @@ The first card under **Accepted** is **Resume at the saved paragraph**. Its **Re
 
 Each worker submits a revision with evidence for every requirement. If a check fails, the lead asks for a specific fix and repeats all checks on the next revision.
 
-The lead hands accepted changes to workers who need them. Before closing the epic, it tests the whole feature against your plan.
+The lead hands accepted changes to workers who need them. Before closing the epic, it reviews the combined change and tests the whole feature against your plan.
 
 ## Earlier epics
 

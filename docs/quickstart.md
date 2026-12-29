@@ -11,7 +11,7 @@ trekoon skills install -g
 
 [skills.sh](https://skills.sh/) installs only the skill. Keep the first command for the CLI and replace the second with `npx skills add KristjanPikhof/Trekoon -g`. To keep both in one project, follow the [repository-only steps](ai-agents.md#install-the-skill).
 
-With either global install, run these in each Git repository.
+To track work with either global install, run these in each Git repository.
 
 ```sh
 trekoon init
@@ -58,7 +58,9 @@ In agent chat, replace `<epic-id>` with the ID from planning.
 /trekoon <epic-id> execute
 ```
 
-The lead assigns ready work. Each worker claims its task, verifies the result, and submits the revision with evidence. The lead inspects the change and fills the `pilot brief --summary` template with a pass or correction for every criterion. Run `pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json`. If it returns the task, wake the worker and recheck the new submission. A dependent task can start once its prerequisite has been accepted and delivered. The lead closes the epic with evidence for the feature as a whole.
+The lead assigns ready work. Each worker claims its task, verifies the result, and submits the revision with evidence. The lead inspects the change and fills the `pilot brief --summary` template with a pass or correction for every criterion. Run `pilot verify <epic-id> --task <task> --ref <submission-id> --file checks.json`. If it returns the task, wake the worker and recheck the new submission. A dependent task can start once its prerequisite has been accepted and delivered.
+
+After all tasks pass, the lead reviews the combined change. If authorized to close the epic, it verifies the whole feature and records fresh evidence.
 
 In a later chat, use `/trekoon <epic-id>` to check progress or `/trekoon <epic-id> execute` to continue. For an older epic, use `trekoon epic show <id> --all` to inspect the plan or `trekoon epic export <id>` to save a Markdown copy. If you want to continue the work, tell the agent which parts to include in a new reviewed plan. The original ID still opens the earlier epic.
 
