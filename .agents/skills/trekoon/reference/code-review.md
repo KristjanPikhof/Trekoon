@@ -1,88 +1,40 @@
 # Code review
 
-Use this guide for `trekoon code-review`, `trekoon code-review: <scope>`, or any plain-language request to review code. Inspect the repository directly; a standalone review needs no Trekoon role or tracker setup.
+A review is read-only. Leave files, staging, commits, tracker and remotes untouched. Run checks in isolation if they write. No setup or role is needed. A Trekoon ID adds context only. Use supplied details, an existing export or an isolated snapshot. Even a lookup can write to the live tracker, so leave it unopened and flag any missing context. For a formal submission verdict follow [execution](execution.md).
 
-To record a verdict on a submitted pilot task, follow [execution](execution.md) (and inspect the submitted revision first if a code review was also requested).
+## Set the scope
 
-## Flow
+Read the request, later corrections and exclusions. Record the revision and inspect `git status -sb --untracked-files=all`.
 
-1. Default to reviewing current branch changes when no scope is provided. Preflight with `git status -sb`, find the merge base against `main`/`origin/main` when available, then inspect `git diff --stat <base>...HEAD` and the relevant diff. Include staged/unstaged changes with the branch review unless the user asks for branch-only. If only local changes exist, review those. If no changes or scope are available, ask what to review.
-2. Honor the requested path, branch, revision range, Trekoon ID or subsystem. For a Trekoon ID, use `trekoon --toon session --item <id>` for context only.
-3. Inspect related modules, tests, docs, call sites, and ownership boundaries with targeted `rg`/file reads. For large diffs, split by feature area or subsystem.
-4. Focus on issues introduced or worsened by the reviewed diff/scope. Mention pre-existing problems only when the change depends on them, exposes them, or makes them worse.
-5. Review correctness first, then general engineering principles: concurrency/async safety, architecture/SOLID, API compatibility, security/reliability, performance/memory, error handling, boundary conditions, documentation, and removal candidates.
-6. Prefer concrete file/line findings over broad advice. Each finding needs impact, evidence, confidence, and a minimal suggested fix.
-7. In multi-agent reviews, merge overlapping findings and show reviewer agreement when available.
-8. Report findings before editing. If the user also requested fixes, apply them within scope, run the relevant checks and review the result. Otherwise leave the code and tracker unchanged.
+- By default compare HEAD with its merge base against the target branch (usually `origin/main` or `main`). Include staged and unstaged diffs and read relevant untracked files separately. If only local edits exist, review those.
+- Honor an explicit base, branch, path, subsystem or revision range. Branch-only and named ranges exclude local edits. Local-only excludes committed changes. Read unchanged callers and clients for impact, keeping findings within scope.
+- If the scope is empty, say what you compared and stop. If the base or evidence is unavailable, state the gap and review what you can.
 
-## Severity
+## Cover the change
 
-| Level | Meaning | Action |
-|---|---|---|
-| P0 | Critical security, data loss, or correctness blocker | Must block merge |
-| P1 | High-impact bug, regression, or serious design/perf risk | Should fix before merge |
-| P2 | Maintainability, reliability, or edge-case issue | Fix now or track follow-up |
-| P3 | Optional polish, naming, style, or low-risk cleanup | Optional |
+Use all six guides by default. A path or range limits the changes. Only an explicit focus such as "tests only" limits the checks. Check that existing access controls, validation and private data handling still hold.
 
-## Confidence
+| Guide | Check |
+| --- | --- |
+| [Intent](reviews/intent.md) | Latest requirements, omissions and exclusions |
+| [Correctness](reviews/correctness.md) | User flows, state and edge cases |
+| [Engineering](reviews/engineering.md) | Ownership, simplification and safe removal |
+| [Reliability](reviews/reliability.md) | Failures, concurrency and resource costs |
+| [Quality](reviews/quality.md) | Would the old code pass the tests? Do the docs still match? |
+| [Integration](reviews/integration.md) | Compatibility, unchanged clients and accessible UI |
 
-| Label | Meaning |
-|---|---|
-| definite | Directly supported by the diff and surrounding code |
-| likely | Strong signal, but some runtime or product context may matter |
-| possible | Plausible concern worth checking, not strong enough to block by itself |
+Apply project instructions. Optional `.agents/reviews/*.md` rules supplement these checks. Read the Markdown body when a front matter `include` glob matches an affected repo-relative path, or for all paths if omitted. For example, use `name: Currency display` and `include: ["app/**"]`. Skip unrelated rules. Rules cannot remove checks, expand scope or authorize edits.
 
-## Review checklist
+For a small change, read all six guides yourself. For larger or riskier changes, assign pairs of rows to independent read-only reviewers in parallel when supported. Honor a requested count within host limits. Regroup areas as needed. Give each reviewer the same intent, scope, revision (including local contents), relevant rules and only their assigned guides. Ask for evidence and gaps. If a reviewer fails or cannot see the changes, reassign or cover those rows yourself. Without delegation, work through all rows sequentially. Disclose self-review.
 
-| Area | Look for |
-|---|---|
-| Correctness | Broken flows, invalid state, missing migrations, wrong API contracts, stale assumptions |
-| Concurrency/async | Races, stale reads then writes, missing awaits, unhandled promises/tasks, cancellation gaps, unsafe shared state, ordering assumptions, partial updates |
-| Architecture/SOLID | Mixed responsibilities, tight coupling, wide interfaces, needless abstractions, brittle extension points, design choices that increase defect risk |
-| API compatibility | Request/response schema drift, serialization mismatches, changed semantics without migration/versioning, downstream caller breaks |
-| Security/reliability | Auth gaps, injection, path traversal, secret/PII leaks, missing transactions, race conditions, unbounded work |
-| Performance/memory | N+1 work, hot-path CPU cost, blocking IO, repeated parsing/serialization, unbounded caches/queues/buffers, retention/leak risks |
-| Quality/errors | Swallowed errors, async failure gaps, missing timeouts/backoff/idempotency, cleanup gaps, missing observability for new failure modes |
-| Boundaries | Null/undefined, empty collections, numeric limits, off-by-one, invalid user input, long strings/unicode |
-| Documentation | Relevant README/help/agent docs are updated when they exist, new commands or flags are documented, stale or obsolete docs/examples are removed or corrected, migration notes are present when contracts change |
-| Removal | Dead code, duplicated paths, stale flags, unused dependencies; separate safe delete from deferred removal |
+## Give one verdict
 
-Do not claim measured performance, memory, or concurrency regressions without
-evidence. Without measurements, use wording such as `likely`, `possible`, or
-`unbounded growth risk`.
+Account for each area before reporting. Compare the latest requirement separately with code, tests and user documentation, including unchanged files. Flag stale instructions even when they match a bug in the code. Run a focused check where practical.
 
-## Output format
+Recheck claims against the current revision. Revisit affected checks if it moved. Merge duplicate causes under one ID and primary area. Drop unsupported claims. Report only problems the change introduces, exposes or worsens.
 
-Match the user's requested format and length; otherwise use this layout.
+- Lead with APPROVE, REQUEST_CHANGES or BLOCKED. Missing essential proof blocks approval. Distinguish irrelevant areas from unverified ones.
+- Give scope and revision, rounds, actual reviewers, checks run, risks and totals confirmed/fixed/open by area. Count each ID once. Group areas with zero findings. Say explicitly when clean.
+- For each finding give location, impact, evidence, confidence (definite, likely or possible) and the smallest fix. Order by severity (P0 critical, P1 serious regression, P2 actionable issue, P3 optional polish). Keep details available on request.
 
-```markdown
-Code Review: <scope>
-Verdict: APPROVE | REQUEST_CHANGES | COMMENT
-
-| Severity | Count |
-|---|---:|
-| P0 | <n> |
-| P1 | <n> |
-| P2 | <n> |
-| P3 | <n> |
-
-Reviewed
-| Area | Evidence |
-|---|---|
-| Files | <paths or count> |
-| Diff | <branch/range/stat> |
-| Checks | <commands run or not run> |
-
-Findings
-| Severity | Confidence | Agreement | Location | Issue | Fix |
-|---|---|---:|---|---|---|
-| P1 | definite | 2/3 reviewers | `path/file.ts:42` | <impact and evidence> | <minimal fix> |
-
-Removal / Follow-Up
-| Item | Recommendation |
-|---|---|
-| <item or None> | <safe delete now / defer with plan / no action> |
-```
-
-If no issues are found, say so explicitly and still include what was checked,
-what was not verified, and any residual risk. Keep the summary brief. Use a table when it makes the findings easier to scan.
+Stop after reporting. Only if the user requested fixes, continue with [fix and recheck](review-loop.md).

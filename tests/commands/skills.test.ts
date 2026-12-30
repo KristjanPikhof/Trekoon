@@ -157,8 +157,13 @@ describe("skills command", (): void => {
     const skill = readFileSync(join(installedDir, "SKILL.md"), "utf8");
     const rows = skill.split("\n").filter(line => line.startsWith("| ")).map(line => line.split("|"));
     const route = (prompt: string) => rows.find(([, request]) => request?.includes(prompt))?.[2];
-    expect(route("trekoon code-review")).toContain("(reference/code-review.md)");
-    expect(route("review this branch")).toContain("(reference/code-review.md)");
+    for (const prompt of ["`trekoon code-review`", "trekoon code-review: <scope>", "review this branch"]) {
+      expect(route(prompt)).toContain("(reference/code-review.md)");
+      expect(route(prompt)).not.toContain("review-loop.md");
+    }
+    const fix = route("trekoon code-review and fix findings");
+    expect(fix).toContain("(reference/code-review.md)");
+    expect(fix).toContain("(reference/review-loop.md)");
     expect(route("Review this submission")).toContain("(reference/execution.md)");
     expect(route("trekoon <id> execute")).toContain("(reference/harness-primitives.md)");
     expect(route("trekoon <id> execute")).toContain("(reference/execution.md)");
@@ -173,7 +178,16 @@ describe("skills command", (): void => {
     }
     expect(route("trekoon plan idea")).toContain("(reference/plan-ideas.md)");
     const reference = (file: string) => readFileSync(join(installedDir, "reference", file), "utf8");
-    expect(reference("code-review.md")).toContain("(execution.md)");
+    const review = reference("code-review.md");
+    expect(review).toContain("(execution.md)");
+    expect(review).toContain("(review-loop.md)");
+    expect(reference("review-loop.md")).toContain("(code-review.md)");
+    expect(reference("execution.md")).toContain("(code-review.md)");
+    for (const area of ["intent", "correctness", "engineering", "reliability", "quality", "integration"]) {
+      const file = `reviews/${area}.md`;
+      expect(review).toContain(`(${file})`);
+      expect(reference(file).trim()).not.toBeEmpty();
+    }
     expect(reference("ideas.md")).toContain("(plan-ideas.md)");
     for (const [guide, ideas] of [["brainstorming.md", "ideas.md"], ["planning.md", "plan-ideas.md"]] as const) {
       expect(reference(guide)).toContain(`(${ideas})`);

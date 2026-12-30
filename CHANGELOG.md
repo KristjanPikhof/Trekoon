@@ -2,6 +2,18 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.8.0
+
+### Added
+
+- Ask for `/trekoon code-review and fix findings` in chat to review, fix confirmed issues and recheck the result. The first review counts toward the default limit of three rounds.
+- Add project-specific checks in [`.agents/reviews/*.md`](docs/ai-agents.md#request-a-code-review). You can limit each rule to matching paths.
+
+### Changed
+
+- `/trekoon code-review` checks all six review areas by default and assigns reviewers based on the change and available capacity. It reports findings without editing files or opening the live tracker.
+- During epic execution, the lead reviews the combined change before final verification and rechecks affected tasks after a fix.
+
 ## 10.7.4
 
 ### Changed

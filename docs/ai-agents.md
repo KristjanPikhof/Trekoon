@@ -6,7 +6,7 @@ The agent running the epic acts as lead. It owns the plan, assigns ready work, r
 
 Start with the [setup prompt or manual commands](../README.md#quick-start). Global setup detects Claude Code, Antigravity, Codex, OpenCode, Pi and Cursor. Run `trekoon skills status` to check which agents Trekoon found and which copies they can use.
 
-For repository-only setup, run these commands from the project root.
+For repository-only setup, run these commands from the project root. Skip `init` if you only want a code review.
 
 ```sh
 bun add -d trekoon
@@ -21,6 +21,8 @@ Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shar
 
 ## Ask in chat
 
+Send these requests to your agent. Run shell commands such as `trekoon skills status` in a terminal.
+
 | Request | Result |
 | --- | --- |
 | `/trekoon create idea <title>` or "save what we discussed as an idea" | Save the title and any known context. Return the idea ID. |
@@ -31,8 +33,10 @@ Before [upgrading the tracker](commands.md#upgrading-from-910), back up the shar
 | `/trekoon add idea <id> to epic <epic-id> for later` | Extend that reviewed epic and stop before assigning work. |
 | `/trekoon plan <goal>` | Save the outcome, task criteria, dependencies, and open questions. Return the epic ID. |
 | `/trekoon <id>` | Inspect progress. A task or subtask ID resolves to its epic. |
-| `/trekoon <epic-id> execute` or `$trekoon execute <epic-id>` in Codex | Start or resume execution. The lead returns when the epic is accepted or needs input. |
-| `/trekoon code-review: <scope>` | Review the code and report findings. |
+| `/trekoon <epic-id> execute` or `$trekoon execute <epic-id>` in Codex | Start or resume work. Once all tasks pass, the lead reviews the combined change before final verification. |
+| `/trekoon code-review` | Review the branch and local edits, report verified findings and stop. |
+| `/trekoon code-review: app/` | Limit the review to changes under `app/`. To narrow the checks too, add "tests only". |
+| `/trekoon code-review and fix findings` | Report findings first, then [fix and recheck](../.agents/skills/trekoon/reference/review-loop.md) confirmed issues. Only the implementer edits. Ask explicitly for optional polish. |
 
 A backlog task saves as an open idea, and epics are only extended when asked. If the destination is unclear, ask whether to save an idea, create a new epic, or add to an existing one before taking a role or writing. Approving a design alone leaves the tracker unchanged.
 
@@ -40,9 +44,29 @@ During planning or refinement, apply already-settled decisions. If an open choic
 
 If a task needs an independent review, say so during planning so a reviewer records a verdict against the exact submission before the lead accepts it.
 
+## Request a code review
+
+Your agent considers all six [review areas](../.agents/skills/trekoon/reference/code-review.md) by default. It can review a small change alone or split a larger one among available reviewers. You can request a review without a tracker. Review alone leaves files, staging, commits, tracker data and remotes untouched.
+
+You get one verdict. If essential evidence is missing, the agent explains what it needs.
+
+> BLOCKED. I need a sample response from the old API to verify that the new client can read it.
+
+To add a project rule, create `.agents/reviews/display.md` in your repository.
+
+```markdown
+---
+name: Currency display
+include: ["app/**"]
+---
+Format and preview must show zero as 0. Keep one shared formatter.
+```
+
+Ask for `/trekoon code-review` as usual. Changes under `app/` get this extra check. Omit `include` to apply the rule everywhere.
+
 ## Work with ideas
 
-The requests above go in chat. In a terminal, use `trekoon --toon idea create "Remember board filters"` (a title is enough) and `trekoon --toon idea comment <idea-id> --text "Save filters per repository."`. Scripts that may retry a command can reuse `--request-id <key>` to avoid duplicates.
+In a terminal, use `trekoon --toon idea create "Remember board filters"` (a title is enough) and `trekoon --toon idea comment <idea-id> --text "Save filters per repository."`. Scripts that may retry a command can reuse `--request-id <key>` to avoid duplicates.
 
 For "refine unplanned tasks", start with open ideas (a todo task may already belong to a plan).
 
