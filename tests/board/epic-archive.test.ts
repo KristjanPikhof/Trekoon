@@ -160,7 +160,10 @@ test("archiving a reviewed epic keeps an outstanding submission and does not cre
   }));
   expect(result.status).toBe(200);
   const after = buildBoardSnapshot(domain);
-  expect(after.epics[0]).toMatchObject({ archived: true, status: before.epics[0]!.status, progress: before.epics[0]!.progress });
+  const { completed, total, phase } = before.epics[0]!.progress;
+  expect(after.epics[0]).toMatchObject({ archived: true, status: before.epics[0]!.status, progress: { completed, total, phase } });
+  expect(Object.values(before.epics[0]!.progress.tasks).some(task => task.isReady)).toBe(true);
+  expect(Object.values(after.epics[0]!.progress.tasks).every(task => !task.isReady)).toBe(true);
   expect(after.tasks).toEqual(before.tasks);
   expect(after.epics[0]!.pilot?.closure).toBeUndefined();
   expect(f.call(api, "resume")).toEqual({ ...review, archived: true });

@@ -4,7 +4,7 @@ import { unexpectedFailureResult } from "./error-utils";
 import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "../sync/service";
 import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } from "./task-readiness";
 
-import { formatPilotBrief, formatPilotOverview, reviewStatus } from "../pilot/presentation";
+import { formatPilotBrief, formatPilotOverview, reviewStatus, statusLabel, withBoardStatus } from "../pilot/presentation";
 import type { PilotRole } from "../pilot/role";
 import { readPilotBrief } from "../pilot/workflow";
 import { boardInbox } from "../domain/conversation";
@@ -203,7 +203,7 @@ function formatSessionHuman(result: SessionResult): string {
     lines.push("No ready tasks.");
   } else {
     const ownerSuffix = result.next.owner !== null ? ` | owner=${result.next.owner}` : "";
-    lines.push(`${result.next.id} | epic=${result.next.epicId} | ${result.next.title} | ${result.next.status}${ownerSuffix}`);
+    lines.push(`${result.next.id} | epic=${result.next.epicId} | ${result.next.title} | ${statusLabel(result.next)}${ownerSuffix}`);
     lines.push(`Description: ${result.next.description}${result.next.descriptionTruncated ? ` (truncated; run: trekoon --toon task show ${result.next.id})` : ""}`);
     if (result.next.subtasks.length > 0) {
       lines.push("Subtasks:");
@@ -327,16 +327,30 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     }
 
     database = openTrekoonDatabase(context.cwd);
-    const syncSummary = resolveSyncStatus(database.db, context.cwd, DEFAULT_SOURCE_BRANCH);
-    const { storageMode, recoveryRequired, recoveryStatus } = database.diagnostics;
-    const { ahead, behind, pendingConflicts, git } = syncSummary;
-    const sessionInfo = {
-      diagnostics: { storageMode, recoveryRequired, recoveryStatus },
-      sync: { ahead, behind, pendingConflicts, git: { branchName: git.branchName, headSha: git.headSha } },
-    };
-    const domain = new TrackerDomain(database.db);
+    return readSession(context, database, epicId, itemId, owner);
+  } catch (error: unknown) {
+    return unexpectedFailureResult(error, {
+      command: "session",
+      human: "Unexpected session command failure",
+    });
+  } finally {
+    database?.close();
+  }
+}
 
-    const role = readOrientationRole(database.db, context.cwd);
+function readSession(context: CliContext, database: TrekoonDatabase, epicId?: string, itemId?: string, owner?: string): CliResult {
+  const syncSummary = resolveSyncStatus(database.db, context.cwd, DEFAULT_SOURCE_BRANCH);
+  const { storageMode, recoveryRequired, recoveryStatus } = database.diagnostics;
+  const { ahead, behind, pendingConflicts, git } = syncSummary;
+  const sessionInfo = {
+    diagnostics: { storageMode, recoveryRequired, recoveryStatus },
+    sync: { ahead, behind, pendingConflicts, git: { branchName: git.branchName, headSha: git.headSha } },
+  };
+  const domain = new TrackerDomain(database.db);
+
+  const { db } = database;
+  return domain.readTransaction(() => {
+    const role = readOrientationRole(db, context.cwd);
     const archives = domain.archivedEpicIds();
     if (itemId !== undefined) {
       const resolved = resolveItem(domain, itemId);
@@ -356,7 +370,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       const overview = domain.readPilotOverview(resolved.parentEpicId);
       if (overview) {
         const taskId = resolved.taskId;
-        const brief = taskId ? readPilotBrief(database.db, resolved.parentEpicId, taskId) : null;
+        const brief = taskId ? readPilotBrief(db, resolved.parentEpicId, taskId) : null;
         const next = archived ? `trekoon --toon epic show ${resolved.parentEpicId}` : reviewedNextCommand(role, resolved.parentEpicId, taskId);
         return okResult({ command: "session", human: brief ? formatPilotBrief(brief, next) : formatPilotOverview(overview) + (archived ? "\nArchived on the board." : "") + "\n" + next,
           data: { item: { archived, id: itemId, kind: resolved.kind, parentEpicId: resolved.parentEpicId, entity: brief ? { ...brief, next } : overview, suggestedNext: next } } });
@@ -402,7 +416,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
             ({ id, title, state, ...(manualStatus && { manualStatus }), blockers })) } });
     }
     const inbox = epicId && !process.env.TREKOON_ROLE_FILE
-      ? boardInbox(database.db, epicId, owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" })
+      ? boardInbox(db, epicId, owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" })
       : undefined;
     const readiness = buildTaskReadiness(domain, epicId);
     const topCandidate = readiness.candidates.find(({ task, pilot }) =>
@@ -420,7 +434,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       epicId || (role && archives.has(role.epicId)) ? null : role,
     );
 
-    const nextTask = topCandidate ? previewTask(domain.buildTaskTreeDetailed(topCandidate.task.id)) : null;
+    const nextTask = topCandidate ? previewTask(withBoardStatus(domain.buildTaskTreeDetailed(topCandidate.task.id), topCandidate.pilot)) : null;
 
     const result: SessionResult = {
       ...sessionInfo,
@@ -445,12 +459,5 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       human: formatSessionHuman(result) + formatBoardInbox(inbox),
       data: { ...result, ...(inbox ? { boardInbox: inbox } : {}) },
     });
-  } catch (error: unknown) {
-    return unexpectedFailureResult(error, {
-      command: "session",
-      human: "Unexpected session command failure",
-    });
-  } finally {
-    database?.close();
-  }
+  });
 }

@@ -12,6 +12,7 @@ import { createBoardApiHandler } from "../../src/board/routes";
 import { type BoardSnapshot, buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
 import { buildEpicExportBundle } from "../../src/export/build-epic-export-bundle";
 import { renderMarkdown } from "../../src/export/render-markdown";
+import { runSession } from "../../src/commands/session";
 import { runTask } from "../../src/commands/task";
 import { runEpic } from "../../src/commands/epic";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
@@ -47,6 +48,7 @@ test("assignment and resume respect manual acceptance and archive membership", a
     const revision = () => loadPilot(f.db, f.id)!.state.tasks[id]!.revision;
     expect((await patch("accepted", revision())).status).toBe(200);
     const task = (...args: string[]) => runTask({ cwd: f.cwd, mode: "json", args });
+    expect(buildBoardSnapshot(new TrackerDomain(f.db)).epics[0]!.progress.tasks[id]!.isReady).toBe(false);
     const accepted = { id, status: "done", manualStatus: "accepted", workflowState: "ready" };
     expect((await task("list", "--status", "done")).data).toMatchObject({ tasks: [accepted] });
     expect((await task("show", id)).data).toMatchObject({ task: accepted });
@@ -67,6 +69,14 @@ test("assignment and resume respect manual acceptance and archive membership", a
     const bundle = buildEpicExportBundle(new TrackerDomain(f.db), f.id);
     expect(bundle.summary.taskStatuses.done).toBe(1);
     expect(renderMarkdown(bundle)).toContain("accepted on board, ready in workflow");
+    expect((await patch("blocked", revision())).status).toBe(200);
+    expect((await task("ready")).data).toMatchObject({ blocked: expect.arrayContaining([
+      expect.objectContaining({ task: expect.objectContaining({ id, status: "blocked" }) }),
+    ]) });
+    expect((await patch("in_progress", revision())).status).toBe(200);
+    const next = { id, status: "in_progress", manualStatus: "in_progress", workflowState: "ready" };
+    expect((await runSession({ cwd: f.cwd, mode: "json", args: [] })).data).toMatchObject({ next });
+    expect((await task("ready", "--limit", "1")).data).toMatchObject({ candidates: [{ task: next }] });
     expect((await patch("ready", revision())).status).toBe(200);
     const worker = f.worker("docs");
     const writer = new MutationService(f.db, f.cwd);

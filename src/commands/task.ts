@@ -429,8 +429,10 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         }
 
         const epicId = readOption(parsed.options, "epic", "e");
-        const readiness = buildTaskReadiness(domain, epicId);
-        const archived = !!epicId && domain.archivedEpicIds().has(epicId);
+        const { readiness, archived } = domain.readTransaction(() => ({
+          readiness: buildTaskReadiness(domain, epicId),
+          archived: !!epicId && domain.archivedEpicIds().has(epicId),
+        }));
         const nextCommand = epicId && !readiness.inFlight ? `trekoon --toon epic show ${epicId}`
           : !epicId && !readiness.inFlight && domain.countEpics() > 0 ? "trekoon --toon epic list" : null;
         const limit = parsedLimit ?? readiness.candidates.length;

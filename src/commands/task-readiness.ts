@@ -1,4 +1,5 @@
 import { TrackerDomain } from "../domain/tracker-domain";
+import { withBoardStatus } from "../pilot/presentation";
 import { assignmentHold } from "../pilot/state";
 import { type PilotOverview } from "../pilot/workflow";
 import { type TaskRecord } from "../domain/types";
@@ -92,9 +93,10 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
   const depMap = domain.batchResolveDependencyStatuses(ordinaryIds);
 
   const assessed = openTasks
-    .map((task) => {
-      const resolved = depMap.get(task.id) ?? { totalDependencies: 0, blockers: [] };
-      const pilot = pilotTasks.get(task.id);
+    .map(record => {
+      const resolved = depMap.get(record.id) ?? { totalDependencies: 0, blockers: [] };
+      const pilot = pilotTasks.get(record.id);
+      const task = withBoardStatus(record, pilot);
       const blockers: DependencyBlocker[] = pilot
         ? pilot.dependencies.filter(dependency => dependency.held)
             .map(dependency => ({ id: dependency.id, kind: "task", status: pilotTasks.get(dependency.id)?.state ?? "blocked" }))
