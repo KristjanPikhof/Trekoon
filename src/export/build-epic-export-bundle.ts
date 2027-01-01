@@ -1,5 +1,5 @@
 import type { TrackerDomain } from "../domain/tracker-domain";
-import type { TaskRecord } from "../domain/types";
+import { withBoardStatuses } from "../pilot/presentation";
 
 import {
   EXPORT_SCHEMA_VERSION,
@@ -25,7 +25,8 @@ function countStatuses(records: readonly { readonly status: string }[]): ExportS
 
 export function buildEpicExportBundle(domain: TrackerDomain, epicId: string): ExportBundle {
   const epic = domain.getEpicOrThrow(epicId);
-  const tasks: readonly TaskRecord[] = domain.listTasks(epicId);
+  const pilot = domain.readPilotOverview(epicId);
+  const tasks = withBoardStatuses(domain.listTasks(epicId), pilot);
   const taskIds = tasks.map(task => task.id);
   const subtasksByTaskId = domain.listSubtasksByTaskIds(taskIds);
   const allSubtasks = tasks.flatMap(task => subtasksByTaskId.get(task.id) ?? []);
@@ -98,8 +99,8 @@ export function buildEpicExportBundle(domain: TrackerDomain, epicId: string): Ex
     subtaskStatuses: countStatuses(allSubtasks),
   };
 
-  const pilot = domain.readPilotOverview(epicId);
   return {
+    archived: domain.archivedEpicIds().has(epicId),
     ...(pilot ? { pilot } : {}),
     schemaVersion: EXPORT_SCHEMA_VERSION,
     exportedAt: Date.now(),

@@ -15,7 +15,7 @@ import {
 } from "./arg-parser";
 import { matchesIdeaSelection, pilotReadiness, resolveIdeaSources, type IdeaSelection, type PilotPlan } from "../planning/pilot-plan";
 import { readOrientationRole, reviewedNextCommand } from "./pilot-orientation";
-import { formatPilotOverview } from "../pilot/presentation";
+import { formatPilotOverview, statusLabel, withBoardStatuses } from "../pilot/presentation";
 import { currentPlan, type PilotOverview } from "../pilot/workflow";
 import { readPilotPlan } from "../storage/pilot-plan";
 import { replyFromCheckIn } from "./board-inbox";
@@ -94,7 +94,7 @@ function formatEpicShowCompact(tree: {
 
   for (const task of tree.tasks) {
     const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
-    humanLines.push(`  task ${task.id} | ${task.title} | ${task.status}${ownerSuffix}`);
+    humanLines.push(`  task ${task.id} | ${task.title} | ${statusLabel(task)}${ownerSuffix}`);
     for (const subtask of task.subtasks) {
       humanLines.push(`    subtask ${subtask.id} | ${subtask.title} | ${subtask.status}`);
     }
@@ -121,7 +121,7 @@ function formatEpicShowDetailed(tree: {
 
   for (const task of tree.tasks) {
     const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
-    humanLines.push(`  task ${task.id} | ${task.title} | ${task.status}${ownerSuffix} | desc=${task.description}`);
+    humanLines.push(`  task ${task.id} | ${task.title} | ${statusLabel(task)}${ownerSuffix} | desc=${task.description}`);
     for (const subtask of task.subtasks) {
       humanLines.push(`    subtask ${subtask.id} | ${subtask.title} | ${subtask.status} | desc=${subtask.description}`);
     }
@@ -162,7 +162,7 @@ function formatEpicShowTable(tree: {
   sections.push(
     formatHumanTable(
       ["ID", "TITLE", "STATUS", "OWNER", "DESCRIPTION"],
-      tree.tasks.map((task) => [task.id, task.title, task.status, task.owner ?? "", task.description]),
+      tree.tasks.map((task) => [task.id, task.title, statusLabel(task), task.owner ?? "", task.description]),
       { wrapColumns: [1, 4] },
     ),
   );
@@ -609,7 +609,8 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           }
 
           if (effectiveView === "tree") {
-            const tree = domain.buildEpicTree(epicId);
+            const raw = domain.buildEpicTree(epicId);
+            const tree = { ...raw, tasks: withBoardStatuses(raw.tasks, overview) };
 
             return okResult({
               command: "epic.show",
@@ -618,7 +619,8 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             });
           }
 
-          const tree = domain.buildEpicTreeDetailed(epicId);
+          const raw = domain.buildEpicTreeDetailed(epicId);
+          const tree = { ...raw, tasks: withBoardStatuses(raw.tasks, overview) };
 
           return okResult({
             command: "epic.show",
@@ -657,7 +659,15 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
-        const tasks = domain.listTasks(epicId);
+        const { tasks, archived, readiness } = domain.readTransaction(() => {
+          const overview = domain.readPilotOverview(epicId);
+          return {
+            tasks: withBoardStatuses(domain.listTasks(epicId), overview),
+            archived: domain.archivedEpicIds().has(epicId),
+            readiness: buildTaskReadiness(domain, epicId, overview),
+          };
+        });
+        const heading = `${archived ? "Archived epic" : "Epic"}: ${epic.title}`;
         const taskIds = new Set(tasks.map((task) => task.id));
         const dependencies = domain.listDependenciesTouchingNodes([...taskIds]);
 
@@ -696,7 +706,6 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             .filter((task) => (blockedByIds.get(task.id) ?? []).every((prerequisiteId) => assigned.has(prerequisiteId)))
             .map((task) => task.id);
         }
-        const readiness = buildTaskReadiness(domain, epicId);
         let doneCount = 0;
         let blockedStatusCount = 0;
         for (const task of tasks) {
@@ -708,13 +717,13 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           return okResult({
             command: "epic.waves",
             human: [
-              `Epic: ${epic.title}`,
+              heading,
               `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, blocked=${readiness.summary.blockedCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
             ].join("\n"),
             data: {
               epicId: epic.id,
               title: epic.title,
-              waveCount: waveNumber,
+              archived, waveCount: waveNumber,
               summary: {
                 taskCount: tasks.length,
                 readyCount: readiness.summary.readyCount,
@@ -741,6 +750,8 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             status: string;
             owner: string | null;
             ready: boolean;
+            manualStatus?: string;
+            workflowState?: string;
             pilot?: { readonly state: string; readonly holds: readonly string[] };
             blockedBy: string[];
           }>;
@@ -755,6 +766,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
                 title: task.title,
                 status: task.status,
                 owner: task.owner,
+                ...("manualStatus" in task && { manualStatus: task.manualStatus, workflowState: task.workflowState }),
                 ready: readyIds.has(task.id),
                 ...(pilotTasks.has(task.id) ? { pilot: pilotTasks.get(task.id)! } : {}),
                 blockedBy: blockedByIds.get(task.id) ?? [],
@@ -789,7 +801,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
-        const humanLines: string[] = [`Epic: ${epic.title}`];
+        const humanLines: string[] = [heading];
         humanLines.push(
           `Tasks: ${tasks.length} across ${waveNumber} wave(s); ready=${readiness.summary.readyCount}, done=${doneCount}, blocked-status=${blockedStatusCount}`,
         );
@@ -802,7 +814,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             // map is still kept locally for the human rendering.
             const blocksTitles = (blocksIds.get(task.id) ?? []).map((id) => titleById.get(id) ?? id).join("; ") || "None";
             const ownerSuffix = task.owner !== null ? ` (${task.owner})` : "";
-            humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.pilot?.state ?? task.status}${task.ready ? " | ready" : ""}`);
+            humanLines.push(`  ${task.id} | ${task.title}${ownerSuffix} | ${task.manualStatus ? statusLabel(task) : task.pilot?.state ?? task.status}${task.ready ? " | ready" : ""}`);
             humanLines.push(`    Blocked by: ${blockedByTitles} | Blocks: ${blocksTitles}`);
             for (const hold of task.pilot?.holds ?? []) humanLines.push(`    Waiting: ${hold}`);
           }
@@ -821,7 +833,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           data: {
             epicId: epic.id,
             title: epic.title,
-            waveCount: waveNumber,
+            archived, waveCount: waveNumber,
             waves: waveEntries,
             summary: {
               taskCount: tasks.length,
@@ -855,7 +867,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
           });
         }
 
-        const bundle = buildEpicExportBundle(domain, epicId);
+        const bundle = domain.readTransaction(() => buildEpicExportBundle(domain, epicId));
         const markdown = renderMarkdown(bundle);
         const storagePaths = resolveStoragePaths(context.cwd);
         const customPath = readOption(parsed.options, "path");
@@ -877,6 +889,7 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
             human: `${action} epic to ${result.path}`,
             data: {
               epicId: bundle.epic.id,
+              archived: bundle.archived,
               path: result.path,
               overwritten: result.overwritten,
               summary: bundle.summary,

@@ -70,7 +70,7 @@ export function isTaskReady(status: string, pilotState: string | undefined, bloc
   return DEFAULT_OPEN_TASK_STATUSES.some(open => open === status) && blockerCount === 0;
 }
 
-export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undefined): TaskReadinessResult {
+export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undefined, scoped?: PilotOverview | null): TaskReadinessResult {
   const archived = domain.archivedEpicIds();
   const openStatuses = new Set<string>(DEFAULT_OPEN_TASK_STATUSES);
   const pilotTasks = new Map<string, PilotOverview["tasks"][number]>();
@@ -78,7 +78,7 @@ export function buildTaskReadiness(domain: TrackerDomain, epicId: string | undef
   let includesPilot = false;
   for (const id of pilotEpics) {
     if (archived.has(id)) continue;
-    const overview = domain.readPilotOverview(id);
+    const overview = scoped !== undefined && id === epicId ? scoped : domain.readPilotOverview(id);
     if (!overview) continue;
     includesPilot = true;
     for (const task of overview.tasks) pilotTasks.set(task.id, task);

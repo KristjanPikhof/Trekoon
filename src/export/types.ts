@@ -48,6 +48,7 @@ export interface ExportSummary {
 }
 
 export interface ExportBundle {
+  readonly archived: boolean;
   readonly pilot?: PilotOverview;
   readonly schemaVersion: number;
   readonly exportedAt: number;

@@ -33,10 +33,16 @@ export function taskLines(task: PilotOverview["tasks"][number]): string[] {
   ];
 }
 
-export function withBoardStatus<T extends { status: string }>(task: T, work?: { state: string; manualStatus?: string }) {
+export function withBoardStatus<T extends { status: string }>(task: T, work?: { state: string; manualStatus?: string }):
+  T & { manualStatus?: string; workflowState?: string } {
   if (!work?.manualStatus) return task;
   return { ...task, status: MANUAL_TASK_STATUSES.get(work.manualStatus) ?? task.status,
     manualStatus: work.manualStatus, workflowState: work.state };
+}
+
+export function withBoardStatuses<T extends { id: string; status: string }>(tasks: readonly T[], pilot: PilotOverview | null) {
+  const states = new Map(pilot?.tasks.map(work => [work.id, work]));
+  return tasks.map(task => withBoardStatus(task, states.get(task.id)));
 }
 
 export function statusLabel(task: { status: string; archived?: boolean; manualStatus?: string; workflowState?: string }): string {

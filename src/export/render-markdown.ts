@@ -1,4 +1,4 @@
-import { pilotSections, taskLines } from "../pilot/presentation";
+import { pilotSections, reviewStatus, taskLines } from "../pilot/presentation";
 import type { ExportBundle, ExportStatusCounts } from "./types";
 import type { SubtaskRecord, TaskRecord } from "../domain/types";
 
@@ -16,7 +16,7 @@ export function renderMarkdown(bundle: ExportBundle): string {
     lines.push("## Deliverables", "");
     for (const item of bundle.pilot.tasks) {
       const task = bundle.tasks.find(task => task.id === item.id)!;
-      lines.push(`<a id="${taskAnchor(task)}"></a>`, "", "### " + escapeInlineText(item.title) + " (" + item.state + ")", "");
+      lines.push(`<a id="${taskAnchor(task)}"></a>`, "", "### " + escapeInlineText(item.title) + " (" + reviewStatus(item.state, item.manualStatus) + ")", "");
       for (const line of taskLines(item)) lines.push("- " + escapeInlineText(line));
       lines.push("");
       if (task.description && task.description !== item.outcome) lines.push(escapeBlockText(task.description), "");
@@ -80,7 +80,7 @@ function renderFrontmatter(lines: string[], bundle: ExportBundle): void {
   lines.push(`epic_id: ${bundle.epic.id}`);
   lines.push(`schema_version: ${bundle.schemaVersion}`);
   lines.push(`exported_at: ${new Date(bundle.exportedAt).toISOString()}`);
-  lines.push(`status: ${bundle.epic.status}`);
+  lines.push(`status: ${bundle.epic.status}`, `archived: ${bundle.archived}`);
   lines.push("---");
   lines.push("");
 }
@@ -147,7 +147,8 @@ function renderTaskIndex(lines: string[], bundle: ExportBundle): void {
   for (const [i, task] of bundle.tasks.entries()) {
     const subtaskCount = bundle.subtasks.filter((s) => s.taskId === task.id).length;
     const anchor = taskAnchor(task);
-    const state = bundle.pilot?.tasks.find(t => t.id === task.id)?.state ?? task.status;
+    const work = bundle.pilot?.tasks.find(t => t.id === task.id);
+    const state = work ? reviewStatus(work.state, work.manualStatus) : task.status;
     lines.push(`| ${i + 1} | [${escapeTableCell(escapeInlineText(task.title))}](#${anchor}) | ${state} | ${subtaskCount} |`);
   }
   lines.push("");

@@ -10,6 +10,8 @@ import { readConversationActivity } from "../../src/board/conversation-activity"
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { type BoardSnapshot, buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
+import { buildEpicExportBundle } from "../../src/export/build-epic-export-bundle";
+import { renderMarkdown } from "../../src/export/render-markdown";
 import { runTask } from "../../src/commands/task";
 import { runEpic } from "../../src/commands/epic";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
@@ -55,11 +57,21 @@ test("assignment and resume respect manual acceptance and archive membership", a
     });
     expect(() => f.worker("docs")).toThrow("accepted");
     expect(() => f.call(f.lead, "self", { task: id })).toThrow("accepted");
+    for (const args of [["show", f.id, "--all"], ["show", f.id, "--view", "tree"], ["waves", f.id]]) {
+      const result = await runEpic({ cwd: f.cwd, mode: "json", args });
+      expect(result.human).toContain("accepted on board, ready in workflow");
+    }
+    const waves = await runEpic({ cwd: f.cwd, mode: "json", args: ["waves", f.id, "--summary"] });
+    expect(waves.data).toMatchObject({ summary: { readyCount: 1, doneCount: 1 } });
+    const bundle = buildEpicExportBundle(new TrackerDomain(f.db), f.id);
+    expect(bundle.summary.taskStatuses.done).toBe(1);
+    expect(renderMarkdown(bundle)).toContain("accepted on board, ready in workflow");
     expect((await patch("ready", revision())).status).toBe(200);
     const worker = f.worker("docs");
     const writer = new MutationService(f.db, f.cwd);
     const { version, fingerprint } = writer.previewEpicArchive(f.id);
     writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    expect(renderMarkdown(buildEpicExportBundle(new TrackerDomain(f.db), f.id))).toContain("archived: true");
     expect(f.call(f.lead, "resume")).toMatchObject({ archived: true, readyKeys: [], guidance: { action: "wait" } });
     expect(f.call(worker, "resume")).toMatchObject({ archived: true, guidance: { action: "wait" } });
     expect(() => f.call(worker, "claim")).toThrow("archived");
