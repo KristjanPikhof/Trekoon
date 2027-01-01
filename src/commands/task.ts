@@ -21,7 +21,7 @@ import {
   type TaskReadyCandidate,
 } from "./task-readiness";
 
-import { formatPilotBrief, reviewStatus } from "../pilot/presentation";
+import { formatPilotBrief, reviewStatus, statusLabel, withBoardStatus } from "../pilot/presentation";
 import { readPilotBrief } from "../pilot/workflow";
 import { boardInbox } from "../domain/conversation";
 import { formatBoardInbox } from "../io/board-inbox";
@@ -34,7 +34,7 @@ import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 
 function formatTask(task: Pick<TaskRecord, "id" | "epicId" | "title" | "status" | "owner">): string {
   const ownerSuffix = task.owner !== null ? ` | owner=${task.owner}` : "";
-  return `${task.id} | epic=${task.epicId} | ${task.title} | ${task.status}${ownerSuffix}`;
+  return `${task.id} | epic=${task.epicId} | ${task.title} | ${statusLabel(task)}${ownerSuffix}`;
 }
 
 const VIEW_MODES = ["table", "compact", "tree", "detail"] as const;
@@ -61,7 +61,7 @@ function formatTaskReadyHumanOutput(result: TaskReadinessResult): string {
 }
 
 function formatTaskListTable(tasks: readonly TaskRecord[]): string {
-  const rows = tasks.map((task) => [task.id, task.epicId, task.title, task.status, task.owner ?? ""]);
+  const rows = tasks.map((task) => [task.id, task.epicId, task.title, statusLabel(task), task.owner ?? ""]);
   return formatHumanTable(["ID", "EPIC", "TITLE", "STATUS", "OWNER"], rows, { wrapColumns: [2] });
 }
 
@@ -76,7 +76,7 @@ function formatTaskShowDetail(taskTree: {
 }): string {
   const ownerSuffix = taskTree.owner !== null ? ` | owner=${taskTree.owner}` : "";
   const humanLines: string[] = [
-    `${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${taskTree.status}${ownerSuffix} | desc=${taskTree.description}`,
+    `${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${statusLabel(taskTree)}${ownerSuffix} | desc=${taskTree.description}`,
   ];
 
   for (const subtask of taskTree.subtasks) {
@@ -95,7 +95,7 @@ function formatTaskShowTree(taskTree: {
   subtasks: ReadonlyArray<{ id: string; title: string; status: string }>;
 }): string {
   const ownerSuffix = taskTree.owner !== null ? ` | owner=${taskTree.owner}` : "";
-  const humanLines: string[] = [`${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${taskTree.status}${ownerSuffix}`];
+  const humanLines: string[] = [`${taskTree.id} | epic=${taskTree.epicId} | ${taskTree.title} | ${statusLabel(taskTree)}${ownerSuffix}`];
   for (const subtask of taskTree.subtasks) {
     humanLines.push(`  subtask ${subtask.id} | ${subtask.title} | ${subtask.status}`);
   }
@@ -117,7 +117,7 @@ function formatTaskShowTable(taskTree: {
   sections.push(
     formatHumanTable(
       ["ID", "EPIC", "TITLE", "STATUS", "OWNER", "DESCRIPTION"],
-      [[taskTree.id, taskTree.epicId, taskTree.title, taskTree.status, taskTree.owner ?? "", taskTree.description]],
+      [[taskTree.id, taskTree.epicId, taskTree.title, statusLabel(taskTree), taskTree.owner ?? "", taskTree.description]],
       { wrapColumns: [2, 5] },
     ),
   );
@@ -200,7 +200,14 @@ export async function runTask(context: CliContext): Promise<CliResult> {
         const options = parseListOptions("task", parsed);
         if ("ok" in options) return options;
         const epicId = readOption(parsed.options, "epic", "e");
-        const { items: tasks, meta } = listPage(domain.listTasks(epicId), options, { epicId: epicId ?? null });
+        const { items: tasks, meta } = domain.readTransaction(() => {
+          const archived = domain.archivedEpicIds();
+          const states = domain.manualTaskStates(epicId);
+          const records = domain.listTasks(epicId)
+            .filter(task => options.includeAll || !archived.has(task.epicId))
+            .map(task => ({ ...withBoardStatus(task, states.get(task.id)), archived: archived.has(task.epicId) }));
+          return listPage(records, options, { epicId: epicId ?? null });
+        });
         const listView = options.view ?? "table";
         const human = tasks.length === 0 ? "No tasks found." : listView === "compact" ? tasks.map(formatTask).join("\n") : formatTaskListTable(tasks);
 
@@ -267,8 +274,11 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         const effectiveView = view ?? (context.mode === "human" ? "table" : includeAll ? "detail" : "tree");
 
+        const record = existingTask ?? domain.getTaskOrThrow(taskId);
+        const archived = domain.archivedEpicIds().has(record.epicId);
+        const work = domain.readPilotOverview(record.epicId)?.tasks.find(t => t.id === taskId);
         if (effectiveView === "compact") {
-          const task = existingTask ?? domain.getTaskOrThrow(taskId);
+          const task = { ...withBoardStatus(record, work), archived };
 
           return okResult({
             command: "task.show",
@@ -277,7 +287,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           });
         }
 
-        const taskTree = domain.buildTaskTreeDetailed(taskId);
+        const taskTree = { ...withBoardStatus(domain.buildTaskTreeDetailed(taskId), work), archived };
 
         if (effectiveView === "tree") {
           return okResult({

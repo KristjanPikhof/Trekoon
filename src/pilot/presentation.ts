@@ -1,3 +1,4 @@
+import { MANUAL_TASK_STATUSES } from "./state";
 import type { PilotOverview, readPilotBrief } from "./workflow";
 
 type PilotBrief = NonNullable<ReturnType<typeof readPilotBrief>>;
@@ -30,6 +31,17 @@ export function taskLines(task: PilotOverview["tasks"][number]): string[] {
     ...(submission && submissionVerdict ? [[submissionVerdict.decision, submissionVerdict.criterion, submissionVerdict.reason].filter(Boolean).join(" · ")] : []),
     ...(previousSubmission ? ["Historical submission " + previousSubmission.id + " · " + previousSubmission.artifact] : []),
   ];
+}
+
+export function withBoardStatus<T extends { status: string }>(task: T, work?: { state: string; manualStatus?: string }) {
+  if (!work?.manualStatus) return task;
+  return { ...task, status: MANUAL_TASK_STATUSES.get(work.manualStatus) ?? task.status,
+    manualStatus: work.manualStatus, workflowState: work.state };
+}
+
+export function statusLabel(task: { status: string; archived?: boolean; manualStatus?: string; workflowState?: string }): string {
+  const status = reviewStatus(task.workflowState ?? task.status, task.manualStatus);
+  return task.archived ? `archived (${status})` : status;
 }
 
 export function reviewStatus(state: string, manualStatus?: string): string {

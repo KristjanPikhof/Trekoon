@@ -288,6 +288,27 @@ export class TrackerDomain {
     return new Set(this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM epic_archives").all().map(row => row.epic_id));
   }
 
+  archivedTaskIds(): ReadonlySet<string> {
+    return new Set(this.#db.query<{ id: string }, []>(
+      "SELECT id FROM tasks JOIN epic_archives USING (epic_id)"
+    ).all().map(row => row.id));
+  }
+
+  // Only load full workflow details when the board changed a task's status.
+  manualTaskStates(epicId?: string): ReadonlyMap<string, PilotOverview["tasks"][number]> {
+    const rows = this.#db.query<{ epic_id: string }, [string | null, string | null]>(`
+      SELECT epic_id FROM pilot_epics WHERE (? IS NULL OR epic_id = ?)
+        AND EXISTS (SELECT 1 FROM json_each(workflow, '$.tasks') WHERE json_extract(value, '$.manualStatus') IS NOT NULL)
+    `).all(epicId ?? null, epicId ?? null);
+    const states = new Map<string, PilotOverview["tasks"][number]>();
+    for (const { epic_id } of rows) {
+      for (const task of this.readPilotOverview(epic_id)?.tasks ?? []) {
+        if (task.manualStatus) states.set(task.id, task);
+      }
+    }
+    return states;
+  }
+
   listPilotEpicIds(): string[] {
     if (!this.#db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pilot_epics'").get()) return [];
     return this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM pilot_epics ORDER BY epic_id").all()

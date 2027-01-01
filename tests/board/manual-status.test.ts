@@ -10,6 +10,7 @@ import { readConversationActivity } from "../../src/board/conversation-activity"
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { type BoardSnapshot, buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
+import { runTask } from "../../src/commands/task";
 import { runEpic } from "../../src/commands/epic";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
@@ -42,6 +43,12 @@ test("assignment and resume respect manual acceptance and archive membership", a
     const { patch } = board(f, id);
     const revision = () => loadPilot(f.db, f.id)!.state.tasks[id]!.revision;
     expect((await patch("accepted", revision())).status).toBe(200);
+    const task = (...args: string[]) => runTask({ cwd: f.cwd, mode: "json", args });
+    const accepted = { id, status: "done", manualStatus: "accepted", workflowState: "ready" };
+    expect((await task("list", "--status", "done")).data).toMatchObject({ tasks: [accepted] });
+    expect((await task("show", id)).data).toMatchObject({ task: accepted });
+    expect((await task("brief", id)).data).toMatchObject({ state: "ready", manualStatus: "accepted" });
+    expect((await task("ready")).data).toMatchObject({ candidates: [{ task: { id: f.graph.pilot!.tasks.api!.id } }] });
     expect(f.call(f.lead, "resume").readyKeys).toEqual(["api"]);
     expect(f.call(f.lead, "brief", { task: id })).toMatchObject({
       manualStatus: "accepted", state: "ready", guidance: { action: "wait" },
