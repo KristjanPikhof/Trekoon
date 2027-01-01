@@ -446,7 +446,7 @@ describe("task command", (): void => {
     expect((search.data as { matches: Array<{ id: string }> }).matches.map((match) => match.id)).toEqual([targetTaskId, subtaskId]);
   });
 
-  test("brief returns archived state with --owner and populated blockedBy", async (): Promise<void> => {
+  test("brief returns ordinary state with --owner and populated blockedBy", async (): Promise<void> => {
     const cwd = createWorkspace();
     const { epicId, blockerId, targetId } = withLegacyMutations(cwd, m => {
       const epicId = m.createEpic({ title: "Handoff epic", description: "epic desc" }).id;
@@ -462,7 +462,7 @@ describe("task command", (): void => {
 
     const data = brief.data as {
       task: { id: string; title: string; description: string; status: string; owner: string | null };
-      epic: { id: string; title: string };
+      epic: { id: string; title: string; archived: boolean };
       blockedBy: Array<{ id: string; kind: string; title: string; status: string }>;
       nextCommand: string;
       standards: string | null;
@@ -474,7 +474,7 @@ describe("task command", (): void => {
       status: "todo",
       owner: null,
     });
-    expect(data.epic).toEqual({ id: epicId, title: "Handoff epic" });
+    expect(data.epic).toEqual({ id: epicId, title: "Handoff epic", archived: false });
     expect(data.blockedBy).toEqual([{ id: blockerId, kind: "task", title: "Blocker task", status: "in_progress" }]);
     expect(data.nextCommand).toBe(`trekoon --toon epic show ${epicId}`);
     expect(data.standards).toBeNull();
@@ -523,7 +523,7 @@ describe("task command", (): void => {
     expect(humanBrief.human).toContain("# Team standards");
     expect(humanBrief.human).toContain("Standards task");
     expect(humanBrief.human).toContain("task desc");
-    expect(humanBrief.human).toContain(`Archived epic: Standards epic (${epicId})`);
+    expect(humanBrief.human).toContain(`Epic: Standards epic (${epicId})`);
     expect(humanBrief.human).toContain(`trekoon --toon epic show ${epicId}`);
   });
 

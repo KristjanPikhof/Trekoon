@@ -327,7 +327,7 @@ describe("batch dep resolution correctness", (): void => {
 });
 
 describe("session suggestions", (): void => {
-  test("an archived epic shows blocked tasks and points back to the requested epic", async () => {
+  test("an ordinary epic shows blocked tasks and points back to the requested epic", async () => {
     const cwd = createWorkspace();
     const epic = seedEpic(cwd, "Archived epic", "Earlier work.");
     const blocker = seedTask(cwd, epic, "Blocker", "Earlier work.");
@@ -337,7 +337,7 @@ describe("session suggestions", (): void => {
     const result = await runSession({ cwd, mode: "toon", args: ["--epic", epic] });
     expect(result.data).toMatchObject({
       next: null, readiness: { readyCount: 1, blockedCount: 1 },
-      archivedEpic: { id: epic, blocked: [{ id: blocked, blockers: [{ id: blocker, status: "todo" }] }] },
+      epic: { id: epic, blocked: [{ id: blocked, blockers: [{ id: blocker, status: "todo" }] }] },
       suggestions: [{ command: `trekoon --toon epic show ${epic}` }],
     });
   });

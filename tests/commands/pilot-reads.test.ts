@@ -89,6 +89,22 @@ test("ready, waves and session use the same available work; brief and export car
   }
 });
 
+test("archived work stays inspectable without becoming the next assignment", async () => {
+  const f = openFixture();
+  try {
+    const writer = new MutationService(f.db, f.cwd);
+    const { version, fingerprint } = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    const context = { cwd: f.cwd, mode: "json" as const };
+    for (const args of [["ready"], ["ready", "--epic", f.id]]) {
+      expect((await runTask({ ...context, args })).data).toMatchObject({ candidates: [], summary: { totalOpenTasks: 0 } });
+    }
+    const session = await runSession({ ...context, args: [] });
+    expect(session.data).toMatchObject({ next: null, suggestions: [] });
+    expect((await runSession({ ...context, args: ["--epic", f.id] })).data).toMatchObject({ archived: true });
+  } finally { f.close(); }
+});
+
 test("a read-only pre-pilot database exports legacy work and omits it from scheduling without a migration", () => {
   const cwd = workspace();
   const storage = openTrekoonDatabase(cwd);

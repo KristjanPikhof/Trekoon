@@ -4,7 +4,7 @@ import { unexpectedFailureResult } from "./error-utils";
 import { DEFAULT_SOURCE_BRANCH, resolveSyncStatus } from "../sync/service";
 import { buildTaskReadiness, type DependencyBlocker, type TaskReadinessResult } from "./task-readiness";
 
-import { formatPilotBrief, formatPilotOverview } from "../pilot/presentation";
+import { formatPilotBrief, formatPilotOverview, reviewStatus } from "../pilot/presentation";
 import type { PilotRole } from "../pilot/role";
 import { readPilotBrief } from "../pilot/workflow";
 import { boardInbox } from "../domain/conversation";
@@ -95,7 +95,7 @@ function buildSessionSuggestions(
   } else if (reviewed?.pilot) {
     suggestions.push({
       command: reviewedNextCommand(null, reviewed.task.epicId),
-      reason: `${reviewed.task.title} is ${reviewed.pilot.state}.`,
+      reason: `${reviewed.task.title} is ${reviewStatus(reviewed.pilot.state, reviewed.pilot.manualStatus)}.`,
     });
   } else if (activeEpic) {
     suggestions.push({
@@ -131,6 +131,7 @@ interface SessionResult {
       readonly headSha: string | null;
     };
   };
+  readonly epic?: SessionResult["archivedEpic"];
   readonly archivedEpic?: {
     readonly id: string;
     readonly status: string;
@@ -149,6 +150,7 @@ interface ItemEnvelope {
   readonly kind: ItemKind;
   readonly parentEpicId: string;
   readonly entity: unknown;
+  readonly archived: boolean;
   readonly readiness: SessionReadiness;
   readonly suggestedNext: string;
   readonly status: string;
@@ -188,9 +190,10 @@ function formatSessionHuman(result: SessionResult): string {
   lines.push(`Blocked: ${result.readiness.blockedCount}`);
 
   lines.push("");
-  if (result.archivedEpic) {
-    lines.push(`Archived epic: ${result.archivedEpic.id} | ${result.archivedEpic.status}`);
-    for (const task of result.archivedEpic.blocked) {
+  const scoped = result.archivedEpic ?? result.epic;
+  if (scoped) {
+    lines.push(`${result.archivedEpic ? "Archived epic" : "Epic"}: ${scoped.id} | ${scoped.status}`);
+    for (const task of scoped.blocked) {
       lines.push(`${task.id} depends on ${task.blockers.map(b => b.id + " (" + b.status + ")").join(", ")}`);
     }
     lines.push("");
@@ -334,6 +337,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const domain = new TrackerDomain(database.db);
 
     const role = readOrientationRole(database.db, context.cwd);
+    const archives = domain.archivedEpicIds();
     if (itemId !== undefined) {
       const resolved = resolveItem(domain, itemId);
       if (resolved === null) {
@@ -348,13 +352,14 @@ export async function runSession(context: CliContext): Promise<CliResult> {
         });
       }
 
+      const archived = archives.has(resolved.parentEpicId);
       const overview = domain.readPilotOverview(resolved.parentEpicId);
       if (overview) {
         const taskId = resolved.taskId;
         const brief = taskId ? readPilotBrief(database.db, resolved.parentEpicId, taskId) : null;
-        const next = reviewedNextCommand(role, resolved.parentEpicId, taskId);
-        return okResult({ command: "session", human: brief ? formatPilotBrief(brief, next) : formatPilotOverview(overview) + "\n" + next,
-          data: { item: { id: itemId, kind: resolved.kind, parentEpicId: resolved.parentEpicId, entity: brief ? { ...brief, next } : overview, suggestedNext: next } } });
+        const next = archived ? `trekoon --toon epic show ${resolved.parentEpicId}` : reviewedNextCommand(role, resolved.parentEpicId, taskId);
+        return okResult({ command: "session", human: brief ? formatPilotBrief(brief, next) : formatPilotOverview(overview) + (archived ? "\nArchived on the board." : "") + "\n" + next,
+          data: { item: { archived, id: itemId, kind: resolved.kind, parentEpicId: resolved.parentEpicId, entity: brief ? { ...brief, next } : overview, suggestedNext: next } } });
       }
 
       const scopedReadiness = resolved.parentEpicId.length > 0
@@ -367,7 +372,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
           id: itemId,
           kind: resolved.kind,
           parentEpicId: resolved.parentEpicId,
-          entity: resolved.entity,
+          entity: resolved.entity, archived,
           readiness: {
             readyCount: scopedReadiness.summary.readyCount,
             blockedCount: scopedReadiness.summary.blockedCount,
@@ -382,16 +387,19 @@ export async function runSession(context: CliContext): Promise<CliResult> {
 
       return okResult({
         command: "session",
-        human: formatItemHuman(result),
+        human: formatItemHuman(result) + (archived ? "\nArchived on the board." : ""),
         data: result,
       });
     }
 
     const scopedPilot = epicId ? domain.readPilotOverview(epicId) : null;
     if (scopedPilot) {
-      const next = reviewedNextCommand(role, scopedPilot.epicId);
-      return okResult({ command: "session", human: formatPilotOverview(scopedPilot) + "\n" + next,
-        data: { epicId: scopedPilot.epicId, goal: scopedPilot.goal, tasks: scopedPilot.tasks.map(({ id, title, state, blockers }) => ({ id, title, state, blockers })), next } });
+      const archived = archives.has(scopedPilot.epicId);
+      const next = archived ? `trekoon --toon epic show ${scopedPilot.epicId}` : reviewedNextCommand(role, scopedPilot.epicId);
+      return okResult({ command: "session", human: formatPilotOverview(scopedPilot) + (archived ? "\nArchived on the board." : "") + "\n" + next,
+        data: { archived, epicId: scopedPilot.epicId, goal: scopedPilot.goal, next,
+          tasks: scopedPilot.tasks.map(({ id, title, state, manualStatus, blockers }) =>
+            ({ id, title, state, ...(manualStatus && { manualStatus }), blockers })) } });
     }
     const inbox = epicId && !process.env.TREKOON_ROLE_FILE
       ? boardInbox(database.db, epicId, owner ? { kind: "owner", name: owner } : { kind: "lead", name: "lead" })
@@ -409,7 +417,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
       readiness,
       epicCount,
       activeEpic,
-      epicId ? null : role,
+      epicId || (role && archives.has(role.epicId)) ? null : role,
     );
 
     const nextTask = topCandidate ? previewTask(domain.buildTaskTreeDetailed(topCandidate.task.id)) : null;
@@ -417,7 +425,7 @@ export async function runSession(context: CliContext): Promise<CliResult> {
     const result: SessionResult = {
       ...sessionInfo,
       ...(epicId && activeEpic ? {
-        archivedEpic: {
+        [archives.has(activeEpic.id) ? "archivedEpic" : "epic"]: {
           id: activeEpic.id,
           status: activeEpic.status,
           blocked: readiness.blocked.map(({ task, blockerSummary }) => ({ id: task.id, blockers: blockerSummary.blockedBy })),

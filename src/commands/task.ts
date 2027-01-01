@@ -21,7 +21,7 @@ import {
   type TaskReadyCandidate,
 } from "./task-readiness";
 
-import { formatPilotBrief } from "../pilot/presentation";
+import { formatPilotBrief, reviewStatus } from "../pilot/presentation";
 import { readPilotBrief } from "../pilot/workflow";
 import { boardInbox } from "../domain/conversation";
 import { formatBoardInbox } from "../io/board-inbox";
@@ -53,7 +53,7 @@ function formatTaskReadyHumanOutput(result: TaskReadinessResult): string {
   } else {
     lines.push(`Summary: ready=${result.summary.readyCount}, returned=${result.summary.returnedCount}, blocked=${result.summary.blockedCount}, unresolvedDependencies=${result.summary.unresolvedDependencyCount}.`);
   }
-  for (const item of result.inFlight ?? []) lines.push(`${item.task.title} | ${item.pilot?.state}`);
+  for (const item of result.inFlight ?? []) lines.push(`${item.task.title} | ${reviewStatus(item.pilot!.state, item.pilot!.manualStatus)}`);
   for (const item of result.blocked) {
     if (item.pilot) lines.push(`${item.task.title} | ${item.pilot.holds.join(", ")}`);
   }
@@ -146,13 +146,13 @@ interface TaskBriefBlocker {
 
 function formatTaskBriefHuman(brief: {
   task: { id: string; title: string; description: string; status: string; owner: string | null };
-  epic: { id: string; title: string };
+  epic: { id: string; title: string; archived: boolean };
   blockedBy: readonly TaskBriefBlocker[];
   nextCommand: string;
   standards: string | null;
 }): string {
   const lines: string[] = [
-    `Archived epic: ${brief.epic.title} (${brief.epic.id})`,
+    `${brief.epic.archived ? "Archived epic" : "Epic"}: ${brief.epic.title} (${brief.epic.id})`,
     "",
     `Task: ${brief.task.id} | ${brief.task.title} | ${brief.task.status}${brief.task.owner !== null ? ` | owner=${brief.task.owner}` : ""}`,
     "",
@@ -356,7 +356,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         const pilot = readPilotBrief(database.db, task.epicId, taskId);
         if (pilot) {
-          const nextCommand = reviewedNextCommand(readOrientationRole(database.db, context.cwd), task.epicId, taskId);
+          const nextCommand = pilot.archived ? `trekoon --toon epic show ${task.epicId}`
+            : reviewedNextCommand(readOrientationRole(database.db, context.cwd), task.epicId, taskId);
           return okResult({
             command: "task.brief",
             human: formatPilotBrief(pilot, nextCommand),
@@ -383,7 +384,7 @@ export async function runTask(context: CliContext): Promise<CliResult> {
           status: task.status,
           owner: task.owner,
         };
-        const briefEpic = { id: epic.id, title: epic.title };
+        const briefEpic = { id: epic.id, title: epic.title, archived: domain.archivedEpicIds().has(epic.id) };
         const inbox = owner && !process.env.TREKOON_ROLE_FILE
           ? boardInbox(database.db, epic.id, { kind: "owner", name: owner, taskId })
           : undefined;
@@ -419,8 +420,8 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         const epicId = readOption(parsed.options, "epic", "e");
         const readiness = buildTaskReadiness(domain, epicId);
-        const archivedEpic = epicId && !readiness.inFlight ? domain.getEpic(epicId) : null;
-        const nextCommand = archivedEpic ? `trekoon --toon epic show ${archivedEpic.id}`
+        const archived = !!epicId && domain.archivedEpicIds().has(epicId);
+        const nextCommand = epicId && !readiness.inFlight ? `trekoon --toon epic show ${epicId}`
           : !epicId && !readiness.inFlight && domain.countEpics() > 0 ? "trekoon --toon epic list" : null;
         const limit = parsedLimit ?? readiness.candidates.length;
         const candidates = readiness.candidates.slice(0, limit);
@@ -432,9 +433,10 @@ export async function runTask(context: CliContext): Promise<CliResult> {
 
         return okResult({
           command: "task.ready",
-          human: formatTaskReadyHumanOutput({ ...readiness, candidates, summary }) + (nextCommand ? `\nInspect archived work: ${nextCommand}` : ""),
+          human: formatTaskReadyHumanOutput({ ...readiness, candidates, summary }) + (nextCommand ? `\nInspect ${archived ? "archived work" : "work"}: ${nextCommand}` : ""),
           data: {
             candidates,
+            ...(epicId && { archived }),
             ...(nextCommand ? { nextCommand } : {}),
             ...(readiness.inFlight ? { inFlight: readiness.inFlight.map(({ task, pilot }) => ({ id: task.id, title: task.title, ...pilot })) } : {}),
             blocked: readiness.blocked.map((item) => ({
