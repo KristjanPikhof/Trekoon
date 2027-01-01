@@ -20,6 +20,14 @@ export const MANUAL_TASK_STATUSES: ReadonlyMap<string, ValidStatus> = new Map([
   ["reopened", "in_progress"],
 ]);
 
+export function assignmentHold(archived: boolean, manualStatus?: string): string | null {
+  if (archived) return "Epic is archived. Restore it with pilot amend --unarchive before starting work.";
+  if (manualStatus === "accepted" || manualStatus === "blocked" || manualStatus === "review") {
+    return `Task marked ${manualStatus} on the board. Check its status before assigning work.`;
+  }
+  return null;
+}
+
 export interface Work {
   /** A board decision never satisfies the lead's review requirements. */
   manualStatus?: string;

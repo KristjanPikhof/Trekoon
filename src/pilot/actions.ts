@@ -7,7 +7,7 @@ import { verifyConsumerAccess } from "./delivery";
 import { amendPlan } from "./amend";
 import { acceptanceBlockers, reviewAction } from "./review";
 import { fingerprint, issueRole, pilotInboxActor, type PilotRole } from "./role";
-import { assign, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
+import { assign, assignmentHold, currentSubmission, requireActor, requireAssignee, requireLead } from "./state";
 import { requiredText, publicSubmission } from "./submission";
 import { inbox, reply, sendMessage } from "./messages";
 import { briefFor, buildPilotOverview, loadPilot, type Pilot, taskFor, taskReadiness } from "./workflow";
@@ -34,8 +34,11 @@ export interface PilotArgs {
 function actor(p: Pilot, args: PilotArgs) {
   return requireActor(p.row.epic_id, args.role, p.row.lead_hash, p.row.lead_name, p.state);
 }
-function allowStart(p: Pilot, key: string, cwd: string) {
+function allowStart(p: Pilot, key: string, cwd: string, replacingWorker = false) {
   const { spec, work } = taskFor(p, key);
+  const hold = assignmentHold(p.archived, work.manualStatus);
+  if (hold) throw Error(hold);
+  if (replacingWorker) return;
   const { blockers: holds } = taskReadiness(p, key, work);
   if (p.row.status === "done" || holds.length) throw Error("Task is held: " + (holds.join(" / ") || "epic closed"));
   for (const dependency of p.plan.deliverables.filter((d) => d.source === key)) {
@@ -106,7 +109,7 @@ function grant(db: Database, cwd: string, epicId: string, action: string, args: 
         if (kind === "worker") {
           if (work.reviewer?.name === name) throw Error("Choose a worker independent of the assigned reviewer.");
           work.disposition = {};
-          if (!work.worker) allowStart(p, key, cwd);
+          allowStart(p, key, cwd, !!work.worker);
           work.worker = assign(name, hash);
           work.state = "assigned";
           work.review = null;
@@ -188,6 +191,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
     });
     return {
       epicId,
+      archived: p.archived,
       goal: overview.goal,
       lead: p.row.lead_name,
       featureProof: p.state.featureProof,
@@ -212,7 +216,7 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
         submission: t.submission?.id,
         review: t.review,
       })),
-      tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, holds: t.blockers, ...(t.worker ? { worker: t.worker } : {}) })),
+      tasks: overview.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, ...(t.manualStatus && { manualStatus: t.manualStatus }), holds: t.blockers, ...(t.worker ? { worker: t.worker } : {}) })),
       questions: p.plan.questions.flatMap((q, i) =>
         Object.hasOwn(p.state.answers, i) ? [] : [{ ref: String(i), ...q }]
       ),
@@ -220,7 +224,10 @@ function readSession(db: Database, cwd: string, epicId: string, action: string, 
       recent: p.state.history.slice(-5),
       ...questions,
       inbox: inbox(p, who),
-      readyKeys: Object.keys(p.plan.tasks).filter((_, i) => overview.tasks[i]?.state === "ready"),
+      readyKeys: Object.keys(p.plan.tasks).filter((_, i) => {
+        const task = overview.tasks[i]!;
+        return task.state === "ready" && !assignmentHold(p.archived, task.manualStatus);
+      }),
       guidance,
       next: guidance.action,
       ...actionDetails(cwd, guidance, overview.criteria, overview.version, !!args.guided),

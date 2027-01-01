@@ -1,3 +1,4 @@
+import { assignmentHold } from "./state";
 import type { PilotTaskPlan } from "../planning/pilot-plan";
 import { type Criterion, requiresCommits } from "./submission";
 import type { PilotRole } from "./role";
@@ -26,6 +27,8 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
   const act = guide(p, who.name, taskId);
   const wait = (owner: string, reason: string) => guide(p, owner)("wait", reason, "Resume when the owner responds.");
   const ref = " --ref " + submissionId;
+  const hold = assignmentHold(p.archived, brief.manualStatus);
+  if (hold && (p.archived || state !== "review")) return wait(lead, hold);
   if (state === "accepted") return guide(p, lead)("complete", "Task accepted.", "No further task work.");
   if (brief.holds.length) {
     if (who.kind === "lead") return guide(p, lead)("resume", brief.holds.join(" / "), "Inspect epic decisions and prerequisites.");
@@ -66,11 +69,13 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: Pilot
   const act = guide(p, lead);
   const tasks = overview.tasks;
   if (p.row.status === "done") return act("complete", p.state.closure?.revision ?? "Historical closure.", "Stop.");
+  if (p.archived) return act("wait", "Epic archived on the board.", "Restore it before starting work.");
   const inspect = tasks.find(t => t.state === "review" && (!t.review.required || t.review.decision || !t.review.reviewer));
   if (inspect) return guide(p, lead, inspect.id)("brief", "Inspect the submission and findings.", "See current evidence and blockers.");
-  const ready = tasks.find(t => t.state === "ready");
+  const available = tasks.filter(t => !assignmentHold(p.archived, t.manualStatus));
+  const ready = available.find(t => t.state === "ready");
   if (ready) return guide(p, lead, ready.id)("assign", "No unmet prerequisites.", "Worker can claim.", ["--name", "--role-out"]);
-  const own = tasks.find(t => ["assigned", "active", "returned"].includes(t.state) && p.state.tasks[t.id]!.worker?.hash === "");
+  const own = available.find(t => ["assigned", "active", "returned"].includes(t.state) && p.state.tasks[t.id]!.worker?.hash === "");
   if (own) return guide(p, lead, own.id)("brief", "Resume your assignment.", "See the next check.");
   const index = p.plan.questions.findIndex((_, i) => !Object.hasOwn(p.state.answers, i));
   if (index >= 0) return act("resolve", p.plan.questions[index]!.text, "Decision recorded for affected tasks.", ["--text"], " --ref " + index);
@@ -100,6 +105,8 @@ export function leadGuide(p: Pilot, overview: PilotOverview, check: (spec: Pilot
     return act("close", "Rerun the whole feature after acceptance. Set revision to the implementation file path, full commit or verified run ID. " + proof,
       "Check the recorded revision and proof on resume.", ["--file proof.json"]);
   }
+  const held = tasks.find(t => assignmentHold(p.archived, t.manualStatus) && t.state !== "review");
+  if (held) return act("wait", assignmentHold(p.archived, held.manualStatus)!, "Check the board decision.");
   const busy = tasks.find(t => ["assigned", "active", "returned", "review"].includes(t.state));
   if (busy) return guide(p, (busy.state === "review" ? busy.review.reviewer : busy.worker) ?? lead)(
     "wait", "Await " + (busy.state === "review" ? "independent review" : "worker submission"), "Check that the agent is running. Wake it if needed, then resume after the handoff.");

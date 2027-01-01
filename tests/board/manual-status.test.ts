@@ -35,6 +35,32 @@ function board(f: ReturnType<typeof openFixture>, taskId: string) {
   return { patch, detail, changes };
 }
 
+test("assignment and resume respect manual acceptance and archive membership", async () => {
+  const f = openFixture();
+  try {
+    const id = f.graph.pilot!.tasks.docs!.id;
+    const { patch } = board(f, id);
+    const revision = () => loadPilot(f.db, f.id)!.state.tasks[id]!.revision;
+    expect((await patch("accepted", revision())).status).toBe(200);
+    expect(f.call(f.lead, "resume").readyKeys).toEqual(["api"]);
+    expect(f.call(f.lead, "brief", { task: id })).toMatchObject({
+      manualStatus: "accepted", state: "ready", guidance: { action: "wait" },
+    });
+    expect(() => f.worker("docs")).toThrow("accepted");
+    expect(() => f.call(f.lead, "self", { task: id })).toThrow("accepted");
+    expect((await patch("ready", revision())).status).toBe(200);
+    const worker = f.worker("docs");
+    const writer = new MutationService(f.db, f.cwd);
+    const { version, fingerprint } = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    expect(f.call(f.lead, "resume")).toMatchObject({ archived: true, readyKeys: [], guidance: { action: "wait" } });
+    expect(f.call(worker, "resume")).toMatchObject({ archived: true, guidance: { action: "wait" } });
+    expect(() => f.call(worker, "claim")).toThrow("archived");
+    expect(() => f.worker("api")).toThrow("archived");
+    expect(() => f.call(f.lead, "self", { task: "api" })).toThrow("archived");
+  } finally { f.close(); }
+});
+
 test("ordinary manual completion skips intermediate states, emits one canonical update and reopens", async () => {
   const f = openFixture();
   try {

@@ -17,6 +17,7 @@ export interface PilotRow {
 }
 export interface Pilot {
   row: PilotRow;
+  archived: boolean;
   plan: PilotPlan;
   state: Workflow;
   titles: Map<string, string>;
@@ -35,7 +36,9 @@ export function loadPilot(db: Database, epicId: string): Pilot | null {
     ),
   );
   for (const spec of Object.values(plan.tasks)) state.tasks[spec.id] ??= emptyWork();
-  return { row, plan, state, titles };
+  const archived = !!db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='epic_archives'").get()
+    && !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(epicId);
+  return { row, plan, state, titles, archived };
 }
 export function taskFor(p: Pilot, ref: string | undefined) {
   const pair = Object.entries(p.plan.tasks).find(([key, spec]) => key === ref || spec.id === ref);
@@ -346,6 +349,8 @@ export function briefFor(db: Database, p: Pilot, key: string, spec: PilotTaskPla
   const feedback = work.verdicts.findLast(v => v.submissionId === last?.id) ?? null;
   return {
     epicId: p.row.epic_id,
+    archived: p.archived,
+    ...(work.manualStatus && { manualStatus: work.manualStatus }),
     intent: p.plan.outcome,
     taskId: spec.id,
     title: p.titles.get(spec.id),
