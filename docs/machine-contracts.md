@@ -158,6 +158,9 @@ items. They list `in_progress` first, then `todo`. Other statuses, when
 requested, share the last group. Within each group, older items come
 first, with ID as the tiebreaker.
 
+`epic list` excludes explicitly archived epics before pagination unless you pass `--all`.
+Each entry in `data.epics` reports `archived` separately from the saved `status`.
+
 Use `--cursor` as a zero-based offset. While `meta.pagination.hasMore` is
 true, pass `meta.pagination.nextCursor` to the same query. On the last
 page, `nextCursor` is `null`. To get all statuses in one response, use `--all` and omit

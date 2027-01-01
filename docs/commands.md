@@ -458,6 +458,8 @@ These apply to `epic list`, `task list`, and `subtask list`:
 - All rows and statuses: `--all`
 - `--all` is mutually exclusive with `--status`, `--limit`, and `--cursor`
 
+`epic list` skips epics archived on the board, even with `--status`. Use `epic list --all` to see them with their saved status, such as `archived (in_progress)`.
+
 Scope `task list` with `--epic <id>` and `subtask list` with `--task <id>` or a positional task ID. All three lists accept `--s` for `--status` and `--l` for `--limit`. The parent options also accept `--e` for `--epic` and `--t` for `--task`. These short names need two dashes.
 
 ### Ready tasks
