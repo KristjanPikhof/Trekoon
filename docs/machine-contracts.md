@@ -83,6 +83,8 @@ To make a create or comment safe to repeat, pass a `--request-id`. Retrying the 
 
 Full imports and `epic show` include `data.pilot` and `data.readiness` for a reviewed epic. In `epic show`, `data.pilot.tasks[key]` reports the task ID, current criteria, and `revision`. The plan keeps answered questions, readiness reports remaining holds, and `pilot resume` (with a role) shows current decisions and assignments.
 
+In the default `epic show` overview, `data.tasks[].state` tracks the review workflow. If someone changed the status on the board, `manualStatus` reports that choice alongside it. A task can have `manualStatus: "accepted"` while its `state` is still `"review"`.
+
 For [amendments](commands.md#amend-a-saved-pilot), pass `data.version` from the default `epic show` as `--ref` (`--view compact` exposes `data.epic.version` and `data.epic.status`). Every view includes `data.archived` for board archive state. A lead's `pilot history` (without `--task`) returns `data.planHistory[]` with prior plans, reasons, answers, and closure proof when present.
 
 A pilot action uses the existing CLI envelope. `command` is `pilot.<verb>`.

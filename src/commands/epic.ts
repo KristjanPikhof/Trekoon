@@ -590,7 +590,8 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
               human: formatPilotOverview(overview) + coverage + "\n" + next,
               data: {
                 ...pilotData, epicId, version: overview.version,
-                tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
+                tasks: overview.tasks.map(({ id, title, state, manualStatus, blockers, dependencies }) =>
+                  ({ id, title, state, ...(manualStatus && { manualStatus }), blockers, dependencies })),
                 next,
               },
             });
