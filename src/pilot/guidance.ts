@@ -28,7 +28,7 @@ export function taskGuide(p: Pilot, who: PilotRole, brief: ReturnType<typeof bri
   const wait = (owner: string, reason: string) => guide(p, owner)("wait", reason, "Resume when the owner responds.");
   const ref = " --ref " + submissionId;
   const hold = assignmentHold(p.archived, brief.manualStatus);
-  if (hold && (p.archived || state !== "review")) return wait(lead, hold);
+  if (hold && state !== "review") return wait(lead, hold);
   if (state === "accepted") return guide(p, lead)("complete", "Task accepted.", "No further task work.");
   if (brief.holds.length) {
     if (who.kind === "lead") return guide(p, lead)("resume", brief.holds.join(" / "), "Inspect epic decisions and prerequisites.");

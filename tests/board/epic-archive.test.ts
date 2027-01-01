@@ -163,5 +163,5 @@ test("archiving a reviewed epic keeps an outstanding submission and does not cre
   expect(after.epics[0]).toMatchObject({ archived: true, status: before.epics[0]!.status, progress: before.epics[0]!.progress });
   expect(after.tasks).toEqual(before.tasks);
   expect(after.epics[0]!.pilot?.closure).toBeUndefined();
-  expect(f.call(api, "resume")).toEqual(review);
+  expect(f.call(api, "resume")).toEqual({ ...review, archived: true });
 });

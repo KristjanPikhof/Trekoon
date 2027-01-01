@@ -17,6 +17,7 @@ import { runEpic } from "../../src/commands/epic";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { readRole } from "../../src/pilot/role";
 import { loadPilot } from "../../src/pilot/workflow";
 import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
 import { openFixture } from "../pilot/fixture";
@@ -77,6 +78,32 @@ test("assignment and resume respect manual acceptance and archive membership", a
     expect(() => f.call(worker, "claim")).toThrow("archived");
     expect(() => f.worker("api")).toThrow("archived");
     expect(() => f.call(f.lead, "self", { task: "api" })).toThrow("archived");
+  } finally { f.close(); }
+});
+
+test("archived submissions remain reviewable and lead transfer preserves manual acceptance", async () => {
+  const f = openFixture();
+  try {
+    const task = "docs";
+    const id = f.graph.pilot!.tasks.docs!.id;
+    f.call(f.lead, "self", { task });
+    f.call(f.lead, "claim", { task });
+    const input = { criteriaRevision: 1, artifact: "guide-v1", summary: "Checked", evidence: { guide: "Both paths" } };
+    const { submission } = f.call(f.lead, "submit", { task, input });
+    const { patch } = board(f, id);
+    expect((await patch("accepted", loadPilot(f.db, f.id)!.state.tasks[id]!.revision)).status).toBe(200);
+    const writer = new MutationService(f.db, f.cwd);
+    const { version, fingerprint } = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    expect(f.call(f.lead, "brief", { task })).toMatchObject({
+      archived: true, manualStatus: "accepted", state: "review", next: "verify", template: { submissionId: submission },
+    });
+    const roleOut = f.cwd + "/successor";
+    f.call(f.lead, "transfer", { name: "successor", roleOut });
+    const successor = readRole(roleOut)!;
+    expect(f.call(successor, "brief", { task })).toMatchObject({ archived: true, manualStatus: "accepted" });
+    expect(() => f.call(successor, "accept", { task, ref: String(submission) })).toThrow("stale");
+    expect(buildBoardSnapshot(new TrackerDomain(f.db)).epics[0]!.progress.completed).toBe(1);
   } finally { f.close(); }
 });
 
