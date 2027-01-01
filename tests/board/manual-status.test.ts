@@ -10,6 +10,7 @@ import { readConversationActivity } from "../../src/board/conversation-activity"
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { type BoardSnapshot, buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
+import { runEpic } from "../../src/commands/epic";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
@@ -127,6 +128,11 @@ test("S18 goes from 18 to 19 accepted and back without scoring six answers or by
     expect((await stale.json()).error.details).toMatchObject({ currentVersion: original.revision + 1,
       snapshotDelta: { epics: [{ progress: { completed: 19 } }] } });
     await compare("accepted", 19);
+    const shown = await runEpic({ cwd: f.cwd, mode: "json", args: ["show", f.id] });
+    expect(shown.human).toContain("Sheet 18 (accepted on board, returned in workflow)");
+    expect(shown.data).toMatchObject({ tasks: expect.arrayContaining([
+      expect.objectContaining({ id, state: "returned", manualStatus: "accepted" }),
+    ]) });
     expect(() => f.call(f.lead, "close", { input: {} })).toThrow(/accept every promised result/);
     expect(() => f.call(f.lead, "deliver", { task: "S18", ref: original.submissions[0]!.id })).toThrow(/accepted submission/);
     expect((await patch("reopened", work().revision)).status).toBe(200);

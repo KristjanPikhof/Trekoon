@@ -34,7 +34,10 @@ export function taskLines(task: PilotOverview["tasks"][number]): string[] {
 
 export function formatPilotOverview(pilot: PilotOverview): string {
   const sections = pilotSections(pilot).map(s => [s.heading, ...s.lines].join("\n"));
-  const tasks = pilot.tasks.map(t => [t.title + " (" + t.state + ")", ...taskLines(t)].join("\n"));
+  const tasks = pilot.tasks.map(t => {
+    const status = t.manualStatus ? `${t.manualStatus} on board, ${t.state} in workflow` : t.state;
+    return [`${t.title} (${status})`, ...taskLines(t)].join("\n");
+  });
   return [pilot.title, ...sections, "Deliverables", ...tasks, "Epic ID " + pilot.epicId].join("\n\n");
 }
 

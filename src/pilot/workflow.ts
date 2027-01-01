@@ -226,7 +226,6 @@ function addPublicHistory(overview: PilotOverview, { plan, state }: Pilot): void
   const tasks = new Map(overview.tasks.map(task => [task.id, task]));
   for (const [key, spec] of Object.entries(plan.tasks)) {
     const task = tasks.get(spec.id)!;
-    const manual = state.tasks[task.id]?.manualStatus;
 
     // Historical findings belong to the selected task's review rounds only.
     task.feedbackHistory = [];
@@ -250,10 +249,9 @@ function addPublicHistory(overview: PilotOverview, { plan, state }: Pilot): void
       }
       task.holds.push(...overview.readiness.holds, ...overview.readiness.tasks[key] ?? []);
     }
-    if (manual) {
+    if (task.manualStatus) {
       task.workflowState = task.state;
-      task.manualStatus = manual;
-      task.state = manual;
+      task.state = task.manualStatus;
     }
     for (const edge of task.dependencies) {
       const delivery = state.tasks[edge.id]?.delivery;
@@ -311,6 +309,7 @@ export function buildPilotOverview(p: Pilot): PilotOverview {
         title: p.titles.get(spec.id)!,
         outcome: spec.outcome,
         state: currentState(work, blockers),
+        ...(work.manualStatus && { manualStatus: work.manualStatus }),
         revision: work.revision,
         criteria: spec.criteria,
         blockers,

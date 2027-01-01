@@ -2,6 +2,13 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.8.1
+
+### Fixed
+
+- `epic list` now hides epics archived on the board. Use `--all` to see them with their saved status.
+- `epic show` now shows manual board changes alongside the review state, so you can see when a task marked Accepted still needs review.
+
 ## 10.8.0
 
 ### Added

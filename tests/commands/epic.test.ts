@@ -810,6 +810,28 @@ describe("epic command", (): void => {
     expect(tree.human).not.toBe(compact.human);
   });
 
+  test("list skips board archives before pagination and labels them in --all", async () => {
+    const cwd = createWorkspace();
+    const archived = await createEpic(cwd, { title: "Previous", description: "Archived", status: "in_progress" });
+    withLegacyMutations(cwd, writer => {
+      const { version, fingerprint } = writer.previewEpicArchive(archived.id);
+      writer.archiveEpic(archived.id, version, fingerprint, [], "archive");
+    });
+    const active = await createEpic(cwd, { title: "Current", description: "Open", status: "todo" });
+    const list = (...args: string[]) => runEpic({ cwd, mode: "json", args: ["list", ...args] });
+    const page = await list("--limit", "1");
+    expect(page.data).toMatchObject({ epics: [{ id: active.id, archived: false }] });
+    expect(page.meta?.pagination).toEqual({ hasMore: false, nextCursor: null });
+    expect((await list("--status", "in_progress")).data).toEqual({ epics: [] });
+
+    const all = await list("--all");
+    expect(all.data).toMatchObject({ epics: [
+      { id: archived.id, status: "in_progress", archived: true }, { id: active.id, archived: false },
+    ] });
+    expect(all.human).toContain("archived (in_progress)");
+    expect((await list("--all", "--view", "compact")).human).toContain("archived (in_progress)");
+  });
+
   test("default list includes only open statuses and max 10", async (): Promise<void> => {
     const cwd = createWorkspace();
 

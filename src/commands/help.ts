@@ -258,6 +258,7 @@ const EPIC_HELP = [
   "",
   "List:",
   ...LIST_HELP,
+  "  Only --all includes epics archived on the board.",
   "",
   "Show:",
   "  trekoon epic show <epic-id> [--all] [--view table|compact|tree|detail]",

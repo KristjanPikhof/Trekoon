@@ -71,9 +71,11 @@ const REPLY_OPTIONS = ["ref", "text", "request-id", "owner", "lead"] as const;
 const SHOW_OPTIONS = ["view", "all"] as const;
 const EXPORT_OPTIONS = ["path", "overwrite"] as const;
 
-function formatEpicListTable(epics: readonly EpicRecord[]): string {
-  const rows = epics.map((epic) => [epic.id, epic.title, epic.status]);
-  return formatHumanTable(["ID", "TITLE", "STATUS"], rows, { wrapColumns: [1] });
+function formatEpicList(epics: readonly (EpicRecord & { archived: boolean })[], view?: string): string {
+  if (!epics.length) return "No epics found.";
+  const rows = epics.map(({ id, title, status, archived }) => [id, title, archived ? `archived (${status})` : status]);
+  return view === "compact" ? rows.map(row => row.join(" | ")).join("\n")
+    : formatHumanTable(["ID", "TITLE", "STATUS"], rows, { wrapColumns: [1] });
 }
 
 function formatEpicShowCompact(tree: {
@@ -526,13 +528,17 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
       case "list": {
         const options = parseListOptions("epic", parsed);
         if ("ok" in options) return options;
-        const { items: epics, meta } = listPage(domain.listEpics(), options);
-        const listView = options.view ?? "table";
-        const human = epics.length === 0 ? "No epics found." : listView === "compact" ? epics.map(formatEpic).join("\n") : formatEpicListTable(epics);
+        const { epics, meta } = domain.readTransaction(() => {
+          const archived = domain.archivedEpicIds();
+          const records = domain.listEpics();
+          const visible = options.includeAll ? records : records.filter(epic => !archived.has(epic.id));
+          const { items, meta } = listPage(visible, options);
+          return { epics: items.map(epic => ({ ...epic, archived: archived.has(epic.id) })), meta };
+        });
 
         return okResult({
           command: "epic.list",
-          human,
+          human: formatEpicList(epics, options.view),
           data: { epics },
           ...(context.mode === "human" ? {} : { meta }),
         });
@@ -584,7 +590,8 @@ async function executeEpic(context: CliContext, parsed: ParsedArgs): Promise<Cli
               human: formatPilotOverview(overview) + coverage + "\n" + next,
               data: {
                 ...pilotData, epicId, version: overview.version,
-                tasks: overview.tasks.map(({ id, title, state, blockers, dependencies }) => ({ id, title, state, blockers, dependencies })),
+                tasks: overview.tasks.map(({ id, title, state, manualStatus, blockers, dependencies }) =>
+                  ({ id, title, state, ...(manualStatus && { manualStatus }), blockers, dependencies })),
                 next,
               },
             });

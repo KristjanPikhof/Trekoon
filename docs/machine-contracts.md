@@ -83,6 +83,8 @@ To make a create or comment safe to repeat, pass a `--request-id`. Retrying the 
 
 Full imports and `epic show` include `data.pilot` and `data.readiness` for a reviewed epic. In `epic show`, `data.pilot.tasks[key]` reports the task ID, current criteria, and `revision`. The plan keeps answered questions, readiness reports remaining holds, and `pilot resume` (with a role) shows current decisions and assignments.
 
+In the default `epic show` overview, `data.tasks[].state` tracks the review workflow. If someone changed the status on the board, `manualStatus` reports that choice alongside it. A task can have `manualStatus: "accepted"` while its `state` is still `"review"`.
+
 For [amendments](commands.md#amend-a-saved-pilot), pass `data.version` from the default `epic show` as `--ref` (`--view compact` exposes `data.epic.version` and `data.epic.status`). Every view includes `data.archived` for board archive state. A lead's `pilot history` (without `--task`) returns `data.planHistory[]` with prior plans, reasons, answers, and closure proof when present.
 
 A pilot action uses the existing CLI envelope. `command` is `pilot.<verb>`.
@@ -157,6 +159,9 @@ By default, `epic list`, `task list` and `subtask list` return up to 10
 items. They list `in_progress` first, then `todo`. Other statuses, when
 requested, share the last group. Within each group, older items come
 first, with ID as the tiebreaker.
+
+`epic list` excludes explicitly archived epics before pagination unless you pass `--all`.
+Each entry in `data.epics` reports `archived` separately from the saved `status`.
 
 Use `--cursor` as a zero-based offset. While `meta.pagination.hasMore` is
 true, pass `meta.pagination.nextCursor` to the same query. On the last
