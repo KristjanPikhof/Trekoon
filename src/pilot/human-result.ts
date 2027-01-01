@@ -1,6 +1,6 @@
 import type { BoardInbox } from "../domain/conversation";
 import { formatBoardInbox } from "../io/board-inbox";
-import { formatPilotBrief } from "./presentation";
+import { formatPilotBrief, reviewStatus } from "./presentation";
 import type { readPilotBrief } from "./workflow";
 
 type Brief = NonNullable<ReturnType<typeof readPilotBrief>>;
@@ -56,7 +56,7 @@ export function formatPilotAction(action: string, data: unknown, summary = false
       ...(d.closure ? ["Verified  " + item(d.closure).revision + "  " + item(d.closure).observed] : []),
       "Next  " + guide.action,
       "",
-      ...rows(d.tasks).map((t) => t.state + "  " + t.title + (t.worker ? "  " + t.worker : "") + "  [" + t.id + "]"),
+      ...rows(d.tasks).map((t) => reviewStatus(String(t.state), t.manualStatus as string | undefined) + "  " + t.title + (t.worker ? "  " + t.worker : "") + "  [" + t.id + "]"),
       ...rows(d.returns).map((t) => "Returned  " + item(t.verdict).reason + "  [" + t.artifact + "]"),
       ...rows(d.questions).map((q) => "Decision needed  " + q.text + "  [" + q.ref + "]"),
       ...rows(d.pendingQuestions).map((q) => "Question  " + q.text + "  [" + q.id + "]"),

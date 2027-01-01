@@ -1,3 +1,4 @@
+import { assignmentHold } from "../pilot/state";
 import { isTaskReady } from "../commands/task-readiness";
 import type { TrackerDomain } from "../domain/tracker-domain";
 import { boardPilotState, questionRecipient, type QuestionRecipient, type PilotOverview } from "../pilot/workflow";
@@ -41,7 +42,7 @@ export interface EpicProgress {
   readonly tasks: Record<string, TaskProgress>;
 }
 
-function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTask, conversation?: { count: number; updatedAt: number }): TaskProgress {
+function taskProgress(task: Task, prerequisites: Prerequisites, archived: boolean, pilot?: PilotTask, conversation?: { count: number; updatedAt: number }): TaskProgress {
   const resolved = prerequisites.get(task.id);
   const unfinished = pilot
     ? pilot.dependencies.filter(edge => edge.held).map(edge => edge.id)
@@ -67,7 +68,7 @@ function taskProgress(task: Task, prerequisites: Prerequisites, pilot?: PilotTas
     // All four counters advance independently, including during same-millisecond updates.
     activityVersion: task.version + (pilot?.revision ?? 0) + (pilot?.publicReplyCount ?? 0) + (conversation?.count ?? 0),
     updatedAt: Math.max(task.updatedAt, pilot?.updatedAt ?? 0, conversation?.updatedAt ?? 0),
-    isReady,
+    isReady: isReady && !assignmentHold(archived, pilot?.manualStatus),
     owner,
     questionRecipient: pilot?.questionRecipient ?? questionRecipient(null, task.id, task.owner),
     ownerSource: owner ? (pilot ? "pilot-assignment" : "task") : null,
@@ -86,6 +87,7 @@ export function epicProgress(
   pilot: PilotOverview | null,
   previouslyStarted: ReadonlySet<string>,
   conversations: ReturnType<TrackerDomain["conversationActivity"]>["tasks"],
+  archived: boolean,
 ): EpicProgress {
   const pilotTasks = new Map(pilot?.tasks.map(task => [task.id, task]));
   const work: Record<string, TaskProgress> = {};
@@ -94,7 +96,7 @@ export function epicProgress(
   let current = status === "in_progress" || status === "blocked";
 
   for (const task of tasks) {
-    const progress = taskProgress(task, prerequisites, pilotTasks.get(task.id), conversations.get(task.id));
+    const progress = taskProgress(task, prerequisites, archived, pilotTasks.get(task.id), conversations.get(task.id));
     work[task.id] = progress;
     if (progress.state === unit) completed++;
     // Merely assigning future work or holding an unstarted plan isn't execution.

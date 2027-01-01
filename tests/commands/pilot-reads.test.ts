@@ -7,6 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { runEpic } from "../../src/commands/epic";
 import { runSession } from "../../src/commands/session";
+import { runSubtask } from "../../src/commands/subtask";
 import { runTask } from "../../src/commands/task";
 import { buildTaskReadiness } from "../../src/commands/task-readiness";
 import { MutationService } from "../../src/domain/mutation-service";
@@ -87,6 +88,28 @@ test("ready, waves and session use the same available work; brief and export car
   } finally {
     close();
   }
+});
+
+test("archived work stays inspectable without becoming the next assignment", async () => {
+  const f = openFixture({ ...plan, subtasks: [{ key: "step", parent: "@docs", title: "Test", description: "Check it." }] });
+  try {
+    const writer = new MutationService(f.db, f.cwd);
+    const { version, fingerprint } = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    const context = { cwd: f.cwd, mode: "json" as const };
+    for (const command of [runTask, runSubtask]) {
+      const open = await command({ ...context, args: ["list"] });
+      expect(open.meta?.truncation).toMatchObject({ returned: 0 });
+      const all = await command({ ...context, args: ["list", "--all"] });
+      expect(all.human).toContain("archived (todo)");
+    }
+    for (const args of [["ready"], ["ready", "--epic", f.id]]) {
+      expect((await runTask({ ...context, args })).data).toMatchObject({ candidates: [], summary: { totalOpenTasks: 0 } });
+    }
+    const session = await runSession({ ...context, args: [] });
+    expect(session.data).toMatchObject({ next: null, suggestions: [] });
+    expect((await runSession({ ...context, args: ["--epic", f.id] })).data).toMatchObject({ archived: true });
+  } finally { f.close(); }
 });
 
 test("a read-only pre-pilot database exports legacy work and omits it from scheduling without a migration", () => {

@@ -65,11 +65,11 @@ describe("session suggestions shape", (): void => {
 });
 
 describe("archived epic suggestions", () => {
-  test.each(["todo", "in_progress", "done"] as const)("opens the archived epic when its status is %s", async status => {
+  test.each(["todo", "in_progress", "done"] as const)("only suggests open ordinary work when status is %s", async status => {
     const cwd = createWorkspace();
     const epic = withLegacyMutations(cwd, m => m.createEpic({ title: "Archive", description: "Earlier work.", status }));
     const result = await runSession({ cwd, mode: "toon", args: [] });
-    expect(result.data).toMatchObject({ next: null, suggestions: [{ command: `trekoon --toon epic show ${epic.id}` }] });
+    expect(result.data).toMatchObject({ next: null, suggestions: status === "done" ? [] : [{ command: `trekoon --toon epic show ${epic.id}` }] });
   });
 
   test("suggests quickstart when no epics exist", async (): Promise<void> => {

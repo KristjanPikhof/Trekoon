@@ -10,10 +10,15 @@ import { readConversationActivity } from "../../src/board/conversation-activity"
 import { createBoardEventBus } from "../../src/board/event-bus";
 import { createBoardApiHandler } from "../../src/board/routes";
 import { type BoardSnapshot, buildBoardSnapshot, buildBoardSnapshotDelta } from "../../src/board/snapshot";
+import { buildEpicExportBundle } from "../../src/export/build-epic-export-bundle";
+import { renderMarkdown } from "../../src/export/render-markdown";
+import { runSession } from "../../src/commands/session";
+import { runTask } from "../../src/commands/task";
 import { runEpic } from "../../src/commands/epic";
 import { createIdea, linkIdeasToEpic } from "../../src/domain/ideas";
 import { MutationService } from "../../src/domain/mutation-service";
 import { TrackerDomain } from "../../src/domain/tracker-domain";
+import { readRole } from "../../src/pilot/role";
 import { loadPilot } from "../../src/pilot/workflow";
 import { openTrekoonDatabase, writeTransaction } from "../../src/storage/database";
 import { openFixture } from "../pilot/fixture";
@@ -34,6 +39,83 @@ function board(f: ReturnType<typeof openFixture>, taskId: string) {
     { headers: { authorization: "Bearer fixture" } }))).json()).data;
   return { patch, detail, changes };
 }
+
+test("assignment and resume respect manual acceptance and archive membership", async () => {
+  const f = openFixture();
+  try {
+    const id = f.graph.pilot!.tasks.docs!.id;
+    const { patch } = board(f, id);
+    const revision = () => loadPilot(f.db, f.id)!.state.tasks[id]!.revision;
+    expect((await patch("accepted", revision())).status).toBe(200);
+    const task = (...args: string[]) => runTask({ cwd: f.cwd, mode: "json", args });
+    expect(buildBoardSnapshot(new TrackerDomain(f.db)).epics[0]!.progress.tasks[id]!.isReady).toBe(false);
+    const accepted = { id, status: "done", manualStatus: "accepted", workflowState: "ready" };
+    expect((await task("list", "--status", "done")).data).toMatchObject({ tasks: [accepted] });
+    expect((await task("show", id)).data).toMatchObject({ task: accepted });
+    expect((await task("brief", id)).data).toMatchObject({ state: "ready", manualStatus: "accepted" });
+    expect((await task("ready")).data).toMatchObject({ candidates: [{ task: { id: f.graph.pilot!.tasks.api!.id } }] });
+    expect(f.call(f.lead, "resume").readyKeys).toEqual(["api"]);
+    expect(f.call(f.lead, "brief", { task: id })).toMatchObject({
+      manualStatus: "accepted", state: "ready", guidance: { action: "wait" },
+    });
+    expect(() => f.worker("docs")).toThrow("accepted");
+    expect(() => f.call(f.lead, "self", { task: id })).toThrow("accepted");
+    for (const args of [["show", f.id, "--all"], ["show", f.id, "--view", "tree"], ["waves", f.id]]) {
+      const result = await runEpic({ cwd: f.cwd, mode: "json", args });
+      expect(result.human).toContain("accepted on board, ready in workflow");
+    }
+    const waves = await runEpic({ cwd: f.cwd, mode: "json", args: ["waves", f.id, "--summary"] });
+    expect(waves.data).toMatchObject({ summary: { readyCount: 1, doneCount: 1 } });
+    const bundle = buildEpicExportBundle(new TrackerDomain(f.db), f.id);
+    expect(bundle.summary.taskStatuses.done).toBe(1);
+    expect(renderMarkdown(bundle)).toContain("accepted on board, ready in workflow");
+    expect((await patch("blocked", revision())).status).toBe(200);
+    expect((await task("ready")).data).toMatchObject({ blocked: expect.arrayContaining([
+      expect.objectContaining({ task: expect.objectContaining({ id, status: "blocked" }) }),
+    ]) });
+    expect((await patch("in_progress", revision())).status).toBe(200);
+    const next = { id, status: "in_progress", manualStatus: "in_progress", workflowState: "ready" };
+    expect((await runSession({ cwd: f.cwd, mode: "json", args: [] })).data).toMatchObject({ next });
+    expect((await task("ready", "--limit", "1")).data).toMatchObject({ candidates: [{ task: next }] });
+    expect((await patch("ready", revision())).status).toBe(200);
+    const worker = f.worker("docs");
+    const writer = new MutationService(f.db, f.cwd);
+    const { version, fingerprint } = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    expect(renderMarkdown(buildEpicExportBundle(new TrackerDomain(f.db), f.id))).toContain("archived: true");
+    expect(f.call(f.lead, "resume")).toMatchObject({ archived: true, readyKeys: [], guidance: { action: "wait" } });
+    expect(f.call(worker, "resume")).toMatchObject({ archived: true, guidance: { action: "wait" } });
+    expect(() => f.call(worker, "claim")).toThrow("archived");
+    expect(() => f.worker("api")).toThrow("archived");
+    expect(() => f.call(f.lead, "self", { task: "api" })).toThrow("archived");
+  } finally { f.close(); }
+});
+
+test("archived submissions remain reviewable and lead transfer preserves manual acceptance", async () => {
+  const f = openFixture();
+  try {
+    const task = "docs";
+    const id = f.graph.pilot!.tasks.docs!.id;
+    f.call(f.lead, "self", { task });
+    f.call(f.lead, "claim", { task });
+    const input = { criteriaRevision: 1, artifact: "guide-v1", summary: "Checked", evidence: { guide: "Both paths" } };
+    const { submission } = f.call(f.lead, "submit", { task, input });
+    const { patch } = board(f, id);
+    expect((await patch("accepted", loadPilot(f.db, f.id)!.state.tasks[id]!.revision)).status).toBe(200);
+    const writer = new MutationService(f.db, f.cwd);
+    const { version, fingerprint } = writer.previewEpicArchive(f.id);
+    writer.archiveEpic(f.id, version, fingerprint, [], "archive");
+    expect(f.call(f.lead, "brief", { task })).toMatchObject({
+      archived: true, manualStatus: "accepted", state: "review", next: "verify", template: { submissionId: submission },
+    });
+    const roleOut = f.cwd + "/successor";
+    f.call(f.lead, "transfer", { name: "successor", roleOut });
+    const successor = readRole(roleOut)!;
+    expect(f.call(successor, "brief", { task })).toMatchObject({ archived: true, manualStatus: "accepted" });
+    expect(() => f.call(successor, "accept", { task, ref: String(submission) })).toThrow("stale");
+    expect(buildBoardSnapshot(new TrackerDomain(f.db)).epics[0]!.progress.completed).toBe(1);
+  } finally { f.close(); }
+});
 
 test("ordinary manual completion skips intermediate states, emits one canonical update and reopens", async () => {
   const f = openFixture();

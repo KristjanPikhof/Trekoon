@@ -4,6 +4,7 @@ import {
   readOption,
   readUnexpectedPositionals,
 } from "./arg-parser";
+import { statusLabel } from "../pilot/presentation";
 import { listPage, parseListOptions } from "./list";
 import { searchScope } from "./search";
 import { failUnexpectedPositionals, unexpectedFailureResult, unknownOption } from "./error-utils";
@@ -16,7 +17,7 @@ import { type CliContext, type CliResult } from "../runtime/command-types";
 import { openTrekoonDatabase, type TrekoonDatabase } from "../storage/database";
 
 function formatSubtask(subtask: SubtaskRecord): string {
-  return `${subtask.id} | task=${subtask.taskId} | ${subtask.title} | ${subtask.status}`;
+  return `${subtask.id} | task=${subtask.taskId} | ${subtask.title} | ${statusLabel(subtask)}`;
 }
 
 const SHOW_OPTIONS = [] as const;
@@ -39,7 +40,7 @@ function formatSubtaskShowTable(subtask: SubtaskRecord, parentTask: { id: string
 function formatSubtaskListTable(subtasks: readonly SubtaskRecord[]): string {
   return formatHumanTable(
     ["ID", "TASK", "TITLE", "STATUS"],
-    subtasks.map((subtask) => [subtask.id, subtask.taskId, subtask.title, subtask.status]),
+    subtasks.map((subtask) => [subtask.id, subtask.taskId, subtask.title, statusLabel(subtask)]),
     { wrapColumns: [2] },
   );
 }
@@ -65,7 +66,13 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
         const options = parseListOptions("subtask", parsed);
         if ("ok" in options) return options;
         const taskId = readOption(parsed.options, "task", "t") ?? parsed.positional[1];
-        const { items: subtasks, meta } = listPage(domain.listSubtasks(taskId), options, { taskId: taskId ?? null });
+        const { items: subtasks, meta } = domain.readTransaction(() => {
+          const archived = domain.archivedTaskIds();
+          const records = domain.listSubtasks(taskId)
+            .filter(item => options.includeAll || !archived.has(item.taskId))
+            .map(item => ({ ...item, archived: archived.has(item.taskId) }));
+          return listPage(records, options, { taskId: taskId ?? null });
+        });
         const listView = options.view ?? "table";
         const human =
           subtasks.length === 0
@@ -157,12 +164,13 @@ export async function runSubtask(context: CliContext): Promise<CliResult> {
         }
 
         const parentTask = domain.getTaskOrThrow(subtask.taskId);
+        const archived = domain.archivedEpicIds().has(parentTask.epicId);
 
         return okResult({
           command: "subtask.show",
-          human: formatSubtaskShowTable(subtask, parentTask),
+          human: formatSubtaskShowTable(subtask, parentTask) + (archived ? "\nArchived on the board." : ""),
           data: {
-            subtask,
+            subtask: { ...subtask, archived },
             parentTask: {
               id: parentTask.id,
               title: parentTask.title,

@@ -284,7 +284,29 @@ export class TrackerDomain {
   }
 
   archivedEpicIds(): ReadonlySet<string> {
+    if (!this.#db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='epic_archives'").get()) return new Set();
     return new Set(this.#db.query<{ epic_id: string }, []>("SELECT epic_id FROM epic_archives").all().map(row => row.epic_id));
+  }
+
+  archivedTaskIds(): ReadonlySet<string> {
+    return new Set(this.#db.query<{ id: string }, []>(
+      "SELECT id FROM tasks JOIN epic_archives USING (epic_id)"
+    ).all().map(row => row.id));
+  }
+
+  // Only load full workflow details when the board changed a task's status.
+  manualTaskStates(epicId?: string): ReadonlyMap<string, PilotOverview["tasks"][number]> {
+    const rows = this.#db.query<{ epic_id: string }, [string | null, string | null]>(`
+      SELECT epic_id FROM pilot_epics WHERE (? IS NULL OR epic_id = ?)
+        AND EXISTS (SELECT 1 FROM json_each(workflow, '$.tasks') WHERE json_extract(value, '$.manualStatus') IS NOT NULL)
+    `).all(epicId ?? null, epicId ?? null);
+    const states = new Map<string, PilotOverview["tasks"][number]>();
+    for (const { epic_id } of rows) {
+      for (const task of this.readPilotOverview(epic_id)?.tasks ?? []) {
+        if (task.manualStatus) states.set(task.id, task);
+      }
+    }
+    return states;
   }
 
   listPilotEpicIds(): string[] {
@@ -349,43 +371,14 @@ export class TrackerDomain {
     return row.n;
   }
 
-  /**
-   * Returns the single "active" epic without fetching all rows:
-   * 1. First in_progress epic (any order — there should be at most one).
-   * 2. Fallback: most-recently-updated todo epic.
-   * 3. Fallback: oldest epic by created_at / id (matches epics[0] from listEpics).
-   * 4. null when the table is empty.
-   *
-   * Note: no index on (status, updated_at) exists on the epics table as of this
-   * writing, so the query uses a table scan. For typical epic counts this is
-   * negligible; add idx_epics_status_updated_at if it becomes a concern.
-   */
   findActiveEpic(): EpicRecord | null {
-    const inProgress = this.#db
-      .query(
-        "SELECT id, title, description, status, created_at, updated_at, version FROM epics WHERE status = 'in_progress' LIMIT 1;",
-      )
-      .get() as EpicRow | null;
-    if (inProgress) {
-      return mapEpic(inProgress);
-    }
-
-    const todo = this.#db
-      .query(
-        "SELECT id, title, description, status, created_at, updated_at, version FROM epics WHERE status = 'todo' ORDER BY updated_at DESC LIMIT 1;",
-      )
-      .get() as EpicRow | null;
-    if (todo) {
-      return mapEpic(todo);
-    }
-
-    // Fallback: oldest epic regardless of status (mirrors epics[0] from listEpics).
-    const oldest = this.#db
-      .query(
-        "SELECT id, title, description, status, created_at, updated_at, version FROM epics ORDER BY created_at ASC, id ASC LIMIT 1;",
-      )
-      .get() as EpicRow | null;
-    return oldest ? mapEpic(oldest) : null;
+    const row = this.#db.query(`
+      SELECT id, title, description, status, created_at, updated_at, version FROM epics
+      WHERE status != 'done' AND id NOT IN (SELECT epic_id FROM epic_archives)
+      ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'todo' THEN 1 ELSE 2 END,
+        CASE WHEN status = 'todo' THEN updated_at END DESC, created_at, id
+      LIMIT 1`).get() as EpicRow | null;
+    return row ? mapEpic(row) : null;
   }
 
   getEpic(id: string): EpicRecord | null {

@@ -269,7 +269,7 @@ function mapSnapshotEpic(
     conversationVersion: conversations.epics.get(epic.id)?.count ?? 0,
     conversationUpdatedAt: conversations.epics.get(epic.id)?.updatedAt ?? 0,
     archived: archived || epic.status === "done",
-    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted, conversations.tasks),
+    progress: epicProgress(epic.status, epicTasks, prerequisites, pilot, previouslyStarted, conversations.tasks, archived),
     id: epic.id,
     title,
     description,

@@ -48,7 +48,7 @@ export function amendPlan(db: Database, p: Pilot, who: PilotRole, args: PilotArg
     throw Error("The plan changed. Read epic show and pass its version with --ref.");
   }
   if (!meaningful(args.text)) throw Error("Record why the plan changed and who approved any change to scope.");
-  const archived = !!db.query("SELECT 1 FROM epic_archives WHERE epic_id=?").get(p.row.epic_id);
+  const { archived } = p;
   if (archived && !args.unarchive) {
     throw Error("Epic is archived on the board. Confirm you want to restore it, then pass --unarchive.");
   }
