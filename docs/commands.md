@@ -543,7 +543,7 @@ warnings
 `external_dependencies`). Wave layering ignores statuses so it stays stable
 mid-execution and matches the handoff wave-table structure.
 
-`--summary` returns a counts-only progress view — `{ epicId, title, waveCount,
+`--summary` returns a counts-only progress view — `{ epicId, title, archived, waveCount,
 summary }` with no per-task arrays. It replaces the removed `epic progress`
 command.
 

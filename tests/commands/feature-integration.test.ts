@@ -143,7 +143,7 @@ describe("epic waves --summary", (): void => {
     expect(data.summary.blockedStatusCount).toBe(1);
 
     // Counts only — no per-task arrays
-    expect(Object.keys(data).sort()).toEqual(["epicId", "summary", "title", "waveCount"]);
+    expect(Object.keys(data).sort()).toEqual(["archived", "epicId", "summary", "title", "waveCount"]);
     expect(data).not.toHaveProperty("waves");
     expect(data).not.toHaveProperty("warnings");
   });

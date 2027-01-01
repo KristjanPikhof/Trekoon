@@ -208,6 +208,7 @@ command: epic.waves
 data:
   epicId: <epic-id>
   title: <epic-title>
+  archived: <boolean>
   waveCount
   summary:
     taskCount
