@@ -214,6 +214,7 @@ const PILOT_HELP = [
 
 const LIST_HELP = [
   "  Lists 10 open items (in_progress and todo) by default.",
+  "  Only --all includes work from explicitly archived epics.",
   "  Filter with --status <csv> and --limit <n>. Short forms are --s and --l.",
   "  Pass meta.pagination.nextCursor as --cursor <n> for the next page.",
   "  Use --all without --status, --limit or --cursor.",
@@ -258,7 +259,6 @@ const EPIC_HELP = [
   "",
   "List:",
   ...LIST_HELP,
-  "  Only --all includes epics archived on the board.",
   "",
   "Show:",
   "  trekoon epic show <epic-id> [--all] [--view table|compact|tree|detail]",
@@ -322,7 +322,7 @@ const TASK_HELP = [
   "  .trekoon/standards.md when present.",
   "",
   "Ready:",
-  "  List available work or inspect an earlier epic's saved readiness.",
+  "  Skip archived epics and manually accepted tasks.",
   "  trekoon task ready [--epic <id>] [--limit <n>]",
   "  Use --e for --epic and --l for --limit. By default, return every ready task.",
   "",

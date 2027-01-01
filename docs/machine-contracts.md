@@ -131,7 +131,7 @@ data:
     unresolvedDependencyCount
 ```
 
-The unscoped queue considers reviewed tasks. Reviewed epics also return `inFlight` for assigned work and pending review. When inspecting an earlier epic by ID, `nextCommand` points to its saved record.
+The unscoped queue considers reviewed tasks. The queue skips explicitly archived epics and manually accepted tasks. Manual holds never make a task ready. Reviewed epics also return `inFlight` for assigned work and pending review. When inspecting an earlier epic by ID, `nextCommand` points to its saved record.
 
 ## Reverse dependency walk
 
@@ -160,8 +160,9 @@ items. They list `in_progress` first, then `todo`. Other statuses, when
 requested, share the last group. Within each group, older items come
 first, with ID as the tiebreaker.
 
-`epic list` excludes explicitly archived epics before pagination unless you pass `--all`.
-Each entry in `data.epics` reports `archived` separately from the saved `status`.
+All three lists exclude explicitly archived epics and their children before pagination unless you pass `--all`. Each row includes `archived`.
+
+Task records in list, show, epic trees and waves use the board's status buckets. For a manual acceptance during review, the task reports `status: "done"`, `manualStatus: "accepted"` and `workflowState: "review"`. Briefs and pilot responses keep the review state in `state` alongside `manualStatus`. Both wave summaries and Markdown exports count this task as done. Check `archived` on the wave or export response and in the Markdown front matter.
 
 Use `--cursor` as a zero-based offset. While `meta.pagination.hasMore` is
 true, pass `meta.pagination.nextCursor` to the same query. On the last
@@ -244,7 +245,7 @@ data:
   suggestions[]: { command, reason }
 ```
 
-With `--epic <id>`, a reviewed epic returns `epicId`, `goal`, `tasks` and `next`. For an earlier epic, `archivedEpic` identifies its saved status and blocked tasks. With `--item <id>`, reviewed work returns `data.item` with `id`, `kind`, `parentEpicId`, `entity` and `suggestedNext`. The entity is an epic overview or a task brief. Earlier work includes readiness.
+With `--epic <id>`, a reviewed epic returns `epicId`, `archived`, `goal`, `tasks` and `next`. For an ordinary epic, read its status and blocked tasks from `epic` or, if explicitly archived, `archivedEpic`. With `--item <id>`, reviewed work returns `data.item` with `id`, `kind`, `parentEpicId`, `archived`, `entity` and `suggestedNext`. The entity is an epic overview or a task brief. Earlier work includes readiness.
 
 In an unscoped session, `suggestions` lists up to three next actions based
 on recovery, sync and task readiness. `sync.git` contains only `branchName`

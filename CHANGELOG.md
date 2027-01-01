@@ -2,6 +2,14 @@
 
 All notable changes to Trekoon are documented in this file.
 
+## 10.8.2
+
+### Fixed
+
+- Task and subtask lists now hide work from archived epics unless you pass `--all`. Sessions and ready queues skip archived work, and ordinary epics no longer get mislabeled as archived.
+- Task details, epic views, wave counts and Markdown exports now reflect manual board decisions. A manual acceptance counts toward progress while the review stays open.
+- Archiving an epic or marking a task Accepted, Blocked or In review prevents a new worker assignment or claim from overwriting that decision.
+
 ## 10.8.1
 
 ### Fixed

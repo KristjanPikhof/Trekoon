@@ -131,7 +131,7 @@ Check `data.ideas` and `data.readiness.status` (`ready`) in the strict preview, 
 
 ### Upgrading from 9.1.0
 
-Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install **10.8.1** for every writer and check `trekoon --version`. Run `trekoon skills status` and [update the skill](#update) with its original installer.
+Stop writers across all worktrees. Run `trekoon migrate backup` with the old CLI and keep the backup path. Install **10.8.2** for every writer and check `trekoon --version`. Run `trekoon skills status` and [update the skill](#update) with its original installer.
 
 Opening the tracker applies any missing migrations. Migration 16 blocks 9.1.0 pilot writers. Migration 17 adds ideas, comments and task links. Migration 18 prevents older writers from deleting or changing the original idea sources during an amendment. It also applies to databases already at 17.
 
@@ -354,13 +354,13 @@ Select the status badge on a card, a list row or the open task. In the task's co
 
 A manual change can skip intermediate steps and leave prerequisites or subtasks unfinished. **Activity** records the previous and new status under **board user**. For ordinary work, **Done** counts as finished. Choose **Reopen · In progress** to resume it.
 
-For reviewed work, manual **Accepted** counts toward progress and idea completion. It leaves the submission, findings and checks intact. **Overview** lists **Manual status changes** alongside the workflow state. If all tasks count as accepted and any acceptance is manual, the active epic shows **Checks pending**. The lead must still verify the submission before delivery or closure. The next workflow transition for that task replaces the override.
+For reviewed work, manual **Accepted** counts toward progress and idea completion. It leaves the submission, findings and checks intact. **Overview** lists **Manual status changes** alongside the workflow state. If all tasks count as accepted and any acceptance is manual, the active epic shows **Checks pending**. The lead must still verify the submission before delivery or closure. Manual **Accepted**, **Blocked** and **In review** prevent new worker assignments and claims. To resume that work, change the status on the board. The next workflow transition for that task replaces the override.
 
 Choose **Reopened** to resume a reviewed task. If the lead had accepted it, moving it out of Accepted also reopens a closed epic, clears its current closure proof and flags dependent work for rechecking. Earlier decisions remain in the history.
 
 ### Archive an epic
 
-In **All epics**, choose **Archive** beside an active or planned epic. The board archives it immediately if nothing is unfinished. Otherwise, it lists the ideas that will be archived, unfinished ideas and their outstanding tasks, and unfinished tasks without an idea. Archiving leaves every task on its original epic and keeps its status, owner and history. It never closes a review.
+In **All epics**, choose **Archive** beside an active or planned epic. The board archives it immediately if nothing is unfinished. Otherwise, it lists the ideas that will be archived, unfinished ideas and their outstanding tasks, and unfinished tasks without an idea. Archiving leaves every task on its original epic and keeps its status, owner and history. It never closes a review. Archived work drops out of `session` suggestions and `task ready`. You can still inspect it by ID. To assign or claim work again, [restore the epic](#amend-a-saved-pilot) first.
 
 Trekoon checks each planned idea separately when you archive an epic, mark it done or close it through the pilot workflow. If all tasks linked to an idea are Done or Accepted, the idea moves to **Archived** with its discussion and links. For example, if one idea needs only the finished Save task and another needs both Save and an unfinished Reset task, only the first idea qualifies.
 
@@ -458,7 +458,7 @@ These apply to `epic list`, `task list`, and `subtask list`:
 - All rows and statuses: `--all`
 - `--all` is mutually exclusive with `--status`, `--limit`, and `--cursor`
 
-`epic list` skips epics archived on the board, even with `--status`. Use `epic list --all` to see them with their saved status, such as `archived (in_progress)`.
+All three lists skip work from explicitly archived epics, even with `--status`. Use `--all` to include it. For example, `epic list --all` can show `archived (in_progress)`. Task filters use the board status, so `task list --status done` includes manual acceptances on active epics.
 
 Scope `task list` with `--epic <id>` and `subtask list` with `--task <id>` or a positional task ID. All three lists accept `--s` for `--status` and `--l` for `--limit`. The parent options also accept `--e` for `--epic` and `--t` for `--task`. These short names need two dashes.
 
